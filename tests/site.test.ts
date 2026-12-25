@@ -453,6 +453,23 @@ describe("site", () => {
     }
   });
 
+  test("a change of address inside a page goes through moveTo alone", () => {
+    const strays = files.filter(
+      ({ name, source }) => name !== "kit/dom.ts" && /\b(?:pushState|replaceState)\b/.test(source),
+    );
+    expect(strays.map(({ name }) => name)).toEqual([]);
+  });
+
+  test("each kind of change a page adds has its rule in the CSS of the site", () => {
+    const kinds = files.flatMap(({ source }) =>
+      Array.from(source.matchAll(/\bchanger<([^>()]+)>\(\)/g), ([, union = ""]) =>
+        Array.from(union.matchAll(/"([\w-]+)"/g), ([, kind = ""]) => kind),
+      ).flat(),
+    );
+    expect(kinds).toContain("doc");
+    expect(kinds.filter((kind) => !RULES.includes(`html[data-change="${kind}"]`))).toEqual([]);
+  });
+
   test("every change of view goes through site/kit/transition.ts", () => {
     const calling = files.filter(
       ({ name, source }) => name.endsWith(".ts") && source.includes("startViewTransition"),

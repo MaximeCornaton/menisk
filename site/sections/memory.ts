@@ -66,11 +66,13 @@ export function showMemory(words: Words, rendering: Rendering): void {
   arrive(balance.arrival, rendering, true);
   let live: (elapsed: number) => void = () => {};
   const labels = MACHINES.map(({ memory }) => words.gigabytes(memory));
-  offer(picker, labels, chosen, (index) => {
+  const putToWork = (index: number) => {
     chosen = index;
     const hardware = MACHINES[index];
     if (hardware) live = run(hardware, words, machine);
-  });
+  };
+  offer(picker, labels, chosen, putToWork);
+  putToWork(chosen);
   whileSeen(machine, (elapsed) => live(elapsed), rendering.life);
 }
 

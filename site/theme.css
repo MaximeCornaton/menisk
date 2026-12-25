@@ -50,7 +50,6 @@
   --size-glass-reading: 19px;
   --step-badge: 28px;
   /* The steps of a command, side by side */
-  --steps: 5;
   /* The line that installs, in the hero */
   --command-width: 49ch;
   /* How far the body of a doc rises as one doc turns into the other */

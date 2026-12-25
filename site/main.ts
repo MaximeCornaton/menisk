@@ -35,3 +35,8 @@ shine(lightNow());
 drawSurface();
 carry("scene", isWritten);
 speak(first());
+// Going back or forward may bring an address in another language than the one the page is written in.
+addEventListener("popstate", () => {
+  const spoken = first();
+  if (spoken !== document.documentElement.lang) speak(spoken);
+});

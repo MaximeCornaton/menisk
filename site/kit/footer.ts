@@ -44,7 +44,7 @@ export function offerLights(lights: Lights, names: Record<Light, string>): void 
     find("lights"),
     LIGHTS.map((light) => names[light]),
     LIGHTS.indexOf(lights.lightNow()),
-    (index) => lights.shine(LIGHTS[index] ?? "system"),
+    (index) => lights.choose(LIGHTS[index] ?? "system"),
     (apply, button) => void change("theme", apply, { from: button }),
   );
 }

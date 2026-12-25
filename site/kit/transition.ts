@@ -88,7 +88,7 @@ function reveal(root: HTMLElement, from: Element): void {
  * from nowhere it would fly in. `forward` says whether a path is a step forward from where the reader is.
  */
 export function carry(id: string, forward: (path: string) => boolean): void {
-  addEventListener("pageswap", ({ viewTransition, activation }) => {
+  window.addEventListener("pageswap", ({ viewTransition, activation }) => {
     const carried = document.getElementById(id);
     if (carried) {
       const box = carried.getBoundingClientRect();

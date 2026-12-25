@@ -1,4 +1,4 @@
-import { find, make, readingLine, whenScrolled, withQuery } from "./dom.ts";
+import { addressHere, find, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
 import { menu } from "./menu.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
@@ -23,11 +23,11 @@ export function showHeader(nav: Record<string, string>): void {
  * An old link that still carries #hero is cleaned the same way.
  */
 function backToTop(): void {
-  const clean = () => history.replaceState(history.state, "", withQuery(location.pathname));
+  const clean = () => moveTo("replace", location.pathname, "");
   if (location.hash === "#hero") clean();
   for (const brand of document.querySelectorAll<HTMLAnchorElement>("a.brand")) {
     // In a new tab too, it is this page, in this language.
-    brand.setAttribute("href", withQuery(location.pathname));
+    brand.setAttribute("href", addressHere(location.pathname));
     brand.onclick = (event) => {
       event.preventDefault();
       // Smoothly or at once, as base.css says for the reader.

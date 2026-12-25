@@ -21,12 +21,12 @@ export const BASE_NAMES = [
 export const HOME_NAMES = [
   "--runs", // a row that runs
   "--waits", // a row that waits
-  "--steps", // the columns of the way
   "--command-width", // the line to copy of the hero
 ] as const;
 
 /** Throws unless `theme`, the text of the site's stylesheet, defines every name for the whole page. */
 export function requireNames(theme: string): void {
+  if (!theme) throw new Error("the site gives no theme: the text of its stylesheet");
   const defined = rootOf(theme);
   const missing = [...BASE_NAMES, ...HOME_NAMES].filter((name) => !defined.has(name));
   if (missing.length > 0) throw new Error(`the theme does not define ${missing.join(", ")}`);
@@ -42,9 +42,11 @@ export const HOME_ID = "hero";
  * is not the home page the way to it, `data-home` on the body.
  */
 export function requireHtml(html: string, isHome: boolean): void {
+  // What stands in a comment is not on the page.
+  const read = html.replace(/<!--[\s\S]*?-->/g, "");
   const ids = isHome ? [...PAGE_IDS, HOME_ID] : PAGE_IDS;
-  const missing: string[] = ids.filter((id) => !new RegExp(`\\sid="${id}"`).test(html));
-  if (!/<a\b[^>]*\sclass="(?:[^"]*\s)?brand(?:\s[^"]*)?"/.test(html)) missing.push("a.brand");
-  if (!isHome && !/<body\b[^>]*\sdata-home=/.test(html)) missing.push("data-home");
+  const missing: string[] = ids.filter((id) => !new RegExp(`\\sid="${id}"`).test(read));
+  if (!/<a\b[^>]*\sclass="(?:[^"]*\s)?brand(?:\s[^"]*)?"/.test(read)) missing.push("a.brand");
+  if (!isHome && !/<body\b[^>]*\sdata-home=/.test(read)) missing.push("data-home");
   if (missing.length > 0) throw new Error(`the page holds no ${missing.join(", ")}`);
 }

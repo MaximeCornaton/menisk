@@ -1,7 +1,20 @@
 import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
-/** A change of address inside a page keeps its query. */
-export const withQuery = (path: string) => `${path}${location.search}`;
+/** The address of `path` as this page was asked: with its query, which a change of address inside the page keeps. */
+export const addressHere = (path: string) => `${path}${location.search}`;
+
+/**
+ * The one change of address inside a page, as a new entry of the history ("push") or in place of the current one
+ * ("replace"). The query stays, and the caller says which hash the new address has.
+ */
+export function moveTo(how: "push" | "replace", path: string, hash: string): void {
+  // The icon is read again after a change of address: its relative way is made whole while it still leads there.
+  for (const icon of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'))
+    icon.setAttribute("href", icon.href);
+  const address = `${addressHere(path)}${hash}`;
+  if (how === "push") history.pushState(null, "", address);
+  else history.replaceState(history.state, "", address);
+}
 
 /** An element that the HTML of the page promises. */
 export function find(id: string): HTMLElement {
@@ -46,25 +59,28 @@ export function offer(
   box: HTMLElement,
   labels: readonly string[],
   chosen: number,
-  then: (index: number) => void,
+  choose: (index: number) => void,
   around: (apply: () => void, button: HTMLElement) => void = (apply) => apply(),
 ): void {
-  const choose = (index: number) => {
+  const mark = (index: number) => {
     buttons.forEach((button, each) => {
       button.setAttribute("aria-pressed", String(each === index));
     });
-    then(index);
   };
   const buttons = labels.map((label, index) => {
     const button = make("button", label);
     button.setAttribute("type", "button");
-    button.addEventListener("click", () => around(() => choose(index), button));
+    const press = () => {
+      mark(index);
+      choose(index);
+    };
+    button.addEventListener("click", () => around(press, button));
     return button;
   });
   // The buttons are made again as the page is drawn again: the one chosen takes the focus that was among them.
   const focused = box.contains(document.activeElement);
   box.replaceChildren(...buttons);
-  choose(chosen);
+  mark(chosen);
   if (focused) buttons[chosen]?.focus({ preventScroll: true });
 }
 

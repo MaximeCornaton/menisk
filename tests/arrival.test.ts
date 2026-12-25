@@ -11,32 +11,9 @@ import { set } from "../site/kit/svg.ts";
 import { type Beam, weigh, weighingOf } from "../site/sections/balance.ts";
 import { AMOUNTS, climb, ON_THE_REEL, type Pace } from "../site/sections/climb.ts";
 import { SECOND } from "../src/domain/units.ts";
+import { installWish, wish } from "./wish.ts";
 
-/** The reader's wish for less movement, as the browser tells it: it can change while the page is open. It counts the
-    reads of `matches` made outside the report of a change, the reads that can take a change from Chrome. */
-class Wish extends EventTarget implements MediaQueryList {
-  #matches = false;
-  #reporting = false;
-  readsBetweenChanges = 0;
-  readonly media = "(prefers-reduced-motion: reduce)";
-  onchange = null;
-  get matches(): boolean {
-    if (!this.#reporting) this.readsBetweenChanges++;
-    return this.#matches;
-  }
-  addListener(): void {}
-  removeListener(): void {}
-  turn(on: boolean): void {
-    this.#matches = on;
-    this.#reporting = true;
-    this.dispatchEvent(new Event("change"));
-    this.#reporting = false;
-  }
-}
-const wish = new Wish();
-const before = globalThis.matchMedia;
-Object.assign(globalThis, { matchMedia: () => wish });
-afterAll(() => Object.assign(globalThis, { matchMedia: before }));
+installWish();
 beforeEach(() => {
   wish.turn(false);
 });

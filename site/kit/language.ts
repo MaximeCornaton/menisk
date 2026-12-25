@@ -1,6 +1,6 @@
 // The language of a site is said by its address: a folder named after it in front of the pages (/fr/docs/), so that a
 // link is shared in one language. The build of the site writes those folders (head.ts) and its pages read them.
-import { withQuery } from "./dom.ts";
+import { moveTo } from "./dom.ts";
 import type { Store } from "./kept.ts";
 
 /** The folder of a language in front of a page; nothing for a page that stands in no language folder. */
@@ -42,11 +42,7 @@ export function languagesOf<Language extends string>(site: Spoken<Language>) {
   function settle(language: Language): void {
     store.keep("language", language);
     const path = addressIn(location.pathname, language);
-    if (path === location.pathname) return;
-    // The icon is read again after a change of address: its relative way is made whole while it still leads there.
-    for (const icon of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'))
-      icon.setAttribute("href", icon.href);
-    history.replaceState(history.state, "", withQuery(path) + location.hash);
+    if (path !== location.pathname) moveTo("replace", path, location.hash);
   }
 
   /** The language a page opens in: the one its address asks for, else the reader's choice, else the browser's. */

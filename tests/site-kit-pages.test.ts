@@ -3,15 +3,19 @@ import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { rulesOf } from "../site/kit/css.ts";
-import { make, offer } from "../site/kit/dom.ts";
+import { make, moveTo, offer } from "../site/kit/dom.ts";
+import { offerLanguages, offerLights } from "../site/kit/footer.ts";
 import { heads, paperOf } from "../site/kit/head.ts";
+import { showHeader } from "../site/kit/header.ts";
 import { heroSequence, wordByWord } from "../site/kit/hero.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
-import { lightsIn } from "../site/kit/light.ts";
+import { type Light, lightsIn } from "../site/kit/light.ts";
 import { BASE_NAMES, HOME_NAMES, requireHtml } from "../site/kit/names.ts";
+import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { addressIn, first, settle } from "../site/language.ts";
+import { installWish, wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
 
@@ -23,6 +27,7 @@ class FakeElement {
   readonly style = { setProperty: () => {} };
   readonly classList = { add: () => {}, toggle: () => {} };
   private readonly heard: ((event: { target: FakeElement }) => void)[] = [];
+  onclick: ((event: { preventDefault: () => void }) => void) | undefined;
   private text = "";
   constructor(readonly tag: string) {}
   get textContent(): string {
@@ -41,6 +46,9 @@ class FakeElement {
       else this.text += node;
     }
   }
+  querySelectorAll(): FakeElement[] {
+    return [];
+  }
   replaceChildren(...nodes: FakeElement[]): void {
     this.children.splice(0, this.children.length, ...nodes);
   }
@@ -56,6 +64,9 @@ class FakeElement {
   click(): void {
     for (const listener of this.heard) listener({ target: this });
   }
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return { left: 0, top: 0, width: 0, height: 0 };
+  }
   contains(other: unknown): boolean {
     return this === other || this.children.some((one) => one.contains(other));
   }
@@ -65,8 +76,22 @@ class FakeElement {
 }
 
 const icon = new FakeElement("link");
+const brand = new FakeElement("a");
+/** The elements of the page that have an id, made as they are asked for. */
+const byId = new Map<string, FakeElement>();
+const elementOf = (id: string): FakeElement => {
+  const element = byId.get(id) ?? new FakeElement("div");
+  byId.set(id, element);
+  return element;
+};
 /** What the fake browser was asked to do, and what holds the focus. */
 const replaced: string[] = [];
+const pushed: string[] = [];
+/** The way to the icon at each change of address: it is read again then. */
+const iconAtChange: (string | null)[] = [];
+/** The marks of the page while each change of view was made, and the end of each, in the test's hands. */
+const moving: Record<string, string>[] = [];
+const moves: (() => void)[] = [];
 const copied: string[] = [];
 let focused: FakeElement | undefined;
 const page = {
@@ -77,14 +102,33 @@ const page = {
       return focused;
     },
     documentElement: new FakeElement("html"),
+    body: new FakeElement("body"),
+    getElementById: elementOf,
+    startViewTransition: (update: () => void) => {
+      moving.push({ ...page.document.documentElement.dataset });
+      update();
+      const { promise, resolve } = Promise.withResolvers<void>();
+      moves.push(resolve);
+      return { finished: promise };
+    },
     createElement: (tag: string) => new FakeElement(tag),
     createTextNode: (text: string) =>
       Object.assign(new FakeElement("#text"), { textContent: text }),
-    querySelectorAll: () => [icon],
+    querySelectorAll: (selector: string) =>
+      selector === "a.brand" ? [brand] : selector === 'link[rel="icon"]' ? [icon] : [],
   },
 };
 const location = () => new URL(page.address);
+const moved = (to: string[], address: string) => {
+  iconAtChange.push(icon.getAttribute("href"));
+  to.push(address);
+  page.address = new URL(address, page.address).href;
+};
 const browser: Record<string, unknown> = {
+  scrollY: 0,
+  innerWidth: 1440,
+  innerHeight: 900,
+  scrollTo: () => {},
   document: page.document,
   location: {
     get pathname() {
@@ -99,10 +143,8 @@ const browser: Record<string, unknown> = {
   },
   history: {
     state: null,
-    replaceState: (_: unknown, __: string, address: string) => {
-      replaced.push(address);
-      page.address = new URL(address, page.address).href;
-    },
+    replaceState: (_: unknown, __: string, address: string) => moved(replaced, address),
+    pushState: (_: unknown, __: string, address: string) => moved(pushed, address),
   },
   localStorage: {
     getItem: (key: string) => page.stored.get(key) ?? null,
@@ -116,6 +158,7 @@ const browser: Record<string, unknown> = {
 const before = new Map(
   Object.keys(browser).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
 );
+installWish();
 for (const [name, value] of Object.entries(browser))
   Object.defineProperty(globalThis, name, { value, configurable: true });
 afterAll(() => {
@@ -126,7 +169,12 @@ afterAll(() => {
 beforeEach(() => {
   page.address = "https://example.org/menisk/";
   page.stored.clear();
-  replaced.length = 0;
+  for (const list of [replaced, pushed, iconAtChange, moving, moves]) list.length = 0;
+  for (const element of [page.document.documentElement, page.document.body])
+    for (const name of Object.keys(element.dataset)) delete element.dataset[name];
+  byId.clear();
+  icon.setAttribute("href", "./favicon.svg");
+  wish.turn(false);
   copied.length = 0;
   focused = undefined;
 });
@@ -136,7 +184,7 @@ const textsOf = (element: Element) => Array.from(element.children, (one) => one.
 describe("what the reader chose", () => {
   // A change of these names loses every reader's choice.
   test("is kept under the names Menisk's readers already have", () => {
-    lightsIn(STORE).shine("night");
+    lightsIn(STORE).choose("night");
     settle("fr");
     expect([...page.stored]).toEqual([
       ["menisk-light", "night"],
@@ -149,9 +197,27 @@ describe("what the reader chose", () => {
   test("the light is written on the page and read back, the system's until one is chosen", () => {
     const lights = lightsIn(STORE);
     expect(lights.lightNow()).toBe("system");
-    lights.shine("day");
+    lights.shine("night");
+    expect(document.documentElement.dataset.light).toBe("night");
+    expect(lights.lightNow()).toBe("system");
+    lights.choose("day");
     expect(document.documentElement.dataset.light).toBe("day");
     expect(lights.lightNow()).toBe("day");
+  });
+
+  const press = (id: string, at: number) => elementOf(id).children[at]?.click();
+  const lightNames: Record<Light, string> = { system: "s", day: "d", night: "n" };
+
+  test("a first visit keeps nothing, and a press keeps what was pressed", () => {
+    const lights = lightsIn(STORE);
+    lights.shine(lights.lightNow());
+    offerLights(lights, lightNames);
+    offerLanguages(["en", "fr"], { en: "English", fr: "Français" }, first(), settle);
+    expect([...page.stored]).toEqual([]);
+    press("lights", 1);
+    expect([...page.stored]).toEqual([["menisk-light", "day"]]);
+    press("languages", 1);
+    expect(page.stored.get("menisk-language")).toBe("fr");
   });
 
   test("a page opens in the language of its address, then the one kept, then the browser's", () => {
@@ -174,13 +240,78 @@ describe("what the reader chose", () => {
 
   test("a change of language keeps the query and the hash, and the way to the icon", () => {
     page.address = "https://example.org/menisk/?from=a#install";
-    icon.setAttribute("href", "./favicon.svg");
     settle("fr");
     expect(replaced).toEqual(["/menisk/fr/?from=a#install"]);
     expect(icon.getAttribute("href")).toBe("https://example.org/menisk/favicon.svg");
     settle("fr");
     expect(replaced).toHaveLength(1);
     expect(addressIn("/menisk/fr/", "en")).toBe("/menisk/en/");
+  });
+});
+
+describe("a change of address inside a page", () => {
+  test("keeps the query, says its hash, and makes the way to the icon whole first", () => {
+    page.address = "https://example.org/menisk/docs/?from=a#usage";
+    moveTo("push", "../docs/architecture/", "");
+    expect(pushed).toEqual(["../docs/architecture/?from=a"]);
+    expect(replaced).toEqual([]);
+    expect(iconAtChange).toEqual(["https://example.org/menisk/docs/favicon.svg"]);
+    moveTo("replace", "/menisk/", "#how");
+    expect(replaced).toEqual(["/menisk/?from=a#how"]);
+  });
+
+  test("the header takes #hero off the address and keeps the query, for the brand too", () => {
+    page.address = "https://example.org/menisk/?from=a#hero";
+    showHeader({});
+    expect(replaced).toEqual(["/menisk/?from=a"]);
+    expect(brand.getAttribute("href")).toBe("/menisk/?from=a");
+    brand.onclick?.({ preventDefault: () => {} });
+    expect(replaced).toEqual(["/menisk/?from=a", "/menisk/?from=a"]);
+  });
+});
+
+describe("a change of view", () => {
+  const marks = () => ({ ...page.document.documentElement.dataset });
+
+  test("marks the page with its kind and its way while it moves, and no longer", async () => {
+    const turn = changer<"doc">();
+    for (const direction of ["back", "forward"] as const) {
+      let made = false;
+      const over = turn(
+        "doc",
+        () => {
+          made = true;
+        },
+        { direction },
+      );
+      expect(made).toBe(true);
+      expect(moving.at(-1)).toEqual({ change: "doc", direction });
+      expect(marks()).toEqual({ change: "doc", direction });
+      moves.at(-1)?.();
+      await over;
+      expect(marks()).toEqual({});
+    }
+  });
+
+  test("a change made while another moves keeps its own marks", async () => {
+    const earlier = change("theme", () => {});
+    const later = change("page", () => {}, { direction: "back" });
+    moves[0]?.();
+    await earlier;
+    expect(marks()).toEqual({ change: "page", direction: "back" });
+    moves[1]?.();
+    await later;
+    expect(marks()).toEqual({});
+  });
+
+  test("is made at once for a language, and for who asks for less movement", async () => {
+    let made = 0;
+    await change("language", () => void made++);
+    wish.turn(true);
+    await change("theme", () => void made++);
+    expect(made).toBe(2);
+    expect(moving).toEqual([]);
+    expect(marks()).toEqual({});
   });
 });
 
@@ -295,6 +426,7 @@ describe("the pages of a site", () => {
     expect(html).toContain('content="#fff" media="(prefers-color-scheme: light)"');
     expect(html).toContain('content="oklch(0.19 0.045 250)" media="(prefers-color-scheme: dark)"');
     expect(() => heads({ ...facts, theme: theme.replace("--paper: 1px;", "") })).toThrow("--paper");
+    expect(() => heads({ ...facts, theme: "" })).toThrow("no theme");
   });
 
   test("refuses a page that does not hold what the kit reaches for", () => {
@@ -306,6 +438,9 @@ describe("the pages of a site", () => {
     expect(() => requireHtml(home.replace('class="brand"', 'class="brandy"'), true)).toThrow(
       "a.brand",
     );
+    expect(() =>
+      requireHtml(home.replace('<p id="nav"></p>', '<!-- <p id="nav">\n</p> -->'), true),
+    ).toThrow("nav");
   });
 
   test("reads a pair of colours, after statements and through var()", () => {

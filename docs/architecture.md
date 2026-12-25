@@ -847,6 +847,10 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   the kit that leaves its folder, a mention of Menisk, and a name that the list and the kit do not agree on
   (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one list of all the others,
   so that the build makes one sheet.
+- A change of address inside a page is `moveTo` (`site/kit/dom.ts`) alone, which keeps the query, takes the hash its
+  caller gives and makes the way to the icon whole before the address moves; going back or forward draws the page in the
+  language of the address. Showing a light and choosing one are two acts, and only a choice is kept: a first visit
+  stores nothing.
 - Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances
   that pages share: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its
   own drawings. A colour with two
