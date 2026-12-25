@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
+import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { isObject, parseJson } from "../../src/domain/json.ts";
 import { bashCall, jsonAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
-import { Stranger, SYSTEM_PATH } from "./stranger.ts";
+import { Stranger } from "./stranger.ts";
 
 let stranger: Stranger;
 let root: string;

@@ -4,9 +4,9 @@
 // site/text/docs/.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { version } from "../package.json";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
+import shown from "./build/shown.ts";
 import { licenceFiles } from "./kit/fonts.ts";
 
 const OUT = join(import.meta.dir, "dist");
@@ -15,11 +15,7 @@ const built = await Bun.build({
   entrypoints: ["index.html", "404.html", "docs.html"].map((name) => join(import.meta.dir, name)),
   outdir: OUT,
   minify: true,
-  plugins: [frame],
-  // The version the site shows is the one of the program.
-  define: {
-    MENISK_VERSION: JSON.stringify(version),
-  },
+  plugins: [frame, shown],
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);

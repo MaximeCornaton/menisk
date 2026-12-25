@@ -122,16 +122,18 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       {
         label: "Memory",
         text:
-          total.under === 0
-            ? ["no run was seen above the estimate"]
-            : [
-                v.percent(total.under, total.runs),
-                " of runs were seen above the estimate (",
-                v.count(total.under),
-                " of ",
-                v.count(total.runs),
-                ")",
-              ],
+          total.peak.median === null
+            ? ["no run was measured"]
+            : total.under === 0
+              ? ["no run was seen above the estimate"]
+              : [
+                  v.percent(total.under, total.runs),
+                  " of runs were seen above the estimate (",
+                  v.count(total.under),
+                  " of ",
+                  v.count(total.runs),
+                  ")",
+                ],
       },
     ]),
     b.section("By lane"),
