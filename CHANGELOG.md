@@ -5,7 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - Runs that show nothing (failed, or not told in full) no longer push out the 3 passes that let a command be priced by what it was seen to need: ten of them in a row used to bring it back to its rule, or to the default.
-- At a terminal, `menisk status`, with `--live` too, says what `+` and `?` mean when they are on the screen, as it did for `~`. A sign in a column the window is too narrow for is not explained.
+- At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`, and `--live` says it of `+`. A sign in a column the window is too narrow for is not explained.
 - A job of which only part of the memory is told, less than would show as more than 0.0 GB, now counts as one with no figure: `menisk status` no longer reads `? used` with no `unknown` beside it, and `status --json` gives `null` for its `used`.
 - `menisk history` shows `-` where no run had a memory measure, not `0.0GB`, and `--json` gives `null` there.
 - `menisk status` on a machine short of memory no longer says `up to 5 at once` for large jobs that run one at a time, and `menisk history` no longer says that no run was seen above the estimate when none was measured.

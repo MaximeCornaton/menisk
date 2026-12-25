@@ -317,7 +317,7 @@ describe("the runs of commands of one kind", () => {
     ]);
   });
 
-  test("only the last runs of the kind are read, and none is forgotten for it", () => {
+  test("of a kind, the runs that are remembered are read, and none is forgotten for it", () => {
     for (let peak = 1; peak <= 12; peak++)
       inAct(store, () => store.saveRun(lint(`${peak}.ts`), { peak, showsNeed: true }));
     const { alike } = inAct(store, () => store.past(lintText("new.ts")));

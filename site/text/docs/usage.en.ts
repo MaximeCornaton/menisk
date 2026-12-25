@@ -596,7 +596,7 @@ export const usage: Doc = {
             },
             {
               term: "Clock set back",
-              text: "On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own.",
+              text: "On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own, and can be stopped when the abandoned job is swept.",
             },
             {
               term: "A command that shrank",

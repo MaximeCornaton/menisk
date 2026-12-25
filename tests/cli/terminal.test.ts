@@ -236,6 +236,11 @@ test.each<[string, number | null, boolean, boolean, number, string[]]>([
   },
 );
 
+test("a value that there is none of is not explained as one the system does not tell", () => {
+  const doc = [b.facts([{ label: "Peak", text: [v.none()] }]), b.signs()];
+  expect(atTerminal(doc, { plain: true })).not.toContain(UNTOLD);
+});
+
 test("a key that leaves out what is in use leaves out the meaning of its sign", () => {
   const doc = [
     b.bar(
