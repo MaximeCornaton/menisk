@@ -13,8 +13,8 @@ const PIPE: Surroundings = {
 };
 
 /** What an agent reads of a command that gave this: the pipe renderer. */
-export const piped = (given: Report | Doc): string =>
-  terminalOf(PIPE).render("doc" in given ? given.doc : given);
+export const piped = (given: Report | Doc, { home = PIPE.home } = {}): string =>
+  terminalOf({ ...PIPE, home }).render("doc" in given ? given.doc : given);
 
 /** What a person reads at a terminal of this width. */
 export const atTerminal = (

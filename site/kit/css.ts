@@ -27,6 +27,22 @@ export function rulesOf(
   return rules;
 }
 
+/** The selectors of a list: a comma parts them where no parenthesis is open. */
+export function selectorsOf(list: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  let depth = 0;
+  for (const char of list) {
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    if (char === "," && depth === 0) {
+      parts.push(part.trim());
+      part = "";
+    } else part += char;
+  }
+  return [...parts, part.trim()];
+}
+
 /** What the `:root` rules of a stylesheet that stand in no at-rule give each custom property: the names of a page. */
 export const rootOf = (css: string): Map<string, string> =>
   new Map(

@@ -17,19 +17,26 @@ import { UsageError } from "./usage-error.ts";
 
 const SPLIT_NAMES = Object.keys(SPLITS);
 
+/** What each option is worth when it is not given. */
+export const TOKENS_DEFAULTS = { days: 7, split: "session", top: 10 } as const satisfies {
+  days: number;
+  split: Split;
+  top: number;
+};
+
 export const TOKENS_HELP: HelpEntry = {
   name: "tokens",
   about: "What Claude Code consumed on this machine, in dollars at API prices.",
-  options: `--days 7  --by ${SPLIT_NAMES.join("|")}  --top 10  --json`,
+  options: `--days ${TOKENS_DEFAULTS.days}  --by ${SPLIT_NAMES.join("|")}  --top ${TOKENS_DEFAULTS.top}  --json`,
 };
 
 export async function tokens(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
     options: {
-      days: { type: "string", default: "7" },
-      by: { type: "string", default: "session" },
-      top: { type: "string", default: "10" },
+      days: { type: "string", default: String(TOKENS_DEFAULTS.days) },
+      by: { type: "string", default: TOKENS_DEFAULTS.split },
+      top: { type: "string", default: String(TOKENS_DEFAULTS.top) },
       json: { type: "boolean", default: false },
     },
   });

@@ -121,4 +121,5 @@ export const COMMANDS: Record<string, Entry> = {
   "--version": entry.run(async () => printed((await import("./version.ts")).programVersion)),
   help,
   "--help": help,
+  "-h": help,
 };

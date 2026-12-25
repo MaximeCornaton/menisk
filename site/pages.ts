@@ -22,7 +22,7 @@ export const SITE_PAGES = pagesOf<Kind, Language>({
   },
 });
 
-export const { pageOf, isWritten } = SITE_PAGES;
+export const { pageOf } = SITE_PAGES;
 
 /** The pages written in blocks. */
 export const PAGES: readonly Page[] = SITE_PAGES.names.filter(

@@ -32,9 +32,10 @@ describe("the pages of a site", () => {
     expect(pages.names).toEqual(["home", "guide", "inside", "notice"]);
     expect(pages.home).toBe("home");
     expect(
-      ["/x/docs/", "/x/docs/inside", "/x/docs/inside/index.html", "/x/"].map(pages.pageOf),
-    ).toEqual(["guide", "inside", "inside", undefined]);
-    expect([pages.isWritten("/x/docs/"), pages.isWritten("/x/fr/")]).toEqual([true, false]);
+      ["/x/docs/", "/x/docs/inside", "/x/docs/inside/index.html", "/x/", "/x/fr/"].map(
+        pages.pageOf,
+      ),
+    ).toEqual(["guide", "inside", "inside", undefined, undefined]);
     // A folder that bears the name of a page stands above the site: the way to the site keeps it.
     expect(pages.addressIn("/docs/site/docs/inside/", "fr")).toBe("/docs/site/fr/docs/inside/");
     expect(pages.read("/docs/site/docs/").root).toBe("/docs/site/");
