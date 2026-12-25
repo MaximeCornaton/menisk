@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
@@ -13,7 +14,6 @@ import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
-import { SYSTEM_PATH } from "./stranger.ts";
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
@@ -60,7 +60,7 @@ describe("a person line is never wider than the window", () => {
   test("what is reserved, its limit and what is used stay on one line at 80 columns", () => {
     const shown = atTerminal(BUSY_STATUS, { columns: 80, plain: true });
     expect(lines(shown)).toContain(
-      "Large jobs  1 of 2 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
+      "Large jobs  1 of 1 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
     );
   });
 
@@ -280,6 +280,8 @@ test("a run that had no measure reads no memory in the history, never 0", () => 
   const shown = piped(historyDoc(unmeasured, 1));
   expect(shown).toContain("tests\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
   expect(shown).not.toContain("GB");
+  expect(shown).toContain("no run was measured");
+  expect(shown).not.toContain("above the estimate (");
 });
 
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
@@ -301,6 +303,28 @@ test("an idle small lane says the count and the memory the machine gives it", ()
   expect(lane(16)).toContain("Small jobs: up to 4 at once, 3.0GB together");
 });
 
+test.each([
+  ["warning", 10, 1],
+  ["critical", 1, 1],
+] as const)("with %s pressure, a lane says the jobs it takes now", (pressure, small, large) => {
+  const capacity = capacityOf({ memory: 16, cores: 10 });
+  const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
+  const shown = piped(statusDoc({ ...idle, capacity, pressure }, names));
+  expect(shown).toContain(`Small jobs: up to ${small} at once`);
+  expect(shown).toContain(`Large jobs: up to ${large} at once`);
+});
+
+test("jobs that started before the machine ran short are counted beside what it takes now", () => {
+  const twice = {
+    ...busy,
+    pressure: "warning" as const,
+    lanes: busy.lanes.map((lane) => ({ ...lane, running: [...lane.running, ...lane.running] })),
+  };
+  const shown = piped(statusDoc(twice, names));
+  expect(shown).toContain("Large jobs: 2 running, 1 at once now");
+  expect(shown).not.toContain("2 of 1");
+});
+
 describe("--json is for the commands that have data", () => {
   const run = async (...args: string[]) => {
     const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
@@ -309,7 +333,8 @@ describe("--json is for the commands that have data", () => {
       stderr: "pipe",
     });
     const [output, code] = [await new Response(child.stdout).text(), await child.exited];
-    return { output, code };
+    const errors = await new Response(child.stderr).text();
+    return { output, errors, code };
   };
   test("--version, help and an unknown command print their text", async () => {
     expect((await run("--version", "--json")).output.trim()).not.toBe("null");
@@ -317,6 +342,7 @@ describe("--json is for the commands that have data", () => {
     const unknown = await run("nope", "--json");
     expect(unknown.code).toBe(2);
     expect(unknown.output).not.toContain("null");
+    expect(unknown.errors).toBe("menisk: unknown command nope\n");
   });
 });
 

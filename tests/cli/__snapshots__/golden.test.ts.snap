@@ -4,7 +4,7 @@ exports[`what each command says, in every way it is shown status, busy, pipe 1`]
 "1 running, 2 waiting.
 The machine is short of memory: large jobs run one at a time.
 Small jobs: up to 4 at once, 3.0GB together
-Large jobs: 1 of 2 running, 2 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
+Large jobs: 1 of 1 running, 2 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
 state	time	memory	project	session	command
 running	12m05s	3.7GB	/Users/ana/DEV/shop	48213	bunx tsc --noEmit -p tsconfig.build.json
 waiting#1	4m12s	~4.0GB	/Users/ana/DEV/api	51907	bun test tests/checkout/refund-flow.test.ts tests/checkout
@@ -17,7 +17,7 @@ exports[`what each command says, in every way it is shown status, busy, 76 colum
 
 \x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
-\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 of 2 running, 2 waiting, \x1B[22m\x1B[2m4.0 GB\x1B[22m\x1B[2m reserved of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, \x1B[22m\x1B[2m3.7 GB\x1B[22m
+\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 of 1 running, 2 waiting, \x1B[22m\x1B[2m4.0 GB\x1B[22m\x1B[2m reserved of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, \x1B[22m\x1B[2m3.7 GB\x1B[22m
   \x1B[2mused\x1B[22m
   \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mCOMMAND\x1B[22m
   \x1B[32mrunning\x1B[39m     12m 05s   3.7 GB  DEV/shop    bunx tsc --noEmit …ig.build.json
@@ -33,7 +33,7 @@ exports[`what each command says, in every way it is shown status, busy, 100 colu
 
 \x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
-\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 of 2 running, 2 waiting, \x1B[22m\x1B[2m4.0 GB\x1B[22m\x1B[2m reserved of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used\x1B[22m
+\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 of 1 running, 2 waiting, \x1B[22m\x1B[2m4.0 GB\x1B[22m\x1B[2m reserved of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used\x1B[22m
   \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mSESSION\x1B[22m           \x1B[2mCOMMAND\x1B[22m
   \x1B[32mrunning\x1B[39m     12m 05s   3.7 GB  DEV/shop    payment refactor  bunx tsc --noEmit -p …onfig.build.json
   waiting 1    4m 12s  \x1B[2m~4.0 GB\x1B[22m  api         \x1B[2mpid 51907\x1B[22m         bun test tests/checko…s tests/checkout
@@ -48,7 +48,7 @@ The machine is short of memory: large jobs run one at a time.
 
 Small jobs  up to 4 at once, 3.0 GB together
 
-Large jobs  1 of 2 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
+Large jobs  1 of 1 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
   STATE          TIME   MEMORY  PROJECT     SESSION           COMMAND
   running     12m 05s   3.7 GB  DEV/shop    payment refactor  bunx tsc --noEmit -p …onfig.build.json
   waiting 1    4m 12s  ~4.0 GB  api         pid 51907         bun test tests/checko…s tests/checkout
@@ -366,7 +366,7 @@ By session
 exports[`what each command says, in every way it is shown help, pipe 1`] = `
 "menisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.
 Look
-status: What runs and what waits, in the order it will be served, printed once. --live is for a person at a terminal, not for an agent: it opens a screen by session that stays up until q is pressed. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
+status: What runs and what waits, in the order it will be served, printed once.
   --json  --live
 history: What the queue did: how many commands, how long they waited (awake time), whether runs were seen above their estimates.
   --days 1  --json
@@ -392,11 +392,7 @@ exports[`what each command says, in every way it is shown help, 76 columns 1`] =
 
 \x1B[1mLook\x1B[22m
   \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served,
-             printed once. --live is for a person at a terminal, not for an
-             agent: it opens a screen by session that stays up until q is
-             pressed. At a terminal, once a day, it also asks which version
-             is the latest and says so when yours is older
-             (MENISK_NO_UPDATE_CHECK=1 turns that off).
+             printed once.
              \x1B[2m--json  --live\x1B[22m
   \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited
              (awake time), whether runs were seen above their estimates.
@@ -438,10 +434,7 @@ exports[`what each command says, in every way it is shown help, 100 columns 1`] 
 "\x1B[1mmenisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
 
 \x1B[1mLook\x1B[22m
-  \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served, printed once. --live is for a
-             person at a terminal, not for an agent: it opens a screen by session that stays up
-             until q is pressed. At a terminal, once a day, it also asks which version is the latest
-             and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
+  \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served, printed once.
              \x1B[2m--json  --live\x1B[22m
   \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited (awake time), whether runs
              were seen above their estimates.
@@ -478,10 +471,7 @@ exports[`what each command says, in every way it is shown help, 100 columns, NO_
 "menisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.
 
 Look
-  status     What runs and what waits, in the order it will be served, printed once. --live is for a
-             person at a terminal, not for an agent: it opens a screen by session that stays up
-             until q is pressed. At a terminal, once a day, it also asks which version is the latest
-             and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
+  status     What runs and what waits, in the order it will be served, printed once.
              --json  --live
   history    What the queue did: how many commands, how long they waited (awake time), whether runs
              were seen above their estimates.

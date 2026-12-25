@@ -164,6 +164,17 @@ export function pressureReason(pressure: Pressure): WaitReason | undefined {
   return pressure === "warning" ? SHORT_OF_MEMORY : undefined;
 }
 
+/** Why the pressure of the machine leaves a lane one job only, none when the lane takes what its capacity says. */
+function holdOf(lane: Lane, pressure: Pressure): WaitReason | undefined {
+  const reason = pressureReason(pressure);
+  return reason === SHORT_OF_MEMORY && lane === "small" ? undefined : reason;
+}
+
+/** How many jobs a lane runs at once now. Out of memory, that one is of the whole queue (`refusal`). */
+export function jobsAtOnce(lane: Lane, { capacity, pressure }: Machine): number {
+  return holdOf(lane, pressure) ? 1 : capacity[lane].jobs;
+}
+
 /** A job its lane does not start for its own reason. */
 export interface Refused {
   kind: "refused";
@@ -272,16 +283,14 @@ export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
  * Whether a job may start beside `taken`, what runs and what starts before it: why not, or undefined. Alone in
  * its lane a job always starts, so one that needs more than the budget would not wait for ever.
  */
-export function refusal(
-  job: Job,
-  taken: readonly Job[],
-  { capacity, pressure }: Machine,
-): WaitReason | undefined {
-  if (pressure === "critical") return taken.length > 0 ? OUT_OF_MEMORY : undefined;
-  const { memory, jobs } = capacity[job.lane];
-  const beside = inLane(taken, job.lane);
+export function refusal(job: Job, taken: readonly Job[], machine: Machine): WaitReason | undefined {
+  // Out of memory, no lane has a place beside a job of the other.
+  const beside = machine.pressure === "critical" ? taken : inLane(taken, job.lane);
   if (beside.length === 0) return undefined;
-  if (job.lane === "large" && pressure !== "normal") return SHORT_OF_MEMORY;
+  const held = holdOf(job.lane, machine.pressure);
+  if (held) return held;
+  const { memory } = machine.capacity[job.lane];
+  const jobs = jobsAtOnce(job.lane, machine);
   // Alone in its lane a job always fits, whatever it needs: so one that needs more than the lane holds is not
   // short of a figure, it is waiting for the lane to be empty (or for the job that needs it to end).
   if (job.cost > memory) return { why: "alone", big: "itself" };

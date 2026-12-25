@@ -1,3 +1,4 @@
+import shown from "program:shown";
 import { inOrder } from "../../src/domain/queue.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
@@ -108,6 +109,8 @@ function refresh(): void {
       agents
         .filter(({ state }) => state !== "thinking")
         .sort((a, b) => placeOf(a) - placeOf(b) || a.job.id - b.job.id),
+      agents,
+      placeOf,
       words,
     ),
   );
@@ -172,21 +175,39 @@ function agentWindow(
   return window;
 }
 
-/** What `menisk status` prints. */
-function queueWindow(agents: Agent[], words: Words): HTMLElement {
+/**
+ * The window of `menisk status`. Only the names of its columns, and which of them a narrow window does without, come
+ * from the program: its title line, the state words, the times and the memory are drawn here by hand.
+ */
+function queueWindow(
+  agents: Agent[],
+  everyone: readonly Agent[],
+  placeOf: (agent: Agent) => number,
+  words: Words,
+): HTMLElement {
   const { jobs, memory } = simulation.capacity.large;
-  const head = make(
-    "tr",
-    ...["", "RAN", "WAITED", "NEEDS", "COMMAND"].map((name) => make("th", name)),
-  );
-  const rows = agents.map(({ state, since, waited, job, folder }) => {
-    const command = make("td", cubeAlone(job.command, 15, false), TYPED[job.command]);
-    command.append(make("span", ` [${folder}]`));
+  const columns = shown.statusColumns;
+  /** A cell of the column at `at`, marked when a narrow window does without it. */
+  const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) =>
+    make(columns[at]?.spare ? `${tag}.spare` : tag, ...content);
+  const head = make("tr", ...columns.map(({ head }, at) => cell("th", at, head)));
+  const rows = agents.map((agent) => {
+    const { state, since, waited, job, folder } = agent;
     const runs = state === "running";
-    const cells = [runs ? "RUN" : "WAIT", runs ? clock(since) : "", clock(waited)];
-    const row = make("tr", ...cells.map((cell) => make("td", cell)));
+    const cells = [
+      runs ? "running" : `waiting ${placeOf(agent)}`,
+      clock(runs ? since : waited),
+      `${runs ? "" : "~"}${job.cost.toFixed(1)} GB`,
+      folder,
+      `${words.how.agent} ${everyone.indexOf(agent) + 1}`,
+    ];
+    const command = [cubeAlone(job.command, 15, false), TYPED[job.command]];
+    const row = make(
+      "tr",
+      ...cells.map((text, at) => cell("td", at, text)),
+      cell("td", cells.length, ...command),
+    );
     row.classList.add(state);
-    row.append(make("td", `${job.cost.toFixed(1)} GB`), command);
     return row;
   });
   const window = terminal(

@@ -11,6 +11,9 @@ Each version has its section; the release of a tag takes its notes from here.
 - At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`, and `--live` says it of `+`. A sign in a column the window is too narrow for is not explained.
 - A job of which only part of the memory is told, less than would show as more than 0.0 GB, now counts as one with no figure: `menisk status` no longer reads `? used` with no `unknown` beside it, and `status --json` gives `null` for its `used`.
 - `menisk history` shows `-` where no run had a memory measure, not `0.0GB`, and `--json` gives `null` there.
+- `menisk status` on a machine short of memory no longer says `up to 5 at once` for large jobs that run one at a time, and `menisk history` no longer says that no run was seen above the estimate when none was measured.
+- A program that is not there, or has no permission to run, is named by Menisk's own sentence, not by `nice`, with the same exit codes.
+- `menisk` followed by a command it does not have says which one before the help, and the help of `status` is one sentence.
 
 ## v0.11.0
 
