@@ -6,7 +6,7 @@ import { framing } from "../site/kit/frame.ts";
 import { heads } from "../site/kit/head.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
-import { DOC_IDS, HOME_ID, PAGE_IDS } from "../site/kit/names.ts";
+import { DOC_IDS, HOME_IDS, PAGE_IDS } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { THEME } from "./kit-site.ts";
@@ -143,7 +143,7 @@ describe("the built pages of a site", () => {
         .map((id) => `<p id="${id}"></p>`)
         .join("")}<footer id="bottom"><frame-bottom></frame-bottom></footer></body></html>`;
     await Bun.write(join(folder, "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-    await Bun.write(join(folder, "index.html"), shell("", [HOME_ID]));
+    await Bun.write(join(folder, "index.html"), shell("", HOME_IDS));
     await Bun.write(
       join(folder, "docs.html"),
       shell(' data-home="%%HOME%%" data-page="%%PAGE%%"', DOC_IDS),

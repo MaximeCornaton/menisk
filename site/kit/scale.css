@@ -71,6 +71,8 @@
   --space-5: 44px;
   --space-6: 72px;
   --space-7: 180px;
+  /* Above each section of a home page */
+  --section-space: var(--space-7);
   /* Between two steps of a way, where its arrow stands */
   --between: 34px;
   --header-height: 72px;
@@ -122,9 +124,11 @@
   --rise-ease: cubic-bezier(0.25, 1.3, 0.5, 1);
   /* How far a word of a title rises as it comes in */
   --word-rise: 0.45em;
-  /* How far it comes from, a block of a section. A section starts to come in when its top is the third above the
-     bottom of the window, a part of the window that any section reaches, however tall */
-  --block-rise: 28px;
+  /* How far a part of a section comes from (coming.ts). It starts when the top of what holds it is this far above the
+     bottom of the window, a part of the window that anything reaches, however tall */
+  --from-below: 56px;
+  --from-side: 110px;
+  --from-above: 130px;
   --comes-in-above: 20%;
   /* A number that turns in its window (reel.ts): a spin that slows down and lands, then each next value one beat
      after the one before */
