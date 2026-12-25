@@ -32,9 +32,10 @@ describe("the pages of a site", () => {
     expect(pages.names).toEqual(["home", "guide", "inside", "notice"]);
     expect(pages.home).toBe("home");
     expect(
-      ["/x/docs/", "/x/docs/inside", "/x/docs/inside/index.html", "/x/"].map(pages.pageOf),
-    ).toEqual(["guide", "inside", "inside", undefined]);
-    expect([pages.isWritten("/x/docs/"), pages.isWritten("/x/fr/")]).toEqual([true, false]);
+      ["/x/docs/", "/x/docs/inside", "/x/docs/inside/index.html", "/x/", "/x/fr/"].map(
+        pages.pageOf,
+      ),
+    ).toEqual(["guide", "inside", "inside", undefined, undefined]);
     // A folder that bears the name of a page stands above the site: the way to the site keeps it.
     expect(pages.addressIn("/docs/site/docs/inside/", "fr")).toBe("/docs/site/fr/docs/inside/");
     expect(pages.read("/docs/site/docs/").root).toBe("/docs/site/");
@@ -139,11 +140,12 @@ describe("the built pages of a site", () => {
 
   beforeAll(async () => {
     const shell = (body: string, ids: readonly string[]) =>
-      `<!doctype html><html lang="en"><head><title>t</title></head><body${body}><header id="top"><frame-top></frame-top></header>${ids
+      `<!doctype html><html lang="en"><head><title>t</title><script type="module" src="./page.ts"></script></head><body${body}><header id="top"><frame-top></frame-top></header>${ids
         .filter((id) => !PAGE_IDS.some((one) => one === id))
         .map((id) => `<p id="${id}"></p>`)
         .join("")}<footer id="bottom"><frame-bottom></frame-bottom></footer></body></html>`;
     await Bun.write(join(folder, "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    await Bun.write(join(folder, "page.ts"), "");
     await Bun.write(join(folder, "index.html"), shell("", HOME_IDS));
     await Bun.write(
       join(folder, "docs.html"),

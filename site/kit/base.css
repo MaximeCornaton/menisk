@@ -541,10 +541,12 @@ html[data-change="theme"] header#top {
   ::view-transition-new(root) {
     animation: page-in var(--page-time) var(--page-ease) both;
   }
-  :root:active-view-transition-type(back)::view-transition-old(root) {
+  /* The home page is the way back from every other, which names the way to it on its body (`data-home`, names.ts). The
+     page that comes in moves both, and says it before any script has run. */
+  :root:where(:has(> body:not([data-home])))::view-transition-old(root) {
     animation-name: page-out-back;
   }
-  :root:active-view-transition-type(back)::view-transition-new(root) {
+  :root:where(:has(> body:not([data-home])))::view-transition-new(root) {
     animation-name: page-in-back;
   }
   @keyframes page-out {

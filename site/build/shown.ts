@@ -12,8 +12,8 @@ import type { Shown } from "../shown.ts";
 
 /** The line of install.sh that says what it placed. */
 const PLACED = /^ *echo "(\$version .*)"$/m;
-/** What says that the program prints more than the page shows. */
-const MORE = "…";
+/** What says, in a sample of the site or of the docs, that the program prints more than is shown. */
+export const MORE = "…";
 /** The path of the module this plugin makes. */
 const SHOWN = /^program:shown$/;
 const NAMESPACE = "program";

@@ -4,7 +4,7 @@ import { ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
-import { DOCS, isDoc, isWritten, PAGES, type Page, pageOf } from "./pages.ts";
+import { DOCS, isDoc, PAGES, type Page, pageOf } from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
@@ -76,7 +76,7 @@ addEventListener("popstate", () => {
 
 shine(lightNow());
 drawCrest();
-carry("docs-crest", isWritten);
+carry("docs-crest");
 draw();
 // What is drawn takes the place of what the HTML held: the section of the address is reached again, before the page is
 // shown.

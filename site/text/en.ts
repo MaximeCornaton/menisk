@@ -93,7 +93,7 @@ export const en = {
   hood: {
     agentTool: "Your coding agent",
     title: "Under the hood.",
-    lead: "Menisk plugs into one line of your coding agent's settings. Here is one command, from your agent to its result.",
+    lead: "Menisk plugs into one line of your coding agent’s settings. Here is one command, from your agent to its result.",
     claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "one program, nothing in the background",
     machine: "Your machine",

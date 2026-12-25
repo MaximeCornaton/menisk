@@ -90,6 +90,9 @@ describe("the home page", () => {
     const [table] = places.get(".over")?.children[0]?.having("rows") ?? [];
     const [head, body] = table?.children ?? [];
     const rows = [...(head?.children ?? []), ...(body?.children ?? [])];
+    expect(head?.children.map((row) => row.children.map((cell) => cell.textContent))).toEqual([
+      statusColumns.map(({ head }) => head),
+    ]);
     const spared = statusColumns.map(({ spare }) => spare);
     for (const row of rows)
       expect(row.children.map((cell) => cell.classes.has("spare"))).toEqual(spared);
@@ -235,7 +238,6 @@ describe("the docs", () => {
     const docs = await open("docs.ts", "/menisk/docs/");
     // As a browser does: the change of view is drawn later, not as it is asked.
     const drawings: (() => void)[] = [];
-    const atOnce = page.document.startViewTransition;
     page.document.startViewTransition = (update) => {
       drawings.push(update);
       return { ready: Promise.resolve(), finished: Promise.resolve() };
@@ -243,7 +245,6 @@ describe("the docs", () => {
     returnTo(docs, "/menisk/docs/architecture/");
     returnTo(docs, "/menisk/docs/");
     for (const draw of drawings) draw();
-    page.document.startViewTransition = atOnce;
     expect(page.document.body.dataset.page).toBe("usage");
   });
 });

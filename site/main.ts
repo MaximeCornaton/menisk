@@ -4,7 +4,6 @@ import { ran } from "./kit/script.ts";
 import { carry } from "./kit/transition.ts";
 import { first, onReturn } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
-import { isWritten } from "./pages.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHero } from "./sections/hero.ts";
 import { showHood } from "./sections/hood.ts";
@@ -27,7 +26,7 @@ function speak(language: Language): void {
 
 shine(lightNow());
 drawSurface();
-carry("scene", isWritten);
+carry("scene");
 speak(first());
 onReturn(speak);
 ran();

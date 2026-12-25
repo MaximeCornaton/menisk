@@ -22,7 +22,7 @@ import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { jobsAtOnce, type Machine } from "../domain/queue.ts";
 import type { HelpEntry } from "./help-entry.ts";
-import { rulesNotice } from "./machine-rules.ts";
+import { rulesFile, rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
@@ -62,12 +62,8 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     // The screen sweeps nothing: it only looks, every second.
     sweep: !(values.live && terminal.interactive),
   });
-  const notice = rulesNotice();
-  const extra: Block[] = [
-    ...(notice ? [notice] : []),
-    ...(person && latest ? [noticeOf(latest)] : []),
-  ];
-  if (!view) return await live(terminal, extra, acts);
+  const pages = statusPages(person ? latest : undefined);
+  if (!view) return await live(terminal, pages, acts);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
     console.error(
@@ -76,11 +72,28 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const json = {
     ...view.status,
-    notice: notice ? terminal.render([notice]) : undefined,
+    notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
-  console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
+  console.log(terminal.print({ doc: pages.printed(view.status, names), json }));
   return "passed";
+}
+
+/**
+ * The whole of what `status` shows, printed or live: the queue, then what a person must know of the rules in `file`
+ * and of a `latest` version.
+ */
+export function statusPages(latest: string | undefined, file = rulesFile()) {
+  const rules = rulesNotice(file);
+  const notices: Block[] = [...(rules ? [rules] : []), ...(latest ? [noticeOf(latest)] : [])];
+  return {
+    rules,
+    printed: (status: QueueStatus, names: ReadonlyMap<number, string>): Doc => [
+      ...statusDoc(status, names),
+      ...notices,
+    ],
+    live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices, shown),
+  };
 }
 
 /**
@@ -119,7 +132,7 @@ async function lookAt(reader: QueueReading, acts: Acts<RecordedName>): Promise<S
 
 async function live(
   terminal: Terminal,
-  extra: readonly Block[],
+  pages: ReturnType<typeof statusPages>,
   acts: Acts<RecordedName>,
 ): Promise<RunEnding> {
   const reader = openReading(meniskFile("queue.db"), processConnections, "none");
@@ -127,7 +140,7 @@ async function live(
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     let data = await lookAt(reader, acts);
     let failed = 0;
-    const doc = (shown?: Fit) => threadsDoc(data, extra, shown);
+    const doc = (shown?: Fit) => pages.live(data, shown);
     return await showLive(
       {
         async look() {

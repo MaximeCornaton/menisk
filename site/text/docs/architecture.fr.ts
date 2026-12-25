@@ -112,7 +112,7 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "Des tours équitables",
-              text: "Dans une voie, les travaux prioritaires d’abord, puis les sessions à tour de rôle, celle servie le plus anciennement en premier. Une session est un processus Claude Code ou Codex : ses agents se partagent ses tours.",
+              text: "Dans une voie, les travaux prioritaires d’abord, puis les sessions à tour de rôle, celle servie le plus anciennement en premier. Une session est un processus d’un agent de code, ou le parent de `menisk run` quand il n’y en a pas : ce qu’il lance partage ses tours.",
             },
             {
               hue: "pink",
@@ -417,12 +417,12 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Il ne fait que refuser",
-              text: "Il refuse une commande directe que la file lancerait comme un gros travail. Il n’autorise jamais et ne réécrit jamais : sans réponse, Claude Code décide comme s’il n’y avait pas de crochet. Les petits travaux restent libres.",
+              text: "Il refuse une commande directe que la file lancerait comme un gros travail. Il n’autorise jamais et ne réécrit jamais : sans réponse, l’agent décide comme s’il n’y avait pas de crochet. Les petits travaux restent libres.",
             },
             {
               hue: "green",
               title: "Dans le doute, il laisse passer",
-              text: "La ligne transforme tout échec en exit 0, sans rien sur stdout. La base est ouverte en lecture et attendue 50 ms, et Claude Code abandonne après 2 secondes.",
+              text: "La ligne transforme tout échec en exit 0, sans rien sur stdout. La base est ouverte en lecture et attendue 50 ms, et l’agent abandonne après 2 secondes.",
             },
             {
               hue: "orange",
@@ -648,7 +648,7 @@ export const architecture: Doc = {
             },
             {
               term: "Veille",
-              text: "Les attentes et les durées de `menisk history` sont du temps d'éveil, qui laisse de côté la veille de la machine, comme la limite de temps. Une ligne sans temps d'éveil (écrite par une version plus ancienne, ou par une machine qui ne lit pas l'horloge) est dans les durées avec son temps du calendrier, qui compte la veille comme avant cette version, et `menisk history` dit combien il y en a (`older` dans `--json`).",
+              text: "Les attentes et les durées de `menisk history` sont du temps d’éveil, qui laisse de côté la veille de la machine, comme la limite de temps. Une ligne sans temps d’éveil (écrite par une version plus ancienne, ou par une machine qui ne lit pas l’horloge) est dans les durées avec son temps du calendrier, qui compte la veille comme avant cette version, et `menisk history` dit combien il y en a (`older` dans `--json`).",
             },
           ],
         },
@@ -698,7 +698,7 @@ export const architecture: Doc = {
       id: "site",
       title: "Ce site.",
       short: "Le site",
-      lead: "`site/` est une seule page, en anglais et en français, sans aucune dépendance.",
+      lead: "`site/` présente Menisk : une page d’accueil, la documentation et une page de mentions légales, en anglais et en français, sans aucune dépendance.",
       blocks: [
         {
           kind: "cards",

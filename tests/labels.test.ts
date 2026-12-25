@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { COMMANDS, drawCube } from "../site/draw/cube.ts";
 import { LABELS } from "../site/draw/label.ts";
 import { blockAlone, SIDE } from "../site/kit/block.ts";
-import { rulesOf } from "../site/kit/css.ts";
+import { rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { FACE, LABEL_ATTRIBUTES, LABEL_CLASS, LETTERS } from "../site/kit/label.ts";
 import { draw } from "../site/kit/svg.ts";
 import { drawGlass, levelOf } from "../site/scene/glass.ts";
@@ -65,7 +65,7 @@ afterAll(() => Object.assign(globalThis, browser));
 
 /** The rules of the stylesheets whose selector names the class. */
 const rulesOfClass = (voice: string) =>
-  RULES.filter(({ selector }) => selector.split(",").some((one) => one.trim() === `.${voice}`));
+  RULES.filter(({ selector }) => selectorsOf(selector).includes(`.${voice}`));
 const textsOf = (voice: string) =>
   drawn.filter(
     (node) => node.tag === "text" && node.getAttribute("class") === `${LABEL_CLASS} ${voice}`,
