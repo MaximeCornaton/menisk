@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
-import { capacityOf, LIGHT } from "../../src/domain/machine.ts";
+import {
+  type Capacity,
+  capacityOf,
+  LIGHT,
+  SMALL_COUNT_AT_LEAST,
+} from "../../src/domain/machine.ts";
 import { laneOf, serve } from "../../src/domain/queue.ts";
 
 /** Memory, cores; then GB for large jobs, how many, GB for small ones, GB of one at most, threads, workers. */
@@ -33,15 +38,37 @@ describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) 
     expect(memory - large.memory - small.memory).toBe((memory - large.memory) / 2);
   });
 
-  test("runs at least two small jobs at once, and at most one for each core", () => {
+  test("holds two of the heaviest small jobs, and counts one for each core above the floor", () => {
     expect(small.each * 2).toBeLessThanOrEqual(small.memory);
-    expect(small.jobs).toBe(Math.max(2, cores));
+    expect(small.jobs).toBe(Math.max(SMALL_COUNT_AT_LEAST, cores));
   });
 });
 
-test("the smallest machine has one large place and counts two small ones", () => {
+/** Memory, cores; then how many small jobs, GB for them, GB of one at most, threads, workers. */
+describe.each([
+  [8, 1, 4, 1.5, 0.75, 1, 1],
+  [8, 2, 4, 1.5, 0.75, 1, 1],
+  [8, 3, 4, 1.5, 0.75, 2, 1],
+  [8, 4, 4, 1.5, 0.75, 2, 1],
+  [8, 10, 10, 1.5, 0.75, 3, 2],
+  [16, 1, 4, 3, 1.5, 1, 1],
+  [16, 2, 4, 3, 1.5, 1, 1],
+  [16, 3, 4, 3, 1.5, 2, 1],
+  [16, 4, 4, 3, 1.5, 2, 1],
+  [16, 10, 10, 3, 1.5, 3, 2],
+] as const)(
+  "the floor of the count of small jobs at %d GB and %d cores",
+  (memory, cores, ...expected) => {
+    test("changes nothing else", () => {
+      const { small, threads, workers } = capacityOf({ memory, cores });
+      expect([small.jobs, small.memory, small.each, threads, workers]).toEqual([...expected]);
+    });
+  },
+);
+
+test("the smallest machine has one large place and counts as many small ones as the floor says", () => {
   const { large, small, threads, workers } = capacityOf({ memory: 4, cores: 1 });
-  expect([large.jobs, small.jobs, threads, workers]).toEqual([1, 2, 1, 1]);
+  expect([large.jobs, small.jobs, threads, workers]).toEqual([1, 4, 1, 1]);
 });
 
 test.each([
@@ -115,19 +142,36 @@ test("the lanes never promise more than the machine has, at any size and number 
   }
 });
 
+const waitingJob = (id: number, cost: number, capacity: Capacity) => ({
+  id,
+  cost,
+  lane: laneOf(cost, capacity),
+  session: id,
+  priority: false,
+  queuedAt: id,
+  servedAt: null,
+  refusedFor: null,
+});
+
+test.each([
+  [8, 0.5, [1, 2, 3]],
+  [8, 0.75, [1, 2]],
+  [16, 0.5, [1, 2, 3, 4]],
+  [16, 1.5, [1, 2]],
+] as const)(
+  "on %d GB and 2 cores, small jobs of %d GB start as far as their weights fit the lane",
+  (memory, cost, started) => {
+    const capacity = capacityOf({ memory, cores: 2 });
+    const waiting = [1, 2, 3, 4].map((id) => waitingJob(id, cost, capacity));
+    const { starting } = serve(waiting, [], { capacity, pressure: "normal" });
+    expect(starting.map((job) => job.id)).toEqual([...started]);
+  },
+);
+
 test("on the smallest machine, one large job and one light job at a time", () => {
   const capacity = capacityOf({ memory: 4, cores: 1 });
-  const small = (id: number) => ({
-    id,
-    cost: LIGHT,
-    lane: laneOf(LIGHT, capacity),
-    session: id,
-    priority: false,
-    queuedAt: id,
-    servedAt: null,
-    refusedFor: null,
-  });
-  const large = { ...small(9), cost: 4, lane: laneOf(4, capacity) };
+  const small = (id: number) => waitingJob(id, LIGHT, capacity);
+  const large = waitingJob(9, 4, capacity);
   const machine = { capacity, pressure: "normal" } as const;
   expect(capacity.large.jobs).toBe(1);
   // Two light jobs weigh more than the lane has: the second waits for the first.

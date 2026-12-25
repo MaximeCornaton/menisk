@@ -33,6 +33,11 @@ const SHARE_OF_LARGE_JOBS = 5 / 8;
 const SHARE_OF_SMALL_JOBS = 1 / 2;
 /** Even the heaviest small job leaves room for another one, as long as the lane holds two of the lightest. */
 const SMALL_AT_ONCE = 2;
+/**
+ * How many small jobs may run at once on a machine of fewer cores. Their memory is held by what they weigh
+ * together, which the lane never exceeds. Measured on 2 cores: a count of 2 left jobs waiting beside free memory.
+ */
+export const SMALL_COUNT_AT_LEAST = 4;
 /** GB. However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
 export const SMALL_AT_MOST = 1.5;
 /**
@@ -57,7 +62,7 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
     large: { memory: forLarge, jobs: Math.round(cores / Math.min(threads, KEPT_BUSY)) },
     small: {
       memory: forSmall,
-      jobs: Math.max(SMALL_AT_ONCE, cores),
+      jobs: Math.max(SMALL_COUNT_AT_LEAST, cores),
       // Never more than the lane has: what it promises, the machine has.
       each: Math.min(forSmall, SMALL_AT_MOST, Math.max(LIGHT, forSmall / SMALL_AT_ONCE)),
     },

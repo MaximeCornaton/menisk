@@ -1,4 +1,4 @@
-import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { LIGHT, SMALL_AT_MOST, SMALL_COUNT_AT_LEAST } from "../../../src/domain/machine.ts";
 import { POLL, POLL_PER_PLACE } from "../../../src/domain/queue.ts";
 import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
@@ -153,7 +153,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Petits travaux",
-                  text: `Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux à la fois, si leur poids le permet. Chacun demande au plus la moitié de cette part, jamais plus de ${gigabytes(SMALL_AT_MOST)}, jamais moins des ${gigabytes(LIGHT)} de la commande la plus légère, et jamais plus que la part elle-même.`,
+                  text: `Ils se partagent la moitié de ce qui reste après les gros, si leur poids le permet : au plus un par cœur, ou ${SMALL_COUNT_AT_LEAST} sur une machine qui a moins de cœurs. Chacun demande au plus la moitié de cette part, jamais plus de ${gigabytes(SMALL_AT_MOST)}, jamais moins des ${gigabytes(LIGHT)} de la commande la plus légère, et jamais plus que la part elle-même.`,
                 },
                 {
                   term: "Priorité",

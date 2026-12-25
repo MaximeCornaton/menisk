@@ -75,8 +75,9 @@ A command goes through six steps. The rest of this section is the detail of each
   about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts). Replayed on 24 hours of
   work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
   to 382 s, and more than five changes nothing: what they weigh together holds them. Small jobs
-  share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
-  share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
+  share half of what is left: they run together when their weights fit that memory (`fits`), at most one for each core,
+  and `SMALL_COUNT_AT_LEAST` on a machine of fewer cores, where a count of 2 left jobs waiting beside free memory.
+  One of them needs at most half of that share,
   never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share
   itself. So any job measured at `LIGHT` or less is small wherever the lane can hold it (a test of one file and
   biome are not queued behind large work); on a machine whose lane is narrower than the lightest command, that
