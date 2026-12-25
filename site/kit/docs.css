@@ -25,7 +25,10 @@
   --read: 0;
   padding: var(--space-1) var(--space-3);
   --aim-edge: var(--aimed) var(--soft);
-  border-left: 2px solid var(--aim-edge, var(--line));
+  /* One edge on the left beside the text; a pill on a narrow screen, where only the widths change */
+  border: solid var(--line);
+  border-width: 0 0 0 2px;
+  border-left-color: var(--aim-edge, var(--line));
   background:
     linear-gradient(var(--accent), var(--accent)) 0 0 / 2px calc(var(--read) * 100%) no-repeat;
   transition:
@@ -166,9 +169,7 @@
     gap: var(--space-1);
   }
   #docs-rail a {
-    border-block: 1px solid var(--line);
-    border-right: 1px solid var(--line);
-    border-left-width: 1px;
+    border-width: 1px;
     border-radius: var(--round-3);
     background: none;
   }
