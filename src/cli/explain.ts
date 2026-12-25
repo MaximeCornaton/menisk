@@ -7,7 +7,7 @@ import type { Capacity } from "../domain/machine.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
-import { machineRules, rulesFile, rulesNotice } from "./machine-rules.ts";
+import { machineRules, noRuleNotice, rulesFile } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
@@ -53,9 +53,16 @@ export async function explainReport(
     file?: string;
   },
 ): Promise<Report> {
-  const { rules } = machineRules(file);
-  const explanation = await explainCommand(lineOf(command), path, rules, pastOf, capacity, digest);
-  const notice = rulesNotice(file);
+  const machine = machineRules(file);
+  const explanation = await explainCommand(
+    lineOf(command),
+    path,
+    machine.rules,
+    pastOf,
+    capacity,
+    digest,
+  );
+  const notice = noRuleNotice(machine, file);
   return { doc: [...explainDoc(command.join(" "), explanation), ...(notice ? [notice] : [])] };
 }
 
