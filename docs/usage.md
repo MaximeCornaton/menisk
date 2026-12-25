@@ -476,6 +476,7 @@ What this does not do:
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
+- On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own.
 - Not supported: Windows, and Musl Linux (Alpine).
 - On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
