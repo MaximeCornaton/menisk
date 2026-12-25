@@ -165,7 +165,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
+                  text: "Tant que 3 des 10 dernières exécutions n’ont pas réussi, toute leur mémoire connue, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
                   term: "Les commandes du même genre",

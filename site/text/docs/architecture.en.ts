@@ -162,7 +162,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
+                  text: "Until 3 of the last 10 runs passed with all their memory told, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
                 },
                 {
                   term: "Commands like it",

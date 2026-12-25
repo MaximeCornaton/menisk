@@ -12,7 +12,7 @@ const PASSES_TO_TRUST = 3;
 export interface Run {
   /** The most memory it used, in GB. */
   peak: number;
-  /** Whether `peak` is what the command needs. Else it may raise what is known of it, and never lower it. */
+  /** Whether `peak` is what the command needs. Else it only counts as a minimum: see `PASSES_TO_TRUST`. */
   showsNeed: boolean;
 }
 
