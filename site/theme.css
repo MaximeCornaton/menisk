@@ -53,8 +53,6 @@
   --command-width: 49ch;
   /* How far the body of a doc rises as one doc turns into the other */
   --page-rise: 8px;
-  /* The docs: the column of a text with what stands beside its lines */
-  --doc-column: 840px;
 
   /* The shadow of a window, from a light above the page */
   --shadow:
@@ -68,7 +66,6 @@
   --switch-width: 340px;
   /* Where the link of the install stops: the waves above it show */
   --install-landing: 160px;
-  --rail-width: 190px;
 
   /* The agents of the title fall in from above, tilted, go a little past their place, tilted the
      other way, and settle */
@@ -95,8 +92,7 @@
   --soft: light-dark(#64728c, #aec4dc);
   --line: light-dark(#e6ebf2, #2f5a86);
 }
-.terminal.dark,
-#docs-text pre {
+.terminal.dark {
   --paper: light-dark(#0a2038, #030d19);
   --ink: #e8f1fb;
   --soft: #8fabc9;

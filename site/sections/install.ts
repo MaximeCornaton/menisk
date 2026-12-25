@@ -3,7 +3,7 @@ import { blockAlone } from "../kit/block.ts";
 import { find, heading, make } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import { typedWindow } from "../kit/typed.ts";
-import { pageAt } from "../pages.ts";
+import { linkTo } from "../language.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import { shown } from "../shown.ts";
 import type { Words } from "../text/words.ts";
@@ -29,7 +29,7 @@ export function showInstall(words: Words, rendering: Rendering): void {
   const { window, typing } = typedWindow("zsh", [INSTALL_LINE], shown().install, words);
   // For the reader who wants more than the page says.
   const guide = make("a.guide", words.install.guide);
-  guide.setAttribute("href", pageAt("", "usage"));
+  guide.setAttribute("href", linkTo("usage"));
   find("install").replaceChildren(
     make("div.page.install", heading(title, lead), window, make("ul.counted", ...list), guide),
   );

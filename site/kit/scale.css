@@ -78,6 +78,9 @@
   --margin: clamp(20px, 3.2vw, 28px);
   /* The width of a line to read, and of the column of an install */
   --doc-width: 720px;
+  /* A page of text: the column of a text with what stands beside its lines, and the rail of its contents */
+  --doc-column: 840px;
+  --rail-width: 190px;
   --install-width: 1000px;
 
   /* A change of page: how long, how it eases, how far the content slides */
