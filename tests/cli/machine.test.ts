@@ -17,6 +17,7 @@ import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.
 import { system } from "../../src/adapters/system.ts";
 import { Roster } from "../../src/domain/processes.ts";
 import { MINUTE, SECOND } from "../../src/domain/units.ts";
+import { readyScript } from "../ready-script.ts";
 import { until } from "../until.ts";
 import {
   forceSessions,
@@ -81,11 +82,12 @@ describe("the test machine", () => {
   test.skipIf(!HAS_TERMINAL_TOOL)(
     "a program at a terminal that ignores TERM and HUP is killed by stop, which says so",
     async () => {
-      const hung = machine.inTerminalRunning([
-        "/bin/sh",
-        "-c",
-        "trap '' TERM HUP; echo ready >> $LOG; while :; do sleep 1; done",
-      ]);
+      const script = readyScript({
+        setUp: "trap '' TERM HUP",
+        say: "echo ready >> $LOG",
+        goesOn: "while :; do sleep 1; done",
+      });
+      const hung = machine.inTerminalRunning(["/bin/sh", "-c", script]);
       const program = Number(
         new TextDecoder().decode((await hung.stdout.getReader().read()).value).split("\n")[0],
       );
@@ -104,11 +106,16 @@ describe("the test machine", () => {
       const output = join(machine.home, "output");
       const pipe = fullPipe(output);
       try {
+        const script = readyScript({
+          setUp: `trap 'exit ${ENDED_BY_TERM}' TERM; trap '' HUP`,
+          say: "echo $$ >> $LOG",
+          goesOn: "while :; do sleep 0.1; done",
+        });
         const terminal = machine.startTyped([
           ...["/bin/sh", "-c", 'exec "$@" > "$0"', output],
           ...TERMINAL_TOOL,
           ...["/bin/sh", "-c"],
-          `trap 'exit ${ENDED_BY_TERM}' TERM; trap '' HUP; echo $$ >> $LOG; while :; do sleep 0.1; done`,
+          script,
         ]);
         const program = Number(await until(() => machine.logged()[0]));
         terminal.kill("SIGTERM");

@@ -137,7 +137,6 @@ describe("contentOf", () => {
   });
 });
 
-// `HEAD`, `config`, `objects` and `refs` can be committed, and git takes their folder for a bare repository.
 /** The first git that knows `safe.bareRepository`: an older one reads a planted folder, whatever it is told. */
 const FIRST_GIT_WITH_SAFE_BARE = "2.38.0";
 const installedGit = /\d+\.\d+\.\d+/.exec(
@@ -145,6 +144,7 @@ const installedGit = /\d+\.\d+\.\d+/.exec(
 )?.[0];
 const isTooOld = isNewer(FIRST_GIT_WITH_SAFE_BARE, installedGit ?? "");
 
+// `HEAD`, `config`, `objects` and `refs` can be committed, and git takes their folder for a bare repository.
 test.skipIf(isTooOld)(
   `a folder that only looks like a repository runs nothing of its config (git ${FIRST_GIT_WITH_SAFE_BARE} or newer)`,
   async () => {

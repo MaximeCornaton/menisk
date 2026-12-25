@@ -12,6 +12,7 @@ import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import { forcesOf, leftAfter } from "../cli/machine.ts";
+import { readyScript } from "../ready-script.ts";
 import {
   arrivalOf,
   CountingStore,
@@ -108,7 +109,9 @@ interface Abandoned extends Holder {
 
 /** A job whose container holds a command that ignores TERM, with no stop written. */
 async function contained() {
-  const command = await commandOf("trap '' TERM; sleep 300 & echo ready; wait");
+  const command = await commandOf(
+    readyScript({ setUp: "trap '' TERM; sleep 300 &", say: "echo ready", goesOn: "wait" }),
+  );
   const id = left(() => {
     store.holdContainer({
       container: { kind: "session", id: command.pid, born: command.born },
