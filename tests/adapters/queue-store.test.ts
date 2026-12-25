@@ -225,7 +225,7 @@ describe("jobs", () => {
   });
 });
 
-test("only the last 10 runs of a task are kept", () => {
+test("a task whose runs all showed the need keeps the last 10", () => {
   inAct(store, () => store.saveRun(taskNamed("other"), { peak: 99, showsNeed: false }));
   inAct(store, () => {
     for (let peak = 1; peak <= 12; peak++)
@@ -258,6 +258,16 @@ describe("what is remembered of the runs", () => {
     saved(PASSES_TO_TRUST, need, true);
     saved(REMEMBERED_RUNS, 0.1, false);
     expect(priced(task.text, rule)).toBe(need);
+    expect(inAct(store, () => store.past(task.text)).own).toHaveLength(
+      REMEMBERED_RUNS + PASSES_TO_TRUST,
+    );
+  });
+
+  test("of the passes older than the last runs, the newest are kept, as many as trust rests on", () => {
+    saved(1, 9, true);
+    saved(PASSES_TO_TRUST, 1, true);
+    saved(REMEMBERED_RUNS, 0.1, false);
+    expect(priced(task.text, 0.2)).toBe(1);
     expect(inAct(store, () => store.past(task.text)).own).toHaveLength(
       REMEMBERED_RUNS + PASSES_TO_TRUST,
     );
