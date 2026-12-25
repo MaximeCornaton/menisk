@@ -52,7 +52,7 @@ export function homeSaidBy(html: string): string | undefined {
 
 /**
  * Throws unless the HTML of a page holds what the kit reaches for: the ids, the brand (`a.brand`), and on a page that
- * is not the home page the way to it, `data-home` on the body.
+ * is not the home page the way to it, `data-home` on the body: base.css knows the home page by its absence.
  */
 export function requireHtml(html: string, isHome: boolean): void {
   const tags = tagsOf(html);
