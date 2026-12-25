@@ -594,6 +594,14 @@ export const usage: Doc = {
               term: "A job in a job",
               text: "It uses the place of its parent, and one left in the background outlives it.",
             },
+            {
+              term: "Clock set back",
+              text: "On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own.",
+            },
+            {
+              term: "A command that shrank",
+              text: "One that now needs less keeps its old price until enough newer runs passed and were told in full. One that since then only fails, or is not told in full, keeps it for as long as it does. `--cost` sets the price at once.",
+            },
             { term: "Not supported", text: "Windows, and Musl Linux (Alpine)." },
             {
               term: "No cgroup v2",
