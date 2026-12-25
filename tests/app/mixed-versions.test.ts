@@ -48,15 +48,19 @@ function sequence(seed: number) {
   };
 }
 
-/** What each version that may share the queue runs at once: 0.7.0 takes fewer large jobs than 0.8.0 and this one. */
+/**
+ * What each version that may share the queue runs at once: 0.7.0 takes fewer large jobs than the later ones, and
+ * 0.11.0 and before fewer small ones than this one on a machine of few cores.
+ */
 const CAPACITIES = {
   "0.7.0": { ...NEW, large: { ...NEW.large, jobs: 3 } },
   "0.8.0": NEW,
+  "0.11.0": { ...NEW, small: { ...NEW.small, jobs: 2 } },
   new: NEW,
 } satisfies Record<string, Capacity>;
 
 type Version = keyof typeof CAPACITIES;
-const VERSIONS: readonly Version[] = ["0.7.0", "0.8.0", "new"];
+const VERSIONS: readonly Version[] = ["0.7.0", "0.8.0", "0.11.0", "new"];
 
 interface Waiter {
   version: Version;

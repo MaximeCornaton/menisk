@@ -31,8 +31,11 @@ export interface Capacity {
 const SHARE_OF_LARGE_JOBS = 5 / 8;
 /** Of what large jobs leave. */
 const SHARE_OF_SMALL_JOBS = 1 / 2;
-/** Even the heaviest small job leaves room for another one, as long as the lane holds two of the lightest. */
-const SMALL_AT_ONCE = 2;
+/**
+ * How many of the heaviest small jobs the lane holds: even the heaviest leaves room for another one, as long as the
+ * lane holds two of the lightest.
+ */
+const HEAVIEST_SMALL_IN_LANE = 2;
 /**
  * How many small jobs may run at once on a machine of fewer cores. Their memory is held by what they weigh
  * together, which the lane never exceeds. Measured on 2 cores: a count of 2 left jobs waiting beside free memory.
@@ -64,7 +67,7 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
       memory: forSmall,
       jobs: Math.max(SMALL_COUNT_AT_LEAST, cores),
       // Never more than the lane has: what it promises, the machine has.
-      each: Math.min(forSmall, SMALL_AT_MOST, Math.max(LIGHT, forSmall / SMALL_AT_ONCE)),
+      each: Math.min(forSmall, SMALL_AT_MOST, Math.max(LIGHT, forSmall / HEAVIEST_SMALL_IN_LANE)),
     },
     threads,
     // The process that hands them the files takes a thread too.
