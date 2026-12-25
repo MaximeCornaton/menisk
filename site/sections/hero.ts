@@ -1,4 +1,3 @@
-import { drawDrop } from "../draw/drop.ts";
 import { drawLiquid, flood, levelAlong } from "../draw/liquid.ts";
 import { arrive, cameFromOutside, finished, startOf } from "../kit/arrival.ts";
 import { showCommand } from "../kit/command.ts";
@@ -64,7 +63,7 @@ export function showHero(words: Words, rendering: Rendering): void {
     wait: (part) => make("b.wait", part),
   });
   const said = [make("p", ...marked), command, supports(words)];
-  const onward = inviteTo("how", words.nav.how, drawDrop());
+  const onward = inviteTo("how", words.nav.how);
   find("promise").replaceChildren(make("h1", ...heading.nodes), ...said);
   const sequence = heroSequence(heading, [...said, onward], new Map([[agents, DROP]]));
   const amountRises = sequence.find(({ element }) => element === amount);

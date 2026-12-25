@@ -12,7 +12,7 @@
   min-height: min(100svh - var(--header-height), 960px);
   padding-top: var(--space-5);
 }
-/* The way on, at the foot of the first screen (onward.ts): its drawing nods towards what comes next */
+/* The way on, at the foot of the first screen (onward.ts) */
 #onward {
   grid-column: 1 / -1;
   justify-self: center;
@@ -21,7 +21,7 @@
   display: grid;
   justify-items: center;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
   color: var(--soft);
   font: var(--text-button);
 }
@@ -30,15 +30,16 @@
     color: var(--ink);
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  #onward svg {
-    animation: nods 0.9s ease-in-out infinite alternate;
-  }
+#onward svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-@keyframes nods {
-  to {
-    translate: 0 var(--space-2);
-  }
+/* The first screen leads there: no more space than between two parts of one section */
+.hero + section {
+  --section-space: var(--space-6);
 }
 /* A word of the title moves in a box of its own as it comes in (hero.ts) */
 .word {
