@@ -1,10 +1,12 @@
 /**
- * A screen that breaks, for `status-live.test.ts`: `resize` draws well once and throws on the drawing a resize asks
- * for, `last` throws when it is asked what stays after `q`, `take` cannot take the terminal again once Ctrl-Z gave it
- * back (its stop is its own continue), `look` has its readings, every 100 ms, throw once the file named after it exists.
+ * A screen that breaks or tells, for `status-live.test.ts`: `resize` draws well once and throws on the drawing a
+ * resize asks for, `last` throws when it is asked what stays after `q`, `take` cannot take the terminal again once
+ * Ctrl-Z gave it back (its stop is its own continue), `look` has its readings, every 100 ms, throw once the file named
+ * after it exists. `leaving` breaks nothing: it makes the file named after it when it is asked what stays after `q`,
+ * the moment it begins to give the terminal back.
  * Its exit code is 2 when the picture threw, what the screen gives otherwise.
  */
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { suspendThisProcess } from "../../src/adapters/suspend.ts";
 import { terminalModes } from "../../src/adapters/terminal-modes.ts";
 import { setExitStatus } from "../../src/cli/end-with.ts";
@@ -41,6 +43,7 @@ const done = showLive(
     },
     last: () => {
       if (breaks === "last") throw new Error("the last picture broke");
+      if (breaks === "leaving" && marker) writeFileSync(marker, "");
       return "a picture";
     },
   },

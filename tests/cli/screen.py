@@ -3,9 +3,10 @@
 Usage: screen.py OUTCOME [--hangup | --stall SECONDS | --full] ROWS COLUMNS program [argument...]
 
 How the program ended is written to the file OUTCOME by a small shell around it, once it ends: whether it put the
-terminal settings back (`modes=restored` or `modes=changed`) and its status (`exit=N`, 128 + n for a signal). It is
-a file because a terminal that takes no output could not carry it, and it appears whole: that it is there says the
-program has ended. This runner prints the file when it ends.
+terminal settings back (`modes=restored` or `modes=changed`, which the shell reads by `screen.py --modes`), what they
+were before it (`settings=...`) and its status (`exit=N`, 128 + n for a signal). It is a file because a terminal that
+takes no output could not carry it, and it appears whole: that it is there says the program has ended. This runner
+prints the file when it ends.
 
 With --hangup, the terminal is closed as soon as the program has written something, as when a window is closed
 or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`).
@@ -26,6 +27,7 @@ under one. The first line of the output is the pid of its shell. What this progr
 the terminal: Ctrl-C is the byte 3.
 """
 import fcntl
+import hashlib
 import os
 import pty
 import select
@@ -42,7 +44,24 @@ SAMPLE_PAUSE = 0.05
 PIECES = (4096, 1)
 # Where the local modes are in what tcgetattr gives.
 LFLAG = 3
+# Enough of a digest to tell two settings apart.
+SHORT = 12
 
+
+def settings():
+    """The settings of the terminal on the input, without what the system says of itself there.
+
+    PENDIN is no setting: macOS raises it as line mode comes back, and lowers it at the next key or the next read.
+    """
+    modes = termios.tcgetattr(0)
+    modes[LFLAG] &= ~termios.PENDIN
+    return modes
+
+
+if sys.argv[1] == "--modes":
+    # Short, whatever they are: this is read on a narrow terminal too, and only ever compared.
+    print(hashlib.sha256(repr(settings()).encode()).hexdigest()[:SHORT])
+    sys.exit()
 outcome = sys.argv[1]
 hangup = sys.argv[2] == "--hangup"
 full = sys.argv[2] == "--full"
@@ -107,14 +126,16 @@ if os.fork() == 0:
         os.close(reader)
         os.login_tty(slave)
         script = (
-            'trap : INT; outcome=$1; shift; before=$(stty -g); '
-            """sh -c 'echo $$ > "$0.pid"; exec "$@"' "$outcome" "$@"; code=$?; after=$(stty -g); """
-            '{ if [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; '
+            'trap : INT; outcome=$1; python=$2; runner=$3; shift 3; before=$("$python" -I "$runner" --modes); '
+            """sh -c 'echo $$ > "$0.pid"; exec "$@"' "$outcome" "$@"; code=$?; """
+            'after=$("$python" -I "$runner" --modes); '
+            '{ if [ -n "$before" ] && [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; '
+            'printf "settings=%s\\n" "$before"; '
             'echo exit=$code; } > "$outcome.part"; mv "$outcome.part" "$outcome"'
         )
         os.write(writer, f"{os.getpid()}\n".encode())
         os.close(writer)
-        os.execvp("sh", ["sh", "-c", script, "sh", outcome, *program])
+        os.execvp("sh", ["sh", "-c", script, "sh", outcome, sys.executable, __file__, *program])
     os._exit(0)
 
 if stall is None:
