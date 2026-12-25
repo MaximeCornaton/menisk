@@ -4,10 +4,10 @@ import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { rootOf, rulesOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
+import { FONT_LICENCES } from "../site/kit/fonts.ts";
 import { paperOf } from "../site/kit/head.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
-import { addressIn } from "../site/language.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -18,7 +18,7 @@ import {
   SMALL,
   shareOf,
 } from "../site/measured.ts";
-import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
+import { DOCS, PAGES, pageOf, SITE_PAGES } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
@@ -419,9 +419,9 @@ describe("site", () => {
 
   test("a page knows its address, and an address its page", () => {
     for (const page of PAGES) {
-      const path = pageAt("/menisk/fr/", page);
+      const path = `/menisk/${SITE_PAGES.folderOf(page, "fr")}`;
       expect(pageOf(path)).toBe(page);
-      expect(new URL(homeFrom(page), `https://menisk.test${path}`).pathname).toBe("/menisk/fr/");
+      expect(SITE_PAGES.read(path).root).toBe("/menisk/");
     }
     expect(pageOf("/menisk/fr/")).toBeUndefined();
     // The text may name a folder of the repository: it is words, not an address.
@@ -434,9 +434,9 @@ describe("site", () => {
 
   test("the legal page is not one of the docs: the footer alone leads to it, in both languages", () => {
     expect(DOCS.map(String)).not.toContain("legal");
-    expect(FOLDERS.legal).toBe("legal");
+    expect(SITE_PAGES.folderOf("legal", "")).toBe("legal/");
     const footer = sourceOf("sections/footer.ts");
-    expect(footer).toContain('link(legal, pageAt(path, "legal"))');
+    expect(footer).toContain('link(legal, linkTo("legal"))');
     for (const language of ["en", "fr"] as const) {
       const doc = docIn(language, "legal");
       expect(Object.keys(wordsIn(language).docs.pages)).toEqual([...DOCS]);
@@ -510,15 +510,17 @@ describe("site", () => {
   });
 
   test("an address is the same page in the other language", () => {
-    expect(addressIn("/", "fr")).toBe("/fr/");
-    expect(addressIn("/fr/", "en")).toBe("/en/");
-    expect(addressIn("/menisk/docs/", "fr")).toBe("/menisk/fr/docs/");
-    expect(addressIn("/menisk/fr/docs/architecture/", "en")).toBe("/menisk/en/docs/architecture/");
-    expect(addressIn("/en/docs", "fr")).toBe("/fr/docs/");
-    expect(addressIn("/menisk/fr/index.html", "en")).toBe("/menisk/en/");
-    expect(addressIn("/menisk", "fr")).toBe("/menisk/fr/");
-    expect(addressIn("/menisk/legal/", "fr")).toBe("/menisk/fr/legal/");
-    expect(addressIn("/menisk/fr/legal/", "en")).toBe("/menisk/en/legal/");
+    expect(SITE_PAGES.addressIn("/", "fr")).toBe("/fr/");
+    expect(SITE_PAGES.addressIn("/fr/", "en")).toBe("/en/");
+    expect(SITE_PAGES.addressIn("/menisk/docs/", "fr")).toBe("/menisk/fr/docs/");
+    expect(SITE_PAGES.addressIn("/menisk/fr/docs/architecture/", "en")).toBe(
+      "/menisk/en/docs/architecture/",
+    );
+    expect(SITE_PAGES.addressIn("/en/docs", "fr")).toBe("/fr/docs/");
+    expect(SITE_PAGES.addressIn("/menisk/fr/index.html", "en")).toBe("/menisk/en/");
+    expect(SITE_PAGES.addressIn("/menisk", "fr")).toBe("/menisk/fr/");
+    expect(SITE_PAGES.addressIn("/menisk/legal/", "fr")).toBe("/menisk/fr/legal/");
+    expect(SITE_PAGES.addressIn("/menisk/fr/legal/", "en")).toBe("/menisk/en/legal/");
   });
 
   test("its agents stay within the machine, and each of them gets its turn", () => {
@@ -580,6 +582,15 @@ describe("site metadata", () => {
 
   test("the build made the pages", () => {
     expect(pages.length).toBe(allPages().length);
+  });
+
+  // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.
+  test("the licence of each font is served, and the legal page links it in both languages", () => {
+    for (const name of Object.values(FONT_LICENCES)) {
+      expect(existsSync(join(DIST, name))).toBe(true);
+      for (const language of LANGUAGE_CODES)
+        expect(JSON.stringify(docIn(language, "legal"))).toContain(`(${SITE}${name})`);
+    }
   });
 
   test.each(pages)("$name has its language, title, description and canonical address", (page) => {

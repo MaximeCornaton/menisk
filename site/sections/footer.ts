@@ -2,9 +2,9 @@ import { find } from "../kit/dom.ts";
 import { column, link, offerLanguages, offerLights } from "../kit/footer.ts";
 import { homeOf } from "../kit/header.ts";
 import { menu } from "../kit/menu.ts";
-import { LANGUAGE } from "../language.ts";
+import { LANGUAGE, linkTo } from "../language.ts";
 import { LIGHT } from "../light.ts";
-import { DOCS, pageAt } from "../pages.ts";
+import { DOCS } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 
@@ -13,7 +13,7 @@ function columns(words: Words): HTMLElement[] {
   const { here, home, docs, project, source, releases, licence, security, legal } = words.links;
   const path = homeOf();
   const pages = DOCS.map((doc) => {
-    const one = link(words.docs.pages[doc], pageAt(path, doc));
+    const one = link(words.docs.pages[doc], linkTo(doc));
     // On the docs, a link to a doc turns the page in place.
     one.dataset.doc = doc;
     return one;
@@ -30,7 +30,7 @@ function columns(words: Words): HTMLElement[] {
       link(releases, `${SOURCE}/releases`, true),
       link(licence, `${SOURCE}/blob/${BRANCH}/LICENSE`, true),
       link(security, `${SOURCE}/blob/${BRANCH}/SECURITY.md`, true),
-      link(legal, pageAt(path, "legal")),
+      link(legal, linkTo("legal")),
     ]),
   ];
 }

@@ -22,14 +22,16 @@ export function column(title: string, links: HTMLElement[]): HTMLElement {
 
 /**
  * The languages of a site, in the order they are offered, each by its own name. A press is a choice, the one on the
- * language shown too: the site's languages keep it (language.ts), and `speak` draws the page when the language is another one.
+ * language shown too: the site's languages keep it (language.ts), and `speak` draws the page when the language is
+ * another one.
  */
 export function offerLanguages<Code extends string>(
-  { codes, settle }: LanguageChoice<Code>,
+  { offered, settle }: LanguageChoice<Code>,
   names: Record<Code, string>,
   current: Code,
   speak: (code: Code) => void,
 ): void {
+  const codes = offered();
   offer(
     find("languages"),
     codes.map((code) => names[code]),

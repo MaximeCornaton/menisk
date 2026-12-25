@@ -1,0 +1,180 @@
+/* The layout of a page of text: the rail of its contents beside a reading column, and the type both are set in. A part
+   is a `section.part`; one that holds plain HTML, as made from Markdown, is also `.prose`. */
+#docs {
+  padding-top: var(--space-5);
+}
+/* The rail and the text start on the same line, right under the band */
+#docs-body {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  max-width: var(--reading-width);
+  margin-inline: auto;
+  gap: var(--rail-gap);
+  align-items: start;
+  padding-top: var(--space-4);
+}
+/* The rail is the nav of the home page, standing: the link of the part being read fills as the reader goes down */
+#docs-rail {
+  position: sticky;
+  top: calc(var(--header-height) + var(--space-4));
+  display: grid;
+  font: var(--text-small);
+  color: var(--soft);
+}
+#docs-rail a {
+  --read: 0;
+  padding: var(--space-1) var(--space-3);
+  --aim-edge: var(--aimed) var(--soft);
+  /* One edge on the left beside the text; a pill on a narrow screen, where only the widths change */
+  border: solid var(--line);
+  border-width: 0 0 0 2px;
+  border-left-color: var(--aim-edge, var(--line));
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 2px calc(var(--read) * 100%) no-repeat;
+  transition:
+    color var(--quick),
+    border-color var(--quick);
+}
+#docs-rail a[aria-current] {
+  color: var(--ink);
+}
+#docs-text {
+  min-width: 0;
+}
+/* A part a link leads to stands a little under the header: the space above it, which the link takes off, is named once */
+#docs-text .part {
+  padding-top: var(--part-space);
+  scroll-margin-top: calc(var(--space-4) - var(--part-space));
+}
+#docs-text .part:first-child {
+  --part-space: 0px;
+}
+#docs-text .heading {
+  max-width: none;
+  margin-inline: 0;
+  text-align: left;
+}
+#docs-text h2 {
+  font: var(--text-heading);
+  white-space: normal;
+}
+#docs-text h3 {
+  font: var(--text-button);
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+#docs-text code {
+  font: var(--text-code);
+  font-variant-ligatures: none;
+}
+/* A long name in a sentence breaks. In a line of code of a block and in a cell of a table it keeps whole: a break there
+   would count in the narrowest the cell can be, and the block and the table scroll */
+#docs-text code:not(pre *, .prose table *),
+.prose a:not(table *) {
+  overflow-wrap: anywhere;
+}
+
+/* Plain HTML: each thing a little apart from the one before it, more before a smaller title */
+.prose > * {
+  margin-block: 0;
+}
+.prose > * + * {
+  margin-top: var(--space-3);
+}
+.prose > h3 {
+  margin-top: var(--space-5);
+}
+/* A title under a title is smaller */
+.prose h4 {
+  font: var(--text-button);
+  line-height: 1.3;
+}
+.prose > h4 {
+  margin-top: var(--space-4);
+}
+.prose > :is(p, ul, ol, blockquote, table) {
+  font: var(--text-note);
+}
+.prose :is(ul, ol) {
+  padding-left: var(--space-4);
+}
+/* The markers that base.css takes off every list: here a list is read as one */
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li + li {
+  margin-top: var(--space-1);
+}
+.prose pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+/* A wide table scrolls in its own box: it never pushes the page wider than a phone */
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.prose :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+/* A column that Markdown aligns says so on each cell (`align`): only a title that says nothing is set on the left */
+.prose th:not([align]) {
+  text-align: left;
+}
+/* A picture stays within the column */
+.prose img {
+  max-width: 100%;
+  height: auto;
+}
+.prose blockquote {
+  margin-inline: 0;
+  padding-left: var(--space-3);
+  border-left: 4px solid var(--line);
+  color: var(--soft);
+}
+/* A link in a text says it is one, which base.css leaves to each place: the line under it, thicker when it is aimed
+   at */
+.prose a,
+a.own {
+  text-decoration: underline var(--accent);
+  --aim-thick: var(--aimed) 3px;
+  text-decoration-thickness: var(--aim-thick, auto);
+  text-underline-offset: 3px;
+}
+
+#docs ~ footer {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 880px) {
+  #docs-body {
+    grid-template-columns: minmax(0, var(--doc-column));
+    justify-content: center;
+    gap: var(--space-4);
+  }
+  /* The rail becomes a row of pills above the text */
+  #docs-rail {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  #docs-rail a {
+    border-width: 1px;
+    border-radius: var(--round-3);
+    background: none;
+  }
+  #docs-rail a[aria-current] {
+    border-color: var(--accent);
+  }
+}

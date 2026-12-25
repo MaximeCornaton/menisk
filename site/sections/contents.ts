@@ -1,5 +1,7 @@
-import { find, make, outside, readingLine, whenScrolled } from "../kit/dom.ts";
-import { DOCS, homeFrom, isDoc, type Page, pageAt } from "../pages.ts";
+import { markContents } from "../kit/contents.ts";
+import { find, make, markCurrent, outside } from "../kit/dom.ts";
+import { linkTo } from "../language.ts";
+import { DOCS, isDoc, type Page } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
 import type { Words } from "../text/words.ts";
@@ -24,9 +26,9 @@ export function showDoc(words: Words, page: Page): void {
   find("docs-switch").replaceChildren(
     ...docs.map((one) => {
       const link = make("a", words.docs.pages[one]);
-      link.setAttribute("href", pageAt(homeFrom(page), one));
+      link.setAttribute("href", linkTo(one));
       link.dataset.doc = one;
-      if (one === page) link.setAttribute("aria-current", "page");
+      markCurrent(link, one === page ? "page" : undefined);
       return link;
     }),
   );
@@ -45,23 +47,5 @@ export function showDoc(words: Words, page: Page): void {
   const edit = file ? [outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${file}`)] : [];
   if (edit[0]) edit[0].id = "docs-edit";
   find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), ...edit);
-  follow();
+  markContents();
 }
-
-/** The part being read is marked in the rail, and its link fills as the reader goes down it. */
-function follow(): void {
-  const line = readingLine();
-  const parts = [...find("docs-text").querySelectorAll<HTMLElement>("section.part")];
-  const links = [...find("docs-rail").querySelectorAll<HTMLAnchorElement>("a")];
-  const current = parts.findLast((part) => part.getBoundingClientRect().top <= line) ?? parts[0];
-  parts.forEach((part, index) => {
-    const link = links[index];
-    if (!link) return;
-    const box = part.getBoundingClientRect();
-    const read = part === current ? Math.min(1, Math.max(0.04, (line - box.top) / box.height)) : 0;
-    link.style.setProperty("--read", String(read));
-    link.toggleAttribute("aria-current", part === current);
-  });
-}
-
-whenScrolled(follow);

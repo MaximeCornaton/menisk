@@ -1,12 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { make } from "../site/kit/dom.ts";
+import { SITE } from "../site/repository.ts";
+import { inline } from "../site/sections/blocks.ts";
+import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
 // The pages of the site as they run, against a browser in memory: what each does when it opens, when the reader goes
 // back or forward in it, and when they turn from one doc to the other.
 
-const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = fakeBrowser();
+const browser = fakeBrowser();
+const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
+const { scrolled, clickOn } = browser;
 
 /** The version the build of the site writes into its code (site/build.ts). */
 const VERSION = "MENISK_VERSION";
@@ -25,9 +31,9 @@ async function open(name: string, address: string): Promise<(typeof listeners)[n
   return listeners.slice(from);
 }
 /** Tells every listener of a page for `type` that it happened. */
-const tell = (of: typeof listeners, type: string, target: unknown = null) => {
-  const event = { target, preventDefault: () => {}, button: 0 };
+const tell = (of: typeof listeners, type: string, event = clickOn()) => {
   for (const one of of) if (one.type === type) one.listener(event);
+  return event;
 };
 /** Goes back or forward to `path`, as the browser does: the address first, then it says so. */
 const returnTo = (of: typeof listeners, path: string) => {
@@ -91,6 +97,23 @@ describe("the home page", () => {
 });
 
 describe("the legal page", () => {
+  test("draws a link to this very site as one of its own, and any other as one that leaves", () => {
+    const text = `[here](${SITE}a.txt) [away](https://example.org/a)`;
+    const links = Array.from(make("p", ...inline(text)).children).filter((one) =>
+      one.getAttribute("href"),
+    );
+    expect(
+      links.map((one) => [
+        one.classList.contains("own"),
+        one.classList.contains("external"),
+        one.getAttribute("target"),
+      ]),
+    ).toEqual([
+      [true, false, null],
+      [false, true, "_blank"],
+    ]);
+  });
+
   test("follows the language of the address it is brought back to, though it is not a doc", async () => {
     page.document.body.dataset.page = "legal";
     const legal = await open("docs.ts", "/menisk/en/legal/?utm=1");
@@ -110,13 +133,41 @@ describe("the legal page", () => {
 });
 
 describe("the docs", () => {
+  test("mark in their contents the part being read, as soon as they are drawn", async () => {
+    page.document.body.dataset.page = "usage";
+    const [section] = docIn("en", "usage").sections;
+    const part = Object.assign(new FakeElement("section"), { id: section?.id });
+    const rail = elementOf("docs-rail");
+    elementOf("docs-text").querySelectorAll = () => [part];
+    rail.querySelectorAll = () => rail.children;
+    await open("docs.ts", "/menisk/docs/");
+    expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
+  });
+
+  test("lead their brand to the home page of the language of their address", async () => {
+    page.document.body.dataset.page = "usage";
+    await open("docs.ts", "/menisk/fr/docs/");
+    expect(brand.getAttribute("href")).toBe("/menisk/fr/");
+  });
+
+  test("speak the language of the address a turn leads to", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    // The address has taken a language that was not drawn yet: the link and the page it opens agree.
+    page.address = new URL("/menisk/fr/docs/", page.address).href;
+    const link = new FakeElement("a");
+    link.dataset.doc = "architecture";
+    tell(docs, "click", clickOn(link));
+    expect([pushed, spoken()]).toEqual([["/menisk/fr/docs/architecture/"], "fr"]);
+  });
+
   test("turn the way the reader goes, and follow the language of the address", async () => {
     page.document.body.dataset.page = "usage";
     const docs = await open("docs.ts", "/menisk/docs/");
     const link = new FakeElement("a");
     link.dataset.doc = "architecture";
-    tell(docs, "click", link);
-    expect(pushed).toEqual(["../docs/architecture/"]);
+    tell(docs, "click", clickOn(link));
+    expect(pushed).toEqual(["/menisk/docs/architecture/"]);
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
     await moved();
 
@@ -129,6 +180,30 @@ describe("the docs", () => {
     expect(spoken()).toBe("fr");
   });
 
+  test("open a doc from its top, and leave where the reader is what only changes of language", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    returnTo(docs, "/menisk/docs/architecture/");
+    await moved();
+    expect(scrolled).toEqual([{ top: 0, behavior: "instant" }]);
+    returnTo(docs, "/menisk/fr/docs/architecture/");
+    await moved();
+    expect(scrolled).toHaveLength(1);
+  });
+
+  test("answer a click on the doc already shown, and stay as they are", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    const link = new FakeElement("a");
+    link.dataset.doc = "usage";
+    expect(tell(docs, "click", clickOn(link)).answered).toBe(true);
+    expect([pushed, moving, scrolled]).toEqual([[], [], []]);
+    // With a key held, the link is the browser's: another tab.
+    link.dataset.doc = "architecture";
+    expect(tell(docs, "click", clickOn(link, { metaKey: true })).answered).toBe(false);
+    expect([pushed, moving]).toEqual([[], []]);
+  });
+
   test("end on the page of the last step when another is taken before the first is drawn", async () => {
     page.document.body.dataset.page = "usage";
     const docs = await open("docs.ts", "/menisk/docs/");
@@ -137,7 +212,7 @@ describe("the docs", () => {
     const atOnce = page.document.startViewTransition;
     page.document.startViewTransition = (update) => {
       drawings.push(update);
-      return { finished: Promise.resolve() };
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
     };
     returnTo(docs, "/menisk/docs/architecture/");
     returnTo(docs, "/menisk/docs/");

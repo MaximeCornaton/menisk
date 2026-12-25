@@ -2,17 +2,14 @@
 // addresses are made from one constant.
 import { join } from "node:path";
 import { heads, type PageText } from "../kit/head.ts";
-import { PAGES, type Page, pageAt } from "../pages.ts";
+import { type Kind, SITE_PAGES } from "../pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
-import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../text/words.ts";
+import { type Language, wordsIn } from "../text/words.ts";
 
 /** The card the links show, served from the folder of the site. */
 export const IMAGE = { file: "social.png", width: 1280, height: 640 };
 const LICENCE = "https://www.apache.org/licenses/LICENSE-2.0";
-
-/** A page of the site: the home page, or one written in blocks. */
-export type Kind = "home" | Page;
 
 function textOf(kind: Kind, language: Language): PageText {
   const words = wordsIn(language);
@@ -45,13 +42,10 @@ export const { addressOfPage, allPages, pageIn, sitemap } = heads<Kind, Language
   address: SITE,
   name: "Menisk",
   image: IMAGE,
-  languages: LANGUAGE_CODES,
+  pages: SITE_PAGES,
   locales: { en: "en_US", fr: "fr_FR" },
-  defaultLanguage: DEFAULT_LANGUAGE,
   theme: await Bun.file(join(import.meta.dir, "..", "theme.css")).text(),
   paper: "--paper",
-  kinds: ["home", ...PAGES],
-  pathOf: (kind) => (kind === "home" ? "" : pageAt("", kind)),
   textOf,
   about: (kind, language, text, url) =>
     kind === "home" ? application(language, text, url) : undefined,

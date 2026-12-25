@@ -1,3 +1,4 @@
+import { reportUnlessStopped } from "./lifetime.ts";
 import { lessMotion } from "./motion.ts";
 
 /**
@@ -37,7 +38,10 @@ async function changeAs(kind: string, update: () => void, options: Options): Pro
   if (options.direction) root.dataset.direction = options.direction;
   if (options.from) reveal(root, options.from);
   try {
-    await document.startViewTransition(inPlace(update, options.from)).finished;
+    const transition = document.startViewTransition(inPlace(update, options.from));
+    // A change made while this one is coming takes its place, and its motion is refused: that is how it was meant.
+    transition.ready.catch(reportUnlessStopped);
+    await transition.finished;
   } finally {
     // A change made while this one was moving has taken its place: it clears its own marks.
     if (mine === current) {

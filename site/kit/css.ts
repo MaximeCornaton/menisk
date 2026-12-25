@@ -39,3 +39,16 @@ export const rootOf = (css: string): Map<string, string> =>
         one.slice(one.indexOf(":") + 1).trim(),
       ]),
   );
+
+/**
+ * The selectors that answer the pointer outside `@media (hover: hover)`: after a touch, a screen with no pointer keeps
+ * them answering. A site holds its published stylesheet against it.
+ */
+export const stuckHovers = (css: string): string[] =>
+  rulesOf(css)
+    .filter(
+      ({ within, selector }) =>
+        selector.includes(":hover") &&
+        !within.some((one) => /^@media\s*\(hover:\s*hover\)$/.test(one)),
+    )
+    .map(({ selector }) => selector);
