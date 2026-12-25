@@ -214,6 +214,11 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
+  // The current folder can be lost under a running program, and reading it then throws: one reader says it.
+  test("only adapters/folder.ts reads the current folder", () => {
+    expect(holding(/\bprocess\.cwd\b/)).toEqual(["adapters/folder.ts"]);
+  });
+
   // Three places choose the system: the rest asks `system`, reads the awake clock through `clock` or takes the
   // terminal through `terminalModes`, and cannot tell macOS from Linux. The awake clock has a chooser of its own, since
   // `system` is loaded by the code that waits on it, and so have the modes of the terminal, which only a screen needs.

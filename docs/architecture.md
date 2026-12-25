@@ -691,6 +691,9 @@ of `System`).
   the line that says it and of its code (the folder first, 1; no such program, 127; anything else, 126). The wrapper
   sees a command that ended at once, so its place is given back and its history written as for any other. A guard that
   cannot be spawned in a folder that cannot be entered is not said: the start that follows says the folder.
+- The folder Menisk stands in is read by `currentFolder` (`adapters/folder.ts`) only. Run from the sources, Bun starts a
+  script in a folder that is gone or shut: that folder has no name left, `domain/start-failure.ts` says it as for any
+  lost folder, and `cli/main.ts` ends with its code.
 - The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.

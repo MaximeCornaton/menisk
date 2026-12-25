@@ -1,8 +1,9 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
-import { type FolderState, type StartFailure, startFailure } from "../domain/start-failure.ts";
+import { type StartFailure, startFailure } from "../domain/start-failure.ts";
 import type { Environment } from "../domain/workers.ts";
-import { endsNowhere, isFileSystemError } from "./file-system-error.ts";
+import { isFileSystemError } from "./file-system-error.ts";
+import { folderStateOf } from "./folder.ts";
 
 type Stdio = NonNullable<
   Bun.SpawnOptions.OptionsObject<
@@ -11,11 +12,6 @@ type Stdio = NonNullable<
     Bun.SpawnOptions.Readable
   >["stdio"]
 >;
-
-/** Whether a command can still be started in this folder. */
-export function canEnter(folder: string): boolean {
-  return folderStateOf(folder) === "open";
-}
 
 /**
  * Starts the program of a command in its folder: the one start of a command, in a container or beside it. A start
@@ -43,16 +39,6 @@ export function startProgram(
         code: (found && refusalOf(found)) ?? error.code,
       }),
     };
-  }
-}
-
-function folderStateOf(folder: string): FolderState {
-  try {
-    if (!statSync(folder).isDirectory()) return "gone";
-    accessSync(folder, constants.X_OK);
-    return "open";
-  } catch (error) {
-    return endsNowhere(error) ? "gone" : "shut";
   }
 }
 

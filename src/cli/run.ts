@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { AGENTS } from "../adapters/agents/index.ts";
+import { currentFolder } from "../adapters/folder.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { system } from "../adapters/system.ts";
@@ -39,7 +40,7 @@ export async function run(args: string[]): Promise<RunEnding> {
   });
   const request = {
     command,
-    folder: process.cwd(),
+    folder: currentFolder(),
     env: process.env,
     session: session(),
     priority: values.priority,

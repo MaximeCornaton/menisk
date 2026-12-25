@@ -27,7 +27,7 @@ import {
 } from "./stop.ts";
 import { system } from "./system.ts";
 
-export { canEnter } from "./start-program.ts";
+export { canEnter } from "./folder.ts";
 
 /** The machine does not sleep for being idle while this process lives (see `System.keepAwake`). */
 export function keepAwake(pid: number): void {

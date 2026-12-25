@@ -29,6 +29,9 @@ const settled = () => ({
   history: machine.rows("select outcome from history where task like '%marker%'"),
 });
 const SETTLED = { places: [], history: [{ outcome: "failed" }] };
+/** Menisk from the sources, started by the runtime itself: with no path and no shell. */
+const FROM_SOURCES = [process.execPath, "--no-env-file", "--config=/dev/null", MAIN];
+const held = () => machine.rows("select id from job");
 
 /** A job that waits behind another, whose folder `lose` takes away before its turn comes. */
 async function waitsThenLoses(lose: (folder: string) => void) {
@@ -112,11 +115,10 @@ describe("a program that cannot be started, where no nice says it", () => {
     return bin;
   }
   /** `menisk run` that needs nothing of the path. */
-  const RUN = [process.execPath, "--no-env-file", "--config=/dev/null", MAIN, "run", "--"];
+  const RUN = [...FROM_SOURCES, "run", "--"];
   const runWith = (PATH: string, ...command: string[]) =>
     machine.result(machine.start([...RUN, ...command], { env: { PATH } }));
   const BAD_INTERPRETER = "#!/nonexistent/interpreter\n";
-  const held = () => machine.rows("select id from job");
 
   const CASES = [
     ["not there", "marker-absent", undefined, "is not found", 127],
@@ -213,5 +215,36 @@ describe("a program that cannot be started, where no nice says it", () => {
     expect(ended.errors).toBe(notStarted(`${nice} cannot be run (ENOENT)`));
     expect(ended.code).toBe(126);
     expect(held()).toEqual([]);
+  });
+});
+
+describe("menisk typed in a folder already lost says it in one line", () => {
+  /** Runs menisk in a folder that `lose` (a line of the shell) takes away between its `cd` and the start. */
+  function meniskWhereLost(lose: string, ...args: string[]) {
+    const folder = join(machine.repository, "leaves");
+    mkdirSync(folder);
+    const enter = `cd "$0" && ${lose} && exec "$@"`;
+    return machine.result(
+      machine.start(["/bin/sh", "-c", enter, folder, ...FROM_SOURCES, ...args]),
+    );
+  }
+  const ACTS = [["run"], ["explain"]] as const;
+  const said = (state: string) => notStarted(`the folder it was called from ${state}`);
+
+  test.each(ACTS)("deleted: %s", async (act) => {
+    const ended = await meniskWhereLost('rmdir "$0"', act, "--", "marker");
+    expect(ended).toEqual({ output: "", errors: said("is gone"), code: 1 });
+    expect(held()).toEqual([]);
+  });
+
+  // Only macOS refuses to name a folder that is shut: Linux names it, and nothing is lost there.
+  test.skipIf(IS_ROOT || process.platform !== "darwin").each(ACTS)("shut: %s", async (act) => {
+    try {
+      const ended = await meniskWhereLost('chmod 000 "$0"', act, "--", "marker");
+      expect(ended).toEqual({ output: "", errors: said("cannot be entered"), code: 1 });
+      expect(held()).toEqual([]);
+    } finally {
+      chmodSync(join(machine.repository, "leaves"), 0o755);
+    }
   });
 });
