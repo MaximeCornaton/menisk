@@ -361,7 +361,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Its time limit passed." },
             {
               term: "`126`",
-              text: "Its program, or the interpreter of its script, is there and cannot be run.",
+              text: "Its program, or the interpreter of its script, is there and cannot be run, or, where the system has no `nice`, the interpreter of its script is missing.",
             },
             {
               term: "`127`",

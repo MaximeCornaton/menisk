@@ -52,7 +52,7 @@ export function homeSaidBy(html: string): string | undefined {
 
 /**
  * Throws unless the HTML of a page holds what the kit reaches for: the ids, the brand (`a.brand`), and on a page that
- * is not the home page the way to it, `data-home` on the body: base.css knows the home page by its absence.
+ * is not the home page the way to it, `data-home` on the body. The home page holds none: base.css knows it by that.
  */
 export function requireHtml(html: string, isHome: boolean): void {
   const tags = tagsOf(html);
@@ -62,4 +62,5 @@ export function requireHtml(html: string, isHome: boolean): void {
   if (!holds(/^<a\s(?:.*\s)?class="(?:[^"]*\s)?brand(?:\s[^"]*)?"/s)) missing.push("a.brand");
   if (!isHome && homeSaidBy(html) === undefined) missing.push("data-home");
   if (missing.length > 0) throw new Error(`the page holds no ${missing.join(", ")}`);
+  if (isHome && homeSaidBy(html) !== undefined) throw new Error("the home page holds data-home");
 }

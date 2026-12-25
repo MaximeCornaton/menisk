@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
-import { rootOf, rulesOf } from "../site/kit/css.ts";
+import { rootOf, rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
 import { FONT_LICENCES } from "../site/kit/fonts.ts";
 import { paperOf } from "../site/kit/head.ts";
@@ -164,7 +164,7 @@ describe("site", () => {
     const calm = rulesOf(RULES).filter(
       ({ within, selector }) => forLess(within) && selector.includes(OF_A_CHANGE_OF_PAGE),
     );
-    const parts = calm.flatMap(({ selector }) => selector.split(",").map((one) => one.trim()));
+    const parts = calm.flatMap(({ selector }) => selectorsOf(selector));
     expect(parts.sort()).toEqual(
       ["group", "new", "old"].map((part) => `${OF_A_CHANGE_OF_PAGE}${part}(*)`),
     );
@@ -395,14 +395,14 @@ describe("site", () => {
         ),
       )
       .flatMap(({ within, selector }) =>
-        // A comma inside parentheses parts no selector.
-        selector.split(/,(?![^(]*\))/).map((part) => [...within, part.trim()].join(" ")),
+        selectorsOf(selector).map((part) => [...within, part].join(" ")),
       );
 
   // Which columns a narrow window does without is the program's to say: each of its cells is marked `.spare`. A rule
   // that counts cells would be a second list of them.
   test("no stylesheet hides a column of a table by its position", () => {
-    const TABLE = /\.(?:over|rows)\b|(?<![\w.#-])(?:t[dhr]|thead|tbody|col|colgroup)(?![\w-])/;
+    const TABLE =
+      /\.(?:over|rows)\b|(?<![\w.#-])(?:table|t[dhr]|thead|tbody|col|colgroup)(?![\w-])/;
     const counted = (css: string) =>
       hiddenIn(css).filter((one) => TABLE.test(one) && /:(?:nth|first|last|only)-|[+~]/.test(one));
     for (const { name, source } of sheets) expect([name, counted(source)]).toEqual([name, []]);
@@ -413,16 +413,21 @@ describe("site", () => {
     for (const one of [
       ".home #how td:nth-child(3)",
       ":is(td, .cell):last-child",
+      ".home #how :is(td, :not(b)):last-child",
       "tr > :first-child",
+      ".home #how table > * > * > :nth-child(3)",
     ])
       expect(counted(`${one} { display: none; }`)).toEqual([one]);
     expect(counted(".td:first-child, #col + b, p:last-child { display: none; }")).toEqual([]);
   });
 
-  test("one rule hides the cells a narrow window does without, and only there", () => {
-    const hiding = sheets.flatMap(({ source }) => hiddenIn(source));
-    expect(hiding.filter((one) => /\.spare\b/.test(one))).toEqual([
-      expect.stringMatching(/^@media \(max-width: \d+px\) .*\.spare$/),
+  test("one rule names the cells a narrow window does without: it hides them, and only there", () => {
+    const naming = sheets
+      .flatMap(({ source }) => rulesOf(source))
+      .map(({ within, selector, declarations }) => [...within, selector, ...declarations].join(" "))
+      .filter((rule) => /\.spare(?![\w-])/.test(rule));
+    expect(naming).toEqual([
+      expect.stringMatching(/^@media \(max-width: \d+px\) [^,]*\.spare display: ?none$/),
     ]);
   });
 
@@ -436,7 +441,7 @@ describe("site", () => {
     const leaks: string[] = [];
     for (const [, prelude = ""] of css.matchAll(/([^{}]+)\{/g)) {
       if (prelude.trim().startsWith("@")) continue;
-      for (const selector of prelude.split(",").map((one) => one.trim())) {
+      for (const selector of selectorsOf(prelude)) {
         if (/#(install|how|memory|hood)\b(?!-)/.test(selector) && !selector.startsWith(".home ")) {
           leaks.push(selector);
         }
@@ -534,8 +539,9 @@ describe("site", () => {
       [`${HOME}::view-transition-old(root)`, "animation-name: page-out-back"],
       [`${HOME}::view-transition-new(root)`, "animation-name: page-in-back"],
     ]);
-    expect(homeSaidBy(sourceOf("index.html"))).toBeUndefined();
-    expect(homeSaidBy(sourceOf("docs.html"))).toBeDefined();
+    // Every HTML of the site, the page of a missing address too: the kit's build checks only those it writes a head for.
+    for (const { name, source } of files.filter((one) => one.name.endsWith(".html")))
+      expect([name, homeSaidBy(source) === undefined]).toEqual([name, name === "index.html"]);
   });
 
   test("a change of language is made at once, with no transition of its own", () => {

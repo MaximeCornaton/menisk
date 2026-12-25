@@ -377,7 +377,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Sa limite de temps est passée." },
             {
               term: "`126`",
-              text: "Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté.",
+              text: "Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté, ou, là où le système n’a pas `nice`, l’interpréteur de son script n’existe pas.",
             },
             {
               term: "`127`",

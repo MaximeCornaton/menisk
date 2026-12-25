@@ -23,13 +23,17 @@ const ROOT = join(import.meta.dir, "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
-/** Every string of a value, whatever its depth. */
-const strings = (value: unknown): string[] =>
+/** Every string of a value, whatever its depth, but what stands under a key of `without`. */
+const strings = (value: unknown, without: readonly string[] = []): string[] =>
   typeof value === "string"
     ? [value]
     : value && typeof value === "object"
-      ? Object.values(value).flatMap(strings)
+      ? Object.entries(value).flatMap(([key, one]) =>
+          without.includes(key) ? [] : strings(one, without),
+        )
       : [];
+/** The keys of a block under which stands what a terminal takes or shows: code, not text. */
+const TERMINAL_KEYS = ["command", "lines"];
 /** The shape of a block: its kind and, inside, the kinds and the number of items. */
 const shape = (block: Block): unknown => ({
   kind: block.kind,
@@ -268,9 +272,10 @@ describe("docs", () => {
   });
 
   test("the site writes its apostrophes curly, but in code", () => {
-    const STRAIGHT = /\p{L}'\p{L}/u;
+    // After a letter, whatever follows: inside a word, or at the end of a possessive.
+    const STRAIGHT = /\p{L}'/u;
     const prose = (value: unknown) =>
-      strings(value).map((text) => text.replace(/`[^`]*`/g, "code"));
+      strings(value, TERMINAL_KEYS).map((text) => text.replace(/`[^`]*`/g, "code"));
     for (const language of LANGUAGE_CODES)
       for (const [name, value] of [
         ["words", wordsIn(language)],

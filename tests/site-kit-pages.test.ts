@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
-import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
+import { rootOf, rulesOf, selectorsOf, stuckHovers } from "../site/kit/css.ts";
 import { make, moveTo, offer, own } from "../site/kit/dom.ts";
 import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
 import { offerLanguages, offerLights } from "../site/kit/footer.ts";
@@ -380,7 +380,7 @@ describe("the parts of a page", () => {
     const link = own("here", "/a");
     expect(link.classList.contains("own")).toBe(true);
     const drawn = rulesOf(await published())
-      .filter(({ selector }) => selector.split(",").includes("a.own"))
+      .filter(({ selector }) => selectorsOf(selector).includes("a.own"))
       .flatMap(({ declarations }) => declarations);
     expect(drawn).toContainEqual(expect.stringMatching(/^text-decoration:underline /));
   });
@@ -594,6 +594,8 @@ describe("the head of the pages of a site", () => {
     expect(() => site.pageIn(home.replace('lang="de"', "lang=de"), "home", "")).toThrow("0 times");
     expect(() => site.pageIn(guide, "home", "")).toThrow("hero");
     expect(() => site.pageIn(home, "guide", "")).toThrow("data-home");
+    const homeward = home.replace("<body", '<body data-home="./"');
+    expect(() => site.pageIn(homeward, "home", "")).toThrow("the home page holds data-home");
     expect(() => site.pageIn(guide.replace('<p id="docs-rail"></p>', ""), "guide", "")).toThrow(
       "docs-rail",
     );
