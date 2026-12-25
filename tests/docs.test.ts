@@ -233,14 +233,23 @@ describe("docs", () => {
   });
 
   test("the pages of docs/ give the runs remembered and the passes that price a command", () => {
-    for (const file of ["docs/usage.md", "docs/architecture.md"]) {
+    const newer = `${REMEMBERED_RUNS} newer runs are in, ${PASSES_TO_TRUST} of which`;
+    const phrases = {
+      "docs/usage.md": [
+        `the last ${REMEMBERED_RUNS} runs, and the last ${PASSES_TO_TRUST}`,
+        `until ${PASSES_TO_TRUST} of them count`,
+        newer,
+      ],
+      "docs/architecture.md": [
+        `the last ${REMEMBERED_RUNS}, and the last ${PASSES_TO_TRUST}`,
+        `Until ${PASSES_TO_TRUST} of them`,
+        `Once ${PASSES_TO_TRUST} runs of its kind`,
+        newer,
+      ],
+    };
+    for (const [file, sayings] of Object.entries(phrases)) {
       const written = read(file).replaceAll(/\s+/g, " ");
-      for (const said of [
-        `the last ${REMEMBERED_RUNS}`,
-        `the last ${PASSES_TO_TRUST}`,
-        `${REMEMBERED_RUNS} newer runs are in, ${PASSES_TO_TRUST} of which`,
-      ])
-        expect(written, `${file} lacks "${said}"`).toContain(said);
+      for (const said of sayings) expect(written, `${file} lacks "${said}"`).toContain(said);
     }
   });
 

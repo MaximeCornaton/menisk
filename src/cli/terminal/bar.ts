@@ -3,7 +3,7 @@
  * shows shares of a memory, so it cannot lie about a small one: a part that holds some memory keeps at least
  * one cell, and the cells always add up to the width.
  */
-import type { Block } from "./blocks.ts";
+import type { BarKey, Block } from "./blocks.ts";
 import { INDENT, INDENT_TEXT, type Painter, type Pen, pad, plain, shownCells } from "./pen.ts";
 import { cut } from "./wrap.ts";
 
@@ -54,13 +54,15 @@ export function cellsOf(sizes: readonly number[], width: number): number[] {
 
 /** The lines of a bar, and the bar as the window holds it: the columns of its key that are drawn. */
 export function barDrawing(bar: Bar, pen: Pen): { lines: string[]; drawn: Bar } {
+  const written = bar.parts.map(({ key }) => key && writtenKey(key, pen));
   const columns = keyColumns(
-    bar.parts.flatMap(({ key }) => (key ? [key] : [])),
+    written.flatMap((one) => one ?? []),
     pen,
   );
+  const keys = written.map((one) => one && columns.held(one));
   const drawn: Bar = {
     ...bar,
-    parts: bar.parts.map(({ key, ...part }) => (key ? { ...part, key: columns.held(key) } : part)),
+    parts: bar.parts.map((part, at) => ({ ...part, ...(keys[at] ? { key: keys[at].key } : {}) })),
   };
   const { parts, hidden } = drawn;
   const glyphs = pen.unicode ? GLYPHS.unicode : GLYPHS.ascii;
@@ -83,12 +85,12 @@ export function barDrawing(bar: Bar, pen: Pen): { lines: string[]; drawn: Bar } 
   const segments = parts.map((part, at) => ({
     ...lookOf(part.look),
     length: cellsOfParts[at] ?? 0,
-    key: part.key,
+    written: keys[at],
   }));
   const lines = [
     INDENT_TEXT + segments.map((one) => one.paint(one.glyph.repeat(one.length))).join(""),
     ...keyLines(
-      segments.flatMap(({ key, ...look }) => (key ? [{ ...look, key }] : [])),
+      segments.flatMap(({ written, ...look }) => (written ? [{ ...look, written }] : [])),
       columns,
       pen,
     ),
@@ -97,31 +99,39 @@ export function barDrawing(bar: Bar, pen: Pen): { lines: string[]; drawn: Bar } 
   return { lines, drawn };
 }
 
+/** A key of a bar and its figures as the terminal writes them, each empty when the key has none. */
+interface WrittenKey {
+  key: BarKey;
+  reserved: string;
+  used: string;
+  of: string;
+}
+
+const writtenKey = (key: BarKey, pen: Pen): WrittenKey => ({
+  key,
+  reserved: pen.written(key.reserved),
+  used: key.used ? pen.written(key.used) : "",
+  of: key.of ? `of ${pen.written(key.of)}` : "",
+});
+
 /** A named part: its swatch is the glyph of its segment. */
 interface Named {
-  key: NonNullable<Bar["parts"][number]["key"]>;
+  written: WrittenKey;
   glyph: string;
   paint: Painter;
   tone: Painter;
 }
 
-type Key = Named["key"];
-
-/** What the key of a part is a share of, as it is written. */
-const ofWritten = ({ of }: Key, pen: Pen) => (of ? `of ${pen.written(of)}` : "");
-
 /** Which columns of the key the window holds, how wide each is, and a key with those columns only. */
-function keyColumns(keys: readonly Key[], pen: Pen) {
-  const reserved = keys.map((key) => pen.written(key.reserved));
-  const used = keys.map((key) => (key.used ? pen.written(key.used) : ""));
-  const ofs = keys.map((key) => ofWritten(key, pen));
-  const reservedWidth = Math.max(shownCells(KEY_HEADS.reserved), ...reserved.map(shownCells));
-  const usedWidth = Math.max(shownCells(KEY_HEADS.used), ...used.map(shownCells));
-  const ofWidth = Math.max(0, ...ofs.map(shownCells));
+function keyColumns(keys: readonly WrittenKey[], pen: Pen) {
+  const widest = (column: "reserved" | "used" | "of") => keys.map((one) => shownCells(one[column]));
+  const reservedWidth = Math.max(shownCells(KEY_HEADS.reserved), ...widest("reserved"));
+  const usedWidth = Math.max(shownCells(KEY_HEADS.used), ...widest("used"));
+  const ofWidth = Math.max(0, ...widest("of"));
   // A narrow window drops what explains least, in turn: the share a part belongs to, then the use, and only
   // then cuts the names.
   const swatch = INDENT + SWATCH;
-  const longest = Math.max(0, ...keys.map((key) => shownCells(key.name)));
+  const longest = Math.max(0, ...keys.map(({ key }) => shownCells(key.name)));
   const after = (used: boolean, of: boolean) =>
     KEY_GAP.length +
     reservedWidth +
@@ -134,11 +144,14 @@ function keyColumns(keys: readonly Key[], pen: Pen) {
     longest,
     Math.max(NAME_MIN, pen.columns - swatch - after(showUsed, showOf)),
   );
-  const held = ({ name, reserved, used, of }: Key): Key => ({
-    name,
-    reserved,
-    ...(showUsed && used ? { used } : {}),
-    ...(showOf && of ? { of } : {}),
+  const held = ({ key: { name, reserved, used, of }, ...written }: WrittenKey): WrittenKey => ({
+    ...written,
+    key: {
+      name,
+      reserved,
+      ...(showUsed && used ? { used } : {}),
+      ...(showOf && of ? { of } : {}),
+    },
   });
   return { held, names, reservedWidth, usedWidth, showUsed };
 }
@@ -159,18 +172,16 @@ function keyLines(
     "",
     INDENT_TEXT + pen.dim(heads),
     ...named.map(
-      ({ key, glyph, paint, tone }) =>
+      ({ written: { key, reserved, used, of }, glyph, paint, tone }) =>
         INDENT_TEXT +
         paint(glyph) +
         SWATCH_GAP +
         paint(pad(cut(key.name, names, false, pen.dots), names, false)) +
         KEY_GAP +
-        tone(pad(pen.written(key.reserved), reservedWidth, true)) +
-        (key.used ? KEY_GAP + pad(pen.written(key.used), usedWidth, true) : "") +
+        tone(pad(reserved, reservedWidth, true)) +
+        (key.used ? KEY_GAP + pad(used, usedWidth, true) : "") +
         (key.of
-          ? KEY_GAP +
-            (key.used ? "" : " ".repeat(usedWidth + KEY_GAP.length)) +
-            pen.dim(ofWritten(key, pen))
+          ? KEY_GAP + (key.used ? "" : " ".repeat(usedWidth + KEY_GAP.length)) + pen.dim(of)
           : ""),
     ),
   ];
