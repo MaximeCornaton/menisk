@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
@@ -6,6 +7,7 @@ import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
+import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
@@ -202,6 +204,82 @@ describe("a job whose memory is not known", () => {
     expect(shown).toContain("reserved of 10.0GB, 0.0GB used, 1 unknown");
     expect(shown).toMatch(/running\t[^\t]*\t\?\t/);
   });
+});
+
+const WAITS = "~ is the memory a waiting job is expected to need.";
+const LEAST = "+ is at least that much: the system does not tell of all of it.";
+const UNTOLD = "? is what the system does not tell.";
+
+test.each<[string, number | null, boolean, boolean, number, string[]]>([
+  ["a job measured in full", 3.7, true, false, 200, []],
+  ["a waiting job", 3.7, true, true, 200, [WAITS]],
+  ["a minimum", 3.7, false, false, 200, [LEAST]],
+  ["a memory not told", null, false, false, 200, [UNTOLD]],
+  ["a memory column the window does not hold", null, false, true, 50, []],
+])(
+  "a person is told what the signs on the screen mean, of %s",
+  (_, used, complete, waits, columns, told) => {
+    const status = {
+      ...busy,
+      lanes: busy.lanes.map((lane) => ({
+        ...lane,
+        running: lane.running.map((one) => ({ ...one, used, usedComplete: complete })),
+        waiting: waits ? lane.waiting : [],
+      })),
+    };
+    // A narrow window wraps the legend: its words are read across the lines.
+    const shown = atTerminal(statusDoc(status, names), { columns, plain: true }).replace(
+      /\s+/g,
+      " ",
+    );
+    expect([WAITS, LEAST, UNTOLD].filter((sign) => shown.includes(sign))).toEqual(told);
+  },
+);
+
+test("a value that there is none of is not explained as one the system does not tell", () => {
+  const doc = [b.facts([{ label: "Peak", text: [v.none()] }]), b.signs()];
+  expect(atTerminal(doc, { plain: true })).not.toContain(UNTOLD);
+});
+
+test("a key that leaves out what is in use leaves out the meaning of its sign", () => {
+  const doc = [
+    b.bar(
+      [
+        {
+          gb: 4,
+          look: "job",
+          key: {
+            name: "a-rule-name-that-crowds-the-key",
+            reserved: v.size(4),
+            used: v.used({ gb: 3, complete: false }),
+          },
+        },
+      ],
+      0,
+    ),
+    b.signs(),
+  ];
+  const shown = (columns: number) => atTerminal(doc, { columns, plain: true });
+  expect(shown(100)).toContain("+ is at least");
+  expect(shown(40)).not.toContain("GB+");
+  expect(shown(40)).not.toContain("+ is at least");
+});
+
+test("a run that had no measure reads no memory in the history, never 0", () => {
+  const unmeasured = summarize([
+    {
+      class: "tests",
+      lane: "large",
+      outcome: "stopped",
+      waited: { wall: 10, awake: 10 },
+      ran: { wall: 100, awake: 100 },
+      peak: null,
+      estimate: 4,
+    },
+  ]);
+  const shown = piped(historyDoc(unmeasured, 1));
+  expect(shown).toContain("tests\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
+  expect(shown).not.toContain("GB");
 });
 
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {

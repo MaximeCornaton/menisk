@@ -208,6 +208,7 @@ export function threadsDoc(
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
       : []),
+    b.signs(),
     ...extra,
   ];
 }

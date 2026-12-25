@@ -18,7 +18,7 @@ import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
-import { type JobMemory, together } from "../domain/memory.ts";
+import { type JobMemory, tells, together } from "../domain/memory.ts";
 import type { Process } from "../domain/processes.ts";
 import {
   inLane,
@@ -268,9 +268,8 @@ function usedBy(job: StoredRunningJob, all: Process[]): Used {
   }
 }
 
-/** A sum of which nothing is told is no figure: never "takes nothing". */
-const usedOf = ({ gb, complete }: JobMemory): Used =>
-  gb === 0 && !complete ? NOTHING_TOLD : { used: gb, usedComplete: complete };
+const usedOf = (memory: JobMemory): Used =>
+  tells(memory) ? { used: memory.gb, usedComplete: memory.complete } : NOTHING_TOLD;
 
 /** The memory a `Used` tells; undefined when it tells none. */
 export const toldOf = ({ used, usedComplete }: Used): JobMemory | undefined =>

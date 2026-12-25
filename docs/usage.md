@@ -121,7 +121,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, or could not be asked, even once, does not count as one that passed, and can only raise what is expected: on macOS this is the case of a command sampled while it calls `ps` or another setuid program. The last 10 runs are remembered: when fewer than 3 of them count, what the rule says is the least that is expected again. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, or could not be asked, even once, does not count as one that passed, and can only raise what is expected: on macOS this is the case of a command sampled while it calls `ps` or another setuid program. Menisk remembers the last 10 runs, and the last 3 that counted, however old: until 3 of them count, what the rule says is the least that is expected. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -476,6 +476,8 @@ What this does not do:
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
+- On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own, and can be stopped when the abandoned job is swept.
+- A command that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. One that since then only fails, or is not told in full, keeps it for as long as it does. `--cost` sets the price at once.
 - Not supported: Windows, and Musl Linux (Alpine).
 - On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.

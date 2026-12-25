@@ -10,6 +10,7 @@ import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { COMMAND_MAX } from "../src/cli/terminal/pipe.ts";
+import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../src/domain/estimate.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
@@ -229,6 +230,27 @@ describe("docs", () => {
     for (const form of forms) expect(quoted(form), `no example in: ${form}`).not.toEqual([]);
     const examples = CLEAR_FORMS.flatMap(({ docs }) => docs);
     expect([...new Set(forms.flatMap(quoted))].sort()).toEqual([...new Set(examples)].sort());
+  });
+
+  test("the pages of docs/ give the runs remembered and the passes that price a command", () => {
+    const newer = `${REMEMBERED_RUNS} newer runs are in, ${PASSES_TO_TRUST} of which`;
+    const phrases = {
+      "docs/usage.md": [
+        `the last ${REMEMBERED_RUNS} runs, and the last ${PASSES_TO_TRUST}`,
+        `until ${PASSES_TO_TRUST} of them count`,
+        newer,
+      ],
+      "docs/architecture.md": [
+        `the last ${REMEMBERED_RUNS}, and the last ${PASSES_TO_TRUST}`,
+        `Until ${PASSES_TO_TRUST} of them`,
+        `Once ${PASSES_TO_TRUST} runs of its kind`,
+        newer,
+      ],
+    };
+    for (const [file, sayings] of Object.entries(phrases)) {
+      const written = read(file).replaceAll(/\s+/g, " ");
+      for (const said of sayings) expect(written, `${file} lacks "${said}"`).toContain(said);
+    }
   });
 
   test("docs/usage.md gives the length a pipe cuts a command to", () => {

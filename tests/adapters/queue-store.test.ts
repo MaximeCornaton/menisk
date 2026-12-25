@@ -24,7 +24,12 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { readRuns } from "../../src/app/read-runs.ts";
 import { stepDue } from "../../src/domain/end-of-place.ts";
-import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import {
+  estimate,
+  PASSES_TO_TRUST,
+  type Past,
+  REMEMBERED_RUNS,
+} from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
 import { DAY, HOUR } from "../../src/domain/units.ts";
@@ -220,7 +225,7 @@ describe("jobs", () => {
   });
 });
 
-test("only the last 10 runs of a task are kept", () => {
+test("a task whose runs all showed the need keeps the last 10", () => {
   inAct(store, () => store.saveRun(taskNamed("other"), { peak: 99, showsNeed: false }));
   inAct(store, () => {
     for (let peak = 1; peak <= 12; peak++)
@@ -232,6 +237,63 @@ test("only the last 10 runs of a task are kept", () => {
   expect(inAct(store, () => store.past(taskNamed("other").text)).own).toEqual([
     { peak: 99, showsNeed: false },
   ]);
+});
+
+describe("what is remembered of the runs", () => {
+  const task = taskNamed("tests");
+  const saved = (runs: number, peak: number, showsNeed: boolean, of = () => task) => {
+    for (let run = 0; run < runs; run++)
+      inAct(store, () => store.saveRun(of(), { peak, showsNeed }));
+  };
+  const priced = (text: string, fallback: number, unknown = false) =>
+    estimate(
+      inAct(store, () => store.past(text)),
+      { fallback, given: null, unknown, ofWrapper: false },
+    ).cost;
+
+  test.each([
+    ["a rule below the need", 0.7, 0.2],
+    ["a rule above the need", 0.3, 4],
+  ])("runs that show nothing never push out the ones trust rests on, under %s", (_, need, rule) => {
+    saved(PASSES_TO_TRUST, need, true);
+    saved(REMEMBERED_RUNS, 0.1, false);
+    expect(priced(task.text, rule)).toBe(need);
+    expect(inAct(store, () => store.past(task.text)).own).toHaveLength(
+      REMEMBERED_RUNS + PASSES_TO_TRUST,
+    );
+  });
+
+  test("of the passes older than the last runs, the newest are kept, as many as trust rests on", () => {
+    saved(1, 9, true);
+    saved(PASSES_TO_TRUST, 1, true);
+    saved(REMEMBERED_RUNS, 0.1, false);
+    expect(priced(task.text, 0.2)).toBe(1);
+    expect(inAct(store, () => store.past(task.text)).own).toHaveLength(
+      REMEMBERED_RUNS + PASSES_TO_TRUST,
+    );
+  });
+
+  test("a command that grew and now fails raises its price", () => {
+    saved(PASSES_TO_TRUST, 1, true);
+    saved(REMEMBERED_RUNS, 6, false);
+    expect(priced(task.text, 0.2)).toBe(6);
+  });
+
+  test("a command that shrank comes down after as many passes as are remembered", () => {
+    saved(PASSES_TO_TRUST, 8, true);
+    saved(REMEMBERED_RUNS - 1, 1, true);
+    expect(priced(task.text, 0.2)).toBe(8);
+    saved(1, 1, true);
+    expect(priced(task.text, 0.2)).toBe(1);
+  });
+
+  test("a kind keeps its trust the same way", () => {
+    let file = 0;
+    const next = () => lint(`${++file}.ts`);
+    saved(PASSES_TO_TRUST, 0.7, true, next);
+    saved(REMEMBERED_RUNS, 0.1, false, next);
+    expect(priced(lintText("new.ts"), 0.2, true)).toBe(0.7);
+  });
 });
 
 describe("the runs of commands of one kind", () => {
@@ -255,7 +317,7 @@ describe("the runs of commands of one kind", () => {
     ]);
   });
 
-  test("only the last runs of the kind are read, and none is forgotten for it", () => {
+  test("of a kind, the runs that are remembered are read, and none is forgotten for it", () => {
     for (let peak = 1; peak <= 12; peak++)
       inAct(store, () => store.saveRun(lint(`${peak}.ts`), { peak, showsNeed: true }));
     const { alike } = inAct(store, () => store.past(lintText("new.ts")));
@@ -280,8 +342,8 @@ describe("the runs of commands of one kind", () => {
   const planOf = (path: string) => {
     const db = new Database(path, { readonly: true });
     const plan = db
-      .query<{ detail: string }, [string, number]>(`explain query plan ${ALIKE_RUNS}`)
-      .all("kind", REMEMBERED_RUNS)
+      .query<{ detail: string }, []>(`explain query plan ${ALIKE_RUNS}`)
+      .all()
       .map(({ detail }) => detail);
     db.close();
     return plan.join("\n");

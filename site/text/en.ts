@@ -69,7 +69,7 @@ export const en = {
         "Your agent calls Menisk before each command. It is one line in its settings.",
       ],
       ["Menisk sends it", "Too big to start alone: it goes through the queue. Small ones pass."],
-      ["It weighs", "It remembers the most memory each command needed lately."],
+      ["It weighs", "It remembers the most memory each command needed on its past runs."],
       ["It makes them wait", "Big ones form one queue, and each agent gets its turn."],
       ["It lets them in", "As soon as there is room. The output comes back to the agent as usual."],
     ],
@@ -109,7 +109,7 @@ export const en = {
       ["menisk run -- …", "The agent sends the same command again, through Menisk this time."],
       [
         "how big? my turn?",
-        `Menisk looks at what this command needed the last ten times, and at who came before. It asks again within ${count(POLL / SECOND)} seconds, sooner when its turn is near.`,
+        `Menisk looks at what this command needed on its past runs, and at who came before. It asks again within ${count(POLL / SECOND)} seconds, sooner when its turn is near.`,
       ],
       [
         "is there room?",
