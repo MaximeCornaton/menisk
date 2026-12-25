@@ -3,6 +3,7 @@
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
 
+import { GB_DECIMALS } from "../../domain/memory.ts";
 import { SECOND } from "../../domain/units.ts";
 import type { Block, Doc, Inline, Kind, SizeMark, Step, Value } from "./blocks.ts";
 
@@ -56,14 +57,10 @@ export function duration(ms: number, mode: Mode): string {
 const wholeOrTenths = (n: number) =>
   n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n));
 
-/**
- * 4 reads 4.0 GB, ~4.0 GB when the job has not been measured yet, and 4.0 GB+ when it is that at least. A minimum
- * that reads 0.0 tells nothing, so it reads as not known.
- */
+/** 4 reads 4.0 GB, ~4.0 GB when the job has not been measured yet, and 4.0 GB+ when it is that at least. */
 export function size(gb: number, mode: Mode, mark?: SizeMark): string {
   if (!known(gb)) return UNKNOWN;
-  const figure = atLeastZero(gb).toFixed(1);
-  if (mark === "minimum" && Number(figure) === 0) return NOT_READ;
+  const figure = atLeastZero(gb).toFixed(GB_DECIMALS);
   return `${mark === "expected" ? "~" : ""}${figure}${mode === "person" ? " " : ""}GB${mark === "minimum" ? "+" : ""}`;
 }
 
