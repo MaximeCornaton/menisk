@@ -2,8 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import frame from "../site/build/frame.ts";
-import shown from "../site/build/shown.ts";
 import { framed, framing } from "../site/kit/frame.ts";
 import { HOME_IDS, requireHtml } from "../site/kit/names.ts";
 
@@ -59,16 +57,24 @@ describe("the frame of a page", () => {
   });
 });
 
-// `bun run site` has only what bunfig.toml lists: a value or a plugin that the build alone had would be missing there.
-test("the server of the site loads the plugins its build uses, and the build gives the pages nothing else", async () => {
+// `bun run site` has only what bunfig.toml lists: a plugin that the build alone had would be missing there.
+test("the home page bundles with the plugins of the server of the site, and no other", async () => {
   const root = join(import.meta.dir, "..");
   const { default: config } = await import("../bunfig.toml");
   const served: string[] = config.serve.static.plugins;
-  const loaded = await Promise.all(
+  const plugins = await Promise.all(
     served.map(async (one) => (await import(join(root, one))).default),
   );
-  expect(loaded).toEqual([frame, shown]);
-  const build = await Bun.file(join(root, "site", "build.ts")).text();
-  expect(build).toContain("plugins: [frame, shown]");
-  expect(build).not.toContain("define:");
+  const folder = mkdtempSync(join(tmpdir(), "site-served-"));
+  try {
+    const { success } = await Bun.build({
+      entrypoints: [join(root, "site", "index.html")],
+      outdir: folder,
+      plugins,
+    });
+    expect(success).toBe(true);
+    expect(readFileSync(join(folder, "index.html"), "utf8")).not.toContain("<frame-");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

@@ -175,7 +175,10 @@ function agentWindow(
   return window;
 }
 
-/** What `menisk status` prints. */
+/**
+ * The window of `menisk status`. Only the names of its columns, and which of them a narrow window does without, come
+ * from the program: its title line, the state words, the times and the memory are drawn here by hand.
+ */
 function queueWindow(
   agents: Agent[],
   everyone: readonly Agent[],

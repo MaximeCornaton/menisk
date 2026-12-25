@@ -58,7 +58,7 @@ function folderStateOf(folder: string): FolderState {
 }
 
 /** The path the system searches for a command that has none. */
-const SYSTEM_PATH = "/usr/bin:/bin";
+export const SYSTEM_PATH = "/usr/bin:/bin";
 
 /**
  * Whether a program that starts another as the system does (`nice`) finds one it may run: an empty entry of the path

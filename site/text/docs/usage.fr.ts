@@ -506,7 +506,7 @@ export const usage: Doc = {
             {
               hue: "pink",
               title: "Retirer",
-              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni données de lui-même. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition.",
+              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni données de lui-même. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition. Le crochet de Copilot CLI est au contraire dans un fichier propre à Menisk, qui est supprimé.",
             },
           ],
         },

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
@@ -13,7 +14,6 @@ import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
-import { SYSTEM_PATH } from "./stranger.ts";
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);

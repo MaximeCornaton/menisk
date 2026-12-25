@@ -385,6 +385,29 @@ describe("site", () => {
     }
   });
 
+  // Which columns a narrow window does without is the program's to say: each of its cells is marked `.spare`. A rule
+  // that counts cells would be a second list of them.
+  test("no stylesheet hides a column of a table of rows by its position", () => {
+    const hidden = (css: string) =>
+      rulesOf(css)
+        .filter(({ declarations }) =>
+          declarations.some((one) =>
+            /^(?:display: ?none|visibility: ?(?:hidden|collapse))/.test(one),
+          ),
+        )
+        .flatMap(({ within, selector }) =>
+          selector.split(",").map((part) => [...within, part.trim()].join(" ")),
+        )
+        .filter(
+          (one) => /\.(?:over|rows)\b/.test(one) && /:(?:nth|first|last|only)-|[+~]/.test(one),
+        );
+    for (const { name, source } of sheets) expect([name, hidden(source)]).toEqual([name, []]);
+    expect(
+      hidden("@media (max-width: 700px) { .over th:nth-child(3), .over b { display: none; } }"),
+    ).toEqual(["@media (max-width: 700px) .over th:nth-child(3)"]);
+    expect(hidden(".rows { td + td { visibility: collapse; } }")).toEqual([".rows td + td"]);
+  });
+
   // One stylesheet serves the home and the docs, and a docs section may share the id of a home section
   // (the docs have an "install" too). The rules of a home section therefore live under the home's own
   // root, and the docs page is not under it.

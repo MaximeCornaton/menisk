@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import shown from "../site/build/shown.ts";
+import shown, { programShows } from "../site/build/shown.ts";
 import { make } from "../site/kit/dom.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
@@ -72,6 +72,32 @@ describe("the home page", () => {
     expect(spoken()).toBe("fr");
     returnTo(home, "/menisk/en/");
     expect(spoken()).toBe("en");
+  });
+
+  test("shows what the program prints at an install and in its table of rows", async () => {
+    wish.turn(true);
+    /** Each place of the section of the queue, as it is asked for. */
+    const places = new Map<string, InstanceType<typeof FakeElement>>();
+    elementOf("how").querySelector = (place: string) => {
+      const box = places.get(place) ?? new FakeElement("div");
+      places.set(place, box);
+      return box;
+    };
+    await open("main.ts", "/menisk/");
+    const { install, statusColumns } = programShows();
+    for (const line of install) expect(elementOf("install").textContent).toContain(line);
+
+    const [table] = places.get(".over")?.children[0]?.having("rows") ?? [];
+    const [head, body] = table?.children ?? [];
+    const rows = [...(head?.children ?? []), ...(body?.children ?? [])];
+    const spared = statusColumns.map(({ spare }) => spare);
+    for (const row of rows)
+      expect(row.children.map((cell) => cell.classes.has("spare"))).toEqual(spared);
+    const waiting = (body?.children ?? []).filter((row) => row.classes.has("waiting"));
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting.map((row) => row.children[0]?.textContent)).toEqual(
+      waiting.map((_, at) => `waiting ${at + 1}`),
+    );
   });
 
   test("changes its language at a press on the footer, and its brand leads to the page as it is", async () => {
