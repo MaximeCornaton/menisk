@@ -30,6 +30,11 @@ export const RUN_HELP: HelpEntry = {
 };
 
 export async function run(args: string[]): Promise<RunEnding> {
+  // First: a run that its own words, its folder or the rules end has a message too.
+  const stopped = stopRequest();
+  // Once the run has its ending its place is given back, and only its messages can keep the process: as those of any
+  // program, they wait for their reader, but not for long once a signal, whenever it came, asked for the end.
+  void stopped.then(() => endWithin(LAST_WORDS_WAIT));
   const { options, command } = splitCommand(args);
   const { values } = parseArgs({
     args: options,
@@ -53,10 +58,6 @@ export async function run(args: string[]): Promise<RunEnding> {
     timeout: values.timeout === undefined ? undefined : minutes("--timeout", values.timeout),
   };
   const { rules } = machineRules();
-  const stopped = stopRequest();
-  // Once the run has its ending its place is given back, and only its messages can keep the process: as those of any
-  // program, they wait for their reader, but not for long once a signal, whenever it came, asked for the end.
-  void stopped.then(() => endWithin(LAST_WORDS_WAIT));
   return runInQueue(request, rules, stopped);
 }
 

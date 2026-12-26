@@ -126,18 +126,23 @@ describe("a message that nobody takes", () => {
     expect(await until(ended)).toBe(String(JOB_CODE));
   });
 
-  test("ends a run that an error ended with the code of that error, when a signal comes", async () => {
+  test.each([
     // A key that cannot be read stops a command that hides a secret, before it takes a place.
-    writeFileSync(join(machine.home, ".menisk", "digest.key"), "short");
-    machine.start([
-      ...piped(WAITS_TO_READ, FILL),
-      ...[process.execPath, "--preload", LISTENS, MAIN, "run"],
-      ...["--", "echo", "--password=not-one-of-mine"],
-    ]);
-    const pid = await until(() => /listens (\d+)/.exec(machine.logged().join("\n"))?.[1]);
-    process.kill(Number(pid), "SIGTERM");
-    expect(await until(ended)).toBe(String(EXIT_CODES.forThePerson));
-  });
+    ["its key", ["--", "echo", "--password=not-one-of-mine"]],
+    ["its own words", ["--cost", "abc", "--", "true"]],
+  ])(
+    "ends a run that %s ended with the code of that error, when a signal comes",
+    async (_what, args) => {
+      writeFileSync(join(machine.home, ".menisk", "digest.key"), "short");
+      machine.start([
+        ...piped(WAITS_TO_READ, FILL),
+        ...[process.execPath, "--preload", LISTENS, MAIN, "run", ...args],
+      ]);
+      const pid = await until(() => /listens (\d+)/.exec(machine.logged().join("\n"))?.[1]);
+      process.kill(Number(pid), "SIGTERM");
+      expect(await until(ended)).toBe(String(EXIT_CODES.forThePerson));
+    },
+  );
 
   test("is read by one who comes back after the signal", async () => {
     const child = machine.start([
