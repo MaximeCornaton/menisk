@@ -343,7 +343,7 @@ export const usage: Doc = {
               lines: [
                 "Advice",
                 "  1h cache  builder would have cost $52.40 less (17%) at API prices in the last 7 days, with",
-                "            cacheTtl: 1h under experimental in its definition.",
+                "            cacheTtl: 1h under experimental in the file of its definition.",
                 "  1h cache  main session would have cost $14.20 less (15%) at API prices in the last 7 days, with",
                 '            "promptCacheTtl": "1h" in the settings of Claude Code.',
                 "",
@@ -361,7 +361,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Un agent",
-                  text: "`cacheTtl: 1h` dans le bloc `experimental` de sa définition, à partir de Claude Code 2.1.248.",
+                  text: "`cacheTtl: 1h` dans le bloc `experimental` de sa définition, à partir de Claude Code 2.1.248. Il n’est lu que dans le fichier d’un agent : `--agents` l’ignore.",
                 },
                 {
                   term: "Les conversations principales",
@@ -369,15 +369,15 @@ export const usage: Doc = {
                 },
                 {
                   term: "Le conseil reste alors que le réglage est là",
-                  text: "Quelque chose l’emporte sur lui. Pour un agent, dans cet ordre, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` et `subagentPromptCacheTtl`, et Claude Code ignore le `1h` d’une définition tant qu’un abonnement puise dans les crédits d’usage. Pour les conversations principales, `FORCE_PROMPT_CACHING_5M`, puis `CLAUDE_CODE_PROMPT_CACHE_TTL`.",
+                  text: "Jusqu’à ce que le type écrive son prochain cache, car il est jugé sur le dernier. Ensuite, quelque chose l’emporte sur le réglage. Pour un agent, dans cet ordre, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` et `subagentPromptCacheTtl`, et Claude Code ignore le `1h` d’une définition tant qu’un abonnement puise dans les crédits d’usage. Pour les conversations principales, `FORCE_PROMPT_CACHING_5M`, puis `CLAUDE_CODE_PROMPT_CACHE_TTL`.",
                 },
                 {
                   term: "Il peut se tromper",
-                  text: "Quand un type est défini dans deux projets, car leurs appels sont comptés ensemble : le projet qui a le réglage peut cacher le conseil à l’autre, ou le recevoir. Et quand les jours commencent au milieu d’une pause, l’économie est surestimée de ce qu’une heure ajoute au prix de l’écriture d’avant.",
+                  text: "Quand un type est défini dans deux projets, car leurs appels sont comptés ensemble : le projet qui a le réglage peut cacher le conseil à l’autre, ou le recevoir. Ou quand une pause n’était pas la cause : des outils ou un niveau d’effort ont changé pendant elle, et un cache plus long aurait été réécrit aussi. Et quand une conversation a commencé avant ces jours, l’économie est surestimée de ce qu’une heure ajoute au prix de tout le contexte écrit avant eux et relu pendant.",
                 },
                 {
                   term: "Moins de sept jours",
-                  text: "Aucun conseil (`--days 1`), car ces limites ont été choisies sur sept. Avec `--json`, c’est la liste `oneHourCache` (`type`, `paid`, `saving`, `estimated`), vide quand il n’y a rien à conseiller et absente quand les jours sont trop peu.",
+                  text: "Aucun conseil (`--days 1`), et une ligne le dit, car ces limites ont été choisies sur sept. Avec `--json`, c’est la liste `oneHourCache` (`type`, `kind`, `paid`, `saving`, `estimated`), vide quand il n’y a rien à conseiller et absente quand les jours sont trop peu.",
                 },
               ],
             },

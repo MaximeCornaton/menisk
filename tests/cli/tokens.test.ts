@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
-import type { TokenReport } from "../../src/app/token-report.ts";
+import type { AdvisedCache, TokenReport } from "../../src/app/token-report.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
@@ -228,7 +228,7 @@ test("the advice is read in a pipe, whatever the split, and by a script in --jso
     for (const split of ["type", "model"]) {
       const { output } = await tokens(root, "--by", split);
       expect(output).toContain(
-        `1h cache: builder ${WOULD_HAVE_COST}, with cacheTtl: 1h under experimental in its definition.`,
+        `1h cache: builder ${WOULD_HAVE_COST}, with cacheTtl: 1h under experimental in the file of its definition.`,
       );
       expect(output).toContain("(https://code.claude.com/docs/en/sub-agents)");
     }
@@ -236,6 +236,7 @@ test("the advice is read in a pipe, whatever the split, and by a script in --jso
     expect(jsonAt(json, "oneHourCache")).toEqual([
       {
         type: "builder",
+        kind: "subagent",
         paid: expect.closeTo(10),
         saving: expect.closeTo(1.8),
         estimated: false,
@@ -243,38 +244,43 @@ test("the advice is read in a pipe, whatever the split, and by a script in --jso
     ]);
   }));
 
-test("fewer days than the advice is judged on give none, and do not say that there is none", () =>
+test("fewer days than the advice is judged on say so, and not that there is none", () =>
   inNewRoot(async (root) => {
     writePausedAgent(root);
     const { output } = await tokens(root, "--days", "1");
     expect(output).toContain("$10.00 at API prices in the last 1 days.");
+    expect(output).toContain("A cache of one hour is judged on 7 days or more.");
     expect(output).not.toMatch(/advi[cs]e/i);
     const json = (await tokens(root, "--days", "1", "--json")).output;
     expect(json).toContain('"groups"');
     expect(json).not.toContain("oneHourCache");
   }));
 
-const adviceShown = (oneHourCache: TokenReport["oneHourCache"]) =>
+const adviceShown = (oneHourCache: TokenReport["oneHourCache"], days = 7) =>
   atTerminal(
-    tokensDoc(
-      { total: ESTIMATED, groups: [], oneHourCache },
-      { days: 7, split: "session", top: 10 },
-    ),
+    tokensDoc({ total: ESTIMATED, groups: [], oneHourCache }, { days, split: "session", top: 10 }),
     { plain: true },
   );
 
 test("main conversations are sent to their setting, and hear nothing of definitions", () => {
-  const main = { type: "main session", paid: 10, saving: 2, estimated: true };
-  const shown = adviceShown([main]);
+  const main: AdvisedCache = {
+    type: "main session",
+    kind: "session",
+    paid: 10,
+    saving: 2,
+    estimated: true,
+  };
+  const shown = adviceShown([main], 30);
   expect(shown).toContain("main session would have cost ~$2.00 less (20%)");
+  expect(shown).toContain("in the last 30 days, with");
   expect(shown).toContain('"promptCacheTtl": "1h" in the settings of Claude Code.');
   expect(shown).not.toContain("definition");
-  expect(adviceShown([main, { ...main, type: "builder" }])).toContain(
+  expect(adviceShown([main, { ...main, type: "builder", kind: "subagent" }])).toContain(
     "A built-in type has no file",
   );
 });
 
 test("days with nothing to advise say so in one line", () => {
-  expect(adviceShown([])).toContain("Nothing to advise on these days.");
+  expect(adviceShown([])).toContain("No cache of one hour to advise on these days.");
   expect(adviceShown([])).not.toContain("1h cache");
 });

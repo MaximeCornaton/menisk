@@ -9,7 +9,7 @@ import { blocking } from "./while-busy.ts";
 type KeyOf = (call: Call, conversation: Conversation | undefined) => string;
 
 /** What the type of a call is when no subagent made it. */
-export const MAIN_SESSION = "main session";
+const MAIN_SESSION = "main session";
 
 /** The ways to split the usage. */
 export const SPLITS = {
@@ -22,6 +22,9 @@ export const SPLITS = {
 
 export type Split = keyof typeof SPLITS;
 
+/** A saving, and who it is of: a main conversation takes its cache from a setting, a subagent from its definition. */
+export type AdvisedCache = OneHourSaving & Pick<Conversation, "kind">;
+
 export interface TokenReport {
   total: Usage | undefined;
   groups: (UsageGroup & { label: string })[];
@@ -29,7 +32,7 @@ export interface TokenReport {
    * The types that would have cost less with a cache of one hour, among those whose cache a person can choose: none
    * when the list is empty, not judged when there is no list.
    */
-  oneHourCache: OneHourSaving[] | undefined;
+  oneHourCache: AdvisedCache[] | undefined;
 }
 
 /** Whether a person can choose the cache of a conversation: by a setting for a main one, by its definition for an agent. */
@@ -64,6 +67,6 @@ export function tokenReport(
       calls.filter((call) => cacheCanBeChosen(conversations.get(call.conversation))),
       window,
       keyIn("type"),
-    ),
+    )?.map((one) => ({ ...one, kind: one.type === MAIN_SESSION ? "session" : "subagent" })),
   };
 }

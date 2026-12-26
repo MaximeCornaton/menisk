@@ -92,6 +92,25 @@ describe("oneHourCache", () => {
       [write(-MINUTE), write(9 * MINUTE)],
       FIVE_MINUTES - READ,
     ],
+    [
+      "a context that grew during a pause: what it adds is written, not read",
+      [write(0), write(6 * MINUTE, { tokens: { cacheWrite5m: 2 * TOKENS } })],
+      3 * FIVE_MINUTES - 2 * ONE_HOUR - READ,
+    ],
+    [
+      "an hour already written before the setting was taken away",
+      [write(0, { tokens: { cacheWrite1h: TOKENS } }), write(10 * MINUTE)],
+      -PREMIUM,
+    ],
+    [
+      "a call that writes both kinds: only what it wrote for 5 minutes can be saved",
+      [
+        write(0),
+        write(6 * MINUTE, { tokens: { cacheWrite5m: TOKENS / 2, cacheWrite1h: TOKENS / 2 } }),
+        write(DAY),
+      ],
+      1.5 * FIVE_MINUTES - ONE_HOUR - READ / 2 - PREMIUM,
+    ],
     ["a model without a price", [write(0, { model: "unknown" })], 0],
     ["a call that writes no cache", [write(0, { tokens: { cacheRead: TOKENS } })], 0],
   ])("%s", (_, calls, saving) => {

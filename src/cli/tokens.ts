@@ -172,7 +172,7 @@ export function tokensDoc(
           ]),
         ]
       : []),
-    ...(oneHourCache ? adviceBlocks(oneHourCache, days) : []),
+    ...adviceBlocks(oneHourCache, days),
     b.signs(),
   ];
 }

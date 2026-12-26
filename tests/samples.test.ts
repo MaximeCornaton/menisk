@@ -127,9 +127,9 @@ const consumed: TokenReport = {
   oneHourCache: [],
 };
 /** What the guide shows of the advice: an agent and a main conversation, whose words differ. */
-const ADVISED = [
-  { type: "builder", paid: 310, saving: 52.4, estimated: false },
-  { type: "main session", paid: 96, saving: 14.2, estimated: false },
+const ADVISED: TokenReport["oneHourCache"] = [
+  { type: "builder", kind: "subagent", paid: 310, saving: 52.4, estimated: false },
+  { type: "main session", kind: "session", paid: 96, saving: 14.2, estimated: false },
 ];
 const advice = drawn(adviceBlocks(ADVISED, TOKENS_DEFAULTS.days));
 interface Sample {

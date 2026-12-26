@@ -330,7 +330,7 @@ export const usage: Doc = {
               lines: [
                 "Advice",
                 "  1h cache  builder would have cost $52.40 less (17%) at API prices in the last 7 days, with",
-                "            cacheTtl: 1h under experimental in its definition.",
+                "            cacheTtl: 1h under experimental in the file of its definition.",
                 "  1h cache  main session would have cost $14.20 less (15%) at API prices in the last 7 days, with",
                 '            "promptCacheTtl": "1h" in the settings of Claude Code.',
                 "",
@@ -348,7 +348,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "An agent",
-                  text: "`cacheTtl: 1h` inside the `experimental` map of its definition, from Claude Code 2.1.248.",
+                  text: "`cacheTtl: 1h` inside the `experimental` map of its definition, from Claude Code 2.1.248. It is read from the file of an agent only: `--agents` ignores it.",
                 },
                 {
                   term: "Main conversations",
@@ -356,15 +356,15 @@ export const usage: Doc = {
                 },
                 {
                   term: "The advice stays though the setting is there",
-                  text: "Something wins over it. For an agent these are, in this order, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` and `subagentPromptCacheTtl`, and Claude Code ignores the `1h` of a definition while a subscription draws on usage credits. For main conversations, `FORCE_PROMPT_CACHING_5M`, then `CLAUDE_CODE_PROMPT_CACHE_TTL`.",
+                  text: "Until the type writes its next cache, since it is judged on the last one. After that, something wins over the setting. For an agent these are, in this order, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` and `subagentPromptCacheTtl`, and Claude Code ignores the `1h` of a definition while a subscription draws on usage credits. For main conversations, `FORCE_PROMPT_CACHING_5M`, then `CLAUDE_CODE_PROMPT_CACHE_TTL`.",
                 },
                 {
                   term: "It can be wrong",
-                  text: "When one type is defined in two projects, since their calls are counted together: the project that has the setting can hide the advice from the other, or be given it. And when the days start in the middle of a pause, the saving is overstated by what an hour adds to the price of the write before it.",
+                  text: "When one type is defined in two projects, since their calls are counted together: the project that has the setting can hide the advice from the other, or be given it. Or when a pause was not the cause: tools or an effort level changed during it, and a longer cache would have been written again too. And when a conversation began before these days, the saving is overstated by what an hour adds to the price of the whole context that was written before them and read again in them.",
                 },
                 {
                   term: "Fewer than seven days",
-                  text: "No advice (`--days 1`), since these limits were chosen on seven. With `--json` it is the list `oneHourCache` (`type`, `paid`, `saving`, `estimated`), empty when there is nothing to advise and left out when the days are too few.",
+                  text: "No advice (`--days 1`), and a line says so, since these limits were chosen on seven. With `--json` it is the list `oneHourCache` (`type`, `kind`, `paid`, `saving`, `estimated`), empty when there is nothing to advise and left out when the days are too few.",
                 },
               ],
             },

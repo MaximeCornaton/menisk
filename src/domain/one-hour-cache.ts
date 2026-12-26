@@ -22,7 +22,7 @@ export interface OneHourSaving {
 const LEAST_SHARE = 0.1;
 const LEAST_SAVING = 1;
 /** The two above were chosen on windows of seven days: a shorter one is not judged. */
-const LEAST_WINDOW = 7 * DAY;
+export const LEAST_WINDOW = 7 * DAY;
 
 /**
  * The types to advise a cache of one hour, the largest saving first, or nothing when the window is too short to judge.
