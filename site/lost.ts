@@ -1,14 +1,14 @@
 import { drawCube } from "./draw/cube.ts";
 import { find, make } from "./kit/dom.ts";
+import { followLight } from "./kit/footer.ts";
 import { ran } from "./kit/script.ts";
 import { draw } from "./kit/svg.ts";
 import { first } from "./language.ts";
-import { lightNow, shine } from "./light.ts";
 import { drawGlass, FOOT, levelOf } from "./scene/glass.ts";
 import { wordsIn } from "./text/words.ts";
 
 /** The page of an address where nothing is: the glass of the first screen, a cube fallen beside it. */
-shine(lightNow());
+followLight();
 const language = first();
 const { lost } = wordsIn(language);
 document.documentElement.lang = language;

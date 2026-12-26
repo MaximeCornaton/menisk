@@ -1,13 +1,8 @@
 // The language the reader of a site sees: the one the address asks for, else the one kept, else the browser's. What an
 // address says, and which languages a page is written in, are the pages' (pages.ts).
 import { moveTo } from "./dom.ts";
-import type { Store } from "./kept.ts";
+import { keep, kept } from "./kept.ts";
 import type { Pages } from "./pages.ts";
-
-export interface Spoken<Page extends string, Language extends string> {
-  pages: Pages<Page, Language>;
-  store: Store;
-}
 
 /** What a switch of language asks of the languages of a site. */
 export interface LanguageChoice<Language extends string> {
@@ -20,10 +15,9 @@ export interface LanguageChoice<Language extends string> {
 }
 
 /** What a page of a site knows of its language. */
-export function languagesOf<Page extends string, Language extends string>({
-  pages,
-  store,
-}: Spoken<Page, Language>) {
+export function languagesOf<Page extends string, Language extends string>(
+  pages: Pages<Page, Language>,
+) {
   const shownPage = () => pages.read(location.pathname).page;
   /** `value` when it is a language of `page`, else nothing. */
   const written = (page: Page, value: unknown) =>
@@ -61,7 +55,7 @@ export function languagesOf<Page extends string, Language extends string>({
 
   /** The reader's choice of language: kept for the next visit, and said by the address, which can be shared. */
   function settle(language: Language): void {
-    store.keep("language", language);
+    keep("language", language);
     const path = addressIn(language);
     if (path !== location.pathname) moveTo("replace", path, location.hash);
   }
@@ -72,7 +66,7 @@ export function languagesOf<Page extends string, Language extends string>({
     const page = shownPage();
     return (
       languageOf(location.pathname) ??
-      written(page, store.kept("language")) ??
+      written(page, kept("language")) ??
       pages.languagesFor(page).find((code) => navigator.language.startsWith(code)) ??
       pages.plainLanguageOf(page)
     );

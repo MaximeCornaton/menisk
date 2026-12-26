@@ -1,9 +1,19 @@
 // What the footer of a site is made of: its columns of links (`#footer-links`), and its switches of light
 // (`#lights`) and language (`#languages`).
-import { find, make, markCurrent, offer, outside, pageAnswers, showChoices } from "./dom.ts";
+import {
+  find,
+  make,
+  markCurrent,
+  markPressed,
+  offer,
+  outside,
+  pageAnswers,
+  showChoices,
+} from "./dom.ts";
 import type { Author } from "./head.ts";
+import { onChosenElsewhere } from "./kept.ts";
 import type { LanguageChoice } from "./language.ts";
-import { LIGHTS, type Light, type Lights } from "./light.ts";
+import { choose, LIGHTS, type Light, lightNow, shine } from "./light.ts";
 import { change } from "./transition.ts";
 
 /** A link that stays on the site, and one that leaves it (the arrow is drawn by the page). */
@@ -58,12 +68,24 @@ export function offerLanguages<Code extends string>(
 }
 
 /** Day, night or the system, each named in the language of the page. */
-export function offerLights(lights: Lights, names: Record<Light, string>): void {
+export function offerLights(names: Record<Light, string>): void {
   offer(
     find("lights"),
     LIGHTS.map((light) => names[light]),
-    LIGHTS.indexOf(lights.lightNow()),
-    (index) => lights.choose(LIGHTS[index] ?? "system"),
+    LIGHTS.indexOf(lightNow()),
+    (index) => choose(LIGHTS[index] ?? "system"),
     (apply, button) => void change("theme", apply, { from: button }),
   );
+}
+
+/**
+ * The light of a page, said once by its script: the one the reader chose, then each one they choose in another tab, on
+ * the page and in its switch if it has one. The language does not follow: a page does not change under who reads it.
+ */
+export function followLight(): void {
+  shine(lightNow());
+  onChosenElsewhere("light", () => {
+    shine(lightNow());
+    markPressed(document.getElementById("lights")?.children ?? [], LIGHTS.indexOf(lightNow()));
+  });
 }

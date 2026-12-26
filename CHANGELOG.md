@@ -5,6 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - The site leads to its other language, and shows no pointer on what would not answer, when the script of a page fails or a browser runs none.
+- The light and the language chosen on the site are those of the author's other sites too, and a light chosen in one tab shows in the others at once. A choice made before is asked again, once.
 
 ## v0.12.0
 

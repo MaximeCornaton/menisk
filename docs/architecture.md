@@ -924,7 +924,7 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   its pages, its plugins, its card and its sitemap; `scale.css` (fonts, sizes of text, distances, widths, corners,
   breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page), `home.css` (the layouts
   of a home page) and `docs.css` (those of a page of reading), with its fonts. What it takes from a site comes in as an
-  argument (the prefix of what the browser keeps, the words, the lines to copy) or through what `site/kit/names.ts`
+  argument (the words, the lines to copy) or through what `site/kit/names.ts`
   lists: the names the site's theme defines and what its HTML holds, both checked by the build of every site. A test
   refuses an import or an address of the kit that leaves its folder, a mention of Menisk, and a name that the list and
   the kit do not agree on (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one

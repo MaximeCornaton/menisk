@@ -77,6 +77,12 @@ export function showChoices(box: HTMLElement, choices: readonly HTMLElement[], c
   if (focused) choices[chosen]?.focus({ preventScroll: true });
 }
 
+/** Says which of these buttons is the one pressed. */
+export function markPressed(buttons: Iterable<Element>, chosen: number): void {
+  for (const [index, button] of [...buttons].entries())
+    button.setAttribute("aria-pressed", String(index === chosen));
+}
+
 /**
  * Buttons of which one is pressed, `chosen` at first. `choose` hears a press, and only a press. A click goes through
  * `around` (the press is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it
@@ -89,22 +95,17 @@ export function offer(
   choose: (index: number) => void,
   around: (apply: () => void, button: HTMLElement) => void = (apply) => apply(),
 ): void {
-  const mark = (index: number) => {
-    buttons.forEach((button, each) => {
-      button.setAttribute("aria-pressed", String(each === index));
-    });
-  };
   const buttons = labels.map((label, index) => {
     const button = make("button", label);
     button.setAttribute("type", "button");
     const press = () => {
-      mark(index);
+      markPressed(buttons, index);
       choose(index);
     };
     button.addEventListener("click", () => around(press, button));
     return button;
   });
-  mark(chosen);
+  markPressed(buttons, chosen);
   showChoices(box, buttons, chosen);
 }
 

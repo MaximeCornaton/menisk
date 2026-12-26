@@ -113,7 +113,7 @@ describe("the home page", () => {
     expect(picker?.children.map((one) => one.getAttribute("aria-pressed"))).toContain("true");
 
     // Another tab has chosen French since: an address that asks for none keeps the language on the screen.
-    page.stored.set("menisk-language", "fr");
+    page.stored.set("language", "fr");
     returnTo(home, "#memory");
     expect(spoken()).toBe("en");
     returnTo(home, "/menisk/fr/#how");
@@ -257,7 +257,7 @@ describe("the docs", () => {
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
     await moved();
 
-    page.stored.set("menisk-language", "fr");
+    page.stored.set("language", "fr");
     returnTo(docs, "/menisk/docs/");
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "back" });
     expect(spoken()).toBe("en");

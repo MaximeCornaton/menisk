@@ -58,7 +58,7 @@ export const legal: Doc = {
             },
             {
               term: "On your device",
-              text: "The site keeps your choice of theme and language in the `localStorage` of your browser. It stays on your device and is never sent anywhere. Clear the data of the site in your browser to remove it.",
+              text: "The site keeps your choice of theme and language in the `localStorage` of your browser. The other sites of `maximecornaton.github.io` read the same choice. It stays on your device and is never sent anywhere. Clear the data of the site in your browser to remove it.",
             },
             {
               term: "The host",

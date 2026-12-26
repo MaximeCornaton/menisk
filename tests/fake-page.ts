@@ -2,7 +2,8 @@
 import { afterAll, beforeEach } from "bun:test";
 import { installWish, wish } from "./wish.ts";
 
-type Listener = (event: { target: unknown }) => void;
+/** `key` is what another tab changed of the store. */
+type Listener = (event: { target?: unknown; key?: string | null }) => void;
 
 /** The address every test starts from. */
 const HOME = "https://example.org/menisk/";

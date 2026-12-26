@@ -1,9 +1,9 @@
 import { moveTo, pageAnswers } from "./kit/dom.ts";
+import { followLight } from "./kit/footer.ts";
 import { showHeader } from "./kit/header.ts";
 import { isLate, ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
-import { lightNow, shine } from "./light.ts";
 import { DOCS, isDoc, PAGES, type Page, pageOf } from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
@@ -74,7 +74,7 @@ addEventListener("popstate", () => {
   go(isDoc(page) && next && isDoc(next) ? next : page, spokenAt(language));
 });
 
-shine(lightNow());
+followLight();
 drawCrest();
 carry("docs-crest");
 draw();
