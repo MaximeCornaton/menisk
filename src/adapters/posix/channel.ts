@@ -1,7 +1,5 @@
 import { writeSync } from "node:fs";
-
-/** What a write to an end that has gone says: nobody is there to read it, which is not a failure to report. */
-const GONE = new Set(["EPIPE", "ECONNRESET", "ENOTCONN"]);
+import { readerGone } from "../reader-gone.ts";
 
 /**
  * One socket between a wrapper and its guard, read by lines and written both ways. The end of the
@@ -44,8 +42,7 @@ export class Channel {
     try {
       writeSync(this.#fd, text);
     } catch (error) {
-      const code = error instanceof Error && "code" in error ? String(error.code) : "";
-      if (!GONE.has(code)) throw error;
+      if (!readerGone(error)) throw error;
     }
   }
 

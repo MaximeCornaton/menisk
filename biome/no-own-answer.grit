@@ -1,0 +1,26 @@
+language js(typescript)
+
+// The answer of a command is written in one module, src/cli/answer.ts: any other way out loses what a pipe has no room
+// for (all but 64 KB) and says nothing. In src, `console` is only the object of `console.error`, `process.stdout` is
+// never written to, and nothing else opens the standard output: `Bun.stdout`, `Bun.file(1)`, a synchronous write to 1.
+// The live screen has its own writer, src/cli/terminal/writer.ts.
+// The spellings it is tried on: tests/answer-rules.test.ts.
+or {
+  JsIdentifierExpression() as $reference where {
+    $reference <: r"console",
+    $reference <: not within JsStaticMemberExpression(object=$reference, member=`error`)
+  },
+  JsStaticMemberExpression(object=or {
+    `process.stdout`,
+    `stdout`
+  }, member=or {
+    `write`,
+    `end`
+  }),
+  JsStaticMemberExpression(object=`Bun`, member=`stdout`),
+  `Bun.file(1)`,
+  `writeSync(1, $...)`,
+  `writeFileSync(1, $...)`
+} as $place where {
+  register_diagnostic(span=$place, message="Only cli/answer.ts writes an answer on the standard output: give it the text.", severity="error")
+}

@@ -87,7 +87,9 @@ const printed =
   (report: (args: string[], terminal: Terminal) => Report | Promise<Report>) =>
   async (args: string[]): Promise<RunEnding> => {
     const terminal = await terminalFor(args);
-    console.log(terminal.print(await report(args, terminal)));
+    const text = terminal.print(await report(args, terminal));
+    const { answer } = await import("./answer.ts");
+    await answer(text);
     return "passed";
   };
 

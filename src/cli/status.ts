@@ -21,6 +21,7 @@ import { groupBySession } from "../app/session-view.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { jobsAtOnce, type Machine } from "../domain/queue.ts";
+import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesFile, rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
@@ -75,7 +76,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
-  console.log(terminal.print({ doc: pages.printed(view.status, names), json }));
+  await answer(terminal.print({ doc: pages.printed(view.status, names), json }));
   return "passed";
 }
 
