@@ -13,12 +13,16 @@ export class AnswerLost extends Error {}
  */
 export async function answer(text: string): Promise<void> {
   const { promise, resolve, reject } = Promise.withResolvers<void>();
-  const settle = (error?: Error | null) => {
-    if (!error || readerGone(error)) resolve();
+  const failed = (error: Error) => {
+    if (readerGone(error)) resolve();
     else reject(new AnswerLost(`the answer could not be written: ${error.message}`));
   };
   // A failed write is told to its callback and as an event, which ends the program when nobody listens.
-  process.stdout.once("error", settle);
-  process.stdout.write(`${text}\n`, settle);
+  process.stdout.once("error", failed);
+  process.stdout.write(`${text}\n`, (error) => {
+    if (error) return failed(error);
+    process.stdout.off("error", failed);
+    resolve();
+  });
   await promise;
 }

@@ -64,9 +64,22 @@ test.each([CLOSES_EARLY, READS_NOTHING])(
   },
 );
 
+/** What is said of an answer that an output open for reading only refuses, as a full disk would. */
+const LOST = /^menisk: the answer could not be written: EBADF.*\n$/;
+
+test("a refusal of the hook that cannot be written is said, and is no answer", async () => {
+  const asked = { tool_name: "Bash", tool_input: { command: "npx tsc" }, cwd: machine.home };
+  const { errors, code } = await machine.result(
+    machine.start(["/bin/sh", "-c", 'printf %s "$ASKED" | "$@" 1</dev/null', "sh", MAIN, "hook"], {
+      env: { ASKED: JSON.stringify(asked) },
+    }),
+  );
+  expect(errors).toMatch(LOST);
+  expect(code).toBe(EXIT_CODES.catchAll);
+});
+
 test("an answer that cannot be written is said, in one line, and is not a success", async () => {
-  // An output open for reading only refuses every write, as a full disk does.
   const { errors, code } = await longAnswer('"$@" 1</dev/null');
   expect(code).toBe(EXIT_CODES.forThePerson);
-  expect(errors).toMatch(/^menisk: the answer could not be written: EBADF.*\n$/);
+  expect(errors).toMatch(LOST);
 });

@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
 // The rule on who writes the answer of a command (biome/no-own-answer.grit), read by Biome over src/ (biome.json).
+// Not tried, by name, as for the rules on how a program ends (tests/exit-rules.test.ts): the stream under another name
+// than `stdout`, destructured or in brackets, `pipe(process.stdout)`, `createWriteStream` on the descriptor 1, and
+// "/dev/stdout". Review is their guard.
 
 const ANSWER_FIXTURES: Fixtures = {
   "src/log.ts": [FLAGGED, 'console.log("x");'],
@@ -18,6 +21,13 @@ const ANSWER_FIXTURES: Fixtures = {
   "src/bun-file.ts": [FLAGGED, 'await Bun.write(Bun.file(1), "x");'],
   "src/sync.ts": [FLAGGED, 'import { writeSync } from "node:fs";\nwriteSync(1, "x");'],
   "src/sync-file.ts": [FLAGGED, 'import { writeFileSync } from "node:fs";\nwriteFileSync(1, "x");'],
+  "src/sync-append.ts": [
+    FLAGGED,
+    'import { appendFileSync } from "node:fs";\nappendFileSync(1, "x");',
+  ],
+  "src/sync-of-fs.ts": [FLAGGED, 'import fs from "node:fs";\nfs.writeSync(1, "x");'],
+  "src/descriptor.ts": [FLAGGED, 'import { write } from "node:fs";\nwrite(1, "x", () => {});'],
+  "src/global-console.ts": [FLAGGED, 'globalThis.console.log("x");'],
   "src/cli/answer.ts": [FINE, 'process.stdout.write("x");'],
   "src/cli/terminal/writer.ts": [FINE, 'import { writeSync } from "node:fs";\nwriteSync(1, "x");'],
   "src/error.ts": [FINE, 'console.error("x");'],
