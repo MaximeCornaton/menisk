@@ -98,7 +98,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   const limit = request.timeout ?? rule.timeout;
   const taken = await takeTurn(request, queue, normal, judged, limit);
   const { turn, shown } = taken;
-  if (turn.outcome === "stopped") return "stopped";
+  // Whenever the stop was asked, nothing is started after it. A place just taken leaves with this process.
+  if (turn.outcome === "stopped" || (await pausesUntil(stopped).now())) return "stopped";
   if (turn.outcome === "passed") {
     say(
       `already passed on this content (${turn.content.name}), not run again; ${NOT_COMPARED} (--fresh runs it)`,

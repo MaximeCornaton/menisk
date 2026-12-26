@@ -17,7 +17,7 @@ import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
 import { estimate, NO_PAST, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
-import { Exit, PassedThrough } from "../../src/domain/exits.ts";
+import { Exit, PassedThrough, type RunEnding } from "../../src/domain/exits.ts";
 import {
   endRuns,
   FAKE_DIGEST,
@@ -269,22 +269,27 @@ describe("what a finished run leaves in the queue", () => {
   });
 });
 
-describe("a run whose command's stop gives something back", () => {
+describe("a whole run", () => {
   /** The limit, in minutes, at which the command is stopped: a tenth of a second. */
   const SOON = 0.002;
   const LEFT = { asked: ORIGIN, killDue: ORIGIN, found: [] };
 
   /**
-   * One whole run on `store`, and what it said. The command has no container, and its real stop is made to give
-   * something back, as one with a process that no KILL ends does.
+   * One whole run on `store`: what it said, how it ended, and whether its command was started. The command has no
+   * container, and its real stop is made to give something back, as one with a process that no KILL ends does.
    */
-  async function run(store: QueueStore): Promise<string[]> {
+  async function run(
+    store: QueueStore,
+    stopped: Promise<NodeJS.Signals> = new Promise(() => {}),
+  ): Promise<{ said: string[]; ending: RunEnding; started: boolean }> {
     const { launch } = processes;
+    let started = false;
     const faked = [
       spyOn(processes, "enterContainers").mockImplementation(() => {}),
       spyOn(processes, "keepAwake").mockImplementation(() => {}),
       spyOn(processes, "hasTerminal").mockImplementation(() => true),
       spyOn(processes, "launch").mockImplementation((...args) => {
+        started = true;
         const { running, pid } = launch(...args);
         const stop: typeof running.stop = async (...asked) => {
           await running.stop(...asked);
@@ -296,7 +301,7 @@ describe("a run whose command's stop gives something back", () => {
     ];
     const said: string[] = [];
     try {
-      await runJob(
+      const ending = await runJob(
         {
           command: ["/bin/sleep", "60"],
           folder: tmpdir(),
@@ -313,33 +318,40 @@ describe("a run whose command's stop gives something back", () => {
           digest: FAKE_DIGEST,
           store,
           acts: testActs(),
-          stopped: new Promise(() => {}),
+          stopped,
           say: (text) => said.push(text),
           placeBeside: NO_PLACE_BESIDE,
           describe: () => "",
           units: { minutes: String, size: String },
         },
       );
+      return { said, ending, started };
     } finally {
       for (const fake of faked) fake.mockRestore();
     }
-    return said;
   }
 
-  test("with a place keeps its row with the stop written, and says its place is held", async () => {
+  test("asked to stop before its command is started does not start it", async () => {
     const store = new QueueStore(":memory:", simulatedProcess());
-    expect(await run(store)).toContain(PLACE_HELD);
+    const asked = Promise.resolve<NodeJS.Signals>("SIGTERM");
+    expect(await run(store, asked)).toEqual({ said: [], ending: "stopped", started: false });
+    store.close();
+  });
+
+  test("whose stop leaves something keeps its row with the stop written, and says its place is held", async () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    expect((await run(store)).said).toContain(PLACE_HELD);
     expect(inAct(store, () => [storedJobs(store).length, store.stops().size])).toEqual([1, 1]);
     store.close();
   });
 
-  test("beside the queue says only what is left", async () => {
+  test("whose stop leaves something, beside the queue, says only what is left", async () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-run-"));
     // A queue under a plain file cannot be used.
     writeFileSync(join(folder, "file"), "");
     const store = new QueueStore(join(folder, "file", "queue.db"), simulatedProcess());
     try {
-      const said = await run(store);
+      const { said } = await run(store);
       expect(said).toContain(STILL_THERE);
       expect(said).not.toContain(PLACE_HELD);
     } finally {

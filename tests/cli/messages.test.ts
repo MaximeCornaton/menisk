@@ -129,7 +129,8 @@ describe("a message that nobody takes", () => {
   test.each([
     // A key that cannot be read stops a command that hides a secret, before it takes a place.
     ["its key", ["--", "echo", "--password=not-one-of-mine"]],
-    ["its own words", ["--cost", "abc", "--", "true"]],
+    ["a word it does not know", ["--bogus", "--", "true"]],
+    ["a word that is no number", ["--cost", "abc", "--", "true"]],
   ])(
     "ends a run that %s ended with the code of that error, when a signal comes",
     async (_what, args) => {
