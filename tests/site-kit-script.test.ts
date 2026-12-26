@@ -180,6 +180,40 @@ describe("the state of the script of a page", () => {
     expect(livelyOf(never, "a:hover { color: red; }")).toBe(1);
     expect(livelyOf(never, ".x { cursor: default; }")).toBe(0);
   });
+
+  test.each([
+    [".x:hover::after", 1],
+    [".x:hover:before", 1],
+    [".x:hover ~ .y", 1],
+    [".x:hover + .y", 1],
+    [".x:hover > .y .z", 1],
+    [".x:not(.y):hover", 1],
+    [".box > :hover", 2],
+    [".y:hover ~ .x", 0],
+  ])("looks alive where the pointer is when the sheet says %s", (selector, lively) => {
+    const page = "<html><div class='box'><p class='x'>a</p><p>b</p></div></html>";
+    expect(livelyOf(page, `${selector} { color: red; }`)).toBe(lively);
+  });
+
+  test("takes the shape of the pointer where the rule is about, a part of an element too", () => {
+    const page = "<html><div class='x'><p class='y'>a</p><p class='y'>b</p></div></html>";
+    expect(livelyOf(page, ".x:hover .y { cursor: pointer; }")).toBe(2);
+    expect(livelyOf(page, ".x::before { cursor: pointer; }")).toBe(1);
+  });
+
+  test("is not hidden by a rule about a part of it", () => {
+    const held = "<html><button>a</button></html>";
+    expect(controlsOf(held, "button::before { display: none !important; }").shown).toBe(1);
+    const part = "button::before { display: block !important; }";
+    expect(controlsOf(held, `${base}${part}`).shown).toBe(0);
+  });
+
+  test("names the selector that the build cannot read", () => {
+    const page = "<html><p>a</p></html>";
+    expect(() => livelyOf(page, "p:has(b):hover { color: red; }")).toThrow('"p:has(b):hover"');
+    const hides = "p + button { display: none !important; }";
+    expect(() => controlsOf(page, hides)).toThrow('"p + button"');
+  });
 });
 
 describe("the words the build writes", () => {
