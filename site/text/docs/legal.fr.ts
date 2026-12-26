@@ -74,7 +74,7 @@ export const legal: Doc = {
             },
           ],
         },
-        { kind: "text", text: "Dernière mise à jour le 25 décembre 2026." },
+        { kind: "text", text: "Dernière mise à jour le 26 décembre 2026." },
       ],
     },
   ],

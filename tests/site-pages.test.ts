@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import shown, { programShows } from "../site/build/shown.ts";
 import { LONGEST_FRAME, make } from "../site/kit/dom.ts";
+import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
@@ -304,4 +305,25 @@ describe("the docs", () => {
     for (const draw of drawings) draw();
     expect(page.document.body.dataset.page).toBe("usage");
   });
+});
+
+describe("every page of the site", () => {
+  const DOC = "usage";
+  test.each([
+    ["the home page", "main.ts", "/menisk/", undefined],
+    ["a page of text", "docs.ts", "/menisk/docs/", DOC],
+    ["the page of a missing address", "lost.ts", "/menisk/none", undefined],
+  ])(
+    "%s is in the light that was chosen, then in the one chosen in another tab",
+    async (_what, name, address, doc) => {
+      if (doc) page.document.body.dataset.page = doc;
+      keep("light", "night");
+      const opened = await open(name, address);
+      const { dataset } = page.document.documentElement;
+      expect(dataset.light).toBe("night");
+      keep("light", "day");
+      for (const { type, listener } of opened) if (type === "storage") listener({ key: "light" });
+      expect(dataset.light).toBe("day");
+    },
+  );
 });
