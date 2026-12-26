@@ -51,6 +51,8 @@ export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
  */
 export const untilThere = (file: string, { written = false } = {}) =>
   `until [ ${written ? "-s" : "-e"} "${file}" ]; do sleep 0.05; done`;
+/** What a pipe holds at most, on macOS and on Linux: a longer text has to wait for its reader. */
+export const PIPE_HOLDS = 65_536;
 /** The end of a command that stays until its test says, by `TestMachine.endJob`. */
 export const UNTIL_ENDED = untilThere("$LOG.end");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
@@ -317,10 +319,15 @@ export class TestMachine {
    * ready, however long the machine takes to set it up.
    */
   underHeldLimit(...args: string[]) {
+    return this.underHeldLimitIn([], ...args);
+  }
+
+  /** As `underHeldLimit`, started by `shell`, which is given the program and its arguments. */
+  underHeldLimitIn(shell: readonly string[], ...args: string[]) {
     const file = `${this.log}.limit`;
     const limit = ["--timeout", String(HELD_LIMIT_MINUTES)];
     const wrapper = this.start(
-      [process.execPath, "--preload", HELD_CLOCK, MAIN, "run", ...limit, ...args],
+      [...shell, process.execPath, "--preload", HELD_CLOCK, MAIN, "run", ...limit, ...args],
       { env: { [CLOCK_RUNS_ONCE]: file } },
     );
     return { wrapper, endLimit: () => writeFileSync(file, "") };

@@ -7,8 +7,9 @@ import { isNewer } from "../domain/version.ts";
 import { answer } from "./answer.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { say } from "./messages.ts";
 import { b, type Doc } from "./terminal/blocks.ts";
-import { forAgent, type Terminal } from "./terminal/terminal.ts";
+import type { Terminal } from "./terminal/terminal.ts";
 import { versionNumber } from "./version.ts";
 
 export const UPDATE_HELP: HelpEntry = {
@@ -26,18 +27,18 @@ export const updatingDoc = (from: string, to: string): Doc => [
 
 /** Asks which version is the latest, and only when it is newer hands the installer of that release to the shell. */
 export async function update(args: string[], terminal: Terminal): Promise<RunEnding> {
-  const say = (doc: Doc) => answer(terminal.render(doc));
+  const show = (doc: Doc) => answer(terminal.render(doc));
   noArguments("update", args);
   if (!isPlacedProgram(INSTALLER, process.execPath)) {
-    console.error(
-      `menisk: ${forAgent(`this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`)}`,
+    await say(
+      `this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`,
     );
     return "forThePerson";
   }
   const release = releaseOf(process.env);
   const latest = await latestVersion(release, WAIT);
   if (!isNewer(latest, versionNumber)) {
-    await say(
+    await show(
       isNewer(versionNumber, latest)
         ? [
             b.summary([
@@ -49,10 +50,10 @@ export async function update(args: string[], terminal: Terminal): Promise<RunEnd
     return "passed";
   }
   // Taken before the installer starts, which writes on the same output.
-  await say(updatingDoc(versionNumber, latest));
+  await show(updatingDoc(versionNumber, latest));
   const ran = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
   if (!succeeded(ran.status)) {
-    console.error("menisk: the installer stopped: what it printed above says why.");
+    await say("the installer stopped: what it printed above says why.");
     return "forThePerson";
   }
   return "passed";

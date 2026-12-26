@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
-
-const UNREAD = join(import.meta.dir, "unread-ceiling.ts");
-const NOT_GUARDED =
-  "the memory at which the machine kills could not be read: this run is not guarded";
+import { NOT_GUARDED, UNREAD } from "./unread-ceiling-mark.ts";
 
 let machine: TestMachine;
 beforeEach(() => {

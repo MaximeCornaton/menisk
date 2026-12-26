@@ -5,15 +5,18 @@ import { currentFolder } from "../adapters/folder.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { system } from "../adapters/system.ts";
-import { runJob } from "../app/run-job.ts";
+import { type JobRequest, runJob } from "../app/run-job.ts";
 import type { RunEnding } from "../domain/exits.ts";
+import type { Rule } from "../domain/rule.ts";
 import { sessionOf } from "../domain/session.ts";
 import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
+import { endWithin } from "./end-with.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { say } from "./messages.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
@@ -27,6 +30,11 @@ export const RUN_HELP: HelpEntry = {
 };
 
 export async function run(args: string[]): Promise<RunEnding> {
+  // First: a run that its own words, its folder or the rules end has a message too.
+  const stopped = stopRequest();
+  // Once the run has its ending its place is given back, and only its messages can keep the process: as those of any
+  // program, they wait for their reader, but not for long once a signal, whenever it came, asked for the end.
+  void stopped.then(() => endWithin(LAST_WORDS_WAIT));
   const { options, command } = splitCommand(args);
   const { values } = parseArgs({
     args: options,
@@ -38,7 +46,7 @@ export async function run(args: string[]): Promise<RunEnding> {
       fresh: { type: "boolean", default: false },
     },
   });
-  const request = {
+  const request: JobRequest = {
     command,
     folder: currentFolder(),
     env: process.env,
@@ -50,10 +58,19 @@ export async function run(args: string[]): Promise<RunEnding> {
     timeout: values.timeout === undefined ? undefined : minutes("--timeout", values.timeout),
   };
   const { rules } = machineRules();
-  const stopped = stopRequest();
+  return runInQueue(request, rules, stopped);
+}
+
+/** Milliseconds that a signal leaves the reader of a run to take its last messages, once the run has its ending. */
+const LAST_WORDS_WAIT = 2_000;
+
+async function runInQueue(
+  request: JobRequest,
+  rules: readonly Rule[],
+  stopped: Promise<NodeJS.Signals>,
+): Promise<RunEnding> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections);
   try {
-    const say = (text: string) => console.error(`menisk: ${forAgent(text)}`);
     const units = {
       minutes: (n: number) => forAgent([v.minutes(n)]),
       size: (gb: number) => forAgent([v.size(gb)]),

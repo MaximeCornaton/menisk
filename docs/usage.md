@@ -121,7 +121,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
     $ menisk run -- pnpm type-check
 
-The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.
+The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, or has a last message that nobody has read yet, the Mac does not go to sleep for being idle.
 
 A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, or could not be asked, even once, does not count as one that passed, and can only raise what is expected: on macOS this is the case of a command sampled while it calls `ps` or another setuid program. Menisk remembers the last 10 runs, and the last 3 that counted, however old: until 3 of them count, what the rule says is the least that is expected. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
@@ -152,6 +152,10 @@ A command that cannot be started is said in one line, on stderr, that names the 
 given back. Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it,
 by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as
 Menisk: its runtime says so, with 1. Run from the sources, Menisk starts there and says it itself, in one line, with 1.
+
+What Menisk says on stderr waits for its reader, as the output of any program does: with `menisk run -- job 2>&1 | less`,
+the command ends once its last line was read. The place of the job is given back before that, and a signal ends the
+wait after 2 seconds at most, with the same exit code.
 
 ### See what runs
 
