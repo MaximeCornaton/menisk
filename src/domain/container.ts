@@ -80,8 +80,8 @@ export interface Containers {
   enter(): void;
   /** The program has a controlling terminal, which keeps its own way of reaching a command. */
   hasTerminal(): boolean;
-  /** Throws `NoContainer` when this one cannot be made. */
-  start(command: readonly string[], env: Environment): Promise<Contained>;
+  /** Throws `NoContainer` when this one cannot be made, as in a folder that cannot be entered. */
+  start(command: readonly string[], env: Environment, folder: string): Promise<Contained>;
   /**
    * The processes that are in it now, without the ones that only watch it (the guard). Throws
    * `NoAnswer` when the system does not tell, which is never "none". A stop gives its `roster`: it holds what

@@ -55,8 +55,8 @@ describe("the door to a statement", () => {
   // Bun refuses these itself, before there is a statement to look at.
   test.each(["-- nothing", "  ", ""])("refuses %j, which has nothing to run", (sql) => {
     const db = open();
-    expect(() => db.query(sql)).toThrow("Statement has finalized");
-    expect(() => db.run(sql)).toThrow("Statement has finalized");
+    expect(() => db.query(sql)).toThrow("Invalid SQL statement");
+    expect(() => db.run(sql)).toThrow("Invalid SQL statement");
     db.close();
   });
 

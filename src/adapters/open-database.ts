@@ -1,9 +1,6 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 
-/**
- * Bun keeps 20 statements of `query`, and `close` finalizes only those: with one more alive, SQLite keeps the file
- * open until a garbage collection. No bound, so that every statement is kept and finalized by the close.
- */
+/** Bun keeps 20 statements of `query` and prepares again one it let go. No bound: each text is prepared once. */
 Database.MAX_QUERY_CACHE_SIZE = Number.POSITIVE_INFINITY;
 
 /**

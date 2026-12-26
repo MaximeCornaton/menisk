@@ -149,8 +149,9 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
 
 A command that cannot be started is said in one line, on stderr, that names the folder or the program, and its place is
-given back. Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime
-says so, with 1.
+given back. Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it,
+by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as
+Menisk: its runtime says so, with 1. Run from the sources, Menisk starts there and says it itself, in one line, with 1.
 
 ### See what runs
 

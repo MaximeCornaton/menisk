@@ -7,7 +7,7 @@ process.argv[1] =
   process.env.GUARD_PROGRAM ?? join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const [script = "true"] = process.argv.slice(2);
 try {
-  const one = await system.containers.start(["/bin/sh", "-c", script], process.env);
+  const one = await system.containers.start(["/bin/sh", "-c", script], process.env, process.cwd());
   console.log(`ready ${one.container.id}`);
   setInterval(() => {}, 1000);
 } catch (error) {

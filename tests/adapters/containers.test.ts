@@ -44,7 +44,7 @@ afterEach(async () => {
 });
 
 async function run(script: string): Promise<Contained> {
-  const one = await containers.start(["/bin/sh", "-c", script], process.env);
+  const one = await containers.start(["/bin/sh", "-c", script], process.env, process.cwd());
   started.push(one);
   one.release();
   return one;
@@ -144,7 +144,7 @@ describe("a container", () => {
   });
 
   test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {
-    const one = await containers.start(["/nonexistent/program"], process.env);
+    const one = await containers.start(["/nonexistent/program"], process.env, process.cwd());
     started.push(one);
     one.release();
     expect((await one.exited)?.status).toBe(127);
@@ -157,7 +157,7 @@ describe("a container", () => {
     let one: Contained;
     try {
       process.chdir(lost);
-      one = await containers.start(["true"], process.env);
+      one = await containers.start(["true"], process.env, process.cwd());
     } finally {
       process.chdir(here);
     }
@@ -220,13 +220,17 @@ describe("a container that cannot be made", () => {
 
   test("is said when the program that starts is not a guard: it ends without a word", async () => {
     program("not-a-guard.js", "process.exit(0);");
-    await expect(containers.start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
+    await expect(containers.start(["true"], process.env, process.cwd())).rejects.toBeInstanceOf(
+      NoContainer,
+    );
   });
 
   test("is said when the guard speaks another protocol", async () => {
     // The guard of an older or newer menisk answers with its exit status and nothing on the channel.
     program("other-guard.js", "process.exit(2);");
-    await expect(containers.start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
+    await expect(containers.start(["true"], process.env, process.cwd())).rejects.toBeInstanceOf(
+      NoContainer,
+    );
   });
 
   test("leaves the streams of the job clean when the program is an older menisk that prints its help", async () => {
@@ -381,6 +385,7 @@ describe("a container whose processes cannot be listed", () => {
       },
       ["/bin/sh", "-c", script],
       process.env,
+      process.cwd(),
     );
     leader = one.container.id;
     started.push(one);

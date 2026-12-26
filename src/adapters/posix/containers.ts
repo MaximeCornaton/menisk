@@ -10,7 +10,7 @@ export function posixContainers(reads: PosixReads): Containers {
   return {
     enter: () => {},
     hasTerminal,
-    start: (command, env) => startInSession(reads, command, env),
+    start: (command, env, folder) => startInSession(reads, command, env, folder),
     members: (container, _wrapper, roster) => membersOf(reads, container, roster),
     memory: (container) => memoryOfMembers(reads, container),
     step: (container, roster, order) =>

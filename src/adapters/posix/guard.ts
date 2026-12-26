@@ -3,6 +3,7 @@ import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts
 import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import { NO_RECORD } from "../../domain/stop-record.ts";
+import { currentFolder } from "../folder.ts";
 import { startProgram } from "../start-program.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
@@ -38,7 +39,7 @@ export async function guard(
   if (protocol !== PROTOCOL) return "otherProtocol";
   for (const signal of ENDING_SIGNALS) process.on(signal, () => {});
   // Read before `ready`: the folder of the job, where its command starts.
-  const folder = process.cwd();
+  const folder = currentFolder();
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
   if ((await channel.next()) !== "go") return "notAsked";

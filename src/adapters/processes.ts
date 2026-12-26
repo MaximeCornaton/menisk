@@ -27,7 +27,7 @@ import {
 } from "./stop.ts";
 import { system } from "./system.ts";
 
-export { canEnter } from "./start-program.ts";
+export { canEnter } from "./folder.ts";
 
 /** The machine does not sleep for being idle while this process lives (see `System.keepAwake`). */
 export function keepAwake(pid: number): void {
@@ -183,7 +183,7 @@ export function membersOf(
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment, folder: string) {
-  return system.containers.start(belowTheScreen(command, folder, env), env);
+  return system.containers.start(belowTheScreen(command, folder, env), env, folder);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */

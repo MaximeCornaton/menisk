@@ -187,9 +187,8 @@ A command goes through six steps. The rest of this section is the detail of each
   `NotWriting`, a fault of the program, and never a queue that cannot be used. The first act of a connection that writes is exclusive whatever was asked, since it makes the schema there
   and nowhere else, also on a `queue.db` that was deleted and made again; a `read` connection makes nothing.
   The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
-  the one file that loads `bun:sqlite`. It prepares each distinct text once, keeps it, and finalizes all of them in the
-  close: Bun keeps 20 statements unless asked, closes only those, and with
-  one more SQLite holds the file open until a garbage collection. It refuses a text that is not one statement with no
+  the one file that loads `bun:sqlite`. It prepares each distinct text once and keeps it: Bun keeps 20 unless asked,
+  and prepares again one it let go; its close finalizes every one. It refuses a text that is not one statement with no
   semicolon (of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a
   list of statements, run one by one by `runEach`. Whatever SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
   database that cannot be used `Unusable`, an `Unsupported`. On the last two the connection lets the file go, and the next act opens
@@ -707,6 +706,9 @@ of `System`).
   the line that says it and of its code (the folder first, 1; no such program, 127; anything else, 126). The wrapper
   sees a command that ended at once, so its place is given back and its history written as for any other. A guard that
   cannot be spawned in a folder that cannot be entered is not said: the start that follows says the folder.
+- The folder Menisk stands in is read by `currentFolder` (`adapters/folder.ts`) only. Run from the sources, Bun starts a
+  script in a folder that is gone or shut: that folder has no name left, `domain/start-failure.ts` says it as for any
+  lost folder, and `cli/main.ts` ends with its code.
 - The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.
@@ -867,9 +869,10 @@ The sessions are named, and their state told, by the agent when it can say. For 
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
-`bun test` alone keeps its own limit of 5 s, and ends the tests that start programs: go through `scripts/test.ts`.
-Run from the root of the repository it is refused (`bunfig.toml` loads `scripts/test-guard.ts`); from a subfolder it is
-not, since Bun reads the `bunfig.toml` of the current folder only.
+`scripts/test.ts` runs the tests in four processes, each file in a fresh global object, with the one limit of time that
+`scripts/test-preload.ts` gives every test. `bun test` alone, from the root of the repository, is refused (`bunfig.toml`
+loads that file); from a subfolder it is not, since Bun reads the `bunfig.toml` of the current folder only, and it keeps
+its own limit of 5 s, which ends the tests that start programs.
 
 The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>`. `bun run release <version>` prepares it: the version in every file that shows it

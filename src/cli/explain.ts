@@ -1,3 +1,4 @@
+import { currentFolder } from "../adapters/folder.ts";
 import { readCapacity } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
 import { lineOf } from "../app/line-of.ts";
@@ -26,7 +27,7 @@ export async function explain(args: string[]): Promise<Report> {
   const acts = await processActs("explain");
   return await acts.run("explain", (act) =>
     explainReport(command, {
-      path: process.cwd(),
+      path: currentFolder(),
       pastOf: pastRuns(act),
       capacity: readCapacity(),
       digest: machineReadingDigest((damaged) => {
