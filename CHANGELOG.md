@@ -2,7 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.12.0
+
+Menisk's commands start and answer faster, a session keeps its turn when its command is cancelled and queued again, and `menisk tokens` knows the prices of the newest models and says when a cache of one hour would have cost less.
 
 - Menisk is built with Bun 1.4.2. On the machines of the CI, its commands take from a quarter to 60 % less time than the same program built with Bun 1.3.14, and a run that waits holds about a quarter less memory.
 - A session whose command is cancelled and queued again, as when a tool call of an agent times out, keeps its turn even before its first command there has started. It used to go behind every session that had arrived meanwhile, and on a busy Mac it could wait without end.
