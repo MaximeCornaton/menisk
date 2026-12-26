@@ -144,7 +144,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)(
   },
 );
 
-describe.skipIf(!HAS_TERMINAL_TOOL)("what an agent gets: it reads status through a pipe", () => {
+describe("what an agent gets: it reads status through a pipe", () => {
   test("no line and no question, whatever is out", async () => {
     const { output, errors, code } = await piped();
     expect([errors, code]).toEqual(["", 0]);
@@ -152,26 +152,34 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("what an agent gets: it reads status through
     expect(questions()).toBeUndefined();
   });
 
-  test("it still never tells what a person was told: the remembered answer is not printed in text", async () => {
-    await atTerminal();
-    expect((await piped()).output).not.toContain("is out");
-  });
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "it still never tells what a person was told: the remembered answer is not printed in text",
+    async () => {
+      await atTerminal();
+      expect((await piped()).output).not.toContain("is out");
+    },
+  );
 
-  test("--json never asks, and carries only the remembered version, never the words of the line", async () => {
-    const first = parseJson((await piped({}, "--json")).output);
-    expect(jsonAt(first, "newerVersion")).toBeNull();
-    expect(questions()).toBeUndefined();
-    await atTerminal();
-    const second = (await piped({}, "--json")).output;
-    expect(jsonAt(parseJson(second), "newerVersion")).toBe(NEWER);
-    expect(second).not.toContain("menisk update");
-    // Even at a terminal, json is for a program: it does not ask.
-    say("0.9.0");
-    asked(CHECK_EVERY);
-    expect(jsonAt(parseJson((await atTerminal({}, "--json")).output), "newerVersion")).toBe(NEWER);
-  });
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "--json never asks, and carries only the remembered version, never the words of the line",
+    async () => {
+      const first = parseJson((await piped({}, "--json")).output);
+      expect(jsonAt(first, "newerVersion")).toBeNull();
+      expect(questions()).toBeUndefined();
+      await atTerminal();
+      const second = (await piped({}, "--json")).output;
+      expect(jsonAt(parseJson(second), "newerVersion")).toBe(NEWER);
+      expect(second).not.toContain("menisk update");
+      // Even at a terminal, json is for a program: it does not ask.
+      say("0.9.0");
+      asked(CHECK_EVERY);
+      expect(jsonAt(parseJson((await atTerminal({}, "--json")).output), "newerVersion")).toBe(
+        NEWER,
+      );
+    },
+  );
 
-  test("a job and the hook leave no question behind", async () => {
+  test.skipIf(!HAS_TERMINAL_TOOL)("a job and the hook leave no question behind", async () => {
     const env = asking();
     const ran = await machine.result(
       machine.start([process.execPath, "--no-env-file", MAIN, "run", "--", "true"], { env }),

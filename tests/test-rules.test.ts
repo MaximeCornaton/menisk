@@ -41,6 +41,14 @@ const TERMINAL_FIXTURES: Fixtures = {
   "tests/shorthand.ts": [FLAGGED, 'Bun.spawn(["ls"], { terminal });'],
   "tests/one-object.ts": [FLAGGED, 'Bun.spawn({ cmd: ["ls"], terminal: opened });'],
   "tests/made-apart.ts": [FLAGGED, "export const opened = new Bun.Terminal({ cols: 80 });"],
+  "tests/imported.ts": [FLAGGED, 'import { spawn } from "bun";\nspawn(["ls"]);'],
+  "tests/imported-class.ts": [
+    FLAGGED,
+    'import { file, Terminal } from "bun";\nfile(new Terminal({}).name);',
+  ],
+  "tests/taken-out.ts": [FLAGGED, "const { Terminal } = Bun;\nnew Terminal({});"],
+  "tests/imported-other.ts": [FINE, 'import { file } from "bun";\nfile("spawn");'],
+  "tests/spawn-of-node.ts": [FINE, 'import { spawn } from "node:child_process";\nspawn("ls");'],
   "tests/no-terminal.ts": [FINE, 'Bun.spawn(["ls"], { stdout: "pipe" });'],
   "tests/other-object.ts": [FINE, "export const asked = { terminal: 1 };"],
 };

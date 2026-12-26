@@ -3,6 +3,8 @@ language js(typescript)
 // A terminal for a test is made by one tool, `TestMachine` (tests/cli/machine.ts). One that Bun opens (`terminal` of
 // `Bun.spawn`, `Bun.Terminal`) can freeze the whole run on macOS, up to Bun 1.4.2: a program that prints and ends at
 // once waits for its terminal to be read, by the thread that waits for that program to end.
+// `spawn` and `Terminal` are called as members of `Bun`, so that this rule sees them. Not seen: options that are made
+// apart from the call and hold a `terminal`.
 // The spellings it is tried on: tests/test-rules.test.ts.
 or {
   `Bun.spawn($...)` as $call where {
@@ -11,7 +13,13 @@ or {
       JsShorthandPropertyObjectMember(name=`terminal`)
     }
   },
-  `Bun.Terminal`
+  `Bun.Terminal`,
+  JsImport() as $import where {
+    $import <: r"import\s[\s\S]*\b(?:spawn|Terminal)\b[\s\S]*\sfrom\s+[\"']bun[\"'];?"
+  },
+  JsVariableDeclarator() as $taken where {
+    $taken <: r"\{[\s\S]*\b(?:spawn|Terminal)\b[\s\S]*\}\s*=\s*Bun"
+  }
 } as $opened where {
   register_diagnostic(span=$opened, message="A terminal for a test is made by TestMachine (tests/cli/machine.ts), not by Bun.", severity="error")
 }
