@@ -920,14 +920,15 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   the package (`menisk/site/kit/...`, pinned to a version) and links its stylesheets, so nothing of it is copied. It
   holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
   types them, blocks, labels and the arrival of a hero; the frame of a page, the addresses of its pages, their heads and
-  the contents of a long one; `scale.css` (fonts, sizes of text, distances, widths, corners, breakpoints, durations,
-  curves, hues of the blocks), `base.css` (the shared parts of a page), `home.css` (the layouts of a home page) and
-  `docs.css` (those of a page of reading), with its fonts. What it takes from a site comes in as an argument (the prefix of what the
-  browser keeps, the words, the lines to copy) or through what `site/kit/names.ts` lists: the names the site's theme
-  defines and what its HTML holds, both checked by the build of every site. A test refuses an import or an address of
-  the kit that leaves its folder, a mention of Menisk, and a name that the list and the kit do not agree on
-  (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one list of all the others,
-  so that the build makes one sheet.
+  the contents of a long one; the build of the site itself (`buildSite`, `site/kit/build/site.ts`), to which a site gives
+  its pages, its plugins, its card and its sitemap; `scale.css` (fonts, sizes of text, distances, widths, corners,
+  breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page), `home.css` (the layouts
+  of a home page) and `docs.css` (those of a page of reading), with its fonts. What it takes from a site comes in as an
+  argument (the prefix of what the browser keeps, the words, the lines to copy) or through what `site/kit/names.ts`
+  lists: the names the site's theme defines and what its HTML holds, both checked by the build of every site. A test
+  refuses an import or an address of the kit that leaves its folder, a mention of Menisk, and a name that the list and
+  the kit do not agree on (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one
+  list of all the others, so that the build makes one sheet.
 - The frame around every page, the header with its brand and menu and the foot with its switches and links, is in no
   shell: a shell marks where it goes and `framing` (`site/kit/frame.ts`), a plugin of Bun, writes it as the shell is
   bundled, so a page holds it before any script runs. A shell that marks a place twice is refused. `site/build/frame.ts`
@@ -946,23 +947,31 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   after the script has ended (a promise, a timer, a frame) is not seen by the build. The tests hold that each page says
   its headings once, and that writing a written page again changes nothing.
 - What has become of the script of a page is one state, said on `<html>` (`data-script`, `site/kit/script.ts`), and two
-  rules of `base.css` read it. No state: no script runs, and the words written are the page. `coming`, said by a line in
-  the head: the page is not shown, so nobody sees it move, change its language or its light, and nothing on the screen
-  is taken away to come in again. `ran`, the last act of every script, said once: the page is shown, with its controls.
-  `leaving`: the script sends the reader to another page, and this one is not shown on the way. `settled`: the words are
-  shown as written, without the controls. It is said when the script loads or fails to and has not said that it ran, and
-  in any case `LONGEST_HIDDEN` (3 s) after the first line if the page is still hidden, since a script that the reader
-  stopped, or that a browser does not run, says nothing at all; the page is then shown at the section of its address.
-  That is as long as browsers hide a text whose font is not there. A late script still ends `ran`: it draws the page
-  where the reader is, in the language and the light they chose, with its controls and its drawings, but nothing that is
-  drawn with the page comes in again (`arrive`), and the script does not move them. Chrome does, once: when a script
-  that waits for the end of the page (a module, as ours are, or a `defer` one) comes after the page is shown, it goes to
-  the section of the address once that script has run, even if the reader has scrolled since. It does so of any page,
-  and not for a slow image nor for an `async` script. Every script also holds back the first paint
-  (`blocking="render"`), for as long, so the page before stays on the screen; a browser that ignores it shows an empty
-  page until then. A control is a button or a field (`CONTROL`, `site/kit/build/controls.ts`). A box that holds only
-  controls has the class `scripted`, and the build refuses one that has not: with no script it would stand empty. A test
-  reads every page with the published stylesheet and counts the controls shown before the script ran.
+  rules of `base.css` read it to show the page and its controls. No state: no script runs, and the words written are the
+  page. `coming`, said by a line in the head: the page is not shown, so nobody sees it move, change its language or its
+  light, and nothing on the screen is taken away to come in again. `ran`, the last act of every script, said once: the
+  page is shown, with its controls. `leaving`: the script sends the reader to another page, and this one is not shown on
+  the way. `settled`: the words are shown as written, without the controls. It is said when the script loads or fails to
+  and has not said that it ran, and in any case `LONGEST_HIDDEN` (3 s) after the first line if the page is still hidden,
+  since a script that the reader stopped, or that a browser does not run, says nothing at all; the page is then shown at
+  the section of its address. That is as long as browsers hide a text whose font is not there. A late script still ends
+  `ran`: it draws the page where the reader is, in the language and the light they chose, with its controls and its
+  drawings, but nothing that is drawn with the page comes in again (`arrive`), and the script does not move them: the
+  controls it shows push down what stands under them, so the page is scrolled by as much as what they read moved
+  (`inPlace`, `site/kit/place.ts`), but for who is at its top. Chrome does move them, once: when a script that waits for
+  the end of the page (a module, as ours are, or a `defer` one) comes after the page is shown, it goes to the section of
+  the address once that script has run, even if the reader has scrolled since. It does so of any page, and not for a
+  slow image nor for an `async` script. Every script also holds back the first paint (`blocking="render"`), for as long,
+  so the page before stays on the screen; a browser that ignores it shows an empty page until then. A control is a
+  button or a field (`CONTROL`, `site/kit/build/controls.ts`). A box that holds only controls has the class `scripted`,
+  and the build refuses one that has not: with no script it would stand empty. A test reads every page with the
+  published stylesheet and counts the controls shown before the script ran. What is no control and answers only by a
+  script, the box of a line to copy or a step of a drawing, says so to the pointer only under `html[data-script="ran"]`,
+  which a test counts the same way (`livelyOf`).
+- A click on a link is answered by the page only once its script ran, with the first button and no key held
+  (`pageAnswers`, `site/kit/dom.ts`); any other is the browser's. The switch of language is therefore made of links to
+  the page in each language, written in its HTML as its words are: they lead there on a page whose script did not run,
+  and on the others the script keeps the choice and draws the page in place.
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
   every link read them there. A page written in one language has no language folder and no switch, and asking for a

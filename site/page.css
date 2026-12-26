@@ -221,7 +221,8 @@
 .home #hood figure svg {
   width: 100%;
 }
-.step {
+/* A click on a step shows it (hood.ts), once the script of the page ran */
+html[data-script="ran"] .step {
   cursor: pointer;
 }
 /* Small words in a drawing are text, not titles */
@@ -431,6 +432,8 @@ figcaption b {
 #docs-switch a {
   padding: var(--space-2) var(--space-1);
   text-align: center;
+  /* The segments are of one line, side by side */
+  white-space: nowrap;
   border-radius: var(--round-1);
   transition:
     background-color var(--quick),

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { written } from "../site/build/written.ts";
-import { CONTROL, controlsOf } from "../site/kit/build/controls.ts";
+import { CONTROL, controlsOf, livelyOf } from "../site/kit/build/controls.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
 import { rulesOf, selectorsOf } from "../site/kit/css.ts";
 import {
@@ -23,7 +23,13 @@ const SHELL =
   '<html lang="en"><head><title>t</title><script type="module" src="./page.ts"></script></head>';
 
 describe("the state of the script of a page", () => {
-  const page = { document: globalThis.document, location: globalThis.location };
+  const given = {
+    document: globalThis.document,
+    location: globalThis.location,
+    scrollY: globalThis.scrollY,
+    scrollBy: globalThis.scrollBy,
+  };
+  const scrolled: ScrollToOptions[] = [];
   let said = new Map<string, string>();
   const sentTo: string[] = [];
   /** What the tag of the script says of itself, as far as the page takes it back. */
@@ -51,6 +57,7 @@ describe("the state of the script of a page", () => {
     jest.useFakeTimers();
     said = new Map();
     sentTo.length = 0;
+    scrolled.length = 0;
     reached = 0;
     told.add("blocking");
     Object.assign(globalThis, {
@@ -60,11 +67,13 @@ describe("the state of the script of a page", () => {
         getElementById: (id: string) => (id === "commands" ? section : null),
       },
       location: { hash: "#commands", replace: (address: string) => sentTo.push(address) },
+      scrollY: 0,
+      scrollBy: (by: ScrollToOptions) => scrolled.push(by),
     });
   });
   afterEach(() => {
     jest.useRealTimers();
-    Object.assign(globalThis, page);
+    Object.assign(globalThis, given);
   });
 
   test("is said before anything of the page is read, by a script alone", () => {
@@ -125,6 +134,37 @@ describe("the state of the script of a page", () => {
     expect(state()).toBe(last);
   });
 
+  test("ends late without moving what its reader reads, who is not at the top of the page", () => {
+    /** An element that stands from `top` to `bottom` once the script ran, and `pushed` higher until then. */
+    const at = (top: number, bottom: number, pushed = 0, childElementCount = 0) => ({
+      childElementCount,
+      getBoundingClientRect: () => {
+        const up = state() === "ran" ? 0 : pushed;
+        return { top: top - up, bottom: bottom - up };
+      },
+    });
+    const HEADER = 70;
+    const words = [
+      at(0, 900, 0, 2), // it holds others
+      at(20, HEADER), // under the header
+      at(150, 240, 74), // what is read: it shows under the header before the script ran too
+      at(300, 390, 90),
+    ];
+    Object.assign(document, {
+      getElementById: (id: string) => (id === "top" ? at(0, HEADER) : null),
+      querySelectorAll: () => words,
+    });
+    /** The page ends late, with its reader `down` from its top. */
+    const ends = (down: number) => {
+      said.set(SCRIPT_STATE, "settled");
+      Object.assign(globalThis, { scrollY: down });
+      ran();
+      return scrolled.splice(0);
+    };
+    expect(ends(400)).toEqual([{ top: 74, behavior: "instant" }]);
+    expect(ends(0)).toEqual([]);
+  });
+
   test("is that it leaves, until the other page is there", () => {
     first();
     leave("../fr/");
@@ -137,7 +177,11 @@ describe("the state of the script of a page", () => {
       states.map((one) =>
         not ? `html:not([${SCRIPT_STATE}="${one}"])` : `html[${SCRIPT_STATE}="${one}"]`,
       );
-    const rules = rulesOf(base).filter(({ selector }) => selector.includes(SCRIPT_STATE));
+    const rules = rulesOf(base).filter(
+      ({ selector, declarations }) =>
+        selector.includes(SCRIPT_STATE) &&
+        declarations.some((one) => /^(visibility|display):/.test(one)),
+    );
     expect(rules.map(({ selector }) => selector.split(/,\s*/))).toEqual([
       read(["coming", "leaving"]),
       read(["ran"], "not").flatMap((root) =>
@@ -154,8 +198,27 @@ describe("the state of the script of a page", () => {
     expect(controlsOf(held, `${base}${site}`, "ran")).toEqual({ held: 2, shown: 2 });
     expect(controlsOf(held, "button { display: none; }")).toEqual({ held: 2, shown: 2 });
     expect(controlsOf(held, ".x button { display: none !important; }").shown).toBe(1);
+    // A rule that insists too, wherever it stands: it may be the stronger one.
+    for (const insists of [
+      ".x button { display: flex !important; }",
+      "@media print { button { display: block!important; } }",
+    ])
+      expect(controlsOf(held, `${base}${insists}`).shown).toBeGreaterThan(0);
     const fields = "<html><input><select></select><textarea></textarea></html>";
     expect(controlsOf(fields, base)).toEqual({ held: 3, shown: 0 });
+  });
+
+  test("looks alive only where something answers", () => {
+    const held =
+      '<html><div class="command"><button>copy</button></div><a href="./"><b class="x">to</b></a></html>';
+    expect(livelyOf(held, base)).toBe(0);
+    expect(livelyOf(held, base, "settled")).toBe(0);
+    expect(livelyOf(held, base, "ran")).toBe(1);
+    const never = "<html><p class='x'>a</p><a>b</a></html>";
+    expect(livelyOf(never, ".x { cursor: pointer; }")).toBe(1);
+    expect(livelyOf(never, "@media (hover: hover) { .y, .x:hover { color: red; } }")).toBe(1);
+    expect(livelyOf(never, "a:hover { color: red; }")).toBe(1);
+    expect(livelyOf(never, ".x { cursor: default; }")).toBe(0);
   });
 });
 

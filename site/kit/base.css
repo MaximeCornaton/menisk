@@ -195,7 +195,6 @@ nav a {
     linear-gradient(var(--accent), var(--accent)) 0 calc(100% - 6px) / var(--aim-line, 0) 2px
     no-repeat;
   color: var(--aim-word, inherit);
-  white-space: nowrap;
 }
 /* The section being read: its link fills as the reader goes down */
 #nav a {
@@ -248,11 +247,14 @@ nav a {
   background: var(--ink);
   color: var(--paper);
   box-shadow: var(--shadow);
-  cursor: pointer;
   transition: background var(--quick);
 }
+/* A click anywhere on the box copies (command.ts), once the script of the page ran */
+html[data-script="ran"] .command {
+  cursor: pointer;
+}
 @media (hover: hover) {
-  .command:hover {
+  html[data-script="ran"] .command:hover {
     background: var(--night);
   }
 }
@@ -401,12 +403,16 @@ footer .brand {
 footer p {
   opacity: 0.8;
 }
-.options button {
+.options a {
+  display: inline-flex;
+  align-items: center;
+}
+.options :is(a, button) {
   min-height: 40px;
   padding-inline: var(--space-2);
   font: var(--text-small);
 }
-.options [aria-pressed="true"] {
+.options :is([aria-current], [aria-pressed="true"]) {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 5px;
@@ -447,8 +453,6 @@ a.external::after {
 }
 #footer-links a {
   display: inline-block;
-  /* A long name takes a second line: in a narrow column it would push the page wider than a phone */
-  white-space: normal;
   padding-block: var(--space-1);
   color: var(--soft);
   transition: color var(--quick);

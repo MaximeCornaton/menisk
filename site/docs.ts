@@ -1,4 +1,4 @@
-import { isPlainClick, moveTo } from "./kit/dom.ts";
+import { moveTo, pageAnswers } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { isLate, ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
@@ -62,7 +62,7 @@ document.addEventListener("click", (event) => {
   const link =
     event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-doc]") : null;
   const next = DOCS.find((one) => one === link?.dataset.doc);
-  if (!isDoc(page) || !next || !isPlainClick(event)) return;
+  if (!isDoc(page) || !next || !pageAnswers(event)) return;
   event.preventDefault();
   if (next === page) return;
   moveTo("push", linkTo(next), "");

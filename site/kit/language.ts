@@ -13,6 +13,8 @@ export interface Spoken<Page extends string, Language extends string> {
 export interface LanguageChoice<Language extends string> {
   /** The languages to choose among on the page being read: none when it is written in one. */
   offered: () => readonly Language[];
+  /** The address of the page being read, in a language. */
+  addressIn: (language: Language) => string;
   /** The reader's choice of a language, kept. */
   settle: (language: Language) => void;
 }
@@ -34,6 +36,7 @@ export function languagesOf<Page extends string, Language extends string>({
   }
 
   const offered = () => pages.foldersFor(shownPage());
+  const addressIn = (language: Language) => pages.addressIn(location.pathname, language);
 
   /**
    * The way to a page, as every link the program draws writes it: whole, from the folder of the site, so that it holds
@@ -59,7 +62,7 @@ export function languagesOf<Page extends string, Language extends string>({
   /** The reader's choice of language: kept for the next visit, and said by the address, which can be shared. */
   function settle(language: Language): void {
     store.keep("language", language);
-    const path = pages.addressIn(location.pathname, language);
+    const path = addressIn(language);
     if (path !== location.pathname) moveTo("replace", path, location.hash);
   }
 
@@ -96,5 +99,15 @@ export function languagesOf<Page extends string, Language extends string>({
     });
   }
 
-  return { offered, linkTo, cameFromOutside, languageOf, settle, first, spokenAt, onReturn };
+  return {
+    offered,
+    addressIn,
+    linkTo,
+    cameFromOutside,
+    languageOf,
+    settle,
+    first,
+    spokenAt,
+    onReturn,
+  };
 }

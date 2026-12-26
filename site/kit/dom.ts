@@ -1,5 +1,7 @@
 import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
+import { hasRan } from "./script.ts";
+
 /**
  * The one change of address inside a page, as a new entry of the history ("push") or in place of the current one
  * ("replace"). The query stays, and the caller says which hash the new address has.
@@ -30,13 +32,15 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
 }
 
 /**
- * A click that the page may answer itself: with the first button and no key held. Any other is the browser's, which
- * opens the link in a tab or a window, or saves it.
+ * Whether the page answers a click on a link itself: one with the first button and no key held, on a page whose script
+ * ran to its end. Any other is the browser's, which follows the link, opens it in a tab or a window, or saves it: a
+ * script that failed half way has drawn links it cannot answer.
  */
-export function isPlainClick(
+export function pageAnswers(
   event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
 ): boolean {
-  return !(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+  const held = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+  return hasRan() && !event.button && !held;
 }
 
 /**
@@ -63,6 +67,14 @@ export function leaving<
   link.setAttribute("target", "_blank");
   link.setAttribute("rel", "noopener noreferrer");
   return link;
+}
+
+/** Puts `choices` in `box`. They are made again as the page is drawn again: the one chosen takes the focus that was among
+    those it held. */
+export function showChoices(box: HTMLElement, choices: readonly HTMLElement[], chosen: number) {
+  const focused = box.contains(document.activeElement);
+  box.replaceChildren(...choices);
+  if (focused) choices[chosen]?.focus({ preventScroll: true });
 }
 
 /**
@@ -92,11 +104,8 @@ export function offer(
     button.addEventListener("click", () => around(press, button));
     return button;
   });
-  // The buttons are made again as the page is drawn again: the one chosen takes the focus that was among them.
-  const focused = box.contains(document.activeElement);
-  box.replaceChildren(...buttons);
   mark(chosen);
-  if (focused) buttons[chosen]?.focus({ preventScroll: true });
+  showChoices(box, buttons, chosen);
 }
 
 /** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */
