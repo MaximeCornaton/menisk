@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSite } from "../site/kit/build/site.ts";
@@ -18,16 +18,19 @@ beforeEach(() => {
     join(folder, SHEET),
     'html:not([data-script="ran"]) button { display: none !important; }',
   );
-  writeFileSync(
-    join(folder, "shell.html"),
-    `<html><head><link rel="stylesheet" href="./${SHEET}"><script type="module" src="./page.ts"></script></head><body><p>words</p></body></html>`,
-  );
+  writeShell("shell.html", SHEET);
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
+/** Writes a shell that links `sheet`. */
+const writeShell = (name: string, sheet: string) =>
+  writeFileSync(
+    join(folder, name),
+    `<html><head><link rel="stylesheet" href="./${sheet}"><script type="module" src="./page.ts"></script></head><body><p>words</p></body></html>`,
+  );
 const out = () => join(folder, "dist");
-/** Builds the site, whose second page says `more`. */
-const build = (more: string) =>
+/** Builds the site, whose second page says `more`, from `shell`. */
+const build = (more: string, shell = "shell.html") =>
   buildSite({
     folder,
     out: out(),
@@ -36,13 +39,13 @@ const build = (more: string) =>
         file: "index.html",
         url: "https://site.test/",
         shell: "shell.html",
-        from: (shell) => shell,
+        from: (bundled) => bundled,
       },
       {
         file: "en/index.html",
         url: "https://site.test/en/",
-        shell: "shell.html",
-        from: (shell) => shell.replace("<p>words</p>", more),
+        shell,
+        from: (bundled) => bundled.replace("<p>words</p>", more),
       },
     ],
     plugins: [],
@@ -72,4 +75,17 @@ test.each([
   await expect(build(more)).rejects.toThrow(
     "en/index.html shows 1 things that only its script answers",
   );
+});
+
+test("reads a page with the sheets of its own shell only", async () => {
+  const other = "other.html";
+  writeShell(other, "other.css");
+  const control = "<button>copy</button>";
+  writeFileSync(join(folder, "other.css"), "body { color: blue; }");
+  await expect(build(control, other)).rejects.toThrow("en/index.html shows 1 things");
+  const looks = '<p class="x">copy</p>';
+  const lit = `${readFileSync(join(folder, SHEET), "utf8")} .x:hover { color: red; }`;
+  writeFileSync(join(folder, SHEET), lit);
+  await build(looks, other);
+  await expect(build(looks)).rejects.toThrow("en/index.html shows 1 things");
 });

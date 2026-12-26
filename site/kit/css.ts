@@ -44,6 +44,31 @@ export function selectorsOf(list: string): string[] {
   return [...parts, part.trim()];
 }
 
+/** A part that a sheet draws of an element (`::before`, and the four that were first written with one colon). */
+const PART = /::[\w-]+(?:\([^)]*\))?|:(?:before|after|first-line|first-letter)\b/;
+const HOVER = ":hover";
+/** What says no more of an element than when, or which part of it: alone, it is of any element. */
+const ASIDE = `(?:${HOVER}\\b|${PART.source})`;
+const ALONE = new RegExp(`(?<=^|[\\s>+~])${ASIDE}+(?=$|[\\s>+~])`, "g");
+
+/** Whether a selector is about a part of an element, and not about the element. */
+export const isPart = (selector: string): boolean => PART.test(selector);
+
+/** A selector of the elements that `selector` is about, whether the pointer is on them or not, and whichever part. */
+export const elementOf = (selector: string): string =>
+  selector.replace(ALONE, "*").replace(new RegExp(ASIDE, "g"), "");
+
+/** The selector of what the pointer is on when `selector` answers it: up to the end of the last element it says
+    `:hover` of. None when it does not answer the pointer. */
+export function hoveredIn(selector: string): string | undefined {
+  const at = selector.lastIndexOf(HOVER);
+  if (at < 0) return undefined;
+  const start = at + HOVER.length;
+  const { length } =
+    selector.slice(start).match(/^(?:\([^)]*\)|\[[^\]]*\]|[^\s>+~([])*/)?.[0] ?? "";
+  return selector.slice(0, start + length);
+}
+
 /** What the `:root` rules of a stylesheet that stand in no at-rule give each custom property: the names of a page. */
 export const rootOf = (css: string): Map<string, string> =>
   new Map(
@@ -65,7 +90,7 @@ export const stuckHovers = (css: string): string[] =>
   rulesOf(css)
     .filter(
       ({ within, selector }) =>
-        selector.includes(":hover") &&
+        selector.includes(HOVER) &&
         !within.some((one) => /^@media\s*\(hover:\s*hover\)$/.test(one)),
     )
     .map(({ selector }) => selector);

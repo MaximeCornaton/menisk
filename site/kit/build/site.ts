@@ -29,10 +29,17 @@ export interface SiteToBuild {
   sitemap: string;
 }
 
-/** Everything the sheets of the bundle in `out` say. */
-async function sheetsIn(out: string): Promise<string> {
-  const names = await Array.fromAsync(new Bun.Glob("*.css").scan(out));
-  return (await Promise.all(names.map((name) => Bun.file(`${out}/${name}`).text()))).join("\n");
+/** Everything the sheets say that a shell links, as bundled at `path`: those of another shell are not on its pages. */
+async function sheetsOf(shell: string, path: string): Promise<string> {
+  const sheets: Promise<string>[] = [];
+  const beside = Bun.pathToFileURL(path);
+  new HTMLRewriter()
+    .on('link[rel="stylesheet"]', {
+      element: (link) =>
+        void sheets.push(Bun.file(new URL(link.getAttribute("href") ?? "", beside)).text()),
+    })
+    .transform(shell);
+  return (await Promise.all(sheets)).join("\n");
 }
 
 /** Builds the whole site. A page on which something seems to answer before its script ran is refused: nothing would, had
@@ -48,11 +55,12 @@ export async function buildSite(site: SiteToBuild): Promise<void> {
     plugins,
     throw: true,
   });
-  const css = await sheetsIn(out);
   for (const [name, made] of shells) {
     // The bundled shell stands where its pages may go.
-    const bundled = Bun.file(`${out}/${name}`);
+    const path = `${out}/${name}`;
+    const bundled = Bun.file(path);
     const shell = await bundled.text();
+    const css = await sheetsOf(shell, path);
     await bundled.delete();
     const script = await scriptOf(`${folder}/${name}`);
     // No page waits for another: each is written in a process of its own.

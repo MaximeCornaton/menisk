@@ -1,5 +1,5 @@
 // What a page shows of what only its script answers (script.ts), read in the page and the sheet as published.
-import { rulesOf, selectorsOf } from "../css.ts";
+import { elementOf, hoveredIn, isPart, rulesOf, selectorsOf } from "../css.ts";
 import { SCRIPT_STATE, type ScriptState } from "../script.ts";
 
 /**
@@ -27,10 +27,15 @@ const inState = (html: string, state: ScriptState | undefined) =>
     })
     .transform(html);
 
-/** Marks an element as `mark` says. */
-const marks = (mark: string) => ({
-  element: (one: HTMLRewriterTypes.Element) => void one.setAttribute(mark, ""),
-});
+/** Has `reader` write `mark` on every element of `selector`, made from `written`, which a sheet says. The reader knows
+    fewer selectors than a browser. */
+function marks(reader: HTMLRewriter, mark: string, selector: string, written = selector): void {
+  try {
+    reader.on(selector, { element: (one) => void one.setAttribute(mark, "") });
+  } catch (cause) {
+    throw new Error(`the build cannot tell which elements "${written}" is about`, { cause });
+  }
+}
 
 /**
  * How many controls `html` holds, and how many of them no rule of `css` hides for good, on a page that says `state` of
@@ -44,9 +49,13 @@ export function controlsOf(
   const count = { held: 0, shown: 0 };
   const reader = new HTMLRewriter();
   for (const { within, selector, declarations } of rulesOf(css)) {
-    if (within.length === 0 && declarations.some((one) => HIDES.test(one)))
-      reader.on(selector, marks(HIDDEN));
-    if (declarations.some((one) => SHOWS.test(one))) reader.on(selector, marks(INSISTED));
+    const hides = within.length === 0 && declarations.some((one) => HIDES.test(one));
+    const shows = declarations.some((one) => SHOWS.test(one));
+    // A part of an element comes and goes without it.
+    for (const one of selectorsOf(selector).filter((each) => !isPart(each))) {
+      if (hides) marks(reader, HIDDEN, one);
+      if (shows) marks(reader, INSISTED, one);
+    }
   }
   reader
     .on(CONTROL, {
@@ -64,7 +73,6 @@ const ANSWERED = ["a[href]", "summary", "label", ...selectorsOf(CONTROL)];
 const NATIVE = "data-native";
 /** What says to the pointer that a click does something. */
 const POINTS = /^cursor:\s*pointer\b/;
-const HOVER = ":hover";
 const LIVELY = "data-lively";
 
 /**
@@ -75,11 +83,14 @@ const LIVELY = "data-lively";
 export function livelyOf(html: string, css: string, state?: ScriptState): number {
   let lively = 0;
   const reader = new HTMLRewriter();
-  for (const one of ANSWERED) reader.on(`${one}, ${one} *`, marks(NATIVE));
+  for (const one of ANSWERED) marks(reader, NATIVE, `${one}, ${one} *`);
   for (const { selector, declarations } of rulesOf(css)) {
     const points = declarations.some((one) => POINTS.test(one));
-    for (const one of selectorsOf(selector))
-      if (points || one.includes(HOVER)) reader.on(one.replaceAll(HOVER, ""), marks(LIVELY));
+    for (const one of selectorsOf(selector)) {
+      // The pointer takes its shape on what the rule is about; any other look answers where the pointer is.
+      const under = points ? one : hoveredIn(one);
+      if (under !== undefined) marks(reader, LIVELY, elementOf(under), one);
+    }
   }
   reader
     .on("*", {
