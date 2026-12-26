@@ -907,9 +907,9 @@ as they were: a pull request that changes the section of a tag in the changelog 
 ## Site
 
 `site/` presents Menisk: a home page, the docs and a legal page, in English and French, with no dependency. Bun serves it
-(`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) and `/legal/` are one shell: their text is written as blocks (sections,
+(`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) are one shell: their text is written as blocks (sections,
 steps, cards, terminals, details) in `site/text/docs/`, in English and French, and drawn by `site/sections/blocks.ts`.
-The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts` keeps both in step with what
+`/legal/` is a page of text, made from Markdown (below). The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts` keeps both in step with what
 `menisk help` shows, the fields of a rule and the files of the repository they name.
 
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
@@ -973,7 +973,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - A click on a link is answered by the page only once its script ran, with the first button and no key held
   (`pageAnswers`, `site/kit/dom.ts`); any other is the browser's. The switch of language is therefore made of links to
   the page in each language, written in its HTML as its words are: they lead there on a page whose script did not run,
-  and on the others the script keeps the choice and draws the page in place.
+  and on the others the script keeps the choice and draws the page in place (a page of text, whose words are in its
+  HTML, is asked again instead).
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
   every link read them there. A page written in one language has no language folder and no switch, and asking for a
@@ -995,8 +996,10 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   caller gives and makes the way to the icon whole before the address moves. A page opens in the language of its
   address, else the one kept, else the browser's (`first`); going back or forward in it, a link to one of its sections
   included, takes the language the address asks for, else keeps the one on the screen (`spokenAt`, `site/kit/language.ts`;
-  `onReturn` for a page of one view). That holds on every page of the shell of the docs, the legal page too; only from
-  one doc to another is there a turn (`site/docs.ts`). The brand of a home page has the empty address, so it leads to
+  `onReturn` for a page of one view). That holds on every page of the shell of the docs; only from
+  one doc to another is there a turn (`site/docs.ts`). A page of text is in one language: there the other one is the
+  page asked again, and a reader whose language is not that of the page goes to theirs at the same part
+  (`openReading`, `site/kit/reading.ts`). The brand of a home page has the empty address, so it leads to
   the page as it is now. Showing a light and choosing one are two acts. A press on a light or a language is a choice and
   is kept, the one already shown too; a first visit stores nothing.
 - Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances
@@ -1072,11 +1075,22 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `site/pages.ts` holds the folder of every page but the home page, and `pagesOf` (`site/kit/pages.ts`) reads the
   addresses from them: the build, the menus, the switch between the docs and the language of an address ask there.
 - `/legal/` is not one of the docs, and only the footer leads to it. It is the legal notice and the privacy note, written at the legal minimum for a non-professional
-  publisher; it has no plain version on GitHub. It says the site sets no cookie and loads nothing from a third party:
+  publisher, in `site/legal.md` and `site/legal.fr.md`, which GitHub shows too. It says the site sets no cookie and loads nothing from a third party:
   a change that breaks one of the two changes that page.
+- A page of text is made from Markdown of the repository by one engine, `site/kit/build/`, which knows nothing of
+  the site: a site gives it a manifest (the file each page is made of, or the parts it takes from several), its
+  languages and the passes it wants (`site/build/texts.ts` for Menisk). Its title and opening are what stands before
+  the first `## `, and each `## ` begins a part named as GitHub names it, so that an `#anchor` holds in both places.
+  A link to what a page holds leads to that page, any other relative link to the file on GitHub. A translation is the
+  same file beside the first (`legal.fr.md`): it ends with the state of the first it was made from, and the build
+  refuses it once that changes, or when its blocks, code, links or numbers differ. A pass draws one shape of plain
+  Markdown, and refuses what it should have drawn and left: an alert of GitHub as a remark
+  (`passes/callout.ts`), a tight list whose every item begins with its name in bold as short facts
+  (`passes/facts.ts`). A page of text has no picture, and its words are in its HTML.
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
   of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.
+  `tests/site-kit-text.test.ts` holds the engine of the pages of text.
   `tests/samples.test.ts` lists every sample of `docs/usage.md` and of the usage page of the site (each `$ ` line
   of a code block, each block without one, each command of a list): what a command prints is held to what the
   program draws, a command to type has nothing below it and, if it is one of `menisk`, is one the program has, and
