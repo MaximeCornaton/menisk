@@ -93,12 +93,13 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   clock.now();
   if (clock.unread)
     say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  // Held from here to the end of this run: its arrival, its wait and its run, and nothing else.
+  // Held from here to the end of this process: its arrival, its wait, its run, and its last messages until they are read.
   keepAwake(process.pid);
   const limit = request.timeout ?? rule.timeout;
   const taken = await takeTurn(request, queue, normal, judged, limit);
   const { turn, shown } = taken;
-  if (turn.outcome === "stopped") return "stopped";
+  // Whenever the stop was asked, nothing is started after it. A place just taken leaves with this process.
+  if (turn.outcome === "stopped" || (await pausesUntil(stopped).now())) return "stopped";
   if (turn.outcome === "passed") {
     say(
       `already passed on this content (${turn.content.name}), not run again; ${NOT_COMPARED} (--fresh runs it)`,

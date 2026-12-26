@@ -31,7 +31,7 @@ export function framed(shell: string, { name, logo }: Brand): string {
   const brand = (side: number) =>
     `<a class="brand" href="${home}"><img src="${escaped(logo)}" alt="" width="${side}" height="${side}">${escaped(name)}</a>`;
   const top = `<div class="page">${brand(TOP_LOGO)}<nav id="nav" data-written></nav></div>`;
-  const bottom = `<div class="page"><div id="about">${brand(FOOT_LOGO)}<p id="footer" data-written></p><div id="lights" class="options scripted"></div><div id="languages" class="options scripted"></div></div><div id="footer-links" data-written></div></div>`;
+  const bottom = `<div class="page"><div id="about">${brand(FOOT_LOGO)}<p id="footer" data-written></p><div id="lights" class="options scripted"></div><div id="languages" class="options" data-written></div></div><div id="footer-links" data-written></div></div>`;
   return filled(filled(shell, TOP, top), BOTTOM, bottom);
 }
 

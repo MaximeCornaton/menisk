@@ -25,6 +25,7 @@ import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesFile, rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { say } from "./messages.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
@@ -67,9 +68,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   if (!view) return await live(terminal, pages, acts);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
-    console.error(
-      "menisk: --live needs a terminal for both input and output, and not --json. Printed once.",
-    );
+    await say("--live needs a terminal for both input and output, and not --json. Printed once.");
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const json = {
     ...view.status,

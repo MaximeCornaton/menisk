@@ -58,7 +58,7 @@ export const legal: Doc = {
             },
             {
               term: "Sur votre appareil",
-              text: "Le site garde votre choix de thème et de langue dans le `localStorage` de votre navigateur. Il reste sur votre appareil et n’est jamais envoyé. Effacez les données du site dans votre navigateur pour le retirer.",
+              text: "Le site garde votre choix de thème et de langue dans le `localStorage` de votre navigateur. Les autres sites de `maximecornaton.github.io` lisent le même choix. Il reste sur votre appareil et n’est jamais envoyé. Effacez les données du site dans votre navigateur pour le retirer.",
             },
             {
               term: "L’hébergeur",
@@ -74,7 +74,7 @@ export const legal: Doc = {
             },
           ],
         },
-        { kind: "text", text: "Dernière mise à jour le 25 décembre 2026." },
+        { kind: "text", text: "Dernière mise à jour le 26 décembre 2026." },
       ],
     },
   ],

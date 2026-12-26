@@ -1,9 +1,9 @@
-import { isPlainClick, moveTo } from "./kit/dom.ts";
+import { moveTo, pageAnswers } from "./kit/dom.ts";
+import { followLight } from "./kit/footer.ts";
 import { showHeader } from "./kit/header.ts";
 import { isLate, ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
-import { lightNow, shine } from "./light.ts";
 import { DOCS, isDoc, PAGES, type Page, pageOf } from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
@@ -62,7 +62,7 @@ document.addEventListener("click", (event) => {
   const link =
     event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-doc]") : null;
   const next = DOCS.find((one) => one === link?.dataset.doc);
-  if (!isDoc(page) || !next || !isPlainClick(event)) return;
+  if (!isDoc(page) || !next || !pageAnswers(event)) return;
   event.preventDefault();
   if (next === page) return;
   moveTo("push", linkTo(next), "");
@@ -74,7 +74,7 @@ addEventListener("popstate", () => {
   go(isDoc(page) && next && isDoc(next) ? next : page, spokenAt(language));
 });
 
-shine(lightNow());
+followLight();
 drawCrest();
 carry("docs-crest");
 draw();

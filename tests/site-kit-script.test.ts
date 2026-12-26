@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { written } from "../site/build/written.ts";
-import { CONTROL, controlsOf } from "../site/kit/build/controls.ts";
+import { CONTROL, controlsOf, livelyOf } from "../site/kit/build/controls.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
 import { rulesOf, selectorsOf } from "../site/kit/css.ts";
 import {
@@ -137,7 +137,11 @@ describe("the state of the script of a page", () => {
       states.map((one) =>
         not ? `html:not([${SCRIPT_STATE}="${one}"])` : `html[${SCRIPT_STATE}="${one}"]`,
       );
-    const rules = rulesOf(base).filter(({ selector }) => selector.includes(SCRIPT_STATE));
+    const rules = rulesOf(base).filter(
+      ({ selector, declarations }) =>
+        selector.includes(SCRIPT_STATE) &&
+        declarations.some((one) => /^(visibility|display):/.test(one)),
+    );
     expect(rules.map(({ selector }) => selector.split(/,\s*/))).toEqual([
       read(["coming", "leaving"]),
       read(["ran"], "not").flatMap((root) =>
@@ -154,8 +158,65 @@ describe("the state of the script of a page", () => {
     expect(controlsOf(held, `${base}${site}`, "ran")).toEqual({ held: 2, shown: 2 });
     expect(controlsOf(held, "button { display: none; }")).toEqual({ held: 2, shown: 2 });
     expect(controlsOf(held, ".x button { display: none !important; }").shown).toBe(1);
+    // A rule that insists too, wherever it stands: it may be the stronger one.
+    for (const insists of [
+      ".x button { display: flex !important; }",
+      "@media print { button { display: block!important; } }",
+    ])
+      expect(controlsOf(held, `${base}${insists}`).shown).toBeGreaterThan(0);
     const fields = "<html><input><select></select><textarea></textarea></html>";
     expect(controlsOf(fields, base)).toEqual({ held: 3, shown: 0 });
+  });
+
+  test("looks alive only where something answers", () => {
+    const held =
+      '<html><div class="command"><button>copy</button></div><a href="./"><b class="x">to</b></a></html>';
+    expect(livelyOf(held, base)).toBe(0);
+    expect(livelyOf(held, base, "settled")).toBe(0);
+    expect(livelyOf(held, base, "ran")).toBe(1);
+    const never = "<html><p class='x'>a</p><a>b</a></html>";
+    expect(livelyOf(never, ".x { cursor: pointer; }")).toBe(1);
+    expect(livelyOf(never, "@media (hover: hover) { .y, .x:hover { color: red; } }")).toBe(1);
+    expect(livelyOf(never, "a:hover { color: red; }")).toBe(1);
+    expect(livelyOf(never, ".x { cursor: default; }")).toBe(0);
+  });
+
+  test.each([
+    [".x:hover::after", 1],
+    [".x:hover:before", 1],
+    [".x:not(.y):hover", 1],
+    [".box > :hover", 3],
+    [".box:hover .x", 1],
+    [".x:hover ~ .y", 1],
+    [".x:not(.y, .z):hover+.y", 1],
+    // What a browser answers by itself may be lit from around it.
+    [".box:hover a", 0],
+    [".x:hover ~ a", 0],
+    // The browser's own.
+    ["::-webkit-scrollbar-thumb:hover", 0],
+    [".box::-webkit-scrollbar-thumb:hover", 0],
+  ])("looks alive where its look changes when the sheet says %s", (selector, lively) => {
+    const page =
+      "<html><div class='box'><p class='x'>a</p><p class='y'>b</p><p>c</p><a href='./'>d</a></div></html>";
+    expect(livelyOf(page, `${selector} { color: red; }`)).toBe(lively);
+  });
+
+  test("looks alive when a part of it takes the shape of the pointer", () => {
+    expect(livelyOf("<html><p class='x'>a</p></html>", ".x::before { cursor: pointer; }")).toBe(1);
+  });
+
+  test("is not hidden by a rule about a part of it", () => {
+    const held = "<html><button>a</button></html>";
+    expect(controlsOf(held, "button::before { display: none !important; }").shown).toBe(1);
+    const part = "button::before { display: block !important; }";
+    expect(controlsOf(held, `${base}${part}`).shown).toBe(0);
+  });
+
+  test("names the selector that the build cannot read", () => {
+    const page = "<html><p>a</p></html>";
+    expect(() => livelyOf(page, "p:has(b):hover { color: red; }")).toThrow('"p:has(b):hover"');
+    const hides = "p + button { display: none !important; }";
+    expect(() => controlsOf(page, hides)).toThrow('"p + button"');
   });
 });
 

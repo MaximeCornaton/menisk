@@ -2,6 +2,13 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- What Menisk says on stderr is no longer lost or cut in a pipe: with `menisk run -- job 2>&1 | reader`, "stopped after 10 minutes" could be missing whole when the job had left the pipe full, and a message that quotes a very long command could be cut.
+- `menisk run` answers a signal and keeps its time limit when nobody reads its messages: a full pipe used to hold it until it was read. A signal that comes before the command is started leaves it unstarted.
+- The site leads to its other language, and shows no pointer on what would not answer, when the script of a page fails or a browser runs none.
+- The light and the language chosen on the site are those of the author's other sites too, and a light chosen in one tab shows in the others at once. A choice made before is asked again, once.
+
 ## v0.12.0
 
 The hook, `menisk run` and `menisk status` answer faster, a session keeps its turn when its command is cancelled and queued again, and `menisk tokens` knows the prices of the newest models and says when a cache of one hour would have cost less.

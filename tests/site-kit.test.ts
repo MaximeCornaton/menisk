@@ -3,7 +3,7 @@ import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { HUES } from "../site/kit/block.ts";
-import { rootOf } from "../site/kit/css.ts";
+import { rootOf, rulesOf } from "../site/kit/css.ts";
 import { FACE, LETTERS } from "../site/kit/label.ts";
 import { DISTANCES, EASES, PLACE, TIMES } from "../site/kit/motion.ts";
 import {
@@ -166,6 +166,24 @@ describe("the kit of a site", () => {
     expect(() => requireNames(theme)).not.toThrow();
     expect(() => requireNames(theme.replace("--paper:", "--ground:"))).toThrow("--paper");
     expect(() => requireNames(`.night { ${theme.replace(":root {", "")} }`)).toThrow("--paper");
+  });
+
+  // The rail beside a text is narrow, and a name that keeps to one line there runs over the text.
+  test("lets a link of any of its menus take a second line", () => {
+    const menus = '<nav id="nav"><a></a></nav><nav id="docs-rail"><a aria-current></a></nav>';
+    const keptWhole = (css: string) => {
+      const found: string[] = [];
+      const reader = new HTMLRewriter();
+      for (const { selector, declarations } of rulesOf(css))
+        if (declarations.includes("white-space: nowrap"))
+          reader.on(selector, {
+            element: (one) => void (one.tagName === "a" && found.push(selector)),
+          });
+      reader.transform(menus);
+      return found;
+    };
+    expect(keptWhole(cssOf(sheets))).toEqual([]);
+    expect(keptWhole("nav a { white-space: nowrap; }")).toEqual(["nav a", "nav a"]);
   });
 
   test("Menisk's pages load every stylesheet of the kit, before Menisk's own", async () => {

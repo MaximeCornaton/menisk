@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { framing } from "../site/kit/frame.ts";
 import { heads } from "../site/kit/head.ts";
-import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
 import { DOC_IDS, HOME_IDS, PAGE_IDS } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
@@ -113,7 +112,7 @@ describe("the pages of a site", () => {
 /** Where the site of these tests is published; its files are also held as served from the root of a server. */
 const ADDRESS = "https://example.org/x/";
 const SERVED_AT = [new URL(ADDRESS).pathname, "/"];
-const { linkTo } = languagesOf({ pages, store: storeOf("other") });
+const { linkTo } = languagesOf(pages);
 
 const published = {
   address: ADDRESS,
@@ -234,7 +233,7 @@ describe("the built pages of a site", () => {
   });
 
   test("a step back says a language only when the page has it", () => {
-    const { spokenAt } = languagesOf({ pages, store: storeOf("other") });
+    const { spokenAt } = languagesOf(pages);
     browser.address = "https://example.org/x/docs/";
     expect(spokenAt("fr")).toBe("en");
     browser.address = "https://example.org/x/docs/inside/";

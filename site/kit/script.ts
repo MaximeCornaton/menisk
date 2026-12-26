@@ -62,6 +62,9 @@ const say = (next: ScriptState): void => document.documentElement.setAttribute(S
     there: nothing comes in again, and the script does not move the reader. */
 export const isLate = (): boolean => state() === SETTLED;
 
+/** Whether the page is drawn to its end, and answers. */
+export const hasRan = (): boolean => state() === RAN;
+
 /** The last act of the script of a page: everything is drawn, and the page may be shown. Said once, and never by a
     script that sends the reader away. */
 export function ran(): void {

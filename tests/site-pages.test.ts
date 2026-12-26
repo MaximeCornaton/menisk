@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import shown, { programShows } from "../site/build/shown.ts";
 import { LONGEST_FRAME, make } from "../site/kit/dom.ts";
+import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
@@ -46,12 +47,12 @@ const returnTo = (of: typeof listeners, path: string) => {
   tell(of, "popstate");
 };
 const spoken = () => page.document.documentElement.lang;
-/** The switch of language of the footer: which of its buttons is pressed, and a press on one by its place. */
+/** The switch of language of the footer: which of its links is of the page shown, and a press on one by its place. */
 const switches = () => elementOf("languages").children;
-const pressed = () => switches().map((one) => one.getAttribute("aria-pressed"));
+const pressed = () => switches().map((one) => one.getAttribute("aria-current"));
 const press = (at: number) => switches()[at]?.click();
-const ENGLISH = ["true", "false"];
-const FRENCH = ["false", "true"];
+const ENGLISH = ["page", null];
+const FRENCH = [null, "page"];
 /** Lets the change of view that is moving end. */
 async function moved(): Promise<void> {
   moves.at(-1)?.();
@@ -113,7 +114,7 @@ describe("the home page", () => {
     expect(picker?.children.map((one) => one.getAttribute("aria-pressed"))).toContain("true");
 
     // Another tab has chosen French since: an address that asks for none keeps the language on the screen.
-    page.stored.set("menisk-language", "fr");
+    page.stored.set("language", "fr");
     returnTo(home, "#memory");
     expect(spoken()).toBe("en");
     returnTo(home, "/menisk/fr/#how");
@@ -257,7 +258,7 @@ describe("the docs", () => {
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
     await moved();
 
-    page.stored.set("menisk-language", "fr");
+    page.stored.set("language", "fr");
     returnTo(docs, "/menisk/docs/");
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "back" });
     expect(spoken()).toBe("en");
@@ -304,4 +305,25 @@ describe("the docs", () => {
     for (const draw of drawings) draw();
     expect(page.document.body.dataset.page).toBe("usage");
   });
+});
+
+describe("every page of the site", () => {
+  const DOC = "usage";
+  test.each([
+    ["the home page", "main.ts", "/menisk/", undefined],
+    ["a page of text", "docs.ts", "/menisk/docs/", DOC],
+    ["the page of a missing address", "lost.ts", "/menisk/none", undefined],
+  ])(
+    "%s is in the light that was chosen, then in the one chosen in another tab",
+    async (_what, name, address, doc) => {
+      if (doc) page.document.body.dataset.page = doc;
+      keep("light", "night");
+      const opened = await open(name, address);
+      const { dataset } = page.document.documentElement;
+      expect(dataset.light).toBe("night");
+      keep("light", "day");
+      for (const { type, listener } of opened) if (type === "storage") listener({ key: "light" });
+      expect(dataset.light).toBe("day");
+    },
+  );
 });

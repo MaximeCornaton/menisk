@@ -1,9 +1,9 @@
+import { followLight } from "./kit/footer.ts";
 import { showHeader } from "./kit/header.ts";
 import { newRendering } from "./kit/lifetime.ts";
 import { ran } from "./kit/script.ts";
 import { carry } from "./kit/transition.ts";
 import { first, onReturn } from "./language.ts";
-import { lightNow, shine } from "./light.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHero } from "./sections/hero.ts";
 import { showHood } from "./sections/hood.ts";
@@ -24,7 +24,7 @@ function speak(language: Language): void {
   showFooter(words, footerNote(words), speak);
 }
 
-shine(lightNow());
+followLight();
 drawSurface();
 carry("scene");
 speak(first());

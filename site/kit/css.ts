@@ -44,6 +44,20 @@ export function selectorsOf(list: string): string[] {
   return [...parts, part.trim()];
 }
 
+/** A part of an element that a sheet draws (`::before`, and the four that were first written with one colon), to the end
+    of its selector: what is said after it is said of the part. */
+const PART = /(?:::|:(?:before|after|first-line|first-letter)\b).*$/;
+export const HOVER = ":hover";
+
+/** Whether a selector is about a part of an element, and not about the element. */
+export const isPart = (selector: string): boolean => PART.test(selector);
+
+/** The selector of the element that `selector` is about, or about a part of. */
+export const elementOf = (selector: string): string => selector.replace(PART, "") || "*";
+
+/** Whether an element takes another look under the pointer: a scrollbar that does is the browser's. */
+export const answersPointer = (selector: string): boolean => elementOf(selector).includes(HOVER);
+
 /** What the `:root` rules of a stylesheet that stand in no at-rule give each custom property: the names of a page. */
 export const rootOf = (css: string): Map<string, string> =>
   new Map(
@@ -65,7 +79,7 @@ export const stuckHovers = (css: string): string[] =>
   rulesOf(css)
     .filter(
       ({ within, selector }) =>
-        selector.includes(":hover") &&
+        selector.includes(HOVER) &&
         !within.some((one) => /^@media\s*\(hover:\s*hover\)$/.test(one)),
     )
     .map(({ selector }) => selector);

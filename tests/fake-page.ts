@@ -2,7 +2,8 @@
 import { afterAll, beforeEach } from "bun:test";
 import { installWish, wish } from "./wish.ts";
 
-type Listener = (event: { target: unknown }) => void;
+/** `key` is what another tab changed of the store. */
+type Listener = (event: { target?: unknown; key?: string | null }) => void;
 
 /** The address every test starts from. */
 const HOME = "https://example.org/menisk/";
@@ -147,8 +148,11 @@ export function fakeBrowser() {
     addEventListener(_: string, listener: Listener): void {
       this.heard.push(listener);
     }
-    click(): void {
-      for (const listener of this.heard) listener({ target: this });
+    /** Returns whether the page answered it itself. */
+    click(held: Partial<MouseEvent> = {}): boolean {
+      const event = clickOn(this, held);
+      for (const listener of this.heard) listener(event);
+      return event.answered;
     }
     getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
       return { left: 0, top: 0, width: 0, height: 0 };

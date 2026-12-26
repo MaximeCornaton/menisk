@@ -3,7 +3,6 @@ import { column, link, offerLanguages, offerLights, showNote } from "../kit/foot
 import { homeOf } from "../kit/header.ts";
 import { menu } from "../kit/menu.ts";
 import { LANGUAGE, linkTo } from "../language.ts";
-import { LIGHT } from "../light.ts";
 import { DOCS } from "../pages.ts";
 import { AUTHOR, BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
@@ -38,7 +37,7 @@ function columns(words: Words): HTMLElement[] {
 /** `note` is the line under the brand: what the page says of itself. */
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
   offerLanguages(LANGUAGE, LANGUAGES, words.language, speak);
-  offerLights(LIGHT, words.lights);
+  offerLights(words.lights);
   find("footer-links").replaceChildren(...columns(words));
   showNote(note, words.madeBy, AUTHOR);
 }

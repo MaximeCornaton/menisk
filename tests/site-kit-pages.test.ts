@@ -1,20 +1,20 @@
-import { describe, expect, jest, test } from "bun:test";
+import { beforeEach, describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
-import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
 import { rootOf, rulesOf, selectorsOf, stuckHovers } from "../site/kit/css.ts";
 import { make, moveTo, offer, own } from "../site/kit/dom.ts";
 import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
-import { offerLanguages, offerLights } from "../site/kit/footer.ts";
+import { followLight, offerLanguages, offerLights } from "../site/kit/footer.ts";
 import { heads, paperOf } from "../site/kit/head.ts";
 import { showHeader } from "../site/kit/header.ts";
 import { heroSequence, wordByWord } from "../site/kit/hero.ts";
-import { storeOf } from "../site/kit/kept.ts";
+import { keep } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
-import { type Light, lightsIn } from "../site/kit/light.ts";
+import { choose, type Light, lightNow, shine } from "../site/kit/light.ts";
 import { DOC_IDS, HOME_IDS, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
+import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
@@ -29,30 +29,62 @@ const browser = fakeBrowser();
 const { FakeElement, page, icon, brand, elementOf, replaced, pushed, iconAtChange } = browser;
 const { moving, moves, copied, scrolled, clickOn } = browser;
 
+/** What became of the script of the page. */
+const scriptIs = (state: ScriptState) => document.documentElement.setAttribute(SCRIPT_STATE, state);
+beforeEach(() => scriptIs("ran"));
+
 const textsOf = (element: Element) => Array.from(element.children, (one) => one.textContent ?? "");
 
 describe("what the reader chose", () => {
-  // A change of these names loses every reader's choice.
-  test("is kept under the names Menisk's readers already have", () => {
-    lightsIn(STORE).choose("night");
+  // The author's own page (maximecornaton.github.io, choices.js), which has no kit, says these names and values too: a
+  // change here is one there, else a choice is no longer the same on all their sites.
+  test("is kept under the names all the sites of the origin share", () => {
+    choose("night");
     LANGUAGE.settle("fr");
     expect([...page.stored]).toEqual([
-      ["menisk-light", "night"],
-      ["menisk-language", "fr"],
+      ["light", "night"],
+      ["language", "fr"],
     ]);
-    storeOf("other").keep("light", "day");
-    expect(page.stored.get("other-light")).toBe("day");
   });
 
   test("the light is written on the page and read back, the system's until one is chosen", () => {
-    const lights = lightsIn(STORE);
-    expect(lights.lightNow()).toBe("system");
-    lights.shine("night");
+    expect(lightNow()).toBe("system");
+    shine("night");
     expect(document.documentElement.dataset.light).toBe("night");
-    expect(lights.lightNow()).toBe("system");
-    lights.choose("day");
+    expect(lightNow()).toBe("system");
+    choose("day");
     expect(document.documentElement.dataset.light).toBe("day");
-    expect(lights.lightNow()).toBe("day");
+    expect(lightNow()).toBe("day");
+    // What another site of the origin may have kept, and this one does not know.
+    keep("light", "dusk");
+    expect(lightNow()).toBe("system");
+  });
+
+  test("the light follows a choice made in another tab, on the page and in its switch", () => {
+    offerLights(lightNames);
+    const from = browser.listeners.length;
+    followLight();
+    /** Another tab changed what is kept under `key`. */
+    const chosenElsewhere = (key: string | null) => {
+      for (const { type, listener } of browser.listeners.slice(from))
+        if (type === "storage") listener({ key });
+    };
+    const seen = () => [
+      document.documentElement.dataset.light,
+      elementOf("lights")
+        .children.map((one) => one.getAttribute("aria-pressed"))
+        .indexOf("true"),
+    ];
+    expect(seen()).toEqual(["system", 0]);
+    keep("light", "night");
+    chosenElsewhere("language");
+    expect(seen()).toEqual(["system", 0]);
+    chosenElsewhere("light");
+    expect(seen()).toEqual(["night", 2]);
+    // All that was kept is taken back: the browser names nothing.
+    page.stored.clear();
+    chosenElsewhere(null);
+    expect(seen()).toEqual(["system", 0]);
   });
 
   const press = (id: string, at: number) => elementOf(id).children[at]?.click();
@@ -64,13 +96,34 @@ describe("what the reader chose", () => {
     const drawn: string[] = [];
     offerLanguages(LANGUAGE, languageNames, "en", (code) => drawn.push(code));
     const shown = () =>
-      elementOf("languages").children.map((one) => one.getAttribute("aria-pressed"));
-    expect(shown()).toEqual(["true", "false"]);
+      elementOf("languages").children.map((one) => one.getAttribute("aria-current"));
+    expect(shown()).toEqual(["page", null]);
     press("languages", 0);
-    expect([...page.stored]).toEqual([["menisk-language", "en"]]);
+    expect([...page.stored]).toEqual([["language", "en"]]);
     expect([drawn, pushed, moving]).toEqual([[], [], []]);
     press("languages", 1);
     expect(drawn).toEqual(["fr"]);
+  });
+
+  // What a script that failed drew leads there all the same, as what the build wrote does.
+  test("a click on a language is the browser's to follow unless the script of the page ran", () => {
+    page.address = "https://example.org/menisk/docs/";
+    const drawn: string[] = [];
+    offerLanguages(LANGUAGE, languageNames, "en", (code) => drawn.push(code));
+    const [, french] = elementOf("languages").children;
+    expect(["href", "lang"].map((name) => french?.getAttribute(name))).toEqual([
+      "/menisk/fr/docs/",
+      "fr",
+    ]);
+    for (const state of ["settled", "coming"] as const) {
+      scriptIs(state);
+      expect(french?.click()).toBe(false);
+    }
+    scriptIs("ran");
+    expect(french?.click({ metaKey: true })).toBe(false);
+    expect([drawn, replaced, [...page.stored]]).toEqual([[], [], []]);
+    expect(french?.click()).toBe(true);
+    expect([drawn, replaced]).toEqual([["fr"], ["/menisk/fr/docs/"]]);
   });
 
   // Decided: redrawing would start the page's demo again for a press that changes nothing on it.
@@ -83,31 +136,29 @@ describe("what the reader chose", () => {
     expect([replaced, drawn]).toEqual([["/menisk/fr/docs/"], []]);
     // The link drawn before the press leads to the same page, where the kept choice speaks; one drawn now says it.
     expect([before, LANGUAGE.linkTo("legal")]).toEqual(["/menisk/legal/", "/menisk/fr/legal/"]);
-    expect(page.stored.get("menisk-language")).toBe("fr");
+    expect(page.stored.get("language")).toBe("fr");
   });
 
   test("a first visit keeps nothing, and a press keeps what was pressed", () => {
-    const lights = lightsIn(STORE);
-    lights.shine(lights.lightNow());
-    offerLights(lights, lightNames);
+    followLight();
+    offerLights(lightNames);
     offerLanguages(LANGUAGE, languageNames, first(), () => {});
     expect([...page.stored]).toEqual([]);
     press("lights", 1);
-    expect([...page.stored]).toEqual([["menisk-light", "day"]]);
+    expect([...page.stored]).toEqual([["light", "day"]]);
     press("languages", 1);
-    expect(page.stored.get("menisk-language")).toBe("fr");
+    expect(page.stored.get("language")).toBe("fr");
   });
 
   test("a page opens in the language of its address, then the one kept, then the browser's", () => {
-    const other = languagesOf({
-      pages: pagesOf<"home", "en" | "de">({
+    const other = languagesOf(
+      pagesOf<"home", "en" | "de">({
         defaultLanguage: "en",
         pages: { home: { folder: "", languages: ["en", "de"] } },
       }),
-      store: STORE,
-    });
+    );
     expect(other.first()).toBe("de");
-    STORE.keep("language", "en");
+    keep("language", "en");
     expect(other.first()).toBe("en");
     page.address = "https://example.org/menisk/de/";
     expect(other.first()).toBe("de");
@@ -495,7 +546,7 @@ describe("the parts of a page", () => {
     expect(shown()[1]).toEqual([0.5, "location"]);
   });
 
-  test("a choice that is made again keeps the focus among its buttons", () => {
+  test("a choice that is made again keeps the focus among its buttons, a language among its links", () => {
     const box = make("div");
     offer(box, ["a", "b"], 0, () => {});
     expect(browser.focused()).toBeUndefined();
@@ -505,6 +556,14 @@ describe("the parts of a page", () => {
     offer(box, ["a", "b"], 1, () => {});
     const [, chosen] = box.children;
     expect<unknown>(browser.focused()).toBe(chosen);
+
+    const languages = elementOf("languages");
+    const show = (code: "en" | "fr") =>
+      offerLanguages(LANGUAGE, { en: "English", fr: "Français" }, code, () => {});
+    show("en");
+    languages.children[1]?.focus();
+    show("fr");
+    expect<unknown>(browser.focused()).toBe(languages.children[1]);
   });
 });
 
@@ -627,7 +686,7 @@ describe("the head of the pages of a site", () => {
 
   test("says the language of an address, however the folder is written", () => {
     const pages = sitePages(["en", "de"]);
-    const { languageOf } = languagesOf({ pages, store: storeOf("x") });
+    const { languageOf } = languagesOf(pages);
     for (const path of ["/x/en/help/guide/", "/x/en/help/guide/index.html", "/x/en/help/guide"])
       expect(languageOf(path)).toBe("en");
     expect(languageOf("/x/help/guide/")).toBeUndefined();
@@ -645,7 +704,7 @@ describe("the head of the pages of a site", () => {
     ["https://example.org/x/", false],
     ["https://example.org/x/de/help/guide/", false],
   ])("a visitor led by '%s' is one from outside: %p", (referrer, outside) => {
-    const { cameFromOutside } = languagesOf({ pages: sitePages(["en"]), store: storeOf("x") });
+    const { cameFromOutside } = languagesOf(sitePages(["en"]));
     Object.assign(document, { referrer });
     for (const address of ["https://example.org/x/", "https://example.org/x/de/"]) {
       page.address = address;
@@ -654,14 +713,12 @@ describe("the head of the pages of a site", () => {
   });
 
   test("a page written in one language offers no switch, and opens in that language", () => {
-    const { offered, first, settle, languageOf } = languagesOf({
-      pages: sitePages(["en"]),
-      store: STORE,
-    });
-    STORE.keep("language", "de");
+    const site = languagesOf(sitePages(["en"]));
+    const { offered, first, languageOf } = site;
+    keep("language", "de");
     page.address = "https://example.org/x/help/guide/";
     expect([first(), offered()]).toEqual(["en", []]);
-    offerLanguages({ offered, settle }, { de: "Deutsch", en: "English" }, "en", () => {});
+    offerLanguages(site, { de: "Deutsch", en: "English" }, "en", () => {});
     expect(elementOf("languages").children).toHaveLength(0);
     expect(languageOf("/x/de/help/guide/")).toBeUndefined();
     page.address = "https://example.org/x/";
