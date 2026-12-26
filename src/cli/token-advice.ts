@@ -21,8 +21,7 @@ const place = (saving: AdvisedCache): Inline =>
 
 /**
  * What to change, and what it would have saved on the days that were looked at. The label is a fixed word, never the
- * type: the labels of a page line up, and a long name would push every fact. Nothing to change and days too few to judge
- * are told apart: who looks at one day after a change would take a silence for its effect.
+ * type: the labels of a page line up, and a long name would push every fact.
  */
 export function adviceBlocks(savings: TokenReport["oneHourCache"], days: number): Block[] {
   if (!savings)

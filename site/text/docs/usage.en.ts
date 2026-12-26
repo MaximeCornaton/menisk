@@ -364,7 +364,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Fewer than seven days",
-                  text: "No advice (`--days 1`), and a line says so, since these limits were chosen on seven. With `--json` it is the list `oneHourCache` (`type`, `kind`, `paid`, `saving`, `estimated`), empty when there is nothing to advise and left out when the days are too few.",
+                  text: "No advice (`--days 1`), and a line says so, since these limits were chosen on seven. With `--json` it is the list `oneHourCache` (`type`, `kind`: `session` or `subagent`, `paid`, `saving`, `estimated`), empty when there is nothing to advise and left out when the days are too few.",
                 },
               ],
             },

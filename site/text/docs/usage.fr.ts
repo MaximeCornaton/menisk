@@ -377,7 +377,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Moins de sept jours",
-                  text: "Aucun conseil (`--days 1`), et une ligne le dit, car ces limites ont été choisies sur sept. Avec `--json`, c’est la liste `oneHourCache` (`type`, `kind`, `paid`, `saving`, `estimated`), vide quand il n’y a rien à conseiller et absente quand les jours sont trop peu.",
+                  text: "Aucun conseil (`--days 1`), et une ligne le dit, car ces limites ont été choisies sur sept. Avec `--json`, c’est la liste `oneHourCache` (`type`, `kind` : `session` ou `subagent`, `paid`, `saving`, `estimated`), vide quand il n’y a rien à conseiller et absente quand les jours sont trop peu.",
                 },
               ],
             },
