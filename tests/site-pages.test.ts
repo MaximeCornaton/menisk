@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import shown, { programShows } from "../site/build/shown.ts";
-import { make } from "../site/kit/dom.ts";
+import { LONGEST_FRAME, make } from "../site/kit/dom.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
@@ -35,8 +35,6 @@ async function open(
   await import(`${join(import.meta.dir, "..", "site", name)}?run=${runs}`);
   return listeners.slice(from);
 }
-/** Milliseconds between two frames of a slow screen: the longest step a frame takes (site/kit/dom.ts). */
-const LONG_FRAME = 50;
 /** Tells every listener of a page for `type` that it happened. */
 const tell = (of: typeof listeners, type: string, event = clickOn()) => {
   for (const one of of) if (one.type === type) one.listener(event);
@@ -61,6 +59,50 @@ async function moved(): Promise<void> {
 }
 
 describe("the home page", () => {
+  /** The places of the section of the queue, each made as it is asked for, and what each holds. */
+  function placesOfHow() {
+    const places = new Map<string, InstanceType<typeof FakeElement>>();
+    const how = elementOf("how");
+    how.querySelector = (place: string) => {
+      const box = places.get(place) ?? new FakeElement("div");
+      places.set(place, box);
+      return box;
+    };
+    how.querySelectorAll = (selectors: string) =>
+      selectors.split(", ").flatMap((selector) => {
+        const [place = "", what = ""] = selector.split(" ");
+        return places.get(place)?.having(what.replace(".", "")) ?? [];
+      });
+    return places;
+  }
+
+  // Its reader has the page as the build wrote it: what the script draws in its place does not come in again, and what
+  // is new afterwards does. This is the first test to open the page, and must stay so: only the first rendering of a
+  // visit has arrivals to hold back (`newRendering`, one for all this file).
+  test("moves nothing it is drawn with when its script is late, then what starts in it", async () => {
+    placesOfHow();
+    await open("main.ts", "/menisk/", "settled");
+    expect(animated.length).toBe(0);
+
+    const memory = elementOf("memory");
+    /** How many parts of the bar that the memory shows have moved. */
+    const widened = () => animated.filter((one) => memory.contains(one)).length;
+    const landed = () => animated.filter((one) => one.tag === "svg" || one.classes.has("chip"));
+    comeOnScreen();
+    const FRAMES = 600;
+    const start = performance.now();
+    for (let frame = 1; frame <= FRAMES; frame++) nextFrame(start + frame * LONGEST_FRAME);
+    expect(widened()).toBeGreaterThan(0);
+    expect(landed().length).toBeGreaterThan(0);
+
+    // A press on the picker puts another machine at work before the reader: its first commands widen at once.
+    const [bar] = memory.having("memory-bar");
+    const [picker] = memory.having("choice");
+    picker?.children.find((one) => one.getAttribute("aria-pressed") === "false")?.click();
+    expect(memory.having("memory-bar")[0] === bar).toBe(false);
+    expect(widened()).toBeGreaterThan(0);
+  });
+
   test("opens with a machine at work, and follows the language of the address it is brought back to", async () => {
     // The page opens calm: nothing of it moves on its own.
     wish.turn(true);
@@ -80,47 +122,6 @@ describe("the home page", () => {
     expect(spoken()).toBe("fr");
     returnTo(home, "/menisk/en/");
     expect(spoken()).toBe("en");
-  });
-
-  /** The places of the section of the queue, each made as it is asked for, and what each holds. */
-  function placesOfHow() {
-    const places = new Map<string, InstanceType<typeof FakeElement>>();
-    const how = elementOf("how");
-    how.querySelector = (place: string) => {
-      const box = places.get(place) ?? new FakeElement("div");
-      places.set(place, box);
-      return box;
-    };
-    how.querySelectorAll = (selectors: string) =>
-      selectors.split(", ").flatMap((selector) => {
-        const [place = "", what = ""] = selector.split(" ");
-        return places.get(place)?.having(what.replace(".", "")) ?? [];
-      });
-    return places;
-  }
-
-  // Its reader has the page as the build wrote it: what the script draws in its place does not come in again, and what
-  // is new afterwards does.
-  test("moves nothing it is drawn with when its script is late, then what starts in it", async () => {
-    placesOfHow();
-    await open("main.ts", "/menisk/", "settled");
-    expect(animated.length).toBe(0);
-
-    const memory = elementOf("memory");
-    /** How many parts of the bar that the memory shows have moved. */
-    const widened = () => animated.filter((one) => memory.contains(one)).length;
-    const landed = () => animated.filter((one) => one.tag === "svg" || one.classes.has("chip"));
-    comeOnScreen();
-    const FRAMES = 600;
-    const start = performance.now();
-    for (let frame = 1; frame <= FRAMES; frame++) nextFrame(start + frame * LONG_FRAME);
-    expect(widened()).toBeGreaterThan(0);
-    expect(landed().length).toBeGreaterThan(0);
-
-    // A press on the picker puts another machine at work before the reader: its first commands widen at once.
-    const [picker] = memory.having("choice");
-    picker?.children.find((one) => one.getAttribute("aria-pressed") === "false")?.click();
-    expect(widened()).toBeGreaterThan(0);
   });
 
   test("shows what the program prints at an install and in its table of rows", async () => {

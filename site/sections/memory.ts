@@ -126,7 +126,7 @@ function fill(
   memory: number,
 ): HTMLElement[] {
   const started = running.filter(({ id }) => !parts.has(id));
-  const opened = started.map(({ id, command, cost }) => {
+  const added = started.map(({ id, command, cost }) => {
     const part = make("i", make("span", command));
     part.style.setProperty("--part", `${(cost / memory) * 100}%`);
     part.style.background = hueOf(command);
@@ -147,7 +147,7 @@ function fill(
     part.addEventListener("transitionend", gone);
     part.addEventListener("transitioncancel", gone);
   }
-  return opened;
+  return added;
 }
 
 function share(amount: string, what: string): HTMLElement {

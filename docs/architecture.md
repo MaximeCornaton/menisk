@@ -980,11 +980,11 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   stylesheet starts no animation but those of a change of page (`tests/site.test.ts`). What stands below the first
   screen goes there through `comeIn` (`site/kit/coming.ts`): the parts of a group come in one after the other once the
   group is seen, each its own way (from a side, above or below), to where the stylesheet puts it. An arrival ends by
-  time, never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call
-  that starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values,
+  time, never by frames drawn, so a part off the screen still comes to its end. `animate` in `site/kit/arrival.ts` is the
+  only call that starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values,
   which its keyframes name as `var(...)`. Biome reads three rules (`biome/no-animate-call.grit`,
   `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
-  `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
+  `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside it; no string or template
   of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
   no font size set by code (the key `font-size`, `fontSize` or `font`, `setAttribute`, `setProperty`, `style.fontSize = ...`). What the second
   one guards: site code names no measure, CSS is the home of measures, and a value that is a token is

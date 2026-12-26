@@ -100,7 +100,7 @@ export function offer(
 }
 
 /** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */
-const LONGEST_FRAME = 50;
+export const LONGEST_FRAME = 50;
 /** The time between two frames, within LONGEST_FRAME, and never below 0: the first frame may be stamped before it was
     asked for. */
 const stepOf = (last: number, time: number) => Math.min(LONGEST_FRAME, Math.max(0, time - last));
