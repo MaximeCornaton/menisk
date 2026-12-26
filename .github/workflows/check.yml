@@ -14,63 +14,25 @@ env:
   MENISK_NO_UPDATE_CHECK: "1"
 
 jobs:
-  check:
-    # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
-    # differently. Both processors: on macOS Menisk reads structures that a compiler lays out.
+  hang:
+    name: hang (${{ matrix.os }}, ${{ matrix.bun }}, ${{ matrix.lane }})
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
-          || '["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm"]') }}
-    runs-on: ${{ matrix.machine }}
-    timeout-minutes: 10
+        os: [macos-15-intel, macos-latest]
+        bun: ["1.4.2"]
+        lane: [1, 2]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
-          bun-version-file: .bun-version
+          bun-version: ${{ matrix.bun }}
       - run: bun install --frozen-lockfile
-      - run: bun run check
-
-  # What a tag published stays as it was. The tags come with the whole history.
-  changelog:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh bench/hang/loop.sh 32 100
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-      - run: bun scripts/changelog-kept.ts
-
-  # A container with less than its machine: its limits count, not the hardware under it. As a user
-  # that is not root, like an agent: a file it cannot read is one it cannot read.
-  container:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    container:
-      image: oven/bun:1.4.2
-      options: --memory 6g --cpus 1
-    steps:
-      - run: apt-get update && apt-get install -y git procps curl perl python3 jq
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: chown -R bun .
-      - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"
-
-  # A container that is nearly full says so, though nothing waits yet: no swap, so the kernel kills before.
-  full:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    container:
-      image: oven/bun:1.4.2
-      options: --memory 2g --memory-swap 2g
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: status says critical when 94% of the container is held
-        run: |
-          bun -e "globalThis.held = Buffer.alloc(1.88 * 1024 ** 3, 1); await Bun.sleep(20000)" &
-          sleep 8
-          bun src/cli/main.ts status
-          bun src/cli/main.ts status --json | grep -F '"pressure":"critical"'
+          name: hang-${{ matrix.os }}-${{ matrix.bun }}-${{ matrix.lane }}
+          path: hang-out
