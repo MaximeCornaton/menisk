@@ -40,4 +40,10 @@ export interface System {
    * and the heat still put it to sleep. Does nothing where the system has no tool for it.
    */
   keepAwake(pid: number): void;
+  /**
+   * From now on, a crash of this process, and of every one it starts, is told to the system alone, and no longer to the
+   * program they were started under. macOS holds a process that crashes, with its memory, until the reporter it was
+   * given answers: under an editor whose reporter is broken, it never ends. Does nothing where no such thing is inherited.
+   */
+  leaveCrashHandler(): void;
 }
