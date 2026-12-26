@@ -3,10 +3,12 @@
 // folder it is called from, and a job would get variables its caller never set. The compiled
 // program has the same two, in the `build` script of package.json.
 //
-// It imports only the list of the commands and the one module that ends the process, which load nothing themselves,
-// and each command loads its own code only: `menisk hook` runs before every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
-// the one fact the exit needs; measured in the compiled program, loading it costs 0.2 ms.
+// It imports only the list of the commands, the converters of an ending and the one module that ends the process, which
+// load nothing of a command, and each command loads its own code only: `menisk hook` runs before every Bash command of
+// every agent. The one exception is the writer of the terminal, read after any command for the one fact the exit needs;
+// measured in the compiled program, loading it costs 0.2 ms.
 
+import { Exit } from "../domain/exits.ts";
 import { COMMANDS, help } from "./commands.ts";
 import { endWith, setExitStatus } from "./end-with.ts";
 
@@ -21,6 +23,7 @@ const tell = async (message: string) => {
 /**
  * What the command gave, or what it threw: the program ends in one place, from either. An error ends as its command's
  * own protocol says (`escapes`): a message for the person is its `told`, anything else is a bug and is its `crashed`.
+ * A lost folder is neither: it is said as a command that could not be started, with the ending of one.
  */
 const outcome = await (async () => {
   try {
@@ -30,6 +33,10 @@ const outcome = await (async () => {
     const exit = await command(args);
     return { exit: known ? exit : escapes.told };
   } catch (error) {
+    const { LostFolder } = await import("../adapters/folder.ts");
+    if (error instanceof LostFolder) {
+      return { exit: Exit.run.exit(error.ending), said: error };
+    }
     const { isForThePerson } = await import("./for-the-person.ts");
     return isForThePerson(error)
       ? { exit: escapes.told, said: error }

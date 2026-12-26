@@ -215,6 +215,12 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
+  // The current folder can be lost under a running program, and reading it then throws: one reader says it.
+  test("only adapters/folder.ts reads the current folder", () => {
+    // `resolve(".")` reads it too. `resolve()` is left out: it also ends a promise.
+    expect(holding(/\bprocess\.cwd\b|\bresolve\(["'`]\.?["'`]\)/)).toEqual(["adapters/folder.ts"]);
+  });
+
   // Three places choose the system: the rest asks `system`, reads the awake clock through `clock` or takes the
   // terminal through `terminalModes`, and cannot tell macOS from Linux. The awake clock has a chooser of its own, since
   // `system` is loaded by the code that waits on it, and so have the modes of the terminal, which only a screen needs.
@@ -1088,6 +1094,16 @@ describe("the record of waits", () => {
         importsOf(name).some(({ specifier }) => specifier.includes("scripts/")),
       ),
     ).toEqual([]);
+  });
+
+  // Menisk has no runtime dependency: what a tool of the site's build needs is never the program's.
+  test("the program imports only itself, Bun and Node", () => {
+    const strays = files.flatMap(({ name }) =>
+      importsOf(name)
+        .filter(({ specifier }) => !/^(?:\.|node:|bun(?::|$))/.test(specifier))
+        .map(({ specifier }) => `${name}: ${specifier}`),
+    );
+    expect(strays).toEqual([]);
   });
 
   // One way in: the act sees its own outcome, `Acts` alone counts it and writes, and never at the cost of the work.

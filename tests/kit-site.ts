@@ -7,3 +7,6 @@ export const THEME = `:root { --hue: 250; --ground: light-dark(#fff, oklch(0.19 
     .filter((name) => name !== "--ink")
     .map((name) => `${name}: 1px;`)
     .join(" ")} }`;
+
+/** Who made it. */
+export const AUTHOR = { name: "A", url: "https://example.org/a/" };

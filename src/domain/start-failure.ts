@@ -34,13 +34,22 @@ export function startFailure({
   missing,
   code,
 }: FailedStart): StartFailure {
-  if (folderState !== "open") {
-    const state = folderState === "gone" ? "is gone" : "cannot be entered";
-    return notStarted("catchAll", `the folder ${folder} ${state}`);
-  }
+  if (folderState !== "open") return folderFailure(folderState, folder);
   const program = shownProgram(command);
   if (missing) return notStarted("notFound", `${program} is not found`);
   return notStarted("notExecutable", `${program} cannot be run (${code})`);
+}
+
+/** The folder Menisk stands in, once it is lost: the system no longer says its name. */
+const UNNAMED = "it was called from";
+
+/** A folder that cannot be entered, so nothing is started in it. */
+export function folderFailure(
+  folderState: Exclude<FolderState, "open">,
+  folder = UNNAMED,
+): StartFailure {
+  const state = folderState === "gone" ? "is gone" : "cannot be entered";
+  return notStarted("catchAll", `the folder ${folder} ${state}`);
 }
 
 /** One line, whatever the names hold: the guard sends it as one line of its protocol. */

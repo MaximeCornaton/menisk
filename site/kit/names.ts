@@ -33,7 +33,15 @@ export function requireNames(theme: string): void {
 }
 
 /** The elements every page holds, by id: the header and its menu, and what the footer is made in. */
-export const PAGE_IDS = ["top", "nav", "about", "lights", "languages", "footer-links"] as const;
+export const PAGE_IDS = [
+  "top",
+  "nav",
+  "about",
+  "footer",
+  "lights",
+  "languages",
+  "footer-links",
+] as const;
 /** What the home page holds: its first screen, and the foot of it (onward.ts). */
 export const HOME_IDS = ["hero", "onward"] as const;
 /** What every other page holds: a rail of contents beside its text (docs.css, contents.ts). */
@@ -45,10 +53,13 @@ const tagsOf = (html: string) =>
   (html.match(COMMENT_OR_TAG) ?? []).filter((one) => !one.startsWith("<!--"));
 
 /** The way to the home page that `data-home` of the body says, on a page that says it. */
-export function homeSaidBy(html: string): string | undefined {
-  const body = tagsOf(html).find((tag) => /^<body\s/.test(tag));
-  return body?.match(/\sdata-home="([^"]*)"/)?.[1];
-}
+export const homeSaidBy = (html: string): string | undefined =>
+  bodyOf(html).match(/\sdata-home="([^"]*)"/)?.[1];
+
+const bodyOf = (html: string): string => tagsOf(html).find((tag) => /^<body[\s>]/.test(tag)) ?? "";
+
+/** The attribute however it is written, with a value or none: base.css looks for its name alone. */
+const HOME_HELD = /[\s"']data-home(?=[\s=/>])/i;
 
 /**
  * Throws unless the HTML of a page holds what the kit reaches for: the ids, the brand (`a.brand`), and on a page that
@@ -62,5 +73,5 @@ export function requireHtml(html: string, isHome: boolean): void {
   if (!holds(/^<a\s(?:.*\s)?class="(?:[^"]*\s)?brand(?:\s[^"]*)?"/s)) missing.push("a.brand");
   if (!isHome && homeSaidBy(html) === undefined) missing.push("data-home");
   if (missing.length > 0) throw new Error(`the page holds no ${missing.join(", ")}`);
-  if (isHome && homeSaidBy(html) !== undefined) throw new Error("the home page holds data-home");
+  if (isHome && HOME_HELD.test(bodyOf(html))) throw new Error("the home page holds data-home");
 }

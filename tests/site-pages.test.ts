@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import shown, { programShows } from "../site/build/shown.ts";
-import { make } from "../site/kit/dom.ts";
+import { LONGEST_FRAME, make } from "../site/kit/dom.ts";
+import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
 import { docIn } from "../site/text/docs/index.ts";
@@ -13,17 +14,22 @@ import { wish } from "./wish.ts";
 
 const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
-const { scrolled, clickOn } = browser;
+const { scrolled, reached, clickOn, nextFrame, animated, comeOnScreen } = browser;
 
 // The module of what the program shows, made here as the build and the server of the site make it.
 Bun.plugin(shown);
 
 /** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
 let runs = 0;
-/** Opens a page at `address` as the browser does: its path is not written out, a page is run and nothing is taken from
-    it. Returns what it listens to. */
-async function open(name: string, address: string): Promise<(typeof listeners)[number][]> {
+/** Opens a page at `address` as the browser does, its script in `state`: its path is not written out, a page is run and
+    nothing is taken from it. Returns what it listens to. */
+async function open(
+  name: string,
+  address: string,
+  state: ScriptState = "coming",
+): Promise<(typeof listeners)[number][]> {
   page.address = new URL(address, page.address).href;
+  page.document.documentElement.setAttribute(SCRIPT_STATE, state);
   const from = listeners.length;
   runs += 1;
   await import(`${join(import.meta.dir, "..", "site", name)}?run=${runs}`);
@@ -53,6 +59,50 @@ async function moved(): Promise<void> {
 }
 
 describe("the home page", () => {
+  /** The places of the section of the queue, each made as it is asked for, and what each holds. */
+  function placesOfHow() {
+    const places = new Map<string, InstanceType<typeof FakeElement>>();
+    const how = elementOf("how");
+    how.querySelector = (place: string) => {
+      const box = places.get(place) ?? new FakeElement("div");
+      places.set(place, box);
+      return box;
+    };
+    how.querySelectorAll = (selectors: string) =>
+      selectors.split(", ").flatMap((selector) => {
+        const [place = "", what = ""] = selector.split(" ");
+        return places.get(place)?.having(what.replace(".", "")) ?? [];
+      });
+    return places;
+  }
+
+  // Its reader has the page as the build wrote it: what the script draws in its place does not come in again, and what
+  // is new afterwards does. This is the first test to open the page, and must stay so: only the first rendering of a
+  // visit has arrivals to hold back (`newRendering`, one for all this file).
+  test("moves nothing it is drawn with when its script is late, then what starts in it", async () => {
+    placesOfHow();
+    await open("main.ts", "/menisk/", "settled");
+    expect(animated.length).toBe(0);
+
+    const memory = elementOf("memory");
+    /** How many parts of the bar that the memory shows have moved. */
+    const widened = () => animated.filter((one) => memory.contains(one)).length;
+    const landed = () => animated.filter((one) => one.tag === "svg" || one.classes.has("chip"));
+    comeOnScreen();
+    const FRAMES = 600;
+    const start = performance.now();
+    for (let frame = 1; frame <= FRAMES; frame++) nextFrame(start + frame * LONGEST_FRAME);
+    expect(widened()).toBeGreaterThan(0);
+    expect(landed().length).toBeGreaterThan(0);
+
+    // A press on the picker puts another machine at work before the reader: its first commands widen at once.
+    const [bar] = memory.having("memory-bar");
+    const [picker] = memory.having("choice");
+    picker?.children.find((one) => one.getAttribute("aria-pressed") === "false")?.click();
+    expect(memory.having("memory-bar")[0] === bar).toBe(false);
+    expect(widened()).toBeGreaterThan(0);
+  });
+
   test("opens with a machine at work, and follows the language of the address it is brought back to", async () => {
     // The page opens calm: nothing of it moves on its own.
     wish.turn(true);
@@ -76,13 +126,7 @@ describe("the home page", () => {
 
   test("shows what the program prints at an install and in its table of rows", async () => {
     wish.turn(true);
-    /** Each place of the section of the queue, as it is asked for. */
-    const places = new Map<string, InstanceType<typeof FakeElement>>();
-    elementOf("how").querySelector = (place: string) => {
-      const box = places.get(place) ?? new FakeElement("div");
-      places.set(place, box);
-      return box;
-    };
+    const places = placesOfHow();
     await open("main.ts", "/menisk/");
     const { install, statusColumns } = programShows();
     for (const line of install) expect(elementOf("install").textContent).toContain(line);
@@ -161,7 +205,7 @@ describe("the legal page", () => {
 });
 
 describe("the docs", () => {
-  test("mark in their contents the part being read, as soon as they are drawn", async () => {
+  test("mark in their contents the part being read, as soon as they are laid out", async () => {
     page.document.body.dataset.page = "usage";
     const [section] = docIn("en", "usage").sections;
     const part = Object.assign(new FakeElement("section"), { id: section?.id });
@@ -169,7 +213,21 @@ describe("the docs", () => {
     elementOf("docs-text").querySelectorAll = () => [part];
     rail.querySelectorAll = () => rail.children;
     await open("docs.ts", "/menisk/docs/");
+    nextFrame();
     expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
+  });
+
+  // An id of a section is written the same in an address: docs.test.ts holds it.
+  test.each<[how: string, ScriptState, hash: string, reached: string[]]>([
+    ["to the section of their address", "coming", "#commands", ["commands"]],
+    ["at their top with an address that names none", "coming", "#100%", []],
+    ["where the reader already is, when their script is late", "settled", "#commands", []],
+  ])("open %s", async (_, state, hash, ids) => {
+    page.document.body.dataset.page = "usage";
+    page.document.getElementById = (id) => (id === "100%" ? null : elementOf(id));
+    await open("docs.ts", `/menisk/docs/${hash}`, state);
+    expect(reached).toEqual(ids.map(elementOf));
+    expect(page.document.documentElement.getAttribute(SCRIPT_STATE)).toBe("ran");
   });
 
   test("lead their brand to the home page of the language of their address", async () => {

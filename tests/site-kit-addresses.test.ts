@@ -9,7 +9,7 @@ import { languagesOf } from "../site/kit/language.ts";
 import { DOC_IDS, HOME_IDS, PAGE_IDS } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { THEME } from "./kit-site.ts";
+import { AUTHOR, THEME } from "./kit-site.ts";
 
 // Where the pages of a site are, what an address says and the way from one page to another, on a site whose pages are
 // not all written in the same languages: the links are held against the files its build writes.
@@ -118,6 +118,7 @@ const { linkTo } = languagesOf({ pages, store: storeOf("other") });
 const published = {
   address: ADDRESS,
   name: "Other",
+  author: AUTHOR,
   image: { file: "card.png", width: 2, height: 1 },
   pages,
   locales: { en: "en_GB", fr: "fr_FR" },
@@ -139,11 +140,12 @@ describe("the built pages of a site", () => {
 
   beforeAll(async () => {
     const shell = (body: string, ids: readonly string[]) =>
-      `<!doctype html><html lang="en"><head><title>t</title></head><body${body}><header id="top"><frame-top></frame-top></header>${ids
+      `<!doctype html><html lang="en"><head><title>t</title><script type="module" src="./page.ts"></script></head><body${body}><header id="top"><frame-top></frame-top></header>${ids
         .filter((id) => !PAGE_IDS.some((one) => one === id))
         .map((id) => `<p id="${id}"></p>`)
         .join("")}<footer id="bottom"><frame-bottom></frame-bottom></footer></body></html>`;
     await Bun.write(join(folder, "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    await Bun.write(join(folder, "page.ts"), "");
     await Bun.write(join(folder, "index.html"), shell("", HOME_IDS));
     await Bun.write(
       join(folder, "docs.html"),

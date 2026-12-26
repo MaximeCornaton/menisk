@@ -100,7 +100,7 @@ export function offer(
 }
 
 /** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */
-const LONGEST_FRAME = 50;
+export const LONGEST_FRAME = 50;
 /** The time between two frames, within LONGEST_FRAME, and never below 0: the first frame may be stamped before it was
     asked for. */
 const stepOf = (last: number, time: number) => Math.min(LONGEST_FRAME, Math.max(0, time - last));
@@ -193,8 +193,9 @@ export function markCurrent(link: Element, current: "location" | "page" | undefi
   else link.removeAttribute("aria-current");
 }
 
-/** Calls `react` at most once per frame while the reader scrolls or the window changes size. */
-export function whenScrolled(react: () => void): void {
+/** Calls `react` at most once per frame while the reader scrolls or the window changes size, and on the frame after
+    whoever calls what it returns. */
+export function whenScrolled(react: () => void): () => void {
   let asked = false;
   const ask = () => {
     if (asked) return;
@@ -206,4 +207,5 @@ export function whenScrolled(react: () => void): void {
   };
   addEventListener("scroll", ask, { passive: true });
   addEventListener("resize", ask);
+  return ask;
 }

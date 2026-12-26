@@ -1,6 +1,6 @@
 language js(typescript)
 
-// How long a test may take is one limit, given to all by the door of the tests (`scripts/test.ts`): one of its own is
+// How long a test may take is one limit, given to all by their preload (`scripts/test-preload.ts`): one of its own is
 // forgotten by the next file, and a test that measures a time does it with its own clock.
 // Refused: what a test, a group of tests or a hook takes beside its name and its body (a number, or options that hold
 // one), whatever the member it is called by (`test.if(x)(...)`), and the calls that set a limit for a whole file.
@@ -10,5 +10,5 @@ or {
   `$call($body, $limit)` where { $call <: r"^(?:beforeAll|beforeEach|afterAll|afterEach)$" },
   `$call($limit)` where { $call <: r"^(?:setDefaultTimeout|jest\.setTimeout)$" }
 } as $limited where {
-  register_diagnostic(span=$limited, message="A test has no limit of its own: scripts/test.ts gives the one of all tests.", severity="error")
+  register_diagnostic(span=$limited, message="A test has no limit of its own: scripts/test-preload.ts gives the one of all tests.", severity="error")
 }

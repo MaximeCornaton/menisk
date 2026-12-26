@@ -1,5 +1,6 @@
 import { isPlainClick, moveTo } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
+import { isLate, ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
@@ -22,7 +23,7 @@ function draw(): void {
   body.dataset.page = page;
   for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
   document.documentElement.lang = language;
-  showHeader(words.nav);
+  showHeader(words.nav, words.menu);
   showDoc(words, page);
   showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, speak);
 }
@@ -77,8 +78,8 @@ shine(lightNow());
 drawCrest();
 carry("docs-crest");
 draw();
-// The text is drawn by this page, so the address of a section is followed once it is there.
-if (location.hash)
-  document
-    .getElementById(decodeURIComponent(location.hash.slice(1)))
-    ?.scrollIntoView({ behavior: "instant" });
+// What is drawn takes the place of what the HTML held: the section of the address is reached again, before the page is
+// shown. The id of a section is written the same in an address.
+if (location.hash && !isLate())
+  document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+ran();

@@ -2,7 +2,8 @@
   white-space: nowrap;
 }
 /* A word that holds water (site/draw/liquid.ts): its text is the dry part, and two copies in the colours of the water,
-   cut to the shape of two swells, lie over it, the far one behind */
+   cut to the shape of two swells, lie over it, the far one behind. The copies are written by the stylesheet, with no
+   alternative text: the page says the word once */
 .liquid {
   position: relative;
   display: inline-block;
@@ -11,15 +12,20 @@
   margin-right: -0.04em;
   padding-right: 0.04em;
 }
-.wet {
+.liquid::before,
+.liquid::after {
+  content: attr(data-water) / "";
   position: absolute;
   inset: 0;
-  color: var(--far-water);
-  user-select: none;
   pointer-events: none;
 }
-.wet.near {
+.liquid::before {
+  color: var(--far-water);
+  clip-path: var(--far-cut);
+}
+.liquid::after {
   color: var(--accent);
+  clip-path: var(--near-cut);
 }
 .agents-word {
   color: var(--agents);
@@ -177,15 +183,9 @@
 .system-share {
   background: var(--system);
 }
-@keyframes open {
-  from {
-    width: 0;
-  }
-}
 .jobs i {
   width: var(--part);
   overflow: hidden;
-  animation: open var(--settle);
   transition: width var(--settle);
 }
 .jobs .ended {
@@ -365,11 +365,11 @@ figcaption b {
     gap: var(--space-3);
     margin-top: var(--space-5);
   }
-  .home #hood li button {
+  .home #hood .step-name {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: 0;
+    font: var(--text-button);
   }
   .home #hood li b {
     display: grid;

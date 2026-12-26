@@ -1,12 +1,14 @@
 import { seen } from "./dom.ts";
 import { onEnd, type Rendering, reportUnlessStopped } from "./lifetime.ts";
 import { easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
+import { isLate } from "./script.ts";
 
 /**
  * Every arrival of the site goes through this file: the one place that decides whether a part of the page comes in,
- * and that knows how it ends. A part comes in on the first rendering of the visit only, when its own condition holds
- * and the reader accepts movement; otherwise it is shown as it ends. It stops the moment the reader asks for less
- * movement, and then too it ends as it would have; when its rendering ends, the next rendering draws it again.
+ * and that knows how it ends. A part comes in on the first rendering of the visit only, when its own condition holds,
+ * the reader accepts movement and does not read the page already; otherwise it is shown as it ends. What the page
+ * takes in afterwards appears (`appear`), if the reader accepts movement. A part stops the moment the reader asks for
+ * less movement, and then too it ends as it would have; when its rendering ends, the next rendering draws it again.
  * An arrival ends by time, never by frames drawn: a part off the screen draws no frame, and still comes to its end.
  */
 export interface Part {
@@ -19,12 +21,22 @@ export interface Part {
 
 /** Draws a part of a rendering: it comes in, or it is shown as it ends. `moves` is the part's own condition. */
 export function arrive(part: Part, rendering: Rendering, moves: boolean): void {
-  if (!rendering.first || !moves || lessMotion()) {
+  bring(part, rendering.life, rendering.first && moves && !isLate());
+}
+
+/** Draws a part that is new in a page already drawn, such as a command that starts: it comes in before the reader,
+    whichever the rendering. What is drawn with the page is no such part: it comes in with what holds it. */
+export function appear(part: Part, life: AbortSignal): void {
+  bring(part, life, true);
+}
+
+function bring(part: Part, life: AbortSignal, moves: boolean): void {
+  if (!moves || lessMotion()) {
     part.end();
     return;
   }
   const arrival = new AbortController();
-  const signal = AbortSignal.any([rendering.life, arrival.signal]);
+  const signal = AbortSignal.any([life, arrival.signal]);
   onLessMotionChange(() => {
     if (lessMotion()) arrival.abort();
   }, signal);
@@ -32,7 +44,7 @@ export function arrive(part: Part, rendering: Rendering, moves: boolean): void {
   // unless its rendering is gone, drawn again by the next one.
   const settle = () => {
     arrival.abort();
-    if (!rendering.life.aborted) part.end();
+    if (!life.aborted) part.end();
   };
   Promise.race([part.play(signal), ended(signal)]).then(settle, (reason) => {
     settle();
@@ -115,4 +127,10 @@ export const riseOf = (order: number): KeyframeAnimationOptions => ({
   duration: timeOf("--rise-time"),
   easing: easeOf("--rise-ease"),
   fill: "backwards",
+});
+
+/** The settling of the theme, `--settle` of the stylesheets, for what never goes past where it ends. */
+export const settling = (): KeyframeAnimationOptions => ({
+  duration: timeOf("--settle-time"),
+  easing: easeOf("--ease-soft"),
 });
