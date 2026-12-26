@@ -1,7 +1,7 @@
 import type { Hardware } from "../../src/domain/machine.ts";
 import { hueOf } from "../draw/cube.ts";
 import { arrive } from "../kit/arrival.ts";
-import { comeIn, comeUp } from "../kit/coming.ts";
+import { comeIn, widen } from "../kit/coming.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
@@ -62,24 +62,24 @@ export function showMemory(words: Words, rendering: Rendering): void {
   arrive(balance.arrival, rendering, true);
   let live: (elapsed: number) => void = () => {};
   const labels = MACHINES.map(({ memory }) => words.gigabytes(memory));
-  const putToWork = (index: number, opens: boolean) => {
+  const putToWork = (index: number, pressed: boolean) => {
     chosen = index;
     const hardware = MACHINES[index];
-    if (hardware) live = run(hardware, words, machine, rendering.life, opens);
+    if (hardware) live = run(hardware, words, machine, rendering.life, pressed);
   };
   offer(picker, labels, chosen, (index) => putToWork(index, true));
   putToWork(chosen, false);
   whileSeen(machine, (elapsed) => live(elapsed), rendering.life);
 }
 
-/** Puts one machine at work: its first commands open in its bar if it `opens`, or are drawn with the page. Returns what
-    lets its time pass. */
+/** Puts one machine at work: its first commands widen in its bar if the reader `pressed` for it, else they are drawn with
+    the page. Returns what lets its time pass. */
 function run(
   hardware: Hardware,
   words: Words,
   box: HTMLElement,
   life: AbortSignal,
-  opens: boolean,
+  pressed: boolean,
 ): (elapsed: number) => void {
   const { memory: text, gigabytes } = words;
   const simulation = simulate(hardware, WORK, 1);
@@ -101,17 +101,17 @@ function run(
   box.replaceChildren(now, bar, shares);
 
   const parts = new Map<number, HTMLElement>();
-  const paint = (opens: boolean) => {
+  const paint = (widens: boolean) => {
     const jobsThat = (state: string) =>
       simulation.agents.filter((agent) => agent.state === state).map(({ job }) => job);
     const running = jobsThat("running").sort((a, b) => a.id - b.id);
     const waiting = jobsThat("waiting").length;
     const started = fill(jobs, parts, running, large.memory);
-    if (opens) comeUp(life, started, "open");
+    if (widens) widen(life, started);
     const said = `${text.run(running.length)}, ${text.wait(waiting)}.`;
     writeText(now, said);
   };
-  paint(opens);
+  paint(pressed);
   return (elapsed) => {
     advanceByFrame(simulation, elapsed, SPEED);
     paint(true);

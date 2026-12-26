@@ -11,6 +11,7 @@ import {
   type Running,
   riseOf,
   type Sight,
+  settling,
   sightOf,
 } from "./arrival.ts";
 import type { Rendering } from "./lifetime.ts";
@@ -28,10 +29,11 @@ export const WAYS = {
   below: from("0 var(--from-below)"),
   /** Into a small picture, whose frame is near. */
   near: from("0 calc(-1 * var(--from-near))"),
-  /** A part of a bar: from nothing to its width. */
-  open: start({ width: "0" }),
 };
 export type Way = keyof typeof WAYS;
+
+/** How a part of a bar starts: from nothing, to its width. */
+const FROM_NO_WIDTH = start({ width: "0" });
 
 /** What comes in, and its way. */
 export type Coming<Moving = Element> = readonly [part: Moving, way: Way];
@@ -67,9 +69,25 @@ export function comeIn(
   arrive(comingTogether(sightOf(group), parts), rendering, true);
 }
 
-/** Parts that are new in a page already drawn come in at once, each `way`: the reader has the page before them. */
-export function comeUp(life: AbortSignal, parts: Iterable<Animatable<Running>>, way: Way): void {
-  const coming = Array.from(parts, (part) => [part, way] as const);
-  if (coming.length > 0)
-    appear({ play: (signal) => finished(started(coming, signal)), end() {} }, life);
+/** The new parts of a picture already drawn land in it, one after the other. */
+export function land(life: AbortSignal, parts: Iterable<Animatable<Running>>): void {
+  const landing = Array.from(parts, (part) => [part, "near"] as const);
+  appearing(life, landing.length, (signal) => started(landing, signal));
+}
+
+/** The new parts of a bar already drawn widen in it, all at once and as its others close (`--settle`): a width that says
+    a quantity never says more than it. */
+export function widen(life: AbortSignal, parts: readonly Animatable<Running>[]): void {
+  appearing(life, parts.length, (signal) =>
+    parts.map((part) => animate(part, FROM_NO_WIDTH, settling(), signal)),
+  );
+}
+
+/** What is new, if anything is, appears by the motions that `begin` starts. */
+function appearing(
+  life: AbortSignal,
+  count: number,
+  begin: (signal: AbortSignal) => Running[],
+): void {
+  if (count > 0) appear({ play: (signal) => finished(begin(signal)), end() {} }, life);
 }

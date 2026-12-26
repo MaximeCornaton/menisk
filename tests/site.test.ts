@@ -183,6 +183,20 @@ describe("site", () => {
     for (const token of [...TIMES, ...EASES]) expect(zeroed).not.toContain(token);
   });
 
+  // The width of a part of a bar says a quantity: code widens it (`widen`, site/kit/coming.ts) with what CSS closes it with.
+  test("a part of a bar settles as it opens and as it closes, and never goes past its width", () => {
+    const tokens = rootOf(TOKENS);
+    expect(tokens.get("--settle")).toBe("var(--settle-time) var(--ease-soft)");
+    const part = rulesOf(RULES).find(({ selector }) => selector === ".jobs i");
+    expect(part?.declarations).toContain("transition: width var(--settle)");
+    const [, from, , to] =
+      tokens
+        .get("--ease-soft")
+        ?.match(/[\d.]+/g)
+        ?.map(Number) ?? [];
+    for (const height of [from, to]) expect(height).toBeLessThanOrEqual(1);
+  });
+
   test("every animation and transition of a stylesheet stops for who asks for less movement", () => {
     const moving = rulesOf(RULES)
       .filter(({ within }) => !within.some((rule) => rule.startsWith("@keyframes")))

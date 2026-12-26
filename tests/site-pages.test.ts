@@ -14,7 +14,7 @@ import { wish } from "./wish.ts";
 
 const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
-const { scrolled, reached, clickOn, nextFrame } = browser;
+const { scrolled, reached, clickOn, nextFrame, animated, comeOnScreen } = browser;
 
 // The module of what the program shows, made here as the build and the server of the site make it.
 Bun.plugin(shown);
@@ -35,6 +35,8 @@ async function open(
   await import(`${join(import.meta.dir, "..", "site", name)}?run=${runs}`);
   return listeners.slice(from);
 }
+/** Milliseconds between two frames of a slow screen: the longest step a frame takes (site/kit/dom.ts). */
+const LONG_FRAME = 50;
 /** Tells every listener of a page for `type` that it happened. */
 const tell = (of: typeof listeners, type: string, event = clickOn()) => {
   for (const one of of) if (one.type === type) one.listener(event);
@@ -80,15 +82,50 @@ describe("the home page", () => {
     expect(spoken()).toBe("en");
   });
 
-  test("shows what the program prints at an install and in its table of rows", async () => {
-    wish.turn(true);
-    /** Each place of the section of the queue, as it is asked for. */
+  /** The places of the section of the queue, each made as it is asked for, and what each holds. */
+  function placesOfHow() {
     const places = new Map<string, InstanceType<typeof FakeElement>>();
-    elementOf("how").querySelector = (place: string) => {
+    const how = elementOf("how");
+    how.querySelector = (place: string) => {
       const box = places.get(place) ?? new FakeElement("div");
       places.set(place, box);
       return box;
     };
+    how.querySelectorAll = (selectors: string) =>
+      selectors.split(", ").flatMap((selector) => {
+        const [place = "", what = ""] = selector.split(" ");
+        return places.get(place)?.having(what.replace(".", "")) ?? [];
+      });
+    return places;
+  }
+
+  // Its reader has the page as the build wrote it: what the script draws in its place does not come in again, and what
+  // is new afterwards does.
+  test("moves nothing it is drawn with when its script is late, then what starts in it", async () => {
+    placesOfHow();
+    await open("main.ts", "/menisk/", "settled");
+    expect(animated.length).toBe(0);
+
+    const memory = elementOf("memory");
+    /** How many parts of the bar that the memory shows have moved. */
+    const widened = () => animated.filter((one) => memory.contains(one)).length;
+    const landed = () => animated.filter((one) => one.tag === "svg" || one.classes.has("chip"));
+    comeOnScreen();
+    const FRAMES = 600;
+    const start = performance.now();
+    for (let frame = 1; frame <= FRAMES; frame++) nextFrame(start + frame * LONG_FRAME);
+    expect(widened()).toBeGreaterThan(0);
+    expect(landed().length).toBeGreaterThan(0);
+
+    // A press on the picker puts another machine at work before the reader: its first commands widen at once.
+    const [picker] = memory.having("choice");
+    picker?.children.find((one) => one.getAttribute("aria-pressed") === "false")?.click();
+    expect(widened()).toBeGreaterThan(0);
+  });
+
+  test("shows what the program prints at an install and in its table of rows", async () => {
+    wish.turn(true);
+    const places = placesOfHow();
     await open("main.ts", "/menisk/");
     const { install, statusColumns } = programShows();
     for (const line of install) expect(elementOf("install").textContent).toContain(line);

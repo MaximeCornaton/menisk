@@ -128,3 +128,9 @@ export const riseOf = (order: number): KeyframeAnimationOptions => ({
   easing: easeOf("--rise-ease"),
   fill: "backwards",
 });
+
+/** The settling of the theme, `--settle` of the stylesheets, for what never goes past where it ends. */
+export const settling = (): KeyframeAnimationOptions => ({
+  duration: timeOf("--settle-time"),
+  easing: easeOf("--ease-soft"),
+});

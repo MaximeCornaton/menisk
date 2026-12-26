@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "b
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
 import { appear, arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
-import { comeUp, comingTogether, WAYS } from "../site/kit/coming.ts";
+import { comingTogether, land, WAYS, widen } from "../site/kit/coming.ts";
 import { frameLoop, writeText } from "../site/kit/dom.ts";
 import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
 import { PLACE } from "../site/kit/motion.ts";
@@ -160,14 +160,19 @@ describe("an arrival", () => {
 describe("what comes in on the screen", () => {
   /** A length of the theme that is read as a time too. */
   const LINE = "37%";
+  /** What the theme says of the tokens a test names; of any other, LINE. */
+  let theme: Record<string, string> = {};
   const browser = {
     document: globalThis.document,
     getComputedStyle: globalThis.getComputedStyle,
   };
   beforeEach(() => {
+    theme = {};
     Object.assign(globalThis, {
       document: { documentElement: {} },
-      getComputedStyle: () => ({ getPropertyValue: () => ` ${LINE} ` }),
+      getComputedStyle: () => ({
+        getPropertyValue: (token: string) => ` ${theme[token] ?? LINE} `,
+      }),
     });
   });
   afterEach(() => void Object.assign(globalThis, browser));
@@ -175,6 +180,7 @@ describe("what comes in on the screen", () => {
   /** A part of a page that keeps how it was moved. */
   function moved() {
     const ways: Keyframe[][] = [];
+    const timings: KeyframeAnimationOptions[] = [];
     const acts: string[] = [];
     const animation = {
       pause: () => acts.push("pause"),
@@ -183,12 +189,13 @@ describe("what comes in on the screen", () => {
       finished: Promise.resolve(),
     };
     const part = {
-      animate(way: Keyframe[]) {
+      animate(way: Keyframe[], timing: KeyframeAnimationOptions) {
         ways.push(way);
+        timings.push(timing);
         return animation;
       },
     };
-    return { part, ways, acts };
+    return { part, ways, timings, acts };
   }
 
   // It starts on a line of the window, which anything reaches; a part of a tall section might never be on the screen.
@@ -225,13 +232,26 @@ describe("what comes in on the screen", () => {
     expect(placeOf("near")).toEqual(["0 calc(-1 * var(--from-near))"]);
   });
 
-  test("comes at once when it is new in a page already drawn, and nothing new starts nothing", async () => {
-    const { part, ways, acts } = moved();
-    const life = new AbortController().signal;
-    comeUp(life, [part], "open");
-    comeUp(life, [], "open");
-    await settled();
-    expect([ways, acts]).toEqual([[WAYS.open], []]);
+  test("lands at once when it is new in a picture already drawn, one part after the other", () => {
+    theme = { "--stagger": "80ms" };
+    const [one, other] = [moved(), moved()];
+    land(new AbortController().signal, [one.part, other.part]);
+    expect([one.ways, other.ways]).toEqual([[WAYS.near], [WAYS.near]]);
+    expect([one, other].map(({ timings }) => timings.map(({ delay }) => delay))).toEqual([
+      [0],
+      [80],
+    ]);
+  });
+
+  // The width of a part of a bar says how much memory a command takes.
+  test("widens in a bar already drawn with the settling it closes with, every part at once", () => {
+    theme = { "--settle-time": "0.5s", "--ease-soft": "soft" };
+    const [one, other] = [moved(), moved()];
+    widen(new AbortController().signal, [one.part, other.part]);
+    for (const { ways, timings } of [one, other]) {
+      expect(ways).toEqual([[{ offset: 0, width: "0" }]]);
+      expect(timings).toEqual([{ duration: 500, easing: "soft" }]);
+    }
   });
 
   test("waits where it comes from until it is seen, then plays", async () => {

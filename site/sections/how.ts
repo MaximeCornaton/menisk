@@ -2,7 +2,7 @@ import shown from "program:shown";
 import { inOrder } from "../../src/domain/queue.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
-import { comeIn, comeUp } from "../kit/coming.ts";
+import { comeIn, land } from "../kit/coming.ts";
 import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
@@ -118,7 +118,7 @@ function refresh(): void {
   // The same moment again, told step by step: what is new in a picture lands in it.
   const picture = (place: string, content: HTMLElement) => {
     if (show(place, content).length === 0) return;
-    comeUp(life, find("how").querySelectorAll(`${place} svg, ${place} .chip`), "near");
+    land(life, find("how").querySelectorAll(`${place} svg, ${place} .chip`));
   };
   const newest = agents.map(({ job }) => job).sort((a, b) => b.id - a.id)[0];
   const running = agents.filter(({ state }) => state === "running").map(({ job }) => job);
