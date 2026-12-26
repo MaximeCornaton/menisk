@@ -32,11 +32,16 @@ export interface SiteToBuild {
 /** Everything the sheets say that a shell links, as bundled at `path`: those of another shell are not on its pages. */
 async function sheetsOf(shell: string, path: string): Promise<string> {
   const sheets: Promise<string>[] = [];
-  const beside = Bun.pathToFileURL(path);
+  const folder = Bun.pathToFileURL(path);
   new HTMLRewriter()
     .on('link[rel="stylesheet"]', {
-      element: (link) =>
-        void sheets.push(Bun.file(new URL(link.getAttribute("href") ?? "", beside)).text()),
+      element(link) {
+        const sheet = new URL(link.getAttribute("href") ?? "", folder);
+        // A site asks nothing of another server, and what that one says could not be read.
+        if (sheet.protocol !== folder.protocol)
+          throw new Error(`${path} links a sheet of another server: ${sheet}`);
+        sheets.push(Bun.file(sheet).text());
+      },
     })
     .transform(shell);
   return (await Promise.all(sheets)).join("\n");

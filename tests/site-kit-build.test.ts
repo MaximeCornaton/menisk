@@ -89,3 +89,12 @@ test("reads a page with the sheets of its own shell only", async () => {
   await build(looks, other);
   await expect(build(looks)).rejects.toThrow("en/index.html shows 1 things");
 });
+
+test("refuses a shell that links a sheet of another server", async () => {
+  writeShell("far.html", "far.css");
+  const shell = join(folder, "far.html");
+  writeFileSync(join(folder, "far.css"), "");
+  const far = "https://site.test/far.css";
+  writeFileSync(shell, readFileSync(shell, "utf8").replace("./far.css", far));
+  await expect(build("<p>more</p>", "far.html")).rejects.toThrow(far);
+});

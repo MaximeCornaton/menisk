@@ -1,5 +1,5 @@
 // What a page shows of what only its script answers (script.ts), read in the page and the sheet as published.
-import { elementOf, hoveredIn, isPart, rulesOf, selectorsOf } from "../css.ts";
+import { answersPointer, elementOf, HOVER, isPart, rulesOf, selectorsOf } from "../css.ts";
 import { SCRIPT_STATE, type ScriptState } from "../script.ts";
 
 /**
@@ -75,6 +75,15 @@ const NATIVE = "data-native";
 const POINTS = /^cursor:\s*pointer\b/;
 const LIVELY = "data-lively";
 
+/** An element with what stands before it under the same parent, which the reader cannot ask for. */
+const BESIDE = /(?:\([^)]*\)|\[[^\]]*\]|[^\s>+~([])+\s*[+~]\s*/g;
+/** `:hover` alone, which is of any element. */
+const ANY = new RegExp(`(?<=^|[\\s>])${HOVER}(?=$|[\\s>])`, "g");
+/** The selector of what `selector` is about, whether the pointer is there or not. One that must follow another is asked
+    for wherever it stands: a look is then found in too many places, never in too few. */
+const atRest = (selector: string): string =>
+  elementOf(selector).replace(BESIDE, "").replace(ANY, "*").replaceAll(HOVER, "");
+
 /**
  * How many elements of `html` look as if they answered the pointer, by its shape or by a look of their own under it,
  * and are none of what a browser answers by itself nor in one, on a page that says `state` of its script or, without
@@ -86,11 +95,8 @@ export function livelyOf(html: string, css: string, state?: ScriptState): number
   for (const one of ANSWERED) marks(reader, NATIVE, `${one}, ${one} *`);
   for (const { selector, declarations } of rulesOf(css)) {
     const points = declarations.some((one) => POINTS.test(one));
-    for (const one of selectorsOf(selector)) {
-      // The pointer takes its shape on what the rule is about; any other look answers where the pointer is.
-      const under = points ? one : hoveredIn(one);
-      if (under !== undefined) marks(reader, LIVELY, elementOf(under), one);
-    }
+    for (const one of selectorsOf(selector))
+      if (points || answersPointer(one)) marks(reader, LIVELY, atRest(one), one);
   }
   reader
     .on("*", {
