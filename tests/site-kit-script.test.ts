@@ -184,21 +184,25 @@ describe("the state of the script of a page", () => {
   test.each([
     [".x:hover::after", 1],
     [".x:hover:before", 1],
-    [".x:hover ~ .y", 1],
-    [".x:hover + .y", 1],
-    [".x:hover > .y .z", 1],
     [".x:not(.y):hover", 1],
-    [".box > :hover", 2],
-    [".y:hover ~ .x", 0],
-  ])("looks alive where the pointer is when the sheet says %s", (selector, lively) => {
-    const page = "<html><div class='box'><p class='x'>a</p><p>b</p></div></html>";
+    [".box > :hover", 3],
+    [".box:hover .x", 1],
+    [".x:hover ~ .y", 1],
+    [".x:not(.y, .z):hover+.y", 1],
+    // What a browser answers by itself may be lit from around it.
+    [".box:hover a", 0],
+    [".x:hover ~ a", 0],
+    // The browser's own.
+    ["::-webkit-scrollbar-thumb:hover", 0],
+    [".box::-webkit-scrollbar-thumb:hover", 0],
+  ])("looks alive where its look changes when the sheet says %s", (selector, lively) => {
+    const page =
+      "<html><div class='box'><p class='x'>a</p><p class='y'>b</p><p>c</p><a href='./'>d</a></div></html>";
     expect(livelyOf(page, `${selector} { color: red; }`)).toBe(lively);
   });
 
-  test("takes the shape of the pointer where the rule is about, a part of an element too", () => {
-    const page = "<html><div class='x'><p class='y'>a</p><p class='y'>b</p></div></html>";
-    expect(livelyOf(page, ".x:hover .y { cursor: pointer; }")).toBe(2);
-    expect(livelyOf(page, ".x::before { cursor: pointer; }")).toBe(1);
+  test("looks alive when a part of it takes the shape of the pointer", () => {
+    expect(livelyOf("<html><p class='x'>a</p></html>", ".x::before { cursor: pointer; }")).toBe(1);
   });
 
   test("is not hidden by a rule about a part of it", () => {
