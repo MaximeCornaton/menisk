@@ -4,6 +4,7 @@ import { readerGone } from "../../src/adapters/reader-gone.ts";
 test.each([
   ["EPIPE", true],
   ["ECONNRESET", true],
+  ["ENOTCONN", true],
   // A disk that fails says it too: what was not written there is told.
   ["EIO", false],
   ["ENOSPC", false],

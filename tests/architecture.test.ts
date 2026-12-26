@@ -259,13 +259,18 @@ describe("architecture", () => {
 
   // Every file that waits on a timer, with why and how: the one list that the two tests below read. A timer is armed
   // on the awake clock by `within`, or it is raw, and then it is one of these: a pause between two looks at a deadline
-  // that `clock` tells, or the period of a sampling or of a screen. A file that is not `raw` may only call `within`.
-  // None of them ends anything by itself.
+  // that `clock` tells, the pause before a pipe with no room is tried again, the end of a process whose job is over, or
+  // the period of a sampling or of a screen. A file that is not `raw` may only call `within`. None of them ends a job by
+  // itself.
   const WAITS: Record<string, { why: string; raw: boolean }> = {
     "adapters/agents/claude.ts": { why: "the limit of one question to `ps`", raw: false },
     "adapters/posix/start.ts": { why: "the wait for the guard to say it is ready", raw: false },
     "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
     "adapters/stop.ts": { why: "the ladder", raw: true },
+    "adapters/whole-write.ts": {
+      why: "the pause before a pipe with no room is tried again",
+      raw: true,
+    },
     "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
     "app/next-poll.ts": {
       why: "the wait between two asks of a job that waits, or of a row to leave",
@@ -274,6 +279,10 @@ describe("architecture", () => {
     "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
     "app/while-busy.ts": {
       why: "the pause between the tries of a yielding act, which waits for the queue",
+      raw: true,
+    },
+    "cli/run.ts": {
+      why: "the end of a process that a signal asked to end and that only a reader keeps: its job is over",
       raw: true,
     },
     "cli/terminal/loop.ts": {
@@ -339,7 +348,8 @@ describe("architecture", () => {
   });
 
   // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
-  // `supervise.ts` listens for the stop of a command that runs.
+  // `supervise.ts` listens for the stop of a command that runs, and `run.ts` for one that nothing waits for any more:
+  // the command has ended, and only the reader of the last messages keeps the process.
   test("the wait between two asks has one home", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
@@ -348,7 +358,11 @@ describe("architecture", () => {
       "app/next-poll.ts",
       "domain/queue.ts",
     ]);
-    expect(naming(/\bstopped\.then\(/).sort()).toEqual(["app/next-poll.ts", "app/supervise.ts"]);
+    expect(naming(/\bstopped\.then\(/).sort()).toEqual([
+      "app/next-poll.ts",
+      "app/supervise.ts",
+      "cli/run.ts",
+    ]);
   });
 
   // A job that lives leaves the queue by one act, and every run is started by one code.
@@ -519,14 +533,26 @@ describe("architecture", () => {
     ]);
   });
 
-  // Who may end the program: `main.ts` after any command, and the guard, which ends with the status of its command.
-  test("only main and the guard of `menisk run` import the module that ends the program", () => {
+  // Who may end the program: `main.ts` after any command, the guard, which ends with the status of its command, and
+  // `menisk run`, which does not wait for ever for the reader of its messages once a signal asked it to end.
+  test("only main, `menisk run` and its guard import the module that ends the program", () => {
     expect(
       files
         .filter(({ name }) => importsOf(name).some(({ path }) => path === "cli/end-with.ts"))
         .map(({ name }) => name)
         .sort(),
-    ).toEqual(["cli/guard.ts", "cli/main.ts"]);
+    ).toEqual(["cli/guard.ts", "cli/main.ts", "cli/run.ts"]);
+  });
+
+  test("only the answer and the messages write on the outputs of the program", () => {
+    expect(
+      files
+        .filter(({ name }) =>
+          importsOf(name).some(({ path }) => path === "adapters/whole-write.ts"),
+        )
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["cli/answer.ts", "cli/messages.ts"]);
   });
 
   // The status of a program that ran is made by the readers of its end: a file takes `PassedThrough` as a value (to

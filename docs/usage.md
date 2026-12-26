@@ -153,6 +153,10 @@ given back. Where the system has `nice`, an interpreter that is missing or canno
 by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as
 Menisk: its runtime says so, with 1. Run from the sources, Menisk starts there and says it itself, in one line, with 1.
 
+What Menisk says on stderr waits for its reader, as the output of any program does: with `menisk run -- job 2>&1 | less`,
+the command ends once its last line was read. The place of the job is given back before that, and a signal ends the
+wait, with the same exit code.
+
 ### See what runs
 
 `menisk status --live` opens a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next). `menisk status` alone prints once, the lanes, and ends.
