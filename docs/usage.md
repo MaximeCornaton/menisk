@@ -296,7 +296,7 @@ To keep a secret out of the history, give it to the command in a variable or an 
     By session
     …
 
-`--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. The figures are API prices, not your bill: on a subscription, they measure consumption. A model that has no price yet takes the price of the newest of its family: its amounts are marked `~` and a line names it. A model with no known price is named by a line too, and left out of the amounts: an amount of its calls alone reads `-`.
+`--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. `Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise, another model or fast mode turned on or off included. The figures are API prices, not your bill: on a subscription, they measure consumption. A model that has no price yet takes the price of the newest of its family: its amounts are marked `~` and a line names it. A model with no known price is named by a line too, and left out of the amounts: an amount of its calls alone reads `-`.
 
 ## Your own rules
 

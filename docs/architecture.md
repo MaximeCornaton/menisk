@@ -814,7 +814,8 @@ to put before a heavy command, `menisk run --` by default.
   reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.
 - A rebuild is context the cache already held and that is paid again at the write price, many times
   the read price. A subagent's cache lives 5 minutes, a main session's one hour, so an agent that waits longer
-  than its cache pays its whole context again.
+  than its cache pays its whole context again. Each model has a cache of its own, and one for each speed: what is
+  paid again after another model or fast mode is told as a changed context, however long the pause before it.
 - Settings of Claude Code answer most of it, so Menisk adds no mechanism of its own. They are in the definition
   of each type of agent, in your own agent files, because the best values depend on the agent and on the workspace:
   - `autoCompactWindow: 250000`. Each call reads the whole context again, and without a ceiling an agent

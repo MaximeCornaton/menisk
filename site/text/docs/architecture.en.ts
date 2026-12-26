@@ -569,7 +569,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "A rebuild is paid again",
-              text: "Context the cache already held is paid again at the write price, many times the read price. A subagent’s cache lives 5 minutes, a main session’s one hour.",
+              text: "Context the cache already held is paid again at the write price, many times the read price. A subagent’s cache lives 5 minutes, a main session’s one hour. Each model has a cache of its own, and one for each speed.",
             },
           ],
         },

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Call } from "../../src/domain/call.ts";
 import table from "../../src/domain/prices.json";
 import { rebuildsOf } from "../../src/domain/rebuild.ts";
 import { MINUTE } from "../../src/domain/units.ts";
@@ -35,6 +36,20 @@ describe("rebuildsOf", () => {
       ]).get("next")?.cause;
     expect(after(10)).toBe("changed");
     expect(after(61)).toBe("expired");
+  });
+
+  test.each<[string, Partial<Call>]>([
+    ["another model", { model: "claude-sonnet-5-5" }],
+    ["fast mode", { fast: true }],
+  ])("%s has a cache of its own: a pause before it is not the cause", (_, other) => {
+    const late = (over: Partial<Call>) =>
+      call({ id: "late", at: 6 * MINUTE, ...over, tokens: { cacheWrite5m: 100_000 } });
+    const causeAfter = (before: Call, after: Call) =>
+      rebuildsOf([before, after]).get("late")?.cause;
+    const otherFirst = call({ id: "first", ...other, tokens: { cacheWrite5m: 100_000 } });
+    expect(causeAfter(first, late(other))).toBe("changed");
+    expect(causeAfter(otherFirst, late({}))).toBe("changed");
+    expect(causeAfter(otherFirst, late(other))).toBe("expired");
   });
 
   test("a call that writes nothing keeps the life of the cache it refreshed", () => {
