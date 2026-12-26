@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- The site leads to its other language, and shows no pointer on what would not answer, when the script of a page fails or a browser runs none. When that script comes late, the buttons it shows no longer push away what is being read.
+- The site leads to its other language, and shows no pointer on what would not answer, when the script of a page fails or a browser runs none.
 
 ## v0.12.0
 

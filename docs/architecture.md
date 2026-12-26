@@ -956,18 +956,18 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   since a script that the reader stopped, or that a browser does not run, says nothing at all; the page is then shown at
   the section of its address. That is as long as browsers hide a text whose font is not there. A late script still ends
   `ran`: it draws the page where the reader is, in the language and the light they chose, with its controls and its
-  drawings, but nothing that is drawn with the page comes in again (`arrive`), and the script does not move them: the
-  controls it shows push down what stands under them, so the page is scrolled by as much as what they read moved
-  (`inPlace`, `site/kit/place.ts`), but for who is at its top. Chrome does move them, once: when a script that waits for
+  drawings, but nothing that is drawn with the page comes in again (`arrive`), and the script does not move them. The
+  controls it shows still push what stands under them; a browser keeps the text at the top of the screen in its place by
+  itself. Chrome does move them, once: when a script that waits for
   the end of the page (a module, as ours are, or a `defer` one) comes after the page is shown, it goes to the section of
   the address once that script has run, even if the reader has scrolled since. It does so of any page, and not for a
   slow image nor for an `async` script. Every script also holds back the first paint (`blocking="render"`), for as long,
   so the page before stays on the screen; a browser that ignores it shows an empty page until then. A control is a
   button or a field (`CONTROL`, `site/kit/build/controls.ts`). A box that holds only controls has the class `scripted`,
-  and the build refuses one that has not: with no script it would stand empty. A test reads every page with the
-  published stylesheet and counts the controls shown before the script ran. What is no control and answers only by a
+  and the build refuses one that has not: with no script it would stand empty. The build reads each
+  page with the published sheets and refuses one that shows a control before its script ran. What is no control and answers only by a
   script, the box of a line to copy or a step of a drawing, says so to the pointer only under `html[data-script="ran"]`,
-  which a test counts the same way (`livelyOf`).
+  and the build refuses it otherwise (`deadIn`).
 - A click on a link is answered by the page only once its script ran, with the first button and no key held
   (`pageAnswers`, `site/kit/dom.ts`); any other is the browser's. The switch of language is therefore made of links to
   the page in each language, written in its HTML as its words are: they lead there on a page whose script did not run,

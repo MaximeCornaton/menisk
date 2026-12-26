@@ -3,7 +3,6 @@
 // (build/written.ts), are the page. Else its first line says the state, and says also when the page is shown at the
 // latest: whatever becomes of its script, a page is hidden for LONGEST_HIDDEN and no more.
 import { replaceOnce } from "./html.ts";
-import { inPlace } from "./place.ts";
 
 export type ScriptState =
   /** The page is not shown: its script is about to draw it for this reader. */
@@ -67,13 +66,12 @@ export const isLate = (): boolean => state() === SETTLED;
 export const hasRan = (): boolean => state() === RAN;
 
 /** The last act of the script of a page: everything is drawn, and the page may be shown. Said once, and never by a
-    script that sends the reader away. The controls it shows push nothing away from who reads the page already. */
+    script that sends the reader away. */
 export function ran(): void {
   const before = state();
   if (before === RAN || before === LEAVING)
     throw new Error(`a script does not say "${RAN}" after "${before}"`);
-  if (before === SETTLED) inPlace(() => say(RAN));
-  else say(RAN);
+  say(RAN);
 }
 
 /** Sends the reader to `address` in place of this page, which is not shown on the way unless it already is. */

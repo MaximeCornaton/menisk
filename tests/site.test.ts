@@ -772,20 +772,13 @@ describe("site metadata", () => {
     expect(html.split(`setAttribute('${SCRIPT_STATE}','coming')`)).toHaveLength(2);
   });
 
-  test("no control is shown until the script of its page ran", () => {
+  // The build refuses a page that shows them before (kit/build/site.ts).
+  test("each control is shown, and what answers looks alive, once the script of its page ran", () => {
     const css = readFileSync(join(DIST, sheet), "utf8");
     const all = PUBLISHED.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
-    const before = all.map((html) => controlsOf(html, css));
-    expect(before.map(({ shown }) => shown)).toEqual(all.map(() => 0));
-    expect(before.reduce((held, one) => held + one.held, 0)).toBeGreaterThan(0);
-    const after = all.map((html) => controlsOf(html, css, "ran"));
-    expect(after.map(({ shown }) => shown)).toEqual(before.map(({ held }) => held));
-  });
-
-  test("nothing looks as if it answered the pointer until the script of its page ran", () => {
-    const css = readFileSync(join(DIST, sheet), "utf8");
-    const all = PUBLISHED.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
-    expect(all.map((html) => livelyOf(html, css))).toEqual(all.map(() => 0));
+    const ran = all.map((html) => controlsOf(html, css, "ran"));
+    expect(ran.map(({ shown }) => shown)).toEqual(ran.map(({ held }) => held));
+    expect(ran.some(({ held }) => held > 0)).toBe(true);
     expect(all.some((html) => livelyOf(html, css, "ran") > 0)).toBe(true);
   });
 

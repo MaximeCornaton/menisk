@@ -2,6 +2,13 @@
 import { rulesOf, selectorsOf } from "../css.ts";
 import { SCRIPT_STATE, type ScriptState } from "../script.ts";
 
+/**
+ * How many elements of `html` a reader could take for working before the script of the page ran: controls on the screen,
+ * and what looks alive under the pointer. `buildSite` publishes no page that has one.
+ */
+export const deadIn = (html: string, css: string): number =>
+  controlsOf(html, css).shown + livelyOf(html, css);
+
 /** What a control is: it answers nobody before the script of its page ran. base.css hides the same ones. */
 export const CONTROL = "button, input, select, textarea";
 

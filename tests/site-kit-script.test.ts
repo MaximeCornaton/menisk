@@ -23,13 +23,7 @@ const SHELL =
   '<html lang="en"><head><title>t</title><script type="module" src="./page.ts"></script></head>';
 
 describe("the state of the script of a page", () => {
-  const given = {
-    document: globalThis.document,
-    location: globalThis.location,
-    scrollY: globalThis.scrollY,
-    scrollBy: globalThis.scrollBy,
-  };
-  const scrolled: ScrollToOptions[] = [];
+  const page = { document: globalThis.document, location: globalThis.location };
   let said = new Map<string, string>();
   const sentTo: string[] = [];
   /** What the tag of the script says of itself, as far as the page takes it back. */
@@ -57,7 +51,6 @@ describe("the state of the script of a page", () => {
     jest.useFakeTimers();
     said = new Map();
     sentTo.length = 0;
-    scrolled.length = 0;
     reached = 0;
     told.add("blocking");
     Object.assign(globalThis, {
@@ -67,13 +60,11 @@ describe("the state of the script of a page", () => {
         getElementById: (id: string) => (id === "commands" ? section : null),
       },
       location: { hash: "#commands", replace: (address: string) => sentTo.push(address) },
-      scrollY: 0,
-      scrollBy: (by: ScrollToOptions) => scrolled.push(by),
     });
   });
   afterEach(() => {
     jest.useRealTimers();
-    Object.assign(globalThis, given);
+    Object.assign(globalThis, page);
   });
 
   test("is said before anything of the page is read, by a script alone", () => {
@@ -132,37 +123,6 @@ describe("the state of the script of a page", () => {
     act();
     expect(ran).toThrow(`after "${last}"`);
     expect(state()).toBe(last);
-  });
-
-  test("ends late without moving what its reader reads, who is not at the top of the page", () => {
-    /** An element that stands from `top` to `bottom` once the script ran, and `pushed` higher until then. */
-    const at = (top: number, bottom: number, pushed = 0, childElementCount = 0) => ({
-      childElementCount,
-      getBoundingClientRect: () => {
-        const up = state() === "ran" ? 0 : pushed;
-        return { top: top - up, bottom: bottom - up };
-      },
-    });
-    const HEADER = 70;
-    const words = [
-      at(0, 900, 0, 2), // it holds others
-      at(20, HEADER), // under the header
-      at(150, 240, 74), // what is read: it shows under the header before the script ran too
-      at(300, 390, 90),
-    ];
-    Object.assign(document, {
-      getElementById: (id: string) => (id === "top" ? at(0, HEADER) : null),
-      querySelectorAll: () => words,
-    });
-    /** The page ends late, with its reader `down` from its top. */
-    const ends = (down: number) => {
-      said.set(SCRIPT_STATE, "settled");
-      Object.assign(globalThis, { scrollY: down });
-      ran();
-      return scrolled.splice(0);
-    };
-    expect(ends(400)).toEqual([{ top: 74, behavior: "instant" }]);
-    expect(ends(0)).toEqual([]);
   });
 
   test("is that it leaves, until the other page is there", () => {

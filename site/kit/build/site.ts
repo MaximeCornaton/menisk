@@ -2,6 +2,7 @@
 // (written.ts), and what is served beside the pages is placed there. A site gives what is its own; the way is the same
 // for all.
 import { licenceFiles } from "../fonts.ts";
+import { deadIn } from "./controls.ts";
 import { scriptOf, type Unwritten } from "./written.ts";
 
 /** A page to publish: its file, from the folder of the site as served, its address, the shell it is made from, and its
@@ -28,6 +29,14 @@ export interface SiteToBuild {
   sitemap: string;
 }
 
+/** Everything the sheets of the bundle in `out` say. */
+async function sheetsIn(out: string): Promise<string> {
+  const names = await Array.fromAsync(new Bun.Glob("*.css").scan(out));
+  return (await Promise.all(names.map((name) => Bun.file(`${out}/${name}`).text()))).join("\n");
+}
+
+/** Builds the whole site. A page on which something seems to answer before its script ran is refused: nothing would, had
+    the script failed. */
 export async function buildSite(site: SiteToBuild): Promise<void> {
   const { folder, out, pages, plugins, written, card, sitemap } = site;
   const shells = Map.groupBy(pages, ({ shell }) => shell);
@@ -39,6 +48,7 @@ export async function buildSite(site: SiteToBuild): Promise<void> {
     plugins,
     throw: true,
   });
+  const css = await sheetsIn(out);
   for (const [name, made] of shells) {
     // The bundled shell stands where its pages may go.
     const bundled = Bun.file(`${out}/${name}`);
@@ -47,9 +57,12 @@ export async function buildSite(site: SiteToBuild): Promise<void> {
     const script = await scriptOf(`${folder}/${name}`);
     // No page waits for another: each is written in a process of its own.
     await Promise.all(
-      made.map(async ({ file, url, from }) =>
-        Bun.write(`${out}/${file}`, await written({ html: from(shell), url, script })),
-      ),
+      made.map(async ({ file, url, from }) => {
+        const html = await written({ html: from(shell), url, script });
+        const dead = deadIn(html, css);
+        if (dead > 0) throw new Error(`${file} shows ${dead} things that only its script answers`);
+        await Bun.write(`${out}/${file}`, html);
+      }),
     );
   }
   await Bun.write(`${out}/${card}`, Bun.file(`${folder}/${card}`));
