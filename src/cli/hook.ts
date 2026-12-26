@@ -35,7 +35,8 @@ export async function hook(): Promise<HookEnding> {
     const { refusalOf } = await import("./refusal.ts");
     const reason = await refusalOf(commands);
     if (!reason) return "nothingToSay";
-    console.log(JSON.stringify(asked.answer(reason)));
+    const { answer } = await import("./answer.ts");
+    await answer(JSON.stringify(asked.answer(reason)));
     return "answered";
   } catch (error) {
     // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
