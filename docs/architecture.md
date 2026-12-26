@@ -363,7 +363,7 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
   harmless. Linux holds nothing: its tool is not validated on a real desktop yet.
 - A process of macOS inherits the crash reporter of the program it was started under, and a crash waits for its answer. An
   editor whose reporter is broken so keeps every program of its agents that crashes: seen on 26 December 2026, 53 of
-  them with 25 GB, that no signal ends, until the editor itself ends. `menisk run` leaves that reporter before it
+  them with 25 GB, that no signal ends, until the process that should answer ends. `menisk run` leaves that reporter before it
   starts anything (`adapters/macos/crash-handler.ts`), so its guard, its command and all below them do too; the reporter
   of macOS still makes its report. A program that sets a reporter of its own keeps it. Nothing is read of who
   the reporter was: the one of a healthy editor is left as well, since what an agent runs is not a crash of the editor.
