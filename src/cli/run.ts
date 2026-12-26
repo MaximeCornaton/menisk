@@ -6,12 +6,12 @@ import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { system } from "../adapters/system.ts";
 import { type JobRequest, runJob } from "../app/run-job.ts";
-import { Exit, type RunEnding } from "../domain/exits.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import type { Rule } from "../domain/rule.ts";
 import { sessionOf } from "../domain/session.ts";
 import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
-import { endWith } from "./end-with.ts";
+import { endWithin } from "./end-with.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
@@ -54,25 +54,14 @@ export async function run(args: string[]): Promise<RunEnding> {
   };
   const { rules } = machineRules();
   const stopped = stopRequest();
-  // What a signal ends with when an error left the run without an ending.
-  let ending: RunEnding = "stopped";
-  try {
-    ending = await runInQueue(request, rules, stopped);
-    return ending;
-  } finally {
-    // From here the place is given back, and only the messages can keep the process: as those of any program, they wait
-    // for their reader, but not for long once a signal, whenever it came, asked for the end.
-    void stopped.then(() => endSoon(Exit.run.exit(ending)));
-  }
+  // Once the run has its ending its place is given back, and only its messages can keep the process: as those of any
+  // program, they wait for their reader, but not for long once a signal, whenever it came, asked for the end.
+  void stopped.then(() => endWithin(LAST_WORDS_WAIT));
+  return runInQueue(request, rules, stopped);
 }
 
-/** Milliseconds that a signal leaves the reader of a run to take its last messages, once the command has ended. */
+/** Milliseconds that a signal leaves the reader of a run to take its last messages, once the run has its ending. */
 const LAST_WORDS_WAIT = 2_000;
-
-/** Ends the process then, if it has not ended by itself: the timer does not keep it. */
-function endSoon(exit: Exit): void {
-  setTimeout(() => endWith(exit), LAST_WORDS_WAIT).unref();
-}
 
 async function runInQueue(
   request: JobRequest,

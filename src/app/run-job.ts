@@ -93,7 +93,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   clock.now();
   if (clock.unread)
     say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  // Held from here to the end of this run: its arrival, its wait and its run, and nothing else.
+  // Held from here to the end of this process: its arrival, its wait, its run, and its last messages until they are read.
   keepAwake(process.pid);
   const limit = request.timeout ?? rule.timeout;
   const taken = await takeTurn(request, queue, normal, judged, limit);

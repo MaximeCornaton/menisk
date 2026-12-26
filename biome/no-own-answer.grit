@@ -40,7 +40,8 @@ or {
     $write <: or {
       `Bun.file`,
       r"(?:write|writev|writeFile|appendFile)(?:Sync)?",
-      JsStaticMemberExpression(object=`fs`, member=r"(?:write|writev|writeFile|appendFile)(?:Sync)?")
+      JsStaticMemberExpression(member=r"(?:write|writev|writeFile|appendFile)Sync"),
+      JsStaticMemberExpression(object=`fs`, member=r"(?:write|writev|writeFile|appendFile)")
     }
   }
 } as $place where {

@@ -47,7 +47,8 @@ const outcome = await (async () => {
 const { terminalStalled } = await import("./terminal/writer.ts");
 if (terminalStalled()) endWith(outcome.exit);
 
+// Before anything is said: a message may wait for its reader, and a signal then ends the program with this status.
+setExitStatus(outcome.exit);
 // A bug is said with its stack, as an uncaught error is, and ends with the one code of a crash.
 if ("bug" in outcome) await (await messages()).sayBug(outcome.bug);
 if ("said" in outcome) await (await messages()).say(outcome.said.message);
-setExitStatus(outcome.exit);

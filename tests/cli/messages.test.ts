@@ -3,6 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { until } from "../until.ts";
+import { LISTENS } from "./listens-mark.ts";
 import { MAIN, PIPE_HOLDS, sh, TestMachine, untilThere } from "./machine.ts";
 import { NOT_GUARDED, UNREAD } from "./unread-ceiling-mark.ts";
 
@@ -123,6 +124,32 @@ describe("a message that nobody takes", () => {
     expect(ended()).toBe(false);
     process.kill(pid, "SIGTERM");
     expect(await until(ended)).toBe(String(JOB_CODE));
+  });
+
+  test("ends a run that an error ended with the code of that error, when a signal comes", async () => {
+    // A key that cannot be read stops a command that hides a secret, before it takes a place.
+    writeFileSync(join(machine.home, ".menisk", "digest.key"), "short");
+    machine.start([
+      ...piped(WAITS_TO_READ, FILL),
+      ...[process.execPath, "--preload", LISTENS, MAIN, "run"],
+      ...["--", "echo", "--password=not-one-of-mine"],
+    ]);
+    const pid = await until(() => /listens (\d+)/.exec(machine.logged().join("\n"))?.[1]);
+    process.kill(Number(pid), "SIGTERM");
+    expect(await until(ended)).toBe(String(EXIT_CODES.forThePerson));
+  });
+
+  test("is read by one who comes back after the signal", async () => {
+    const child = machine.start([
+      ...piped(WAITS_TO_READ, FILL),
+      ...SAYS_ONE,
+      ...sh(`echo started >> $LOG; ${untilThere("$LOG.end")}`),
+    ]);
+    await until(() => machine.logged().includes("started"));
+    process.kill((await until(holder)).pid, "SIGTERM");
+    await until(() => !holder());
+    letRead();
+    expect((await machine.result(child)).output).toContain(NOT_GUARDED);
   });
 
   test.each([

@@ -281,7 +281,7 @@ describe("architecture", () => {
       why: "the pause between the tries of a yielding act, which waits for the queue",
       raw: true,
     },
-    "cli/run.ts": {
+    "cli/end-with.ts": {
       why: "the end of a process that a signal asked to end and that only a reader keeps: its job is over",
       raw: true,
     },
