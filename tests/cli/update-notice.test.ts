@@ -45,8 +45,8 @@ const asking = () => ({ MENISK_BASE_URL: `file://${release}`, MENISK_NO_UPDATE_C
 async function atTerminal(env: Record<string, string> = {}, ...args: string[]) {
   const child = machine.inTerminalWith({ ...asking(), ...env }, "status", ...args);
   const { output, code } = await machine.result(child);
-  // What a person reads, after the line of the terminal tool: the words, whatever colour they come in.
-  const [, ...lines] = Bun.stripANSI(output).split("\r\n");
+  // What a person reads, after the first line, which is of the terminal tool: the words, whatever colour they come in.
+  const [, ...lines] = Bun.stripANSI(output).replaceAll("\r\n", "\n").split("\n");
   return { output: lines.join("\n"), code };
 }
 
@@ -72,74 +72,77 @@ function questions(): number | undefined {
   return made ? machine.rows("select id from update_check").length : undefined;
 }
 
-describe.skipIf(!HAS_TERMINAL_TOOL)("the notice of menisk status, for a person at a terminal", () => {
-  test("one line, last, when a newer version is out", async () => {
-    const { output } = await atTerminal();
-    expect(output.trimEnd().split("\n").at(-1)).toBe(LINE(NEWER));
-  });
+describe.skipIf(!HAS_TERMINAL_TOOL)(
+  "the notice of menisk status, for a person at a terminal",
+  () => {
+    test("one line, last, when a newer version is out", async () => {
+      const { output } = await atTerminal();
+      expect(output.trimEnd().split("\n").at(-1)).toBe(LINE(NEWER));
+    });
 
-  test("nothing when the version is the latest or newer than it", async () => {
-    say(version);
-    expect((await atTerminal()).output).not.toContain("is out");
-    asked(CHECK_EVERY);
-    say("0.0.1");
-    expect((await atTerminal()).output).not.toContain("is out");
-  });
+    test("nothing when the version is the latest or newer than it", async () => {
+      say(version);
+      expect((await atTerminal()).output).not.toContain("is out");
+      asked(CHECK_EVERY);
+      say("0.0.1");
+      expect((await atTerminal()).output).not.toContain("is out");
+    });
 
-  test("it asks once a day: the second status tells what the first learned, and does not ask", async () => {
-    expect((await atTerminal()).output).toContain(LINE(NEWER));
-    say(LATER);
-    expect((await atTerminal()).output).toContain(LINE(NEWER));
-    asked(CHECK_EVERY - 60_000);
-    expect((await atTerminal()).output).toContain(LINE(NEWER));
-    asked(60_000);
-    expect((await atTerminal()).output).toContain(LINE(LATER));
-  });
+    test("it asks once a day: the second status tells what the first learned, and does not ask", async () => {
+      expect((await atTerminal()).output).toContain(LINE(NEWER));
+      say(LATER);
+      expect((await atTerminal()).output).toContain(LINE(NEWER));
+      asked(CHECK_EVERY - 60_000);
+      expect((await atTerminal()).output).toContain(LINE(NEWER));
+      asked(60_000);
+      expect((await atTerminal()).output).toContain(LINE(LATER));
+    });
 
-  test("a question that fails is silent, and is repeated the next day, not at the next status", async () => {
-    rmSync(join(release, "VERSION"));
-    expect((await atTerminal()).output).not.toContain("is out");
-    say(NEWER);
-    expect((await atTerminal()).output).not.toContain("is out");
-    asked(CHECK_EVERY);
-    expect((await atTerminal()).output).toContain(LINE(NEWER));
-  });
+    test("a question that fails is silent, and is repeated the next day, not at the next status", async () => {
+      rmSync(join(release, "VERSION"));
+      expect((await atTerminal()).output).not.toContain("is out");
+      say(NEWER);
+      expect((await atTerminal()).output).not.toContain("is out");
+      asked(CHECK_EVERY);
+      expect((await atTerminal()).output).toContain(LINE(NEWER));
+    });
 
-  test("an address that is http is no question, and no noise", async () => {
-    const { output } = await atTerminal({ MENISK_BASE_URL: "http://127.0.0.1:1/release" });
-    expect(output).not.toContain("is out");
-    expect(output).not.toMatch(/error|http/i);
-  });
+    test("an address that is http is no question, and no noise", async () => {
+      const { output } = await atTerminal({ MENISK_BASE_URL: "http://127.0.0.1:1/release" });
+      expect(output).not.toContain("is out");
+      expect(output).not.toMatch(/error|http/i);
+    });
 
-  test("with no queue there is no check: nothing is asked, so nothing is told, and no queue is made", async () => {
-    rmSync(join(machine.home, ".menisk"), { recursive: true });
-    // A newer version is out and the question would be answered: a line would say so if it were asked.
-    expect((await atTerminal()).output).not.toContain("is out");
-    expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
-  });
+    test("with no queue there is no check: nothing is asked, so nothing is told, and no queue is made", async () => {
+      rmSync(join(machine.home, ".menisk"), { recursive: true });
+      // A newer version is out and the question would be answered: a line would say so if it were asked.
+      expect((await atTerminal()).output).not.toContain("is out");
+      expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
+    });
 
-  test("a question that cannot be written, as on a full disk, never hides the queue", async () => {
-    const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
-    // The table is there and the question is due.
-    inAct(queue, () => queue.saveUpdateCheck(0, null));
-    queue.close();
-    const db = new Database(join(machine.home, ".menisk", "queue.db"));
-    db.run(
-      "create trigger refuse before insert on update_check begin select raise(rollback, 'database or disk is full'); end",
-    );
-    db.close();
-    const { output, code } = await atTerminal();
-    expect(code).toBe(0);
-    expect(output).toContain("Small jobs");
-    expect(output).not.toContain("is out");
-  });
+    test("a question that cannot be written, as on a full disk, never hides the queue", async () => {
+      const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+      // The table is there and the question is due.
+      inAct(queue, () => queue.saveUpdateCheck(0, null));
+      queue.close();
+      const db = new Database(join(machine.home, ".menisk", "queue.db"));
+      db.run(
+        "create trigger refuse before insert on update_check begin select raise(rollback, 'database or disk is full'); end",
+      );
+      db.close();
+      const { output, code } = await atTerminal();
+      expect(code).toBe(0);
+      expect(output).toContain("Small jobs");
+      expect(output).not.toContain("is out");
+    });
 
-  test("MENISK_NO_UPDATE_CHECK turns it off: no line, no question, nothing kept", async () => {
-    const { output } = await atTerminal({ MENISK_NO_UPDATE_CHECK: "1" });
-    expect(output).not.toContain("is out");
-    expect(questions()).toBeUndefined();
-  });
-});
+    test("MENISK_NO_UPDATE_CHECK turns it off: no line, no question, nothing kept", async () => {
+      const { output } = await atTerminal({ MENISK_NO_UPDATE_CHECK: "1" });
+      expect(output).not.toContain("is out");
+      expect(questions()).toBeUndefined();
+    });
+  },
+);
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("what an agent gets: it reads status through a pipe", () => {
   test("no line and no question, whatever is out", async () => {
