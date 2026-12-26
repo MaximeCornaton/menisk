@@ -5,9 +5,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { written } from "../site/build/written.ts";
-import { controlsOf } from "../site/kit/build/controls.ts";
+import { CONTROL, controlsOf } from "../site/kit/build/controls.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
-import { rulesOf } from "../site/kit/css.ts";
+import { rulesOf, selectorsOf } from "../site/kit/css.ts";
 import {
   followed,
   LONGEST_HIDDEN,
@@ -86,6 +86,9 @@ describe("the state of the script of a page", () => {
     first();
     settle[how]();
     expect(state()).toBe("settled");
+    // Its reader has been in the page since: the time does not take them back to the section of the address.
+    jest.advanceTimersByTime(LONGEST_HIDDEN);
+    expect([state(), reached]).toEqual(["settled", 0]);
   });
 
   // Stopped by the reader, or in a browser that runs no module: nothing says that the script will not come.
@@ -112,11 +115,14 @@ describe("the state of the script of a page", () => {
     expect(state()).toBe("ran");
   });
 
-  test("is never that it ran once it leaves", () => {
+  test.each<[ScriptState, () => void]>([
+    ["leaving", () => leave("../fr/")],
+    ["ran", ran],
+  ])("is never that it ran after %s", (last, act) => {
     first();
-    leave("../fr/");
-    expect(ran).toThrow("sends its reader away");
-    expect(state()).toBe("leaving");
+    act();
+    expect(ran).toThrow(`after "${last}"`);
+    expect(state()).toBe(last);
   });
 
   test("is that it leaves, until the other page is there", () => {
@@ -134,7 +140,9 @@ describe("the state of the script of a page", () => {
     const rules = rulesOf(base).filter(({ selector }) => selector.includes(SCRIPT_STATE));
     expect(rules.map(({ selector }) => selector.split(/,\s*/))).toEqual([
       read(["coming", "leaving"]),
-      read(["ran"], "not").flatMap((root) => [`${root} button`, `${root} .scripted`]),
+      read(["ran"], "not").flatMap((root) =>
+        [...selectorsOf(CONTROL), ".scripted"].map((control) => `${root} ${control}`),
+      ),
     ]);
   });
 
@@ -146,6 +154,8 @@ describe("the state of the script of a page", () => {
     expect(controlsOf(held, `${base}${site}`, "ran")).toEqual({ held: 2, shown: 2 });
     expect(controlsOf(held, "button { display: none; }")).toEqual({ held: 2, shown: 2 });
     expect(controlsOf(held, ".x button { display: none !important; }").shown).toBe(1);
+    const fields = "<html><input><select></select><textarea></textarea></html>";
+    expect(controlsOf(fields, base)).toEqual({ held: 3, shown: 0 });
   });
 });
 
@@ -171,11 +181,11 @@ describe("the words the build writes", () => {
     return written({ html, url: "https://example.org/x/", script: await scriptOf(shell) });
   }
   const DRAWS = 'at("#box").textContent = "said";';
-  /** Draws a box of the page, `scripted` or not, with a button in it. */
-  const offers = (classes: string) =>
+  /** Draws `held` in a box of the page, `scripted` or not. */
+  const offers = (classes: string, held = " <button></button>") =>
     `const box = document.createElement("div");
      box.className = "${classes}";
-     box.append(" ", document.createElement("button"));
+     box.innerHTML = ${JSON.stringify(held)};
      document.body.append(box);`;
 
   test("are the ones its own script draws, in the boxes marked for them", async () => {
@@ -183,8 +193,12 @@ describe("the words the build writes", () => {
     expect(page).toContain('<p id="box" data-written="">said</p><i id="bare"></i>');
   });
 
-  test("leave out a box of controls that says it is one", async () => {
-    expect(await drawnBy(`${DRAWS} ${offers("options scripted")} ran();`)).toContain(">said</p>");
+  test.each([
+    ["a box of controls that says it is one", offers("options scripted")],
+    ["what stands in such a box", offers("scripted", "<span><button></button></span>")],
+    ["a control beside a drawing", offers("options", "<svg></svg><button></button>")],
+  ])("leave out %s", async (_, code) => {
+    expect(await drawnBy(`${DRAWS} ${code} ran();`)).toContain(">said</p>");
   });
 
   test.each([
@@ -207,11 +221,18 @@ describe("the words the build writes", () => {
       "async",
     ],
     ["a script that runs a turn later", `${DRAWS} Promise.resolve().then(ran);`, "ran()"],
-    [
-      "a box of controls that is not said to be one",
-      `${DRAWS} ${offers("options")} ran();`,
+    ...[
+      " <button></button>",
+      "<!-- a note --><button></button>",
+      '<span aria-hidden="true"></span><button></button>',
+      "<input>",
+      "<select><option>one</option></select>",
+      "<textarea></textarea>",
+    ].map((held): [string, string, string] => [
+      `a box of controls that is not said to be one (${held})`,
+      `${DRAWS} ${offers("options", held)} ran();`,
       "options",
-    ],
+    ]),
     [
       "a size read before the page is laid out",
       `at("#box").getBoundingClientRect(); ran();`,

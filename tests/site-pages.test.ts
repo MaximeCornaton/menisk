@@ -21,10 +21,15 @@ Bun.plugin(shown);
 
 /** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
 let runs = 0;
-/** Opens a page at `address` as the browser does: its path is not written out, a page is run and nothing is taken from
-    it. Returns what it listens to. */
-async function open(name: string, address: string): Promise<(typeof listeners)[number][]> {
+/** Opens a page at `address` as the browser does, its script in `state`: its path is not written out, a page is run and
+    nothing is taken from it. Returns what it listens to. */
+async function open(
+  name: string,
+  address: string,
+  state: ScriptState = "coming",
+): Promise<(typeof listeners)[number][]> {
   page.address = new URL(address, page.address).href;
+  page.document.documentElement.setAttribute(SCRIPT_STATE, state);
   const from = listeners.length;
   runs += 1;
   await import(`${join(import.meta.dir, "..", "site", name)}?run=${runs}`);
@@ -182,11 +187,9 @@ describe("the docs", () => {
   ])("open %s", async (_, state, hash, ids) => {
     page.document.body.dataset.page = "usage";
     page.document.getElementById = (id) => (id === "100%" ? null : elementOf(id));
-    const root = page.document.documentElement;
-    root.setAttribute(SCRIPT_STATE, state);
-    await open("docs.ts", `/menisk/docs/${hash}`);
+    await open("docs.ts", `/menisk/docs/${hash}`, state);
     expect(reached).toEqual(ids.map(elementOf));
-    expect(root.getAttribute(SCRIPT_STATE)).toBe("ran");
+    expect(page.document.documentElement.getAttribute(SCRIPT_STATE)).toBe("ran");
   });
 
   test("lead their brand to the home page of the language of their address", async () => {

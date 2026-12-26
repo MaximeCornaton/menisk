@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
-import { arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
-import { comingTogether, WAYS } from "../site/kit/coming.ts";
+import { appear, arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
+import { comeUp, comingTogether, WAYS } from "../site/kit/coming.ts";
 import { frameLoop, writeText } from "../site/kit/dom.ts";
 import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
 import { PLACE } from "../site/kit/motion.ts";
@@ -132,6 +132,17 @@ describe("an arrival", () => {
     ]);
   });
 
+  test("of what is new in a page already drawn moves, even if its script was late, unless less is asked for", async () => {
+    state = "settled";
+    const { part, seen } = partOf(() => Promise.resolve());
+    appear(part, rendering().life);
+    await settled();
+    expect([seen.plays, seen.ends]).toEqual([1, 1]);
+    wish.turn(true);
+    appear(part, rendering().life);
+    expect([seen.plays, seen.ends]).toEqual([1, 2]);
+  });
+
   test("a mistake in a motion is not hidden, and the part still ends", async () => {
     const mistake = new Error("a mistake");
     const heard: unknown[] = [];
@@ -211,6 +222,16 @@ describe("what comes in on the screen", () => {
     expect(placeOf("right")).toEqual(["var(--from-side) 0"]);
     expect(placeOf("above")).toEqual(["0 calc(-1 * var(--from-above))"]);
     expect(placeOf("below")).toEqual(["0 var(--from-below)"]);
+    expect(placeOf("near")).toEqual(["0 calc(-1 * var(--from-near))"]);
+  });
+
+  test("comes at once when it is new in a page already drawn, and nothing new starts nothing", async () => {
+    const { part, ways, acts } = moved();
+    const life = new AbortController().signal;
+    comeUp(life, [part], "open");
+    comeUp(life, [], "open");
+    await settled();
+    expect([ways, acts]).toEqual([[WAYS.open], []]);
   });
 
   test("waits where it comes from until it is seen, then plays", async () => {

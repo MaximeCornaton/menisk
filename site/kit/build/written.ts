@@ -5,8 +5,10 @@
 // file does not hold is refused; what it draws later (a promise, a timer, a frame, which may measure) is not seen here.
 // Each page is written in a process of its own: the modules of a page keep what they made of the browser they were
 // loaded in, so no two pages share one.
+
 import { ran, SCRIPT_STATE, SCRIPT_TAG, type ScriptState } from "../script.ts";
 import { draw as drawSvg } from "../svg.ts";
+import { CONTROL } from "./controls.ts";
 
 /** The reader the pages are drawn for: one who asks for calm, so that nothing moves and everything stands as it ends,
     whose browser says nothing of itself nor of its language, and who loads nothing. */
@@ -167,21 +169,22 @@ function filled(html: string, box: Element): string {
   return page;
 }
 
-/** Refuses a box of controls alone that is not said to be one: its controls not shown, it would stand empty. The boxes
-    are read as drawn, since the file may hold them before their controls are in them. */
+/** Refuses a box of controls alone that is not said to be one, nor stands in one: its controls not shown, it would stand
+    empty. The boxes are read as drawn, since the file may hold them before their controls are in them. */
 function requireMarked(): void {
-  for (const { parentElement: box } of document.querySelectorAll("button")) {
-    const alone = [...(box?.childNodes ?? [])].every(
-      ({ nodeName, textContent }) =>
-        nodeName === "BUTTON" || (nodeName === "#text" && !textContent?.trim()),
-    );
-    if (alone && !box?.matches(CONTROLS))
-      throw new Error(`${box?.outerHTML} holds only controls and is not ${CONTROLS}`);
+  for (const control of document.querySelectorAll(CONTROL)) {
+    if (control.closest(CONTROLS)) continue;
+    const rest = document.importNode(control.parentElement ?? control, true);
+    for (const one of rest.querySelectorAll(CONTROL)) one.remove();
+    if (!rest.textContent?.trim() && !rest.querySelector("svg, img"))
+      throw new Error(
+        `${control.parentElement?.outerHTML} holds only controls and is not ${CONTROLS}`,
+      );
   }
 }
 
 /** What says nothing to a reader without a script: the drawings hidden from readers, and the controls, not shown then. */
-const UNSAID = '[aria-hidden="true"], button, script';
+const UNSAID = `[aria-hidden="true"], ${CONTROL}, script`;
 
 /** The words a page says: its title, then each text of its body. */
 function wordsOf(page: Document): string[] {

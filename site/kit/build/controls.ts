@@ -2,12 +2,15 @@
 import { rulesOf } from "../css.ts";
 import { SCRIPT_STATE, type ScriptState } from "../script.ts";
 
+/** What a control is: it answers nobody before the script of its page ran. base.css hides the same ones. */
+export const CONTROL = "button, input, select, textarea";
+
 /** What hides an element whatever else lays it out. */
 const HIDES = /^display:\s*none\s*!important$/;
 const HIDDEN = "data-hidden";
 
 /**
- * How many buttons `html` holds, and how many of them no rule of `css` hides for good, on a page that says `state` of
+ * How many controls `html` holds, and how many of them no rule of `css` hides for good, on a page that says `state` of
  * its script or, without one, says nothing.
  */
 export function controlsOf(
@@ -26,10 +29,10 @@ export function controlsOf(
     if (within.length === 0 && declarations.some((one) => HIDES.test(one)))
       reader.on(selector, { element: (one) => void one.setAttribute(HIDDEN, "") });
   reader
-    .on("button", {
-      element(button) {
+    .on(CONTROL, {
+      element(control) {
         count.held++;
-        if (!button.hasAttribute(HIDDEN)) count.shown++;
+        if (!control.hasAttribute(HIDDEN)) count.shown++;
       },
     })
     .transform(page);

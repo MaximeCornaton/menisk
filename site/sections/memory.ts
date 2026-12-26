@@ -1,7 +1,7 @@
 import type { Hardware } from "../../src/domain/machine.ts";
 import { hueOf } from "../draw/cube.ts";
 import { arrive } from "../kit/arrival.ts";
-import { comeIn } from "../kit/coming.ts";
+import { comeIn, comeUp } from "../kit/coming.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
@@ -62,18 +62,25 @@ export function showMemory(words: Words, rendering: Rendering): void {
   arrive(balance.arrival, rendering, true);
   let live: (elapsed: number) => void = () => {};
   const labels = MACHINES.map(({ memory }) => words.gigabytes(memory));
-  const putToWork = (index: number) => {
+  const putToWork = (index: number, opens: boolean) => {
     chosen = index;
     const hardware = MACHINES[index];
-    if (hardware) live = run(hardware, words, machine);
+    if (hardware) live = run(hardware, words, machine, rendering.life, opens);
   };
-  offer(picker, labels, chosen, putToWork);
-  putToWork(chosen);
+  offer(picker, labels, chosen, (index) => putToWork(index, true));
+  putToWork(chosen, false);
   whileSeen(machine, (elapsed) => live(elapsed), rendering.life);
 }
 
-/** Puts one machine at work. Returns what lets its time pass. */
-function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: number) => void {
+/** Puts one machine at work: its first commands open in its bar if it `opens`, or are drawn with the page. Returns what
+    lets its time pass. */
+function run(
+  hardware: Hardware,
+  words: Words,
+  box: HTMLElement,
+  life: AbortSignal,
+  opens: boolean,
+): (elapsed: number) => void {
   const { memory: text, gigabytes } = words;
   const simulation = simulate(hardware, WORK, 1);
   const { large, small } = simulation.capacity;
@@ -94,37 +101,39 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
   box.replaceChildren(now, bar, shares);
 
   const parts = new Map<number, HTMLElement>();
-  const paint = () => {
+  const paint = (opens: boolean) => {
     const jobsThat = (state: string) =>
       simulation.agents.filter((agent) => agent.state === state).map(({ job }) => job);
     const running = jobsThat("running").sort((a, b) => a.id - b.id);
     const waiting = jobsThat("waiting").length;
-    fill(jobs, parts, running, large.memory);
+    const started = fill(jobs, parts, running, large.memory);
+    if (opens) comeUp(life, started, "open");
     const said = `${text.run(running.length)}, ${text.wait(waiting)}.`;
     writeText(now, said);
   };
-  paint();
+  paint(opens);
   return (elapsed) => {
     advanceByFrame(simulation, elapsed, SPEED);
-    paint();
+    paint(true);
   };
 }
 
-/** Each command that runs takes its part of the bar: it opens when it starts and closes when it ends. */
+/** Each command that runs takes its part of the bar, which closes when it ends. Returns the parts of those that start. */
 function fill(
   box: HTMLElement,
   parts: Map<number, HTMLElement>,
   running: Job[],
   memory: number,
-): void {
-  for (const { id, command, cost } of running) {
-    if (parts.has(id)) continue;
+): HTMLElement[] {
+  const started = running.filter(({ id }) => !parts.has(id));
+  const opened = started.map(({ id, command, cost }) => {
     const part = make("i", make("span", command));
     part.style.setProperty("--part", `${(cost / memory) * 100}%`);
     part.style.background = hueOf(command);
     parts.set(id, part);
     box.append(part);
-  }
+    return part;
+  });
   const still = new Set(running.map(({ id }) => id));
   for (const [id, part] of parts) {
     if (still.has(id)) continue;
@@ -138,6 +147,7 @@ function fill(
     part.addEventListener("transitionend", gone);
     part.addEventListener("transitioncancel", gone);
   }
+  return opened;
 }
 
 function share(amount: string, what: string): HTMLElement {

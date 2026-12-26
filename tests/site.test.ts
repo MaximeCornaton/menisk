@@ -13,6 +13,7 @@ import { paperOf } from "../site/kit/head.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
 import { homeSaidBy } from "../site/kit/names.ts";
+import { SCRIPT_STATE } from "../site/kit/script.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -199,6 +200,19 @@ describe("site", () => {
         }),
       );
     expect(moving).toEqual([]);
+  });
+
+  // What comes in on a page is decided in site/kit/arrival.ts: an animation that a stylesheet starts plays again under a
+  // reader who has the page already, whenever its script draws it.
+  test("a stylesheet starts no animation but those of a change of page", () => {
+    const started = rulesOf(RULES).filter(({ declarations }) =>
+      declarations.some((one) => /^animation(-name)?:/.test(one)),
+    );
+    expect(started.length).toBeGreaterThan(0);
+    const strays = started
+      .flatMap(({ selector }) => selectorsOf(selector))
+      .filter((one) => !one.includes(OF_A_CHANGE_OF_PAGE));
+    expect(strays).toEqual([]);
   });
 
   // The languages are named once, in the list of site/text/words.ts: no other code writes a code of one, or a pattern
@@ -736,6 +750,11 @@ describe("site metadata", () => {
     const html = readFileSync(join(DIST, page.file), "utf8");
     const script = await scriptOf(join(ROOT, "site", page.shell));
     expect(await written({ html, url: page.url, script })).toBe(html);
+  });
+
+  test.each(PUBLISHED)("$file follows its script from its first line, once", ({ file }) => {
+    const html = readFileSync(join(DIST, file), "utf8");
+    expect(html.split(`setAttribute('${SCRIPT_STATE}','coming')`)).toHaveLength(2);
   });
 
   test("no control is shown until the script of its page ran", () => {

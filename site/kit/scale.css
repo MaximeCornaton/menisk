@@ -129,6 +129,7 @@
   --from-below: 56px;
   --from-side: 110px;
   --from-above: 130px;
+  --from-near: 14px;
   --comes-in-above: 20%;
   /* A number that turns in its window (reel.ts): a spin that slows down and lands, then each next value one beat
      after the one before */

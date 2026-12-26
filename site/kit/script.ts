@@ -40,7 +40,7 @@ export function followed(html: string): string {
   const set = (state: ScriptState) => `${root}.setAttribute('${SCRIPT_STATE}','${state}')`;
   // Shown at the section of its address, which a browser reaches only once the script has come.
   const inTheEnd = [
-    `if(${read}==='${RAN}')return`,
+    `if(!['${COMING}','${LEAVING}'].includes(${read}))return`,
     set(SETTLED),
     "document.querySelector('script[blocking]')?.removeAttribute('blocking')",
     "document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:'instant'})",
@@ -62,9 +62,12 @@ const say = (next: ScriptState): void => document.documentElement.setAttribute(S
     there: nothing comes in again, and the script does not move the reader. */
 export const isLate = (): boolean => state() === SETTLED;
 
-/** The last act of the script of a page: everything is drawn, and the page may be shown. */
+/** The last act of the script of a page: everything is drawn, and the page may be shown. Said once, and never by a
+    script that sends the reader away. */
 export function ran(): void {
-  if (state() === LEAVING) throw new Error("a page that sends its reader away is not drawn");
+  const before = state();
+  if (before === RAN || before === LEAVING)
+    throw new Error(`a script does not say "${RAN}" after "${before}"`);
   say(RAN);
 }
 
