@@ -27,7 +27,8 @@ export function rulesOf(
   return rules;
 }
 
-/** The selectors of a list: a comma parts them where no parenthesis is open. */
+/** The selectors of a list: a comma parts them where no parenthesis is open. It reads no quoted string and no escape:
+    a comma or a parenthesis in one is taken for its own. */
 export function selectorsOf(list: string): string[] {
   const parts: string[] = [];
   let part = "";

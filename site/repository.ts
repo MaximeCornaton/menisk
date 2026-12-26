@@ -1,6 +1,11 @@
 import { SOURCE } from "../src/domain/project.ts";
 
 export { BRANCH, SOURCE } from "../src/domain/project.ts";
+/** Who made Menisk and its site: said by the footer, the legal page and what a crawler reads. */
+export const AUTHOR = {
+  name: "Maxime Cornaton",
+  url: "https://maximecornaton.github.io/",
+} as const;
 /** Where the site is served: every absolute address of a page, an image or the sitemap starts here. */
 export const SITE = "https://maximecornaton.github.io/menisk/";
 /** The program that installs Menisk, in the latest release. */

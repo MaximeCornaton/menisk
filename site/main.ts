@@ -1,5 +1,6 @@
 import { showHeader } from "./kit/header.ts";
 import { newRendering } from "./kit/lifetime.ts";
+import { ran } from "./kit/script.ts";
 import { carry } from "./kit/transition.ts";
 import { first, onReturn } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
@@ -18,7 +19,7 @@ function speak(language: Language): void {
   const words = wordsIn(language);
   document.documentElement.lang = language;
   document.title = words.meta.title;
-  showHeader(words.nav);
+  showHeader(words.nav, words.menu);
   for (const show of [showHero, showHow, showMemory, showHood, showInstall]) show(words, rendering);
   showFooter(words, footerNote(words), speak);
 }
@@ -28,3 +29,4 @@ drawSurface();
 carry("scene");
 speak(first());
 onReturn(speak);
+ran();

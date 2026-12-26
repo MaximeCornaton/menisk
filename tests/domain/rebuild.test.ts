@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import type { Call } from "../../src/domain/call.ts";
+import table from "../../src/domain/prices.json";
 import { rebuildsOf } from "../../src/domain/rebuild.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import { call } from "./calls.ts";
@@ -19,8 +21,10 @@ describe("rebuildsOf", () => {
     const late = call({ id: "late", at: 6 * MINUTE, tokens: { cacheWrite5m: 100_500 } });
     const rebuild = rebuildsOf([first, late]).get("late");
     expect(rebuild).toMatchObject({ cause: "expired", tokens: 100_000, idleMs: 6 * MINUTE });
-    // 100k tokens written at $5 instead of read at $0.20 per million.
-    expect(rebuild?.cost).toBeCloseTo(0.48);
+    // The 100k tokens at the price of a write instead of the price of a read.
+    const { input, cacheRead } = table.models["claude-opus-5-5"];
+    const above = input * table.factors.cacheWrite5m - cacheRead;
+    expect(rebuild?.cost).toBeCloseTo((100_000 * above) / 1_000_000);
   });
 
   test("a one hour cache survives a ten minute wait and not a longer one than an hour", () => {
@@ -32,6 +36,20 @@ describe("rebuildsOf", () => {
       ]).get("next")?.cause;
     expect(after(10)).toBe("changed");
     expect(after(61)).toBe("expired");
+  });
+
+  test.each<[string, Partial<Call>]>([
+    ["another model", { model: "claude-sonnet-5-5" }],
+    ["fast mode", { fast: true }],
+  ])("%s has a cache of its own: a pause before it is not the cause", (_, other) => {
+    const late = (over: Partial<Call>) =>
+      call({ id: "late", at: 6 * MINUTE, ...over, tokens: { cacheWrite5m: 100_000 } });
+    const causeAfter = (before: Call, after: Call) =>
+      rebuildsOf([before, after]).get("late")?.cause;
+    const otherFirst = call({ id: "first", ...other, tokens: { cacheWrite5m: 100_000 } });
+    expect(causeAfter(first, late(other))).toBe("changed");
+    expect(causeAfter(otherFirst, late({}))).toBe("changed");
+    expect(causeAfter(otherFirst, late(other))).toBe("expired");
   });
 
   test("a call that writes nothing keeps the life of the cache it refreshed", () => {

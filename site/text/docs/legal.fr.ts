@@ -1,5 +1,5 @@
 import { FONT_LICENCES } from "../../kit/fonts.ts";
-import { SITE } from "../../repository.ts";
+import { AUTHOR, SITE } from "../../repository.ts";
 import type { Doc } from "./types.ts";
 
 export const legal: Doc = {
@@ -17,7 +17,7 @@ export const legal: Doc = {
           items: [
             {
               term: "Éditeur",
-              text: "Les mainteneurs de Menisk : un projet libre et gratuit, publié sans but commercial. L’éditeur est une personne qui agit à titre non professionnel et ne donne pas son nom ici.",
+              text: `${AUTHOR.name}, une personne agissant à titre non professionnel. Menisk est un projet libre et gratuit, publié sans but commercial.`,
             },
             {
               term: "Contact",

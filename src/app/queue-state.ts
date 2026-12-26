@@ -2,7 +2,7 @@ import type { QueueReads, StoredJob, StoredRunningJob } from "../adapters/queue-
 import type { Stamp } from "../domain/awake.ts";
 import { type Asked, basisOf, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
-import { type Lane, laneOf, type WaitingJob } from "../domain/queue.ts";
+import { dateSessions, type Lane, laneOf, type Served, type WaitingJob } from "../domain/queue.ts";
 import { type Refusals, refusalId, refusedFor } from "../domain/refusal.ts";
 import { isWrapped } from "../domain/task.ts";
 
@@ -15,6 +15,8 @@ export interface QueueJobs {
 
 /** The jobs, with what a poll may write of them. */
 export interface QueueState extends QueueJobs {
+  /** The dates of the sessions that wait which are not written yet. */
+  due: Served[];
   /** What is written down of the refusals, as read for `refusedFor`. */
   refusals: Refusals;
 }
@@ -53,34 +55,18 @@ function weightOf(store: StateReads, job: StoredJob): number {
   return weigh(pastOfOlder(store, job.task), job, { given: null, ofWrapper: false });
 }
 
-/** When each lane last served each session, each read once, however many of its jobs wait. */
-function servedOf(store: StateReads): (lane: Lane, session: number) => number | null {
-  const read = new Map<string, number | null>();
-  return (lane, session) => {
-    const key = `${lane} ${session}`;
-    const at = read.has(key) ? (read.get(key) ?? null) : store.servedAt(lane, session);
-    read.set(key, at);
-    return at;
-  };
-}
-
 /** The state of the queue at `now`. */
 export function queueState(store: StateReads, capacity: Capacity, now: Stamp): QueueState {
-  const servedAt = servedOf(store);
   const refusals: Refusals = new Map(store.refusals().map((one) => [refusalId(one), one]));
+  const weighed = store.waiting().map((job) => {
+    const cost = weightOf(store, job);
+    const lane = laneOf(cost, capacity);
+    const { session, commandId } = job;
+    const refusal = refusals.get(refusalId({ lane, session, commandId }));
+    return { ...job, cost, lane, refusedFor: refusedFor(refusal, now) };
+  });
   return {
-    waiting: store.waiting().map((job) => {
-      const cost = weightOf(store, job);
-      const lane = laneOf(cost, capacity);
-      const { session, commandId } = job;
-      return {
-        ...job,
-        cost,
-        lane,
-        servedAt: servedAt(lane, session),
-        refusedFor: refusedFor(refusals.get(refusalId({ lane, session, commandId })), now),
-      };
-    }),
+    ...dateSessions(weighed, ({ lane, session }) => store.servedAt(lane, session), now.wall),
     running: store.running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),
     refusals,
   };

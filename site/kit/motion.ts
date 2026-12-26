@@ -8,13 +8,14 @@
 export const TIMES = [
   "--stagger",
   "--rise-time",
+  "--settle-time",
   "--spin-time",
   "--roll-time",
   "--roll-beat",
   "--type-time",
   "--print-beat",
 ] as const;
-export const EASES = ["--rise-ease", "--spin-ease"] as const;
+export const EASES = ["--rise-ease", "--ease-soft", "--spin-ease"] as const;
 /** The distances of the theme that code reads as values. Keyframes do not: they name the token, `var(--...)`. */
 export const DISTANCES = ["--comes-in-above"] as const;
 export type Time = (typeof TIMES)[number];

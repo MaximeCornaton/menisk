@@ -67,8 +67,9 @@ A command goes through six steps. The rest of this section is the detail of each
   a refusal writes it before it starts its own job, so no job passes one that is not written.
 - The bound, for each refused job that is the first of its lane before a job: ten minutes, then the time what runs
   takes to leave. The ten minutes are not given back while the same command line comes back within ten minutes.
-  The place in the order is not kept: a job cancelled more often than its lane takes to empty may never start, as
-  in v0.8.0, and neither may one whose command line changes each time.
+  The row is not kept, and the lane is open again while the job is away: a job cancelled more often than its lane
+  takes to empty may never start, as in v0.8.0, and neither may one whose command line changes each time. The turn
+  of its session is kept (below).
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
@@ -86,13 +87,23 @@ A command goes through six steps. The rest of this section is the detail of each
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
-- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
-  is one process of a coding agent, or the parent of `menisk run` when there is none: what it starts shares its turns. One never served counts as served when its job
-  arrived, so new sessions do not pass before an old one for ever. A job that starts before an older one of its
-  session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
-  the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
-  catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
-  are the exception, they pass as long as they come.
+- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one
+  process of a coding agent, or the parent of `menisk run` when there is none: what it starts shares its turns. One
+  never served counts as served when its first job there arrived, so new sessions do not pass before an old one for
+  ever. That date, the last service or else the first arrival, has one home, `dateSessions`: `queueState` gives it to
+  every waiting job as it reads the queue, so a decision and a screen order by the same dates, and carries those not
+  written yet for the poll to write. So it is written as soon as a job of the session waits: a job that is cancelled
+  loses its row, and without it a session not yet served would arrive anew each time, behind every other. It then
+  stays as the date of a served session does: a session back after a long time goes once before those served since.
+  Every date is before now. One that is not is of this very millisecond, or was written before the calendar was set
+  back, and all that came since would pass before it for as long: such dates come back just before now, in their own
+  order, every waiting session in the same act, and a turn taken in that act is after them. That order is what keeps a
+  session just served from going again before one that waited already (`tests/app/turns.test.ts` looks for such a turn
+  on a calendar that steps). An older menisk reads these dates as any other. A job that starts before an older one of
+  its session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its
+  place. When one place is left for both lanes, the priority job has it, then the oldest. `tests/domain/queue.test.ts`
+  simulates a machine that never catches up, at each level of pressure: every job starts after a bounded number of
+  turns. Priority jobs are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the remembered runs of the same command, word by word, in the
   same folder of the same repository (its worktrees share their history): the last 10, and the last 3 that showed the
   need, however old. A run that shows nothing (failed, or not told in full) so never pushes out what trust rests on,
@@ -780,19 +791,38 @@ to put before a heavy command, `menisk run --` by default.
 
 ## Tokens
 
-- One unit: dollars at API prices (`src/domain/prices.ts`), so models can be compared. On a subscription
-  it measures consumption, not a bill. A model without a known price is counted apart, never as free.
-  The 1.1x price of US-only inference is not applied.
+- One unit: dollars at API prices, so models can be compared. On a subscription it measures consumption,
+  not a bill. The 1.1x price of US-only inference is not applied.
+- The prices are data, `src/domain/prices.json`, built into the program, which asks the network for none.
+  One pure rule, `pricing` in `src/domain/prices.ts`, says what a call costs, in one typed answer: `known`;
+  `estimated`, a model the table does not hold taking the price of the newest one of its family, every amount
+  that holds it marked `~`; or `unknown`, a model of no known family, counted apart and named, never as free.
+  The shares of the split are not marked: they are no amounts, and the total they are shares of is marked above.
+- The data keeps itself right. `scripts/prices.ts` compares it with the official pricing page, whose address it
+  holds, and `--write` rewrites it. It ends with 0 when equal, 1 when different and 2 when the page cannot be read
+  or has changed shape: never a silent "equal". A model the page no longer lists keeps its price, for the
+  transcripts that hold its calls. Once a day `.github/workflows/prices.yml` runs it, and
+  `scripts/prices-pull-request.sh` proposes what changed on one branch: each commit holds the files of `main` and
+  the prices of the page, so the branch is never forced and never in conflict, and a commit added to it by hand is
+  written over by the next one. A page that goes back empties an open proposal, which keeps its title: the commit
+  that takes it back says so. A proposal closed without merging is not made again as long as its branch is kept,
+  unless the page or the table of `main` changes. GitHub refuses a workflow's push that changes a workflow file: if
+  it refuses this one because `main` changed a workflow, deleting `prices-page` is the way out, and the next run
+  makes the branch anew. Nothing merges it. Its checks wait for a person to approve them
+  (**Approve workflows to run**), and to read their result before merging. GitHub lets a workflow open a pull
+  request only where the repository settings allow it, and pauses a schedule after 60 days without activity in the
+  repository.
 - Transcripts stay the source of truth. `~/.menisk/usage.db` is an index of counts and titles, built by
   reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.
-- A rebuild is context the cache already held and that is paid again at the write price, 25 to 40 times
-  the read price on the current Opus and Sonnet. A subagent's cache lives 5 minutes, a main session's
-  one hour, so an agent that waits longer than its cache pays its whole context again.
+- A rebuild is context the cache already held and that is paid again at the write price, many times
+  the read price. A subagent's cache lives 5 minutes, a main session's one hour, so an agent that waits longer
+  than its cache pays its whole context again. Each model has a cache of its own, and one for each speed: what is
+  paid again after another model or fast mode is told as a changed context, however long the pause before it.
 - Settings of Claude Code answer most of it, so Menisk adds no mechanism of its own. They are in the definition
   of each type of agent, in your own agent files, because the best values depend on the agent and on the workspace:
   - `autoCompactWindow: 250000`. Each call reads the whole context again, and without a ceiling an agent
     grew to a million tokens: 62% of what subagents cost came from calls above 200k.
-  - `experimental.cacheTtl: 1h`. Writing the cache then costs 2x the input price instead of 1.25x, which pays
+  - `experimental.cacheTtl: 1h`. Writing the cache then costs more than for 5 minutes, which pays
     only for agents that wait between 5 minutes and an hour. Agents that build do, reviewers do not.
   - `disallowedTools` with the MCP servers an agent does not use: the names of their tools leave its context.
     1,300 names weighed 9,400 tokens on every call.
@@ -880,12 +910,43 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   shell: a shell marks where it goes and `framing` (`site/kit/frame.ts`), a plugin of Bun, writes it as the shell is
   bundled, so a page holds it before any script runs. A shell that marks a place twice is refused. `site/build/frame.ts`
   gives it Menisk's brand; the build and the server of the site load it from there (`bunfig.toml`).
+- The words of a page are in its HTML, for whoever reads it without running it: a crawler, a link preview, a reader
+  with no script. No word is written twice for that: the build runs the very script of each page, the one its shell
+  names, in a browser in memory that the site hands to the kit (`site/kit/build/written.ts`; `site/build/written.ts`
+  gives happy-dom, a tool of the build that the program never imports), one process for each page, since the modules of
+  a page keep what they made of the browser they were loaded in, and copies into the file the boxes that the shell or
+  the frame marks `data-written`. A box is copied whole, its drawings with it, so that the page without script is laid
+  out as the page with it. The reader it is drawn for asks for calm and says nothing of itself, so everything stands as
+  it ends and the page speaks of "a computer"; the script then draws it for the real one. The build stops when the
+  script has drawn, by its end, a word that the file does not hold, when its end must be waited for, when it
+  finds another language than the head was written in, and when it reads a size or a place: that browser lays nothing
+  out, so a drawing measures only once the page is on a screen. For the same reason it plays no frame, and a word drawn
+  after the script has ended (a promise, a timer, a frame) is not seen by the build. The tests hold that each page says
+  its headings once, and that writing a written page again changes nothing.
+- What has become of the script of a page is one state, said on `<html>` (`data-script`, `site/kit/script.ts`), and two
+  rules of `base.css` read it. No state: no script runs, and the words written are the page. `coming`, said by a line in
+  the head: the page is not shown, so nobody sees it move, change its language or its light, and nothing on the screen
+  is taken away to come in again. `ran`, the last act of every script, said once: the page is shown, with its controls.
+  `leaving`: the script sends the reader to another page, and this one is not shown on the way. `settled`: the words are
+  shown as written, without the controls. It is said when the script loads or fails to and has not said that it ran, and
+  in any case `LONGEST_HIDDEN` (3 s) after the first line if the page is still hidden, since a script that the reader
+  stopped, or that a browser does not run, says nothing at all; the page is then shown at the section of its address.
+  That is as long as browsers hide a text whose font is not there. A late script still ends `ran`: it draws the page
+  where the reader is, in the language and the light they chose, with its controls and its drawings, but nothing that is
+  drawn with the page comes in again (`arrive`), and the script does not move them. Chrome does, once: when a script
+  that waits for the end of the page (a module, as ours are, or a `defer` one) comes after the page is shown, it goes to
+  the section of the address once that script has run, even if the reader has scrolled since. It does so of any page,
+  and not for a slow image nor for an `async` script. Every script also holds back the first paint
+  (`blocking="render"`), for as long, so the page before stays on the screen; a browser that ignores it shows an empty
+  page until then. A control is a button or a field (`CONTROL`, `site/kit/build/controls.ts`). A box that holds only
+  controls has the class `scripted`, and the build refuses one that has not: with no script it would stand empty. A test
+  reads every page with the published stylesheet and counts the controls shown before the script ran.
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
   every link read them there. A page written in one language has no language folder and no switch, and asking for a
-  page in a language it is not written in throws. An HTML file knows where it stands, so what the build writes of a way
-  to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`) is whole from the folder of
-  the site, which it reads in the base of the document, so that it still holds once the address has taken another language. A site is
+  page in a language it is not written in throws. An HTML file knows where it stands, so what `pageIn` writes of a way
+  to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`), in the HTML it writes too,
+  is whole from the folder of the site, which it reads in the base of the document, so that it still holds once the address has taken another language. A site is
   therefore not published in a folder named as one of its pages or languages: the build refuses it.
 - What answers the pointer stands in `@media (hover: hover)`, so that nothing stays lit after a touch (`stuckHovers`,
   `site/kit/css.ts`). A link that the pointer and the keyboard light alike says each look once, through `var(--aimed)`
@@ -913,15 +974,20 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - Motion has one home per act. A drawing of the page is a rendering (`site/kit/lifetime.ts`): a language change starts a
   new one and ends the previous one, and every frame loop, observer, listener and arrival it started ends with it,
   through `onEnd`, which also acts when the life has already ended. Every part that comes in goes through `arrive`
-  (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
-  accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. What stands below the first
+  (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds, the reader
+  accepts movement and does not read the page already (its script was late); otherwise, and whenever its motion stops,
+  it is shown as it ends, once. What is new in a page already drawn, a command that starts in a picture or in the bar of
+  the memory, comes in through `appear` of the same file (`land` and `widen`), whichever the rendering: the parts of a
+  picture land one after the other, those of the bar widen all at once, with the `--settle` they close with, since a
+  width that says a quantity never goes past it. What is drawn with the page comes in with what holds it, and only so. A
+  stylesheet starts no animation but those of a change of page (`tests/site.test.ts`). What stands below the first
   screen goes there through `comeIn` (`site/kit/coming.ts`): the parts of a group come in one after the other once the
-  group is seen, each its own way (from a side, above or below), to where the stylesheet puts it. An arrival ends by time,
-  never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
-  starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values, which its keyframes
-  name as `var(...)`. Biome reads three rules
-  (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
-  `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
+  group is seen, each its own way (from a side, above or below), to where the stylesheet puts it. An arrival ends by
+  time, never by frames drawn, so a part off the screen still comes to its end. `animate` in `site/kit/arrival.ts` is the
+  only call that starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values,
+  which its keyframes name as `var(...)`. Biome reads three rules (`biome/no-animate-call.grit`,
+  `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
+  `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside it; no string or template
   of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
   no font size set by code (the key `font-size`, `fontSize` or `font`, `setAttribute`, `setProperty`, `style.fontSize = ...`). What the second
   one guards: site code names no measure, CSS is the home of measures, and a value that is a token is
@@ -964,7 +1030,7 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   only, and the site is served in a folder.
   Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
   them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
-  Menisk's and its structured data. A kind of page says the languages it is written in: with one, it has no folder of a
+  Menisk's, its author (`site/repository.ts`, said by the footer and the legal page too) and its structured data. A kind of page says the languages it is written in: with one, it has no folder of a
   language and names no alternate. The words are in `site/text`, the address of the site in `site/repository.ts`, the
   card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
   theme (`paperOf`), where a `var()` is followed; what is not such a pair is refused.
@@ -981,5 +1047,5 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   `tests/samples.test.ts` lists every sample of `docs/usage.md` and of the usage page of the site (each `$ ` line
   of a code block, each block without one, each command of a list): what a command prints is held to what the
   program draws, a command to type has nothing below it and, if it is one of `menisk`, is one the program has, and
-  the example of `rules.json` is read by the program. The permission rules of the agents are listed and not read, and code in
-  running text, tables and labels is not held by it.
+  the example of `rules.json` is read by the program. It lists the permission rules of the agents, which
+  `tests/docs.test.ts` holds; code in running text, tables and labels is not held by it.

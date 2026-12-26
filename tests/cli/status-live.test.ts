@@ -6,10 +6,11 @@ import { EVERY, PATIENCE } from "../../src/cli/status.ts";
 import { GIVE_BACK_WAIT } from "../../src/cli/terminal/screen.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { SECOND } from "../../src/domain/units.ts";
-import { PAST_LAST_WAIT_AGO } from "../support.ts";
+import { minorsAfterThisOne, PAST_LAST_WAIT_AGO } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, settingsAt, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
+import { updateCheckOn } from "./readers.ts";
 
 const RULES = [
   { class: "suite", why: "reason", match: "sleep", cost: 1000, timeout: 5, cached: false },
@@ -127,11 +128,15 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
 
   test("says under the threads what a person must know, on the screen and in the picture left", async () => {
     writeFileSync(join(machine.home, ".menisk", "rules.json"), JSON.stringify({ rules: [] }));
-    const screen = watch(machine.onScreen(["status", "--live"]));
-    await until(() => screen.text().includes(NO_RULE));
+    // The answer about a newer version is kept in a queue that is there.
+    await aJobRuns();
+    const screen = watch(machine.onScreen(["status", "--live"], { env: updateCheckOn(machine) }));
+    const notices = [NO_RULE, `menisk ${minorsAfterThisOne(1)} is out`];
+    await until(() => notices.every((one) => screen.text().includes(one)));
     screen.type(QUIT);
     const text = await screen.ended();
-    expect(text.slice(text.lastIndexOf(ALTERNATE_OFF))).toContain(NO_RULE);
+    const left = text.slice(text.lastIndexOf(ALTERNATE_OFF));
+    for (const one of notices) expect(left).toContain(one);
   });
 
   test("a command left behind long ago still holds its place, and is shown and not touched; a status that prints once asks it to end, and a later one gives its place up", async () => {

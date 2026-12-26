@@ -5,6 +5,8 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - Menisk is built with Bun 1.4.2. On the machines of the CI, its commands take from a quarter to 60 % less time than the same program built with Bun 1.3.14, and a run that waits holds about a quarter less memory.
+- A session whose command is cancelled and queued again, as when a tool call of an agent times out, keeps its turn even before its first command there has started. It used to go behind every session that had arrived meanwhile, and on a busy Mac it could wait without end.
+- After the clock of the machine was set back, a session served before is no longer behind every session that arrived since, for as long as the clock was set back.
 - What you type while `menisk status --live` is closing, or being put away by Ctrl-Z, is no longer lost: your shell gets it. The screen kept reading the keyboard until the terminal had taken it back, which on a slow connection lasts up to 2 seconds.
 - Runs that show nothing (failed, or not told in full) no longer push out the 3 passes that let a command be priced by what it was seen to need: ten of them in a row used to bring it back to its rule, or to the default.
 - At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`, and `--live` says it of `+`. A sign in a column the window is too narrow for is not explained.
@@ -13,6 +15,8 @@ Each version has its section; the release of a tag takes its notes from here.
 - `menisk status` on a machine short of memory no longer says `up to 5 at once` for large jobs that run one at a time, and `menisk history` no longer says that no run was seen above the estimate when none was measured.
 - A program that is not there, or has no permission to run, is named by Menisk's own sentence, not by `nice`, with the same exit codes.
 - `menisk` followed by a command it does not have says which one before the help, and the help of `status` is one sentence.
+- `menisk tokens` no longer leaves out of its amounts a model that has no price yet: it takes the price of the newest model of its family, its amounts are marked `~` and a line names it (`pricedAs` in `--json`). A model of no known family is named too (`unpricedModels`), and where no call has a price the amount reads `-`, not `$0.00`. It knows the prices of Claude Opus 5.6, Sonnet 5.6, Mythos and the retired Opus 4.1, Opus 4 and Sonnet 4, whose calls it counted apart as unpriced.
+- `menisk tokens` no longer counts as "after an expired cache" what is paid again because the conversation went on with another model, or with fast mode turned on or off, after a pause: a cache of its own never held it, so it is "after a changed context". The total paid again does not change.
 - `menisk -h` prints the help, as `menisk --help` does: it said that `-h` was an unknown command.
 
 ## v0.11.0

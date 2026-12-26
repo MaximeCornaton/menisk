@@ -15,8 +15,10 @@ import {
   type Machine,
   placesIn,
   type Refused,
+  type Served,
   type Standing,
   serve,
+  turnId,
   type WaitingJob,
 } from "./queue.ts";
 import { type HeldRefusal, type RefusalKey, type Refusals, refusalChanges } from "./refusal.ts";
@@ -49,6 +51,8 @@ export interface Snapshot {
   asker: Asker;
   waiting: readonly (Queued & WaitingJob)[];
   running: readonly (Queued & Job)[];
+  /** The dates of the sessions that wait which are not written yet (`dateSessions`). */
+  due: readonly Served[];
   refusals: Refusals;
   /** By id, what lives of each job. */
   alive: ReadonlyMap<number, Alive>;
@@ -73,13 +77,12 @@ export interface Place {
   station: Station;
 }
 
-/** A job that starts now: its row is marked, and its session is served if it is its turn. */
+/** A job that starts now: its row is marked. */
 export interface Start {
   id: number;
   lane: Lane;
   cost: number;
   session: number;
-  takesTurn: boolean;
 }
 
 /** Everything the act writes: nothing in here means that the queue is left as it is. */
@@ -88,6 +91,8 @@ export interface Changes {
   ended: number[];
   refusals: { kept: HeldRefusal[]; ended: RefusalKey[] };
   start: Start | undefined;
+  /** The dates the lanes now count sessions from, one for each session of a lane (`datesToWrite`). */
+  served: Served[];
   /** The arriving job takes a row, and asks again once it has it. */
   enters: boolean;
 }
@@ -107,8 +112,14 @@ export interface Verdict {
 }
 
 /** No ended refusal is looked at: one ends only in a poll that also starts a job or keeps a refusal (`refusalChanges`). */
-export function changesNothing({ ended, refusals, start, enters }: Changes): boolean {
-  return ended.length === 0 && refusals.kept.length === 0 && start === undefined && !enters;
+export function changesNothing({ ended, refusals, start, served, enters }: Changes): boolean {
+  return (
+    ended.length === 0 &&
+    refusals.kept.length === 0 &&
+    start === undefined &&
+    served.length === 0 &&
+    !enters
+  );
 }
 
 /**
@@ -126,6 +137,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
     ended: [...ended],
     refusals: { kept: [], ended: [] },
     start: undefined,
+    served: [],
     enters: false,
   };
 
@@ -150,13 +162,39 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   });
   if (turn) {
     const { id, lane, cost, session } = turn;
-    const start = { id, lane, cost, session, takesTurn: isTurnOfSession(turn, waiting) };
-    return { changes: { ...unchanged, refusals, start }, told: { outcome: "started", start } };
+    const start = { id, lane, cost, session };
+    const taken = isTurnOfSession(turn, waiting) ? { lane, session, at: now.wall } : undefined;
+    return {
+      changes: {
+        ...unchanged,
+        refusals,
+        start,
+        served: datesToWrite(snapshot.due, waiting, taken),
+      },
+      told: { outcome: "started", start },
+    };
   }
   return {
-    changes: { ...unchanged, refusals },
+    changes: { ...unchanged, refusals, served: datesToWrite(snapshot.due, waiting) },
     told: { outcome: "queued", place: placeOf(mine, waiting, standings) },
   };
+}
+
+/**
+ * The dates a poll writes, one for each session of a lane: those due of every session that waits, not of the asker
+ * alone, and `taken`, the turn that a start takes, in place of the one its session was due.
+ */
+function datesToWrite(
+  due: readonly Served[],
+  waiting: readonly WaitingJob[],
+  taken?: Served,
+): Served[] {
+  const waits = new Set(waiting.map(turnId));
+  const dates = new Map(
+    due.filter((one) => waits.has(turnId(one))).map((one) => [turnId(one), one]),
+  );
+  if (taken) dates.set(turnId(taken), taken);
+  return [...dates.values()];
 }
 
 /**

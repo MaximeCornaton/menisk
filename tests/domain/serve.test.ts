@@ -29,8 +29,7 @@ const job = (id: number, cost: number, given: Partial<WaitingJob> = {}): Waiting
   lane: laneOf(cost, CAPACITY),
   session: id,
   priority: false,
-  queuedAt: id,
-  servedAt: null,
+  servedAt: id,
   refusedFor: null,
   ...given,
 });
@@ -406,8 +405,7 @@ describe("serve against the rules written again", () => {
           ...make(),
           session: pick([1, 2, 3, 4]),
           priority: next() < 0.15,
-          queuedAt: Math.floor(next() * 100),
-          servedAt: next() < 0.5 ? null : Math.floor(next() * 100),
+          servedAt: Math.floor(next() * 100),
           refusedFor: pick([null, 0, HEAD_PATIENCE - 1, HEAD_PATIENCE, 2 * HEAD_PATIENCE]),
         }),
       );

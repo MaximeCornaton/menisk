@@ -2,7 +2,7 @@ import shown from "program:shown";
 import { inOrder } from "../../src/domain/queue.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
-import { comeIn } from "../kit/coming.ts";
+import { comeIn, land } from "../kit/coming.ts";
 import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
@@ -32,7 +32,7 @@ const simulation = simulate(VISITOR);
 simulation.advance(OPENS_AT);
 /** What the section is drawn with, and the moment of the simulation it shows: a frame that would show the same moment
     draws nothing. */
-let drawn: { words: Words; moment: string } | undefined;
+let drawn: { words: Words; life: AbortSignal; moment: string } | undefined;
 
 export function showHow(words: Words, rendering: Rendering): void {
   const { title, lead, steps, note, path } = words.how;
@@ -64,7 +64,7 @@ export function showHow(words: Words, rendering: Rendering): void {
   );
   drawWater(sea, rendering.life);
   // A new drawing has shown no moment yet.
-  drawn = { words, moment: "" };
+  drawn = { words, life: rendering.life, moment: "" };
   refresh();
 }
 
@@ -95,7 +95,7 @@ function refresh(): void {
   const moment = momentOf(agents);
   if (moment === drawn.moment) return;
   drawn.moment = moment;
-  const { words } = drawn;
+  const { words, life } = drawn;
   const waiting = inOrder(agents.filter(({ state }) => state === "waiting").map(({ job }) => job));
   const places = new Map(waiting.map((job, index) => [job, index + 1]));
   const placeOf = (agent: Agent) => places.get(agent.job) ?? 0;
@@ -115,23 +115,27 @@ function refresh(): void {
     ),
   );
 
-  // The same moment again, told step by step.
+  // The same moment again, told step by step: what is new in a picture lands in it.
+  const picture = (place: string, content: HTMLElement) => {
+    if (show(place, content).length === 0) return;
+    land(life, find("how").querySelectorAll(`${place} svg, ${place} .chip`));
+  };
   const newest = agents.map(({ job }) => job).sort((a, b) => b.id - a.id)[0];
   const running = agents.filter(({ state }) => state === "running").map(({ job }) => job);
   if (newest) {
     const typed = TYPED[newest.command];
-    show(".asks", make("div.chip", make("code", typed)));
-    show(".sent", make("div.chip.dark", make("code", "menisk run --"), make("code", typed)));
+    picture(".asks", make("div.chip", make("code", typed)));
+    picture(".sent", make("div.chip.dark", make("code", "menisk run --"), make("code", typed)));
     const weight = make("span.measure", words.gigabytes(newest.cost));
-    show(".weighed", make("div", cubeAlone(newest.command, sideOf(newest.cost), true), weight));
+    picture(".weighed", make("div", cubeAlone(newest.command, sideOf(newest.cost), true), weight));
   }
-  show(
+  picture(
     ".waits",
     waiting.length
       ? make("div", ...waiting.map(({ command, cost }) => cubeAlone(command, sideOf(cost), true)))
       : make("p.small", words.how.nobody),
   );
-  show(".enters", gauge(running, capacity.large.memory, words));
+  picture(".enters", gauge(running, capacity.large.memory, words));
 }
 
 /** What the running commands take of the memory kept for the big ones. */
@@ -146,13 +150,16 @@ function gauge(running: Job[], memory: number, { gigabytes }: Words): HTMLElemen
   return make("div", make("div.gauge", ...parts), make("span.measure", amount));
 }
 
-/** Puts the new content in, and only when it says something else: the page stays still otherwise. */
-function show(place: string, ...content: HTMLElement[]): void {
+/** Puts the new content in, and only when it says something else: the page stays still otherwise. Returns what took the
+    place of something. */
+function show(place: string, ...content: HTMLElement[]): HTMLElement[] {
   const box = find("how").querySelector(place);
-  content.forEach((fresh, index) => {
+  return content.filter((fresh, index) => {
     const old = box?.children[index];
-    if (!old) box?.append(fresh);
-    else if (old.outerHTML !== fresh.outerHTML) old.replaceWith(fresh);
+    if (old && old.outerHTML === fresh.outerHTML) return false;
+    if (old) old.replaceWith(fresh);
+    else box?.append(fresh);
+    return old !== undefined;
   });
 }
 

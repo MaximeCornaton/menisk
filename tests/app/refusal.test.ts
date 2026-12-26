@@ -217,9 +217,47 @@ describe("a heavy job behind a stream of light ones starts", () => {
         },
       },
     ],
+    [
+      "when the calendar is set a few seconds back at every minute",
+      {
+        queued: awayOneMinuteIn(9),
+        also: () => {
+          world.set -= 5_000;
+        },
+      },
+    ],
+    [
+      "when the calendar is set a minute back",
+      {
+        queued: awayOneMinuteIn(9),
+        also: (minute) => {
+          if (minute === 5) world.set = -MINUTE;
+        },
+      },
+    ],
+    [
+      "when the calendar is set two hours forward, then corrected",
+      {
+        queued: awayOneMinuteIn(9),
+        also: (minute) => {
+          if (minute === 3) world.set = 2 * 60 * MINUTE;
+          if (minute === 6) world.set = 0;
+        },
+      },
+    ],
   ])("%s", async (_, life) => {
     expect(await startsAt(life)).toBeLessThanOrEqual(BOUND);
   });
+});
+
+// The date of a session served before the calendar was set back is ahead of it, as an older menisk wrote it: left so,
+// every session that came since would pass before it for as long as the calendar was set back.
+test("a session served before the calendar was set two hours back is not behind every one since", async () => {
+  inAct(world.store, () => world.store.serve("large", 1, world.now().wall));
+  const also = (minute: number) => {
+    if (minute === 5) world.set = -2 * 60 * MINUTE;
+  };
+  expect(await startsAt({ queued: awayOneMinuteIn(9), also })).toBeLessThanOrEqual(BOUND);
 });
 
 test("a refusal ends by the start of what was refused, and its row goes in the same act", async () => {

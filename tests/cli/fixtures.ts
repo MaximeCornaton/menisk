@@ -98,7 +98,10 @@ const usage = (calls: number, dollars: number) => ({
   },
   context: 142_000,
   rebuilt: { expired: dollars / 20, changed: 0 },
+  pricedAs: {},
+  rebuiltEstimated: { expired: false, changed: false },
   unpriced: 0,
+  unpricedModels: [],
 });
 const report: TokenReport = {
   total: usage(1200, 48),
@@ -156,7 +159,7 @@ const waits = (klass: string, session: number, pid: number, cost: number, waited
   startedAwake: null,
   command: null,
   container: null,
-  servedAt: null,
+  servedAt: NOW.wall - waited,
   refusedFor: null,
 });
 

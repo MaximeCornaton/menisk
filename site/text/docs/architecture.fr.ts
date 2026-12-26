@@ -562,7 +562,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "Une mesure, pas une facture",
-              text: "Les prix sont dans `src/domain/prices.ts`. Sur un abonnement, cela mesure la consommation. Un modèle sans prix connu est compté à part, jamais comme gratuit.",
+              text: "Les prix sont des données, dans `src/domain/prices.json`, comparées chaque jour à la page officielle. Sur un abonnement, cela mesure la consommation. Un modèle sans prix prend celui du plus récent de sa famille, marqué `~` ; un modèle d’aucune famille connue est compté à part, jamais comme gratuit.",
             },
             {
               hue: "violet",
@@ -572,7 +572,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Une reconstruction se paie encore",
-              text: "Un contexte que le cache tenait déjà est payé de nouveau au prix d’écriture, 25 à 40 fois le prix de lecture sur les Opus et Sonnet actuels. Le cache d’un sous-agent vit 5 minutes, celui d’une session principale une heure.",
+              text: "Un contexte que le cache tenait déjà est payé de nouveau au prix d’écriture, bien au-dessus du prix de lecture. Le cache d’un sous-agent vit 5 minutes, celui d’une session principale une heure. Chaque modèle a son propre cache, et un pour chaque vitesse.",
             },
           ],
         },
@@ -593,7 +593,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "`experimental.cacheTtl: 1h`",
-                  text: "Écrire le cache coûte alors 2 fois le prix d’entrée au lieu de 1,25, ce qui ne paie que pour les agents qui attendent entre 5 minutes et une heure.",
+                  text: "Écrire le cache coûte alors plus cher que pour 5 minutes, ce qui ne paie que pour les agents qui attendent entre 5 minutes et une heure.",
                 },
                 {
                   term: "`disallowedTools`",

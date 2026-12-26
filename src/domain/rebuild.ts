@@ -1,11 +1,11 @@
 import { type Call, contextOf } from "./call.ts";
-import { costOf, totalCost } from "./prices.ts";
+import { priceOf, totalCost } from "./prices.ts";
 import { HOUR, MINUTE } from "./units.ts";
 
 /**
  * A rebuild: context the previous call had already put in the cache, paid again at the write price.
  * "expired": the conversation stayed idle longer than its cache lives. "changed": anything else
- * (another model, an edited prefix).
+ * (another model, fast mode turned on or off, an edited prefix).
  */
 export interface Rebuild {
   cause: "expired" | "changed";
@@ -21,6 +21,9 @@ function cacheLife(call: Call, inherited: number): number {
   if (call.tokens.cacheWrite5m > 0) return 5 * MINUTE;
   return inherited;
 }
+
+/** Whether both calls read one cache: each model has its own, and one for each of its speeds. */
+const shareCache = (a: Call, b: Call): boolean => a.model === b.model && a.fast === b.fast;
 
 /** The rebuilds of one conversation, by call id. Calls are in time order. */
 export function rebuildsOf(calls: readonly Call[]): Map<string, Rebuild> {
@@ -47,7 +50,7 @@ function rebuildBetween(previous: Call, call: Call, life: number): Rebuild | und
   if (tokens <= 0) return undefined;
   const idleMs = call.at - previous.at;
   return {
-    cause: idleMs > life ? "expired" : "changed",
+    cause: shareCache(previous, call) && idleMs > life ? "expired" : "changed",
     tokens,
     idleMs,
     cost: extraCost(call, tokens, written),
@@ -57,8 +60,8 @@ function rebuildBetween(previous: Call, call: Call, life: number): Rebuild | und
 function extraCost(call: Call, rebuilt: number, written: number): number {
   const share = rebuilt / written;
   const { cacheWrite5m, cacheWrite1h } = call.tokens;
-  const paid = costOf(call);
-  const read = costOf({
+  const paid = priceOf(call);
+  const read = priceOf({
     ...call,
     tokens: {
       ...call.tokens,
@@ -67,5 +70,7 @@ function extraCost(call: Call, rebuilt: number, written: number): number {
       cacheWrite1h: cacheWrite1h * (1 - share),
     },
   });
-  return paid && read ? totalCost(paid) - totalCost(read) : 0;
+  return paid.is === "unknown" || read.is === "unknown"
+    ? 0
+    : totalCost(paid.cost) - totalCost(read.cost);
 }

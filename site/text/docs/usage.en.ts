@@ -296,7 +296,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk tokens --by agent",
-              text: "Where the tokens of Claude Code went. `--by` splits by `session`, `agent`, `type` or `model`, and `--top` limits the lines. The figures are API prices, not your bill.",
+              text: "Where the tokens of Claude Code went. `--by` splits by `session`, `agent`, `type` or `model`, and `--top` limits the lines. `Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise, another model or fast mode turned on or off included. The figures are API prices, not your bill. An amount marked `~` is estimated from the price of another model of the family, and a line names it. A model with no known price is named by a line too, and left out of the amounts: an amount of its calls alone reads `-`.",
               lines: [
                 "$0.22 at API prices in the last 7 days.",
                 "",
