@@ -2,7 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.12.2
+
+A command that crashes gives its memory and its place back, even under an editor whose crash reporter is broken.
 
 - On a Mac, a command of `menisk run` that crashes ends, whatever started the agent. Under an editor whose crash reporter is broken, it used to stay for ever, with its memory and its place in the queue, and no signal could end it. Its crash is still in the reports of macOS.
 
