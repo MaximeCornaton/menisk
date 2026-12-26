@@ -1,0 +1,17 @@
+language js(typescript)
+
+// A terminal for a test is made by one tool, `TestMachine` (tests/cli/machine.ts). One that Bun opens (`terminal` of
+// `Bun.spawn`, `Bun.Terminal`) can freeze the whole run on macOS, up to Bun 1.4.2: a program that prints and ends at
+// once waits for its terminal to be read, by the thread that waits for that program to end.
+// The spellings it is tried on: tests/test-rules.test.ts.
+or {
+  `Bun.spawn($...)` as $call where {
+    $call <: contains or {
+      JsPropertyObjectMember(name=`terminal`),
+      JsShorthandPropertyObjectMember(name=`terminal`)
+    }
+  },
+  `Bun.Terminal`
+} as $opened where {
+  register_diagnostic(span=$opened, message="A terminal for a test is made by TestMachine (tests/cli/machine.ts), not by Bun.", severity="error")
+}

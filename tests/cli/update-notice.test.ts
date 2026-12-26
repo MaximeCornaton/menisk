@@ -14,7 +14,7 @@ import {
   simulatedProcess,
   storedJobs,
 } from "../support.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = minorsAfterThisOne(1);
@@ -38,41 +38,23 @@ afterEach(() => machine.stop());
 const say = (number: string) => writeFileSync(join(release, "VERSION"), `${number}\n`);
 const LINE = (latest: string) => `menisk ${latest} is out (you have ${version}): menisk update`;
 
-const environment = (env: Record<string, string>): Record<string, string | undefined> => ({
-  ...process.env,
-  HOME: machine.home,
-  MENISK_JOB: undefined,
-  MENISK_BASE_URL: `file://${release}`,
-  MENISK_NO_UPDATE_CHECK: "",
-  ...env,
-});
+/** What lets a command ask which version is the latest, here of the folder `release`. */
+const asking = () => ({ MENISK_BASE_URL: `file://${release}`, MENISK_NO_UPDATE_CHECK: "" });
 
 /** `menisk status` as a person runs it: on a terminal. */
 async function atTerminal(env: Record<string, string> = {}, ...args: string[]) {
-  let output = "";
-  const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, "status", ...args], {
-    cwd: machine.repository,
-    env: environment(env),
-    terminal: {
-      cols: 200,
-      rows: 50,
-      data: (_, bytes) => {
-        output += new TextDecoder().decode(bytes);
-      },
-    },
-  });
-  const code = await child.exited;
-  await Bun.sleep(20);
-  // What a person reads: the words, whatever colour they come in.
-  const colours = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
-  return { output: output.replaceAll("\r\n", "\n").replace(colours, ""), code };
+  const child = machine.inTerminalWith({ ...asking(), ...env }, "status", ...args);
+  const { output, code } = await machine.result(child);
+  // What a person reads, after the line of the terminal tool: the words, whatever colour they come in.
+  const [, ...lines] = Bun.stripANSI(output).split("\r\n");
+  return { output: lines.join("\n"), code };
 }
 
 /** The same through pipes, as an agent runs it. */
 function piped(env: Record<string, string> = {}, ...args: string[]) {
   return machine.result(
     machine.start([process.execPath, "--no-env-file", MAIN, "status", ...args], {
-      env: { MENISK_BASE_URL: `file://${release}`, MENISK_NO_UPDATE_CHECK: "", ...env },
+      env: { ...asking(), ...env },
     }),
   );
 }
@@ -90,7 +72,7 @@ function questions(): number | undefined {
   return made ? machine.rows("select id from update_check").length : undefined;
 }
 
-describe("the notice of menisk status, for a person at a terminal", () => {
+describe.skipIf(!HAS_TERMINAL_TOOL)("the notice of menisk status, for a person at a terminal", () => {
   test("one line, last, when a newer version is out", async () => {
     const { output } = await atTerminal();
     expect(output.trimEnd().split("\n").at(-1)).toBe(LINE(NEWER));
@@ -159,7 +141,7 @@ describe("the notice of menisk status, for a person at a terminal", () => {
   });
 });
 
-describe("what an agent gets: it reads status through a pipe", () => {
+describe.skipIf(!HAS_TERMINAL_TOOL)("what an agent gets: it reads status through a pipe", () => {
   test("no line and no question, whatever is out", async () => {
     const { output, errors, code } = await piped();
     expect([errors, code]).toEqual(["", 0]);
@@ -187,7 +169,7 @@ describe("what an agent gets: it reads status through a pipe", () => {
   });
 
   test("a job and the hook leave no question behind", async () => {
-    const env = { MENISK_BASE_URL: `file://${release}`, MENISK_NO_UPDATE_CHECK: "" };
+    const env = asking();
     const ran = await machine.result(
       machine.start([process.execPath, "--no-env-file", MAIN, "run", "--", "true"], { env }),
     );

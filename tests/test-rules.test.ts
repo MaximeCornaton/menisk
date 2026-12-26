@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
-// The rules on how the tests are written (biome/no-own-limit.grit, biome/no-raced-limit.grit), read by Biome over
-// tests/ (biome.json).
+// The rules on how the tests are written (biome/no-own-limit.grit, biome/no-own-terminal.grit,
+// biome/no-raced-limit.grit), read by Biome over tests/ (biome.json).
 
 const LIMIT_FIXTURES: Fixtures = {
   "tests/number.ts": [FLAGGED, 'test("x", () => {\n  run();\n}, 20_000);'],
@@ -34,6 +34,21 @@ const LIMIT_FIXTURES: Fixtures = {
 
 test("no test, group or hook has a limit of time of its own", () => {
   expect(flaggedBy("no-own-limit.grit", LIMIT_FIXTURES)).toEqual(namedAs(LIMIT_FIXTURES, FLAGGED));
+});
+
+const TERMINAL_FIXTURES: Fixtures = {
+  "tests/options.ts": [FLAGGED, 'Bun.spawn(["ls"], { env, terminal: { cols: 80, rows: 24 } });'],
+  "tests/shorthand.ts": [FLAGGED, 'Bun.spawn(["ls"], { terminal });'],
+  "tests/one-object.ts": [FLAGGED, 'Bun.spawn({ cmd: ["ls"], terminal: opened });'],
+  "tests/made-apart.ts": [FLAGGED, "export const opened = new Bun.Terminal({ cols: 80 });"],
+  "tests/no-terminal.ts": [FINE, 'Bun.spawn(["ls"], { stdout: "pipe" });'],
+  "tests/other-object.ts": [FINE, "export const asked = { terminal: 1 };"],
+};
+
+test("no test opens a terminal by Bun: one tool makes them all", () => {
+  expect(flaggedBy("no-own-terminal.grit", TERMINAL_FIXTURES)).toEqual(
+    namedAs(TERMINAL_FIXTURES, FLAGGED),
+  );
 });
 
 const RACED_FIXTURES: Fixtures = {
