@@ -20,7 +20,7 @@ export const EXIT_CODES = Object.freeze({
    * gone or cannot be entered), or Menisk crashed on a bug.
    */
   catchAll: 1,
-  /** A message for the person: refused by a rule, an error in the arguments or in rules.json, or a machine or a database that did not answer. */
+  /** A message for the person: refused by a rule, an error in the arguments or in rules.json, a machine or a database that did not answer, or an answer that could not be written. */
   forThePerson: 2,
   /** The code of `timeout`, for a time limit that passed. */
   tooLong: 124,
