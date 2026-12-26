@@ -823,7 +823,8 @@ to put before a heavy command, `menisk run --` by default.
   - `autoCompactWindow: 250000`. Each call reads the whole context again, and without a ceiling an agent
     grew to a million tokens: 62% of what subagents cost came from calls above 200k.
   - `experimental.cacheTtl: 1h`. Writing the cache then costs more than for 5 minutes, which pays
-    only for agents that wait between 5 minutes and an hour. Agents that build do, reviewers do not.
+    only for agents that wait between 5 minutes and an hour. Agents that build do, reviewers do not: `menisk tokens`
+    says which of yours.
   - `disallowedTools` with the MCP servers an agent does not use: the names of their tools leave its context.
     1,300 names weighed 9,400 tokens on every call.
   - `omitClaudeMd: true`, and a prompt that says which rules to read before touching a repository. The rules and
@@ -831,6 +832,26 @@ to put before a heavy command, `menisk run --` by default.
     An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
     that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
     extra work: compare with `menisk tokens --by type`.
+- One advice is given, a cache of one hour, because its saving is a new price of calls that took place, not a guess of
+  what other calls would have been. One pure function holds it whole, `src/domain/one-hour-cache.ts`: what was paid again
+  after a pause no longer than `ONE_HOUR_CACHE_LIFE` becomes a read, every other write for 5 minutes one for an hour.
+  The sum is signed: a conversation that would have cost more is taken off. What is paid again after another model or
+  fast mode counts as no saving, since `rebuild.ts` calls it a changed context.
+  - The two limits were chosen on ten weeks of one machine, each day judged on its seven days against the seven that
+    followed. From 10% of the cost of a type and $1, 57 of 61 advices held and 3 lost $18 in all; from 5%, 12 of 71 lost
+    $450. A window shorter than seven days is not judged (`LEAST_WINDOW`).
+  - It is judged by type of agent whatever `--by` says, for its definition is what a person can change. A fork and an
+    agent whose type is not told have none (`canBeDefined`). Main conversations are sent to their setting.
+  - What the index cannot tell: a setting that something wins over (the last caches written still live 5 minutes, so the
+    advice stays), one type defined in two projects (their calls are counted together), and a pause that was not the cause
+    (tools or an effort level changed during it). For a conversation that began before the window, the saving is
+    overstated by what an hour adds to the price of the whole context written before it and read again in it.
+  - `kind` tells a main conversation from an agent, so that no reader compares the words shown for a type.
+  - Nothing to advise and days too few to judge are two lines: who looks at one day after a change would take a silence
+    for its effect.
+  - `--json` names the advice by its key, `oneHourCache`: a later one is another key beside it, of its own shape.
+    There is no list of rules while there is one.
+  - No ceiling on the context is advised: what a compaction saves can be replayed, not the work redone after it.
 
 ## Terminal
 

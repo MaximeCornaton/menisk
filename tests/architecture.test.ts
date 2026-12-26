@@ -198,6 +198,7 @@ describe("architecture", () => {
     "adapters/usage-store.ts",
     "app/index-transcripts.ts",
     "app/token-report.ts",
+    "cli/token-advice.ts",
     "cli/tokens.ts",
     "domain/prices.ts",
   ]);

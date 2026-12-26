@@ -13,6 +13,7 @@ import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
 import { statusPages } from "../src/cli/status.ts";
 import type { Doc } from "../src/cli/terminal/blocks.ts";
+import { adviceBlocks } from "../src/cli/token-advice.ts";
 import { TOKENS_DEFAULTS, tokensDoc } from "../src/cli/tokens.ts";
 import { updatingDoc } from "../src/cli/update.ts";
 import { noticeOf } from "../src/cli/update-notice.ts";
@@ -123,7 +124,14 @@ const spent = {
 const consumed: TokenReport = {
   total: spent,
   groups: [{ key: "a1b2c3d4e5", label: "api migration", usage: spent }],
+  oneHourCache: [],
 };
+/** What the guide shows of the advice: an agent and a main conversation, whose words differ. */
+const ADVISED: TokenReport["oneHourCache"] = [
+  { type: "builder", kind: "subagent", paid: 310, saving: 52.4, estimated: false },
+  { type: "main session", kind: "session", paid: 96, saving: 14.2, estimated: false },
+];
+const advice = drawn(adviceBlocks(ADVISED, TOKENS_DEFAULTS.days));
 interface Sample {
   /** The command after its `$ `, or the first line of a block that shows none. */
   shown: string;
@@ -248,6 +256,7 @@ const GUIDE: Expected = [
   ["menisk explain -- pnpm type-check", printed(explanation)],
   ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
   ["menisk tokens", printed(drawn(tokensDoc(consumed, TOKENS_DEFAULTS)))],
+  ["Advice", printed(advice)],
   ["{", rulesExample],
   ["menisk update", printed(updating)],
   [newer.join("\n"), printed(newer)],
@@ -269,6 +278,7 @@ const SITE: Expected = [
   ],
   ["menisk install", typed],
   ["menisk update", typed],
+  ["Advice", printed(advice)],
   ["{", rulesExample],
   ["menisk update", printed(updating)],
   ...UNINSTALL,

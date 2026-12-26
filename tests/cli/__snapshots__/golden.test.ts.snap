@@ -320,7 +320,11 @@ Paid again: $2.40: $2.40 after an expired cache, $0.00 after a changed context
 By session
 cost	calls	context	again	session
 $32.55	800	142k	$1.55	payment refactor
-$17.85	400	142k	$0.85	f6e5d4c3b2"
+$17.85	400	142k	$0.85	f6e5d4c3b2
+Advice
+1h cache: builder would have cost ~$4.20 less (14%) at API prices in the last 7 days, with cacheTtl: 1h under experimental in the file of its definition.
+1h cache: main session would have cost $2.50 less (15%) at API prices in the last 7 days, with "promptCacheTtl": "1h" in the settings of Claude Code.
+A built-in type has no file: a definition of its name replaces its prompt (https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage credits may win over one already there."
 `;
 
 exports[`what each command says, in every way it is shown tokens, 76 columns 1`] = `
@@ -334,7 +338,21 @@ exports[`what each command says, in every way it is shown tokens, 76 columns 1`]
 \x1B[1mBy session\x1B[22m
     \x1B[2mCOST\x1B[22m  \x1B[2mCALLS\x1B[22m  \x1B[2mCONTEXT\x1B[22m  \x1B[2mPAID AGAIN\x1B[22m  \x1B[2mSESSION\x1B[22m
   $32.55    800     142k       $1.55  payment refactor
-  $17.85    400     142k       $0.85  f6e5d4c3"
+  $17.85    400     142k       $0.85  f6e5d4c3
+
+\x1B[1mAdvice\x1B[22m
+  \x1B[2m1h cache\x1B[22m    builder would have cost ~$4.20 less (14%) at API prices in the
+              last 7 days, with \x1B[1mcacheTtl: 1h\x1B[22m under \x1B[1mexperimental\x1B[22m in the file
+              of its definition.
+  \x1B[2m1h cache\x1B[22m    main session would have cost $2.50 less (15%) at API prices in
+              the last 7 days, with \x1B[1m"promptCacheTtl": "1h"\x1B[22m in the settings
+              of Claude Code.
+
+\x1B[2mA built-in type has no file: a definition of its name replaces its prompt\x1B[22m
+\x1B[2m(https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage\x1B[22m
+\x1B[2mcredits may win over one already there.\x1B[22m
+
+\x1B[2m~ before an amount: it is estimated from the price of another model.\x1B[22m"
 `;
 
 exports[`what each command says, in every way it is shown tokens, 100 columns 1`] = `
@@ -347,7 +365,19 @@ exports[`what each command says, in every way it is shown tokens, 100 columns 1`
 \x1B[1mBy session\x1B[22m
     \x1B[2mCOST\x1B[22m  \x1B[2mCALLS\x1B[22m  \x1B[2mCONTEXT\x1B[22m  \x1B[2mPAID AGAIN\x1B[22m  \x1B[2mSESSION\x1B[22m
   $32.55    800     142k       $1.55  payment refactor
-  $17.85    400     142k       $0.85  f6e5d4c3"
+  $17.85    400     142k       $0.85  f6e5d4c3
+
+\x1B[1mAdvice\x1B[22m
+  \x1B[2m1h cache\x1B[22m    builder would have cost ~$4.20 less (14%) at API prices in the last 7 days, with
+              \x1B[1mcacheTtl: 1h\x1B[22m under \x1B[1mexperimental\x1B[22m in the file of its definition.
+  \x1B[2m1h cache\x1B[22m    main session would have cost $2.50 less (15%) at API prices in the last 7 days, with
+              \x1B[1m"promptCacheTtl": "1h"\x1B[22m in the settings of Claude Code.
+
+\x1B[2mA built-in type has no file: a definition of its name replaces its prompt\x1B[22m
+\x1B[2m(https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage credits may win over\x1B[22m
+\x1B[2mone already there.\x1B[22m
+
+\x1B[2m~ before an amount: it is estimated from the price of another model.\x1B[22m"
 `;
 
 exports[`what each command says, in every way it is shown tokens, 100 columns, NO_COLOR 1`] = `
@@ -360,7 +390,19 @@ exports[`what each command says, in every way it is shown tokens, 100 columns, N
 By session
     COST  CALLS  CONTEXT  PAID AGAIN  SESSION
   $32.55    800     142k       $1.55  payment refactor
-  $17.85    400     142k       $0.85  f6e5d4c3"
+  $17.85    400     142k       $0.85  f6e5d4c3
+
+Advice
+  1h cache    builder would have cost ~$4.20 less (14%) at API prices in the last 7 days, with
+              cacheTtl: 1h under experimental in the file of its definition.
+  1h cache    main session would have cost $2.50 less (15%) at API prices in the last 7 days, with
+              "promptCacheTtl": "1h" in the settings of Claude Code.
+
+A built-in type has no file: a definition of its name replaces its prompt
+(https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage credits may win over
+one already there.
+
+~ before an amount: it is estimated from the price of another model."
 `;
 
 exports[`what each command says, in every way it is shown help, pipe 1`] = `

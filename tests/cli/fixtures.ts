@@ -109,6 +109,10 @@ const report: TokenReport = {
     { key: "a1b2c3d4e5", label: "payment refactor", usage: usage(800, 31) },
     { key: "f6e5d4c3b2", label: "f6e5d4c3b2", usage: usage(400, 17) },
   ],
+  oneHourCache: [
+    { type: "builder", kind: "subagent", paid: 31, saving: 4.2, estimated: true },
+    { type: "main session", kind: "session", paid: 17, saving: 2.5, estimated: false },
+  ],
 };
 
 const NOW = { wall: 1_800_000_000_000, awake: 90_000_000, local: 5_000 } satisfies Reading;

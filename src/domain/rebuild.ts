@@ -15,9 +15,12 @@ export interface Rebuild {
   cost: number;
 }
 
+/** The life of the longer of the two caches the API sells. */
+export const ONE_HOUR_CACHE_LIFE = HOUR;
+
 /** How long the cache written or refreshed by this call lives. */
 function cacheLife(call: Call, inherited: number): number {
-  if (call.tokens.cacheWrite1h > 0) return HOUR;
+  if (call.tokens.cacheWrite1h > 0) return ONE_HOUR_CACHE_LIFE;
   if (call.tokens.cacheWrite5m > 0) return 5 * MINUTE;
   return inherited;
 }

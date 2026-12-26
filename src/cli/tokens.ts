@@ -7,12 +7,13 @@ import { indexTranscripts } from "../app/index-transcripts.ts";
 import { SPLITS, type Split, type TokenReport, tokenReport } from "../app/token-report.ts";
 import { totalCost } from "../domain/prices.ts";
 import { DAY } from "../domain/units.ts";
-import type { Usage } from "../domain/usage.ts";
+import { isEstimated, type Usage } from "../domain/usage.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
+import { adviceBlocks } from "./token-advice.ts";
 import { UsageError } from "./usage-error.ts";
 
 const SPLIT_NAMES = Object.keys(SPLITS);
@@ -49,7 +50,8 @@ export async function tokens(args: string[]): Promise<Report> {
   const store = new UsageStore(meniskFile("usage.db"), processConnections);
   try {
     indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store, acts);
-    const report = tokenReport(store, acts, clock.now().wall - days * DAY, split);
+    const until = clock.now().wall;
+    const report = tokenReport(store, acts, { since: until - days * DAY, until }, split);
     return { doc: tokensDoc(report, { days, split, top }), json: report };
   } finally {
     store.close();
@@ -65,8 +67,7 @@ const UNPRICED_NAMED = 3;
 const amount = ({ calls, unpriced }: Usage, usd: number, estimated: boolean) =>
   calls === unpriced ? v.none() : v.money(usd, estimated);
 
-const costValue = (usage: Usage) =>
-  amount(usage, totalCost(usage.cost), Object.keys(usage.pricedAs).length > 0);
+const costValue = (usage: Usage) => amount(usage, totalCost(usage.cost), isEstimated(usage));
 
 const againValue = (usage: Usage) => {
   const { rebuilt, rebuiltEstimated } = usage;
@@ -85,7 +86,7 @@ function unpricedNames(models: readonly string[]): string {
 }
 
 export function tokensDoc(
-  { total, groups }: TokenReport,
+  { total, groups, oneHourCache }: TokenReport,
   { days, split, top }: { days: number; split: Split; top: number },
 ): Doc {
   if (!total) return [b.summary([`No call in the last ${days} days.`])];
@@ -171,6 +172,7 @@ export function tokensDoc(
           ]),
         ]
       : []),
+    ...adviceBlocks(oneHourCache, days),
     b.signs(),
   ];
 }
