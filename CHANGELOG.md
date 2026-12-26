@@ -4,12 +4,12 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## v0.12.0
 
-Menisk's commands start and answer faster, a session keeps its turn when its command is cancelled and queued again, and `menisk tokens` knows the prices of the newest models and says when a cache of one hour would have cost less.
+The hook, `menisk run` and `menisk status` answer faster, a session keeps its turn when its command is cancelled and queued again, and `menisk tokens` knows the prices of the newest models and says when a cache of one hour would have cost less.
 
-- Menisk is built with Bun 1.4.2. On the machines of the CI, its commands take from a quarter to 60 % less time than the same program built with Bun 1.3.14, and a run that waits holds about a quarter less memory.
-- A session whose command is cancelled and queued again, as when a tool call of an agent times out, keeps its turn even before its first command there has started. It used to go behind every session that had arrived meanwhile, and on a busy Mac it could wait without end.
+- Menisk is built with Bun 1.4.2. On the machines of the CI, the hook, `menisk run` and `menisk status` take from a quarter to 60 % less time than the same program built with Bun 1.3.14, and a run that waits holds about a quarter less memory of its own.
+- A session whose command is cancelled and queued again, as when a tool call of an agent times out, keeps its turn even before its first command has started. It used to go behind every session that had arrived meanwhile, and on a busy Mac it could wait without end.
 - After the clock of the machine was set back, a session served before is no longer behind every session that arrived since, for as long as the clock was set back.
-- What you type while `menisk status --live` is closing, or being put away by Ctrl-Z, is no longer lost: your shell gets it. The screen kept reading the keyboard until the terminal had taken it back, which on a slow connection lasts up to 2 seconds.
+- What you type while `menisk status --live` is closing, or being put away by Ctrl-Z, is no longer lost: your shell gets it. The screen kept reading the keyboard until the terminal had taken it back, which on a slow connection lasts up to 2 seconds. What reaches Menisk together with the `q` is still lost.
 - Runs that show nothing (failed, or not told in full) no longer push out the 3 passes that let a command be priced by what it was seen to need: ten of them in a row used to bring it back to its rule, or to the default.
 - At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`, and `--live` says it of `+`. A sign in a column the window is too narrow for is not explained.
 - A job of which only part of the memory is told, less than would show as more than 0.0 GB, now counts as one with no figure: `menisk status` no longer reads `? used` with no `unknown` beside it, and `status --json` gives `null` for its `used`.
@@ -19,7 +19,7 @@ Menisk's commands start and answer faster, a session keeps its turn when its com
 - `menisk` followed by a command it does not have says which one before the help, and the help of `status` is one sentence.
 - `menisk tokens` no longer leaves out of its amounts a model that has no price yet: it takes the price of the newest model of its family, its amounts are marked `~` and a line names it (`pricedAs` in `--json`). A model of no known family is named too (`unpricedModels`), and where no call has a price the amount reads `-`, not `$0.00`. It knows the prices of Claude Opus 5.6, Sonnet 5.6, Mythos and the retired Opus 4.1, Opus 4 and Sonnet 4, whose calls it counted apart as unpriced.
 - `menisk tokens` no longer counts as "after an expired cache" what is paid again because the conversation went on with another model, or with fast mode turned on or off, after a pause: each model and each speed has a cache of its own, so it is "after a changed context". The total paid again does not change.
-- On seven days or more, `menisk tokens` says which types of agent, and whether your main conversations, would have cost less with a cache of one hour, how much at API prices, and where to ask for it (`oneHourCache` in `--json`). `docs/usage.md` says how it is judged and when it can be wrong.
+- On seven days or more, `menisk tokens` says which types of agent, and whether your main conversations, would have cost less with a prompt cache that lives one hour, how much at API prices, and where to ask for it (`oneHourCache` in `--json`). `docs/usage.md` says how it is judged and when it can be wrong. The command takes 10 to 18 % longer for it.
 - `menisk -h` prints the help, as `menisk --help` does: it said that `-h` was an unknown command.
 
 ## v0.11.0
