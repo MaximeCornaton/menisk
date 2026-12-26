@@ -572,7 +572,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Une reconstruction se paie encore",
-              text: "Un contexte que le cache tenait déjà est payé de nouveau au prix d’écriture, bien au-dessus du prix de lecture. Le cache d’un sous-agent vit 5 minutes, celui d’une session principale une heure.",
+              text: "Un contexte que le cache tenait déjà est payé de nouveau au prix d’écriture, bien au-dessus du prix de lecture. Le cache d’un sous-agent vit 5 minutes, celui d’une session principale une heure. Chaque modèle a son propre cache, et un pour chaque vitesse.",
             },
           ],
         },
