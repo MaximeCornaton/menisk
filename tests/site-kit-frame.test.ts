@@ -49,7 +49,7 @@ describe("the frame of a page", () => {
       expect(success).toBe(true);
       const html = readFileSync(join(folder, "dist", "index.html"), "utf8");
       expect(html).toMatch(/<img src="\.\/mark-\w+\.svg"/);
-      expect(html).toContain('<nav id="nav"></nav>');
+      expect(html).toContain('<nav id="nav" data-written></nav>');
       expect(html).not.toContain("<frame-");
     } finally {
       rmSync(folder, { recursive: true, force: true });

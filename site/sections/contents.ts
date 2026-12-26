@@ -1,4 +1,4 @@
-import { markContents } from "../kit/contents.ts";
+import { askContents } from "../kit/contents.ts";
 import { find, make, markCurrent, outside } from "../kit/dom.ts";
 import { linkTo } from "../language.ts";
 import { DOCS, isDoc, type Page } from "../pages.ts";
@@ -47,5 +47,5 @@ export function showDoc(words: Words, page: Page): void {
   const edit = file ? [outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${file}`)] : [];
   if (edit[0]) edit[0].id = "docs-edit";
   find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), ...edit);
-  markContents();
+  askContents();
 }

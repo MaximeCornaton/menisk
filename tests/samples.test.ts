@@ -31,7 +31,7 @@ import { atTerminal, piped } from "./terminal.ts";
  * follows a `$ ` line in a code block, a block without one, or a command of a list of commands. Each is listed with
  * what holds it: the lines the program gives from one invented machine (all of them, or their beginning followed by
  * `MORE`, which never stands for a notice), a command to type with nothing below it, the rules example that the
- * program reads, or a file of another program's permission rules, which nothing here reads. A command of `menisk`
+ * program reads, or a file of another program's permission rules, which `docs.test.ts` holds. A command of `menisk`
  * to type is one the program has. Code in running text, tables and labels is not held here.
  *
  * The machine is not the one of `cli/fixtures.ts`, which is loaded on purpose (short of memory, long lines, a
@@ -196,7 +196,7 @@ const typed: Check = ({ shown, lines }) => {
   if (program === "menisk")
     expect(Object.hasOwn(COMMANDS, name), `menisk has no command ${name}`).toBe(true);
 };
-/** The permission rules of an agent, in its own file and its own syntax: nothing here reads them. */
+/** The permission rules of an agent, in its own file and its own syntax: `docs.test.ts` holds them. */
 const permissions: Check = () => {};
 /** The example of `rules.json`: the program reads it. */
 const rulesExample: Check = ({ lines }) =>

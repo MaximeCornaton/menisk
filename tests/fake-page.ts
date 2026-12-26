@@ -18,6 +18,14 @@ export function fakeBrowser() {
   const pushed: string[] = [];
   const copied: string[] = [];
   const scrolled: ScrollToOptions[] = [];
+  /** The elements the page was brought to. */
+  const reached: FakeElement[] = [];
+  /** What was moved, each time it was. */
+  const animated: FakeElement[] = [];
+  /** Who watches for a part of the page to come on the screen. */
+  const watching = new Set<(seen: { isIntersecting: boolean }[]) => void>();
+  /** What was asked for the next frame. None is dropped: who asked once does not ask again until it has run. */
+  const asked: FrameRequestCallback[] = [];
   /** The way to the icon at each change of address: it is read again then. */
   const iconAtChange: (string | null)[] = [];
   /** The marks of the page while each change of view was made, and the end of each, in the test's hands. */
@@ -63,6 +71,7 @@ export function fakeBrowser() {
     private readonly heard: Listener[] = [];
     onclick: ((event: ReturnType<typeof clickOn>) => void) | undefined;
     private text = "";
+    private parent: FakeElement | undefined;
     constructor(readonly tag: string) {}
     get textContent(): string {
       return this.text + this.children.map((one) => one.textContent).join("");
@@ -74,28 +83,52 @@ export function fakeBrowser() {
     get href(): string {
       return new URL(this.attributes.get("href") ?? "", page.address).href;
     }
+    /** What it is and all it holds: two that say the same are drawn the same, but for their style. */
+    get outerHTML(): string {
+      return JSON.stringify([
+        this.tag,
+        [...this.classes],
+        [...this.attributes],
+        this.text,
+        this.children.map((one) => one.outerHTML),
+      ]);
+    }
+    private holding(nodes: FakeElement[]): FakeElement[] {
+      // A page may hold a text here too, which nothing takes the place of.
+      for (const node of nodes) if (node instanceof FakeElement) node.parent = this;
+      return nodes;
+    }
     append(...nodes: (FakeElement | string)[]): void {
       for (const node of nodes) {
-        if (typeof node !== "string") this.children.push(node);
+        if (typeof node !== "string") this.children.push(...this.holding([node]));
         else this.text += node;
       }
     }
     prepend(...nodes: FakeElement[]): void {
-      this.children.unshift(...nodes);
+      this.children.unshift(...this.holding(nodes));
     }
     replaceChildren(...nodes: FakeElement[]): void {
-      this.children.splice(0, this.children.length, ...nodes);
+      this.children.splice(0, this.children.length, ...this.holding(nodes));
+    }
+    replaceWith(node: FakeElement): void {
+      const held = this.parent?.children ?? [];
+      held.splice(held.indexOf(this), 1, ...(this.parent?.holding([node]) ?? []));
+    }
+    /** Its motion is over at once: the page only says what it moved. */
+    animate(): { finished: Promise<void>; cancel(): void; pause(): void; play(): void } {
+      animated.push(this);
+      return { finished: Promise.resolve(), cancel() {}, pause() {}, play() {} };
     }
     querySelector(_selector: string): FakeElement | null {
       return null;
     }
-    querySelectorAll(): FakeElement[] {
+    querySelectorAll(_selectors: string): FakeElement[] {
       return [];
     }
-    /** Every element under this one that has the class. */
+    /** Every element under this one that has the class, or is one of that tag. */
     having(name: string): FakeElement[] {
       return this.children.flatMap((one) => [
-        ...(one.classes.has(name) ? [one] : []),
+        ...(one.classes.has(name) || one.tag === name ? [one] : []),
         ...one.having(name),
       ]);
     }
@@ -120,12 +153,6 @@ export function fakeBrowser() {
     getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
       return { left: 0, top: 0, width: 0, height: 0 };
     }
-    getTotalLength(): number {
-      return 0;
-    }
-    getPointAtLength(): { x: number; y: number } {
-      return { x: 0, y: 0 };
-    }
     getContext(): null {
       return null;
     }
@@ -134,6 +161,9 @@ export function fakeBrowser() {
     }
     focus(): void {
       focused = this;
+    }
+    scrollIntoView(): void {
+      reached.push(this);
     }
   }
 
@@ -173,7 +203,7 @@ export function fakeBrowser() {
       },
       documentElement: new FakeElement("html"),
       body: new FakeElement("body"),
-      getElementById: elementOf,
+      getElementById: (id: string): FakeElement | null => elementOf(id),
       addEventListener: listen("document"),
       startViewTransition,
       createElement: (tag: string) => new FakeElement(tag),
@@ -190,12 +220,28 @@ export function fakeBrowser() {
     to.push(address);
     page.address = new URL(address, page.address).href;
   };
-  /** An observer that never reports: nothing of a page in memory is seen or resized. */
-  class Unseen {
+  /** An observer that never reports: nothing of a page in memory is resized. */
+  class Unmoved {
     observe(): void {}
     unobserve(): void {}
     disconnect(): void {}
   }
+  /** An observer that reports when the test says that the page is on the screen. */
+  class Watch extends Unmoved {
+    constructor(private readonly told: (seen: { isIntersecting: boolean }[]) => void) {
+      super();
+    }
+    override observe(): void {
+      watching.add(this.told);
+    }
+    override disconnect(): void {
+      watching.delete(this.told);
+    }
+  }
+  /** Every part of the page comes on the screen, or leaves it. */
+  const comeOnScreen = (isIntersecting = true) => {
+    for (const told of [...watching]) told([{ isIntersecting }]);
+  };
   const globals: Record<string, unknown> = {
     scrollY: 0,
     innerWidth: 1440,
@@ -204,9 +250,9 @@ export function fakeBrowser() {
     addEventListener: listen("window"),
     window: { addEventListener: listen("window") },
     Element: FakeElement,
-    ResizeObserver: Unseen,
-    IntersectionObserver: Unseen,
-    requestAnimationFrame: () => 0,
+    ResizeObserver: Unmoved,
+    IntersectionObserver: Watch,
+    requestAnimationFrame: (react: FrameRequestCallback) => asked.push(react),
     cancelAnimationFrame: () => {},
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     document: page.document,
@@ -259,7 +305,9 @@ export function fakeBrowser() {
     page.document.startViewTransition = startViewTransition;
     page.document.documentElement.lang = "";
     brand.attributes.clear();
-    for (const list of [replaced, pushed, copied, scrolled, iconAtChange, moving, moves])
+    comeOnScreen(false);
+    animated.length = 0;
+    for (const list of [replaced, pushed, copied, scrolled, reached, iconAtChange, moving, moves])
       list.length = 0;
     for (const element of [page.document.documentElement, page.document.body])
       for (const name of Object.keys(element.dataset)) delete element.dataset[name];
@@ -279,11 +327,17 @@ export function fakeBrowser() {
     pushed,
     copied,
     scrolled,
+    reached,
     clickOn,
     iconAtChange,
     moving,
     moves,
     listeners,
     focused: () => focused,
+    animated,
+    comeOnScreen,
+    nextFrame: (time = 0) => {
+      for (const react of asked.splice(0)) react(time);
+    },
   };
 }

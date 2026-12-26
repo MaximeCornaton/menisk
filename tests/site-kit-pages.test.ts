@@ -20,7 +20,7 @@ import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { THEME } from "./kit-site.ts";
+import { AUTHOR, THEME } from "./kit-site.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -141,7 +141,7 @@ describe("a change of address inside a page", () => {
 
   test("the header takes #hero off the address and keeps the query, for the brand too", () => {
     page.address = "https://example.org/menisk/?from=a#hero";
-    showHeader({});
+    showHeader({}, "Sections");
     expect(replaced).toEqual(["/menisk/?from=a"]);
     // The brand leads to the page as it is now, without its hash, whatever its address has become.
     expect(brand.href).toBe("https://example.org/menisk/?from=a");
@@ -155,7 +155,7 @@ describe("a change of address inside a page", () => {
   });
 
   test("a click on the brand with a key held, or another button, is the browser's", () => {
-    showHeader({});
+    showHeader({}, "Sections");
     for (const held of [
       { metaKey: true },
       { ctrlKey: true },
@@ -521,6 +521,7 @@ describe("the head of the pages of a site", () => {
   const facts = {
     address: "https://example.org/x/",
     name: "X & Y",
+    author: AUTHOR,
     image: { file: "card.png", width: 2, height: 1 },
     pages: sitePages(["en", "de"]),
     locales: { de: "de_DE", en: "en_GB" },
@@ -537,13 +538,14 @@ describe("the head of the pages of a site", () => {
   const body = (ids: string[], marks = "") =>
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
-  const home = start + body([...PAGE_IDS, ...HOME_IDS]);
-  const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"');
+  const script = '<script type="module" src="./m.ts"></script>';
+  const home = start + body([...PAGE_IDS, ...HOME_IDS]) + script;
+  const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"') + script;
 
   test("writes each page in its language folder, with its way back to the files", () => {
     const inFolder = site.pageIn(guide, "guide", "en");
     expect(inFolder.file).toBe("en/help/guide/index.html");
-    expect(inFolder.html).toStartWith('<html lang="en"><title>');
+    expect(inFolder.html).toStartWith('<html lang="en">');
     expect(inFolder.html).toContain('<link href="../../../a.css">');
     expect(site.pageIn(home, "home", "").file).toBe("index.html");
     expect(site.pageIn(home, "home", "").html).toContain('<link href="./a.css">');
@@ -562,7 +564,7 @@ describe("the head of the pages of a site", () => {
     const { file, html } = one.pageIn(guide, "guide", "");
     expect(file).toBe("help/guide/index.html");
     // It is in its one language, not in the default one of the site.
-    expect(html).toStartWith('<html lang="en"><title>');
+    expect(html).toStartWith('<html lang="en">');
     expect(html).toContain("<title>guide &quot;en&quot; &lt;</title>");
     expect(html).toContain('<meta property="og:locale" content="en_GB">');
     expect(html).not.toContain("alternate");
@@ -576,8 +578,15 @@ describe("the head of the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "en");
     expect(html).toContain("<title>home &quot;en&quot; &lt;</title>");
     expect(html).toContain('content="X &amp; Y"');
-    expect(html).toContain('{"name":"\\u003c/script>"}');
+    const author = JSON.stringify({ "@type": "Person", ...facts.author });
+    expect(html).toContain(`{"name":"\\u003c/script>","author":${author}}`);
     expect(site.pageIn(guide, "guide", "en").html).not.toContain("ld+json");
+  });
+
+  test("follows the script of every page, which holds back its first paint", () => {
+    for (const { html } of [site.pageIn(home, "home", ""), site.pageIn(guide, "guide", "en")])
+      expect(html.match(/<script type="module" blocking="render" onload=/g)?.length).toBe(1);
+    expect(() => site.pageIn(home.replace(script, ""), "home", "")).toThrow("0 times");
   });
 
   test("takes the colour of the page from the name the site gives", () => {
@@ -594,8 +603,10 @@ describe("the head of the pages of a site", () => {
     expect(() => site.pageIn(home.replace('lang="de"', "lang=de"), "home", "")).toThrow("0 times");
     expect(() => site.pageIn(guide, "home", "")).toThrow("hero");
     expect(() => site.pageIn(home, "guide", "")).toThrow("data-home");
-    const homeward = home.replace("<body", '<body data-home="./"');
-    expect(() => site.pageIn(homeward, "home", "")).toThrow("the home page holds data-home");
+    for (const homeward of ['data-home="./"', "data-home='./'", "data-home=./", "data-home"])
+      expect(() => site.pageIn(home.replace("<body", `<body ${homeward}`), "home", "")).toThrow(
+        "the home page holds data-home",
+      );
     expect(() => site.pageIn(guide.replace('<p id="docs-rail"></p>', ""), "guide", "")).toThrow(
       "docs-rail",
     );

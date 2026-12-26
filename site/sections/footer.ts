@@ -1,11 +1,11 @@
 import { find } from "../kit/dom.ts";
-import { column, link, offerLanguages, offerLights } from "../kit/footer.ts";
+import { column, link, offerLanguages, offerLights, showNote } from "../kit/footer.ts";
 import { homeOf } from "../kit/header.ts";
 import { menu } from "../kit/menu.ts";
 import { LANGUAGE, linkTo } from "../language.ts";
 import { LIGHT } from "../light.ts";
 import { DOCS } from "../pages.ts";
-import { BRANCH, SOURCE } from "../repository.ts";
+import { AUTHOR, BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 
 /** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
@@ -40,5 +40,5 @@ export function showFooter(words: Words, note: string, speak: (language: Languag
   offerLanguages(LANGUAGE, LANGUAGES, words.language, speak);
   offerLights(LIGHT, words.lights);
   find("footer-links").replaceChildren(...columns(words));
-  find("footer").textContent = note;
+  showNote(note, words.madeBy, AUTHOR);
 }

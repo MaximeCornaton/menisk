@@ -5,7 +5,7 @@ import { find, markCurrent, readingLine, whenScrolled } from "./dom.ts";
 /** The least a link of the part being read is filled: it shows which one it is from the start of the part. */
 const LEAST_READ = 0.04;
 
-/** Marks the part being read now; scrolling is followed from the moment this file is loaded. */
+/** Marks the part being read now. */
 export function markContents(): void {
   const line = readingLine();
   const parts = [...find("docs-text").querySelectorAll<HTMLElement>("section.part")];
@@ -21,4 +21,5 @@ export function markContents(): void {
   }
 }
 
-whenScrolled(markContents);
+/** Marks it once the page is laid out; scrolling is followed from the moment this file is loaded. */
+export const askContents = whenScrolled(markContents);

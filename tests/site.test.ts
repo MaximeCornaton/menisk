@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
-import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
+import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
+import { PUBLISHED } from "../site/build/pages.ts";
+import { written } from "../site/build/written.ts";
+import { controlsOf } from "../site/kit/build/controls.ts";
+import { scriptOf } from "../site/kit/build/written.ts";
 import { rootOf, rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
 import { FONT_LICENCES } from "../site/kit/fonts.ts";
@@ -9,6 +13,7 @@ import { paperOf } from "../site/kit/head.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
 import { homeSaidBy } from "../site/kit/names.ts";
+import { SCRIPT_STATE } from "../site/kit/script.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -20,7 +25,8 @@ import {
   shareOf,
 } from "../site/measured.ts";
 import { DOCS, PAGES, pageOf, SITE_PAGES } from "../site/pages.ts";
-import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
@@ -128,7 +134,9 @@ describe("site", () => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
         if (target === MADE_OF_THE_PROGRAM) continue;
         const path = normalize(join("site", dirname(name), target));
-        expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
+        // The manifest of the program: its version is the one the site shows (repository.ts).
+        const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
+        expect(target.startsWith(".") && owned).toBe(true);
       }
     },
   );
@@ -175,6 +183,20 @@ describe("site", () => {
     for (const token of [...TIMES, ...EASES]) expect(zeroed).not.toContain(token);
   });
 
+  // The width of a part of a bar says a quantity: code widens it (`widen`, site/kit/coming.ts) with what CSS closes it with.
+  test("a part of a bar settles as it opens and as it closes, and never goes past its width", () => {
+    const tokens = rootOf(TOKENS);
+    expect(tokens.get("--settle")).toBe("var(--settle-time) var(--ease-soft)");
+    const part = rulesOf(RULES).find(({ selector }) => selector === ".jobs i");
+    expect(part?.declarations).toContain("transition: width var(--settle)");
+    const [, from, , to] =
+      tokens
+        .get("--ease-soft")
+        ?.match(/[\d.]+/g)
+        ?.map(Number) ?? [];
+    for (const height of [from, to]) expect(height).toBeLessThanOrEqual(1);
+  });
+
   test("every animation and transition of a stylesheet stops for who asks for less movement", () => {
     const moving = rulesOf(RULES)
       .filter(({ within }) => !within.some((rule) => rule.startsWith("@keyframes")))
@@ -192,6 +214,19 @@ describe("site", () => {
         }),
       );
     expect(moving).toEqual([]);
+  });
+
+  // What comes in on a page is decided in site/kit/arrival.ts: an animation that a stylesheet starts plays again under a
+  // reader who has the page already, whenever its script draws it.
+  test("a stylesheet starts no animation but those of a change of page", () => {
+    const started = rulesOf(RULES).filter(({ declarations }) =>
+      declarations.some((one) => /^animation(-name)?:/.test(one)),
+    );
+    expect(started.length).toBeGreaterThan(0);
+    const strays = started
+      .flatMap(({ selector }) => selectorsOf(selector))
+      .filter((one) => !one.includes(OF_A_CHANGE_OF_PAGE));
+    expect(strays).toEqual([]);
   });
 
   // The languages are named once, in the list of site/text/words.ts: no other code writes a code of one, or a pattern
@@ -402,7 +437,7 @@ describe("site", () => {
   // that counts cells would be a second list of them.
   test("no stylesheet hides a column of a table by its position", () => {
     const TABLE =
-      /\.(?:over|rows)\b|(?<![\w.#-])(?:table|t[dhr]|thead|tbody|col|colgroup)(?![\w-])/;
+      /\.(?:over|rows)\b|(?<![\w.#-])(?:table|t[dhr]|thead|tbody|tfoot|col|colgroup)(?![\w-])/;
     const counted = (css: string) =>
       hiddenIn(css).filter((one) => TABLE.test(one) && /:(?:nth|first|last|only)-|[+~]/.test(one));
     for (const { name, source } of sheets) expect([name, counted(source)]).toEqual([name, []]);
@@ -416,6 +451,7 @@ describe("site", () => {
       ".home #how :is(td, :not(b)):last-child",
       "tr > :first-child",
       ".home #how table > * > * > :nth-child(3)",
+      "tfoot :last-child",
     ])
       expect(counted(`${one} { display: none; }`)).toEqual([one]);
     expect(counted(".td:first-child, #col + b, p:last-child { display: none; }")).toEqual([]);
@@ -621,6 +657,31 @@ describe("site", () => {
   });
 });
 
+/** The text of each element of `html` that `selector` matches, as written, read by a parser. */
+function textsOf(html: string, selector: string): string[] {
+  const texts: string[] = [];
+  new HTMLRewriter()
+    .on(selector, {
+      element() {
+        texts.push("");
+      },
+      text({ text }) {
+        texts.push(texts.pop() + text);
+      },
+    })
+    .transform(html);
+  return texts;
+}
+
+/** What `name` says on each element of `html` that `selector` matches: null where it is not written. */
+function attributesOf(html: string, selector: string, name: string): (string | null)[] {
+  const values: (string | null)[] = [];
+  new HTMLRewriter()
+    .on(selector, { element: (one) => void values.push(one.getAttribute(name)) })
+    .transform(html);
+  return values;
+}
+
 // What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.
 describe("site metadata", () => {
   const DIST = join(ROOT, "site", "dist");
@@ -645,10 +706,79 @@ describe("site metadata", () => {
     };
   });
 
+  const [sheet = "", ...moreSheets] = readdirSync(DIST).filter((name) => name.endsWith(".css"));
+  if (moreSheets.length > 0) throw new Error("the build made more than one stylesheet");
+
   const isHome = (name: string) => /^(?:(?:en|fr)\/)?index\.html$/.test(name);
 
   test("the build made the pages", () => {
     expect(pages.length).toBe(allPages().length);
+  });
+
+  // The words of a page are in its HTML, for whoever reads it without running it (kit/build/written.ts).
+  test.each(allPages())("the $kind page holds its headings, each once ($language)", (asked) => {
+    const { kind, language } = asked;
+    const { file, spoken } = placeOf(kind, language);
+    const words = wordsIn(spoken);
+    const html = readFileSync(join(DIST, file), "utf8");
+    // A title may mark code between backticks: the page draws it, the words hold the marks.
+    const said = (text: string) =>
+      text.replaceAll("&nbsp;", " ").replaceAll("`", "").replace(/\s+/g, " ").trim();
+    const headings = (level: 1 | 2) => textsOf(html, `h${level}`).map(said);
+    const [first, second] =
+      kind === "home"
+        ? [
+            words.hero
+              .title(words.machines.unknown.name)
+              .replaceAll("*", "")
+              .replace("#", words.gigabytes(LAST.memory)),
+            [words.how.title, memoryTitle(words), words.hood.title, words.install.title],
+          ]
+        : [
+            docIn(words.language, kind).title,
+            docIn(words.language, kind).sections.map((one) => one.title),
+          ];
+    expect(headings(1)).toEqual([said(first)]);
+    expect(headings(2)).toEqual(second.map(said));
+    expect(html).not.toMatch(/data-written=""><\//);
+  });
+
+  test.each(allPages())("the $kind page names its menu and its author ($language)", (asked) => {
+    const { file, spoken } = placeOf(asked.kind, asked.language);
+    const html = readFileSync(join(DIST, file), "utf8");
+    expect(attributesOf(html, "#nav", "aria-label")).toEqual([wordsIn(spoken).menu]);
+    expect(textsOf(html, "#footer a")).toEqual([AUTHOR.name]);
+    expect(attributesOf(html, "#footer a", "href")).toEqual([AUTHOR.url]);
+  });
+
+  test("under the hood, the one step that asks and is answered has a head at each end", () => {
+    const html = readFileSync(join(DIST, "index.html"), "utf8");
+    const steps = attributesOf(html, "#hood .step path", "marker-start");
+    expect(steps).toHaveLength(en.hood.steps.length);
+    expect(steps.flatMap((head, index) => (head ? [index + 1] : []))).toEqual([4]);
+  });
+
+  // The build refuses a page whose script draws a word its HTML does not hold (kit/build/written.ts). Its script then
+  // draws what is written again: a part drawn onto what it holds would be there twice.
+  test.each(PUBLISHED)("drawing $file again changes nothing of it", async (page) => {
+    const html = readFileSync(join(DIST, page.file), "utf8");
+    const script = await scriptOf(join(ROOT, "site", page.shell));
+    expect(await written({ html, url: page.url, script })).toBe(html);
+  });
+
+  test.each(PUBLISHED)("$file follows its script from its first line, once", ({ file }) => {
+    const html = readFileSync(join(DIST, file), "utf8");
+    expect(html.split(`setAttribute('${SCRIPT_STATE}','coming')`)).toHaveLength(2);
+  });
+
+  test("no control is shown until the script of its page ran", () => {
+    const css = readFileSync(join(DIST, sheet), "utf8");
+    const all = PUBLISHED.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
+    const before = all.map((html) => controlsOf(html, css));
+    expect(before.map(({ shown }) => shown)).toEqual(all.map(() => 0));
+    expect(before.reduce((held, one) => held + one.held, 0)).toBeGreaterThan(0);
+    const after = all.map((html) => controlsOf(html, css, "ran"));
+    expect(after.map(({ shown }) => shown)).toEqual(before.map(({ held }) => held));
   });
 
   // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.
@@ -744,10 +874,16 @@ describe("site metadata", () => {
     expect(listed.sort()).toEqual(pages.map((page) => page.canonical).sort());
   });
 
-  test("the page of a missing address is not indexed", () => {
-    expect(readFileSync(join(DIST, "404.html"), "utf8")).toContain(
-      '<meta name="robots" content="noindex">',
-    );
+  test("the page of a missing address says its words, and is not indexed", () => {
+    const html = readFileSync(join(DIST, "404.html"), "utf8");
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    const { title, lead, back } = en.lost;
+    expect(textsOf(html, "title, main h1, main p, main a")).toEqual([
+      `Menisk: ${title}`,
+      title,
+      lead,
+      back,
+    ]);
   });
 });
 

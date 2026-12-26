@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { heads, type PageText } from "../kit/head.ts";
 import { type Kind, SITE_PAGES } from "../pages.ts";
-import { INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
+import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
 import { type Language, wordsIn } from "../text/words.ts";
 
@@ -38,9 +38,10 @@ function application(language: Language, text: PageText, url: string) {
   };
 }
 
-export const { addressOfPage, allPages, pageIn, sitemap } = heads<Kind, Language>({
+export const { addressOfPage, allPages, placeOf, pageIn, sitemap } = heads<Kind, Language>({
   address: SITE,
   name: "Menisk",
+  author: AUTHOR,
   image: IMAGE,
   pages: SITE_PAGES,
   locales: { en: "en_US", fr: "fr_FR" },
