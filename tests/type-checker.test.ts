@@ -250,7 +250,11 @@ describe("the type checker", () => {
       { includes: ["site/**", "!site/kit/arrival.ts"], plugins: ["./biome/no-animate-call.grit"] },
       {
         includes: ["tests/**"],
-        plugins: ["./biome/no-own-limit.grit", "./biome/no-raced-limit.grit"],
+        plugins: [
+          "./biome/no-own-limit.grit",
+          "./biome/no-own-terminal.grit",
+          "./biome/no-raced-limit.grit",
+        ],
       },
     ]);
     // The files are all of them but the built site and the prose.
