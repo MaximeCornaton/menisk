@@ -4,7 +4,7 @@ import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
 import { PUBLISHED } from "../site/build/pages.ts";
 import { written } from "../site/build/written.ts";
-import { controlsOf } from "../site/kit/build/controls.ts";
+import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
 import { rootOf, rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
@@ -36,6 +36,7 @@ import {
   FRACTION_TOLERANCE,
   FRACTIONS,
   LANGUAGE_CODES,
+  LANGUAGES,
   type Language,
   wordsIn,
 } from "../site/text/words.ts";
@@ -780,6 +781,28 @@ describe("site metadata", () => {
     const after = all.map((html) => controlsOf(html, css, "ran"));
     expect(after.map(({ shown }) => shown)).toEqual(before.map(({ held }) => held));
   });
+
+  test("nothing looks as if it answered the pointer until the script of its page ran", () => {
+    const css = readFileSync(join(DIST, sheet), "utf8");
+    const all = PUBLISHED.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
+    expect(all.map((html) => livelyOf(html, css))).toEqual(all.map(() => 0));
+    expect(all.some((html) => livelyOf(html, css, "ran") > 0)).toBe(true);
+  });
+
+  // A page whose script failed is left in the language of its address, or in the default one.
+  test.each(allPages())(
+    "the $kind page leads to itself in each language, with no script ($language)",
+    (asked) => {
+      const { file, url, spoken } = placeOf(asked.kind, asked.language);
+      const html = readFileSync(join(DIST, file), "utf8");
+      const ways = attributesOf(html, "#languages a", "href").map(
+        (href) => new URL(href ?? "", url).href,
+      );
+      expect(ways).toEqual(LANGUAGE_CODES.map((code) => addressOfPage(asked.kind, code)));
+      expect(textsOf(html, "#languages a")).toEqual(LANGUAGE_CODES.map((code) => LANGUAGES[code]));
+      expect(attributesOf(html, "#languages [aria-current]", "lang")).toEqual([spoken]);
+    },
+  );
 
   // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.
   test("the licence of each font is served, and the legal page links it in both languages", () => {

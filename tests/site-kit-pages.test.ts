@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "bun:test";
+import { beforeEach, describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
@@ -15,6 +15,7 @@ import { languagesOf } from "../site/kit/language.ts";
 import { type Light, lightsIn } from "../site/kit/light.ts";
 import { DOC_IDS, HOME_IDS, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
+import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
@@ -28,6 +29,10 @@ import { wish } from "./wish.ts";
 const browser = fakeBrowser();
 const { FakeElement, page, icon, brand, elementOf, replaced, pushed, iconAtChange } = browser;
 const { moving, moves, copied, scrolled, clickOn } = browser;
+
+/** What became of the script of the page. */
+const scriptIs = (state: ScriptState) => document.documentElement.setAttribute(SCRIPT_STATE, state);
+beforeEach(() => scriptIs("ran"));
 
 const textsOf = (element: Element) => Array.from(element.children, (one) => one.textContent ?? "");
 
@@ -64,13 +69,34 @@ describe("what the reader chose", () => {
     const drawn: string[] = [];
     offerLanguages(LANGUAGE, languageNames, "en", (code) => drawn.push(code));
     const shown = () =>
-      elementOf("languages").children.map((one) => one.getAttribute("aria-pressed"));
-    expect(shown()).toEqual(["true", "false"]);
+      elementOf("languages").children.map((one) => one.getAttribute("aria-current"));
+    expect(shown()).toEqual(["page", null]);
     press("languages", 0);
     expect([...page.stored]).toEqual([["menisk-language", "en"]]);
     expect([drawn, pushed, moving]).toEqual([[], [], []]);
     press("languages", 1);
     expect(drawn).toEqual(["fr"]);
+  });
+
+  // What a script that failed drew leads there all the same, as what the build wrote does.
+  test("a click on a language is the browser's to follow unless the script of the page ran", () => {
+    page.address = "https://example.org/menisk/docs/";
+    const drawn: string[] = [];
+    offerLanguages(LANGUAGE, languageNames, "en", (code) => drawn.push(code));
+    const [, french] = elementOf("languages").children;
+    expect(["href", "lang"].map((name) => french?.getAttribute(name))).toEqual([
+      "/menisk/fr/docs/",
+      "fr",
+    ]);
+    for (const state of ["settled", "coming"] as const) {
+      scriptIs(state);
+      expect(french?.click()).toBe(false);
+    }
+    scriptIs("ran");
+    expect(french?.click({ metaKey: true })).toBe(false);
+    expect([drawn, replaced, [...page.stored]]).toEqual([[], [], []]);
+    expect(french?.click()).toBe(true);
+    expect([drawn, replaced]).toEqual([["fr"], ["/menisk/fr/docs/"]]);
   });
 
   // Decided: redrawing would start the page's demo again for a press that changes nothing on it.
@@ -495,7 +521,7 @@ describe("the parts of a page", () => {
     expect(shown()[1]).toEqual([0.5, "location"]);
   });
 
-  test("a choice that is made again keeps the focus among its buttons", () => {
+  test("a choice that is made again keeps the focus among its buttons, a language among its links", () => {
     const box = make("div");
     offer(box, ["a", "b"], 0, () => {});
     expect(browser.focused()).toBeUndefined();
@@ -505,6 +531,14 @@ describe("the parts of a page", () => {
     offer(box, ["a", "b"], 1, () => {});
     const [, chosen] = box.children;
     expect<unknown>(browser.focused()).toBe(chosen);
+
+    const languages = elementOf("languages");
+    const show = (code: "en" | "fr") =>
+      offerLanguages(LANGUAGE, { en: "English", fr: "Français" }, code, () => {});
+    show("en");
+    languages.children[1]?.focus();
+    show("fr");
+    expect<unknown>(browser.focused()).toBe(languages.children[1]);
   });
 });
 
@@ -654,14 +688,12 @@ describe("the head of the pages of a site", () => {
   });
 
   test("a page written in one language offers no switch, and opens in that language", () => {
-    const { offered, first, settle, languageOf } = languagesOf({
-      pages: sitePages(["en"]),
-      store: STORE,
-    });
+    const site = languagesOf({ pages: sitePages(["en"]), store: STORE });
+    const { offered, first, languageOf } = site;
     STORE.keep("language", "de");
     page.address = "https://example.org/x/help/guide/";
     expect([first(), offered()]).toEqual(["en", []]);
-    offerLanguages({ offered, settle }, { de: "Deutsch", en: "English" }, "en", () => {});
+    offerLanguages(site, { de: "Deutsch", en: "English" }, "en", () => {});
     expect(elementOf("languages").children).toHaveLength(0);
     expect(languageOf("/x/de/help/guide/")).toBeUndefined();
     page.address = "https://example.org/x/";

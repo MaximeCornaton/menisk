@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- The site leads to its other language, and shows no pointer on what would not answer, when the script of a page fails or a browser runs none. When that script comes late, the buttons it shows no longer push away what is being read.
+
 ## v0.12.0
 
 The hook, `menisk run` and `menisk status` answer faster, a session keeps its turn when its command is cancelled and queued again, and `menisk tokens` knows the prices of the newest models and says when a cache of one hour would have cost less.

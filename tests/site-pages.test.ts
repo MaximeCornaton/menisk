@@ -46,12 +46,12 @@ const returnTo = (of: typeof listeners, path: string) => {
   tell(of, "popstate");
 };
 const spoken = () => page.document.documentElement.lang;
-/** The switch of language of the footer: which of its buttons is pressed, and a press on one by its place. */
+/** The switch of language of the footer: which of its links is of the page shown, and a press on one by its place. */
 const switches = () => elementOf("languages").children;
-const pressed = () => switches().map((one) => one.getAttribute("aria-pressed"));
+const pressed = () => switches().map((one) => one.getAttribute("aria-current"));
 const press = (at: number) => switches()[at]?.click();
-const ENGLISH = ["true", "false"];
-const FRENCH = ["false", "true"];
+const ENGLISH = ["page", null];
+const FRENCH = [null, "page"];
 /** Lets the change of view that is moving end. */
 async function moved(): Promise<void> {
   moves.at(-1)?.();
