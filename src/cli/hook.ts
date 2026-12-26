@@ -41,8 +41,8 @@ export async function hook(): Promise<HookEnding> {
   } catch (error) {
     // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
     if (error instanceof Unsupported) return "nothingToSay";
-    const { forAgent } = await import("./terminal/terminal.ts");
-    console.error(`menisk: ${forAgent(String(error instanceof Error ? error.message : error))}`);
+    const { say } = await import("./messages.ts");
+    await say(String(error instanceof Error ? error.message : error));
     return "nonBlockingError";
   }
 }

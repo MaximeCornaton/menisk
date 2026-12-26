@@ -4,10 +4,8 @@ import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { isList, parseJson } from "../../src/domain/json.ts";
 import { jsonAt } from "../support.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { MAIN, PIPE_HOLDS, TestMachine } from "./machine.ts";
 
-/** What a pipe holds at most, on macOS and on Linux: a longer answer has to wait for its reader. */
-const PIPE_HOLDS = 65_536;
 /** Sessions enough for their list to be several times that. */
 const SESSIONS = 1000;
 

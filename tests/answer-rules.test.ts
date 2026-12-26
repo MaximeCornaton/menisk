@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
-// The rule on who writes the answer of a command (biome/no-own-answer.grit), read by Biome over src/ (biome.json).
-// Not tried, by name, as for the rules on how a program ends (tests/exit-rules.test.ts): the stream under another name
-// than `stdout`, destructured or in brackets, `pipe(process.stdout)`, `createWriteStream` on the descriptor 1, and
-// "/dev/stdout". Review is their guard.
+// The rule on who writes on the two outputs of the program (biome/no-own-answer.grit), read by Biome over src/
+// (biome.json). Not tried, by name, as for the rules on how a program ends (tests/exit-rules.test.ts): a stream under
+// another name than `stdout` or `stderr`, destructured or in brackets, `pipe(process.stdout)`, `createWriteStream` or
+// `openSync` on a descriptor, the descriptor in a name, the calls of `fs` under another name than `fs` or their own
+// (`promises` included), and "/dev/stdout". Review is their guard.
 
 const ANSWER_FIXTURES: Fixtures = {
   "src/log.ts": [FLAGGED, 'console.log("x");'],
@@ -30,7 +31,40 @@ const ANSWER_FIXTURES: Fixtures = {
   "src/global-console.ts": [FLAGGED, 'globalThis.console.log("x");'],
   "src/cli/answer.ts": [FINE, 'process.stdout.write("x");'],
   "src/cli/terminal/writer.ts": [FINE, 'import { writeSync } from "node:fs";\nwriteSync(1, "x");'],
-  "src/error.ts": [FINE, 'console.error("x");'],
+  "src/sync-append-of-fs.ts": [FLAGGED, 'import fs from "node:fs";\nfs.appendFileSync(1, "x");'],
+  "src/sync-file-of-fs.ts": [FLAGGED, 'import fs from "node:fs";\nfs.writeFileSync(1, "x");'],
+  "src/late-file.ts": [
+    FLAGGED,
+    'import { writeFile } from "node:fs";\nwriteFile(1, "x", () => {});',
+  ],
+  "src/late-append.ts": [
+    FLAGGED,
+    'import { appendFile } from "node:fs";\nappendFile(1, "x", () => {});',
+  ],
+  "src/pieces.ts": [
+    FLAGGED,
+    'import { writevSync } from "node:fs";\nwritevSync(1, [Buffer.from("x")]);',
+  ],
+  "src/stream-descriptor.ts": [
+    FLAGGED,
+    'import { writeSync } from "node:fs";\nwriteSync(process.stdout.fd, "x");',
+  ],
+  "src/global-stream.ts": [FLAGGED, 'globalThis.process.stdout.write("x");'],
+  "src/bun-file-options.ts": [FLAGGED, "export const out = Bun.file(1, {});"],
+  "src/error.ts": [FLAGGED, 'console.error("x");'],
+  "src/error-passed.ts": [FLAGGED, "export const say = console.error;"],
+  "src/error-stream.ts": [FLAGGED, 'process.stderr.write("x");'],
+  "src/error-facts.ts": [FLAGGED, "export const a = process.stderr.isTTY;"],
+  "src/error-named.ts": [FLAGGED, 'export const a = (stderr: Bun.FileSink) => stderr.write("x");'],
+  "src/error-global.ts": [FLAGGED, 'globalThis.process.stderr.write("x");'],
+  "src/error-bun.ts": [FLAGGED, 'await Bun.write(Bun.stderr, "x");'],
+  "src/error-bun-file.ts": [FLAGGED, "export const out = Bun.file(2);"],
+  "src/error-sync.ts": [FLAGGED, 'import { writeSync } from "node:fs";\nwriteSync(2, "x");'],
+  "src/cli/messages.ts": [FINE, 'console.error("x");'],
+  "src/other-write.ts": [
+    FINE,
+    "export const a = (sink: { write: (n: number) => void }) => sink.write(1);",
+  ],
   "src/facts.ts": [FINE, "export const a = [process.stdout.isTTY, process.stdout.columns];"],
   "src/resize.ts": [FINE, 'const stdout = process.stdout;\nstdout.off("resize", () => {});'],
   "src/child.ts": [FINE, 'export const a = Bun.spawn(["ls"], { stdout: "pipe" }).stdout;'],
@@ -42,7 +76,7 @@ const ANSWER_FIXTURES: Fixtures = {
   "scripts/log.ts": [FINE, 'console.log("x");'],
 };
 
-test("only cli/answer.ts writes an answer on the standard output", () => {
+test("only cli/answer.ts writes on the standard output, and only cli/messages.ts on the standard error", () => {
   expect(flaggedBy("no-own-answer.grit", ANSWER_FIXTURES)).toEqual(
     namedAs(ANSWER_FIXTURES, FLAGGED),
   );

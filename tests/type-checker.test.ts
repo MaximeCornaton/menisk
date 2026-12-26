@@ -240,7 +240,12 @@ describe("the type checker", () => {
       },
       { includes: ["src/**", "!src/cli/end-with.ts"], plugins: ["./biome/no-exit-place.grit"] },
       {
-        includes: ["src/**", "!src/cli/answer.ts", "!src/cli/terminal/writer.ts"],
+        includes: [
+          "src/**",
+          "!src/cli/answer.ts",
+          "!src/cli/messages.ts",
+          "!src/cli/terminal/writer.ts",
+        ],
         plugins: ["./biome/no-own-answer.grit"],
       },
       {
