@@ -59,8 +59,6 @@
     0 1px 2px light-dark(rgb(3 38 72 / 0.12), rgb(0 0 0 / 0.4)),
     0 12px 32px -8px light-dark(rgb(3 38 72 / 0.28), rgb(0 0 0 / 0.6));
 
-  /* How much of a hue tints the box of a remark */
-  --tint: 12%;
   --hover-tint: 7%;
   --crest-height: 230px;
   --switch-width: 340px;

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
 import { PUBLISHED } from "../site/build/pages.ts";
+import { textPageOf } from "../site/build/texts.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
@@ -24,7 +25,7 @@ import {
   SMALL,
   shareOf,
 } from "../site/measured.ts";
-import { DOCS, PAGES, pageOf, SITE_PAGES } from "../site/pages.ts";
+import { DOCS, type DocPage, isDoc, pageOf, SITE_PAGES, type TextKind } from "../site/pages.ts";
 import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
@@ -118,6 +119,14 @@ const OF_A_CHANGE_OF_PAGE = "::view-transition-";
 /** The module build/shown.ts makes. */
 const MADE_OF_THE_PROGRAM = "program:shown";
 
+/** The title of a page under the home page, and those of its parts. */
+function headed(kind: DocPage | TextKind, language: Language): [string, string[]] {
+  const { title, parts } = isDoc(kind)
+    ? { title: docIn(language, kind).title, parts: docIn(language, kind).sections }
+    : textPageOf(kind, language);
+  return [title, parts.map((one) => one.title)];
+}
+
 describe("site", () => {
   test.each(files.filter(({ name }) => !VALUES.includes(name)))(
     "$name takes its colours from the theme",
@@ -134,6 +143,8 @@ describe("site", () => {
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
         if (target === MADE_OF_THE_PROGRAM) continue;
+        // What of the kit builds a page runs on Bun, and may read it.
+        if (name.startsWith("kit/build/") && target.startsWith("node:")) continue;
         const path = normalize(join("site", dirname(name), target));
         // The manifest of the program: its version is the one the site shows (repository.ts).
         const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
@@ -505,7 +516,7 @@ describe("site", () => {
   });
 
   test("a page knows its address, and an address its page", () => {
-    for (const page of PAGES) {
+    for (const page of SITE_PAGES.names.filter((name) => name !== "home")) {
       const path = `/menisk/${SITE_PAGES.folderOf(page, "fr")}`;
       expect(pageOf(path)).toBe(page);
       expect(SITE_PAGES.read(path).root).toBe("/menisk/");
@@ -525,10 +536,10 @@ describe("site", () => {
     const footer = sourceOf("sections/footer.ts");
     expect(footer).toContain('link(legal, linkTo("legal"))');
     for (const language of ["en", "fr"] as const) {
-      const doc = docIn(language, "legal");
+      const legal = textPageOf("legal", language);
       expect(Object.keys(wordsIn(language).docs.pages)).toEqual([...DOCS]);
-      expect(doc.sections.map(({ id }) => id)).toEqual(["notice", "privacy"]);
-      const text = JSON.stringify(doc);
+      expect(legal.parts.map(({ id }) => id)).toEqual(["legal-notice", "privacy"]);
+      const text = JSON.stringify(legal);
       for (const must of [
         "GitHub, Inc.",
         "88 Colin P. Kelly",
@@ -735,10 +746,7 @@ describe("site metadata", () => {
               .replace("#", words.gigabytes(LAST.memory)),
             [words.how.title, memoryTitle(words), words.hood.title, words.install.title],
           ]
-        : [
-            docIn(words.language, kind).title,
-            docIn(words.language, kind).sections.map((one) => one.title),
-          ];
+        : headed(kind, words.language);
     expect(headings(1)).toEqual([said(first)]);
     expect(headings(2)).toEqual(second.map(said));
     expect(html).not.toMatch(/data-written=""><\//);
@@ -802,7 +810,11 @@ describe("site metadata", () => {
     for (const name of Object.values(FONT_LICENCES)) {
       expect(existsSync(join(DIST, name))).toBe(true);
       for (const language of LANGUAGE_CODES)
-        expect(JSON.stringify(docIn(language, "legal"))).toContain(`(${SITE}${name})`);
+        expect(
+          textPageOf("legal", language)
+            .parts.map(({ html }) => html)
+            .join(""),
+        ).toContain(`href="${SITE}${name}"`);
     }
   });
 

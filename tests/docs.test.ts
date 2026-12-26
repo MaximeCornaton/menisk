@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { PAGES } from "../site/pages.ts";
+import { DOCS, type DocPage } from "../site/pages.ts";
+import { AUTHOR } from "../site/repository.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
 import { LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
@@ -21,6 +22,8 @@ import { atTerminal, piped } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+/** An apostrophe written straight: after a letter, whatever follows, inside a word or at the end of a possessive. */
+const STRAIGHT = /\p{L}'/u;
 const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
 /** Every string of a value, whatever its depth, but what stands under a key of `without`. */
@@ -44,8 +47,7 @@ const shape = (block: Block): unknown => ({
 const quoted = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((one) => one[1] ?? "");
 /** The same, the placeholders in angle brackets set aside. */
 const codes = (text: string) => quoted(text).map((code) => code.replace(/<[^>]+>/g, "<>"));
-const everything = (page: (typeof PAGES)[number], language: Language) =>
-  strings(docIn(language, page)).join("\n");
+const everything = (page: DocPage, language: Language) => strings(docIn(language, page)).join("\n");
 /** The list of `docs/usage.md` of what stays in clear. */
 const CLEAR_LIST = /What stays in clear:\n\n((?:- .*\n)+)/;
 /** How the site opens the same list, one clause for each bullet, set apart by `;`. */
@@ -209,7 +211,7 @@ describe("docs", () => {
     },
   );
 
-  test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
+  test.each(DOCS)("%s has the same sections and blocks in both languages", (page) => {
     const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
     if (!en || !fr) throw new Error("missing language");
     expect(fr.sections.map(({ id }) => id)).toEqual(en.sections.map(({ id }) => id));
@@ -265,7 +267,7 @@ describe("docs", () => {
 
   test("the anchors are unique and the text has no long dash", () => {
     for (const language of LANGUAGE_CODES) {
-      for (const page of PAGES) {
+      for (const page of DOCS) {
         const ids = docIn(language, page).sections.map(({ id }) => id);
         expect(new Set(ids).size).toBe(ids.length);
         expect(everything(page, language)).not.toMatch(LONG_DASH);
@@ -274,14 +276,12 @@ describe("docs", () => {
   });
 
   test("the site writes its apostrophes curly, but in code", () => {
-    // After a letter, whatever follows: inside a word, or at the end of a possessive.
-    const STRAIGHT = /\p{L}'/u;
     const prose = (value: unknown) =>
       strings(value, TERMINAL_KEYS).map((text) => text.replace(/`[^`]*`/g, "code"));
     for (const language of LANGUAGE_CODES)
       for (const [name, value] of [
         ["words", wordsIn(language)],
-        ...PAGES.map((page) => [page, docIn(language, page)] as const),
+        ...DOCS.map((page) => [page, docIn(language, page)] as const),
       ] as const)
         expect([language, name, prose(value).filter((text) => STRAIGHT.test(text))]).toEqual([
           language,
@@ -303,7 +303,7 @@ describe("docs", () => {
   });
 
   test("every path of the repository the docs name exists", () => {
-    for (const page of PAGES)
+    for (const page of DOCS)
       for (const language of LANGUAGE_CODES)
         for (const [, path = ""] of everything(page, language).matchAll(
           /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
@@ -406,7 +406,7 @@ describe("docs", () => {
     const places = [
       ["docs/usage.md", () => usageMd, "en"],
       ["docs/architecture.md", () => read("docs/architecture.md"), "en"],
-      ...PAGES.flatMap((page) =>
+      ...DOCS.flatMap((page) =>
         LANGUAGE_CODES.map(
           (language) =>
             [`${page} ${language}`, () => everything(page, language), language] as const,
@@ -493,14 +493,22 @@ describe("docs", () => {
     });
   });
 
-  const MUST: Record<(typeof PAGES)[number], string[]> = {
+  const MUST: Record<DocPage, string[]> = {
     usage: ["menisk install", "rules.json", "|| exit 0", "menisk uninstall"],
     architecture: ["src/domain", "src/app", "src/adapters", "src/cli", "|| exit 0", "rules.json"],
-    legal: ["GitHub, Inc.", "localStorage", "MENISK_NO_UPDATE_CHECK", "Apache"],
   };
-  test.each(PAGES)("%s still says what it must", (page) => {
+  test.each(DOCS)("%s still says what it must", (page) => {
     for (const language of LANGUAGE_CODES)
       for (const word of MUST[page])
         expect(everything(page, language), `${page} ${language} lacks ${word}`).toContain(word);
+  });
+
+  // The legal page is not written in blocks: its words are the Markdown of the repository (site/build/texts.ts).
+  test.each(["site/legal.md", "site/legal.fr.md"])("%s says what it must", (file) => {
+    const text = read(file);
+    const must = ["GitHub, Inc.", "88 Colin P. Kelly", "localStorage", "MENISK_NO_UPDATE_CHECK"];
+    for (const word of [...must, "Apache", AUTHOR.name]) expect(text).toContain(word);
+    expect(text).not.toMatch(LONG_DASH);
+    expect(text.replace(/`[^`]*`/g, "code")).not.toMatch(STRAIGHT);
   });
 });

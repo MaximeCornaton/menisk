@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
-import { rootOf, rulesOf, selectorsOf, stuckHovers } from "../site/kit/css.ts";
-import { make, moveTo, offer, own } from "../site/kit/dom.ts";
+import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
+import { make, moveTo, offer } from "../site/kit/dom.ts";
 import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
 import { followLight, offerLanguages, offerLights } from "../site/kit/footer.ts";
 import { heads, paperOf } from "../site/kit/head.ts";
@@ -323,9 +323,9 @@ describe("the parts of a page", () => {
   test.each([
     [".prose ul", "list-style: disc"],
     [".prose ol", "list-style: decimal"],
-    [".prose a,\na.own", "text-decoration: underline var(--accent)"],
-    [".prose a,\na.own", "text-decoration-thickness: var(--aim-thick, auto)"],
-    [".prose a,\na.own", "--aim-thick: var(--aimed) 3px"],
+    [".prose a", "text-decoration: underline var(--accent)"],
+    [".prose a", "text-decoration-thickness: var(--aim-thick, auto)"],
+    [".prose a", "--aim-thick: var(--aimed) 3px"],
     [".prose pre", "overflow-x: auto"],
     [".prose table", "display: block"],
     [".prose table", "overflow-x: auto"],
@@ -425,15 +425,6 @@ describe("the parts of a page", () => {
     expect(rules.filter(({ named }) => named.length > 0).length).toBeGreaterThan(5);
     for (const { selector, named, read } of rules)
       expect([selector, read]).toEqual([selector, named]);
-  });
-
-  test("a link of a text to its own site is drawn as a link", async () => {
-    const link = own("here", "/a");
-    expect(link.classList.contains("own")).toBe(true);
-    const drawn = rulesOf(await published())
-      .filter(({ selector }) => selectorsOf(selector).includes("a.own"))
-      .flatMap(({ declarations }) => declarations);
-    expect(drawn).toContainEqual(expect.stringMatching(/^text-decoration:underline /));
   });
 
   test("the width of a page of reading holds the gap between its rail and its text", async () => {

@@ -29,8 +29,10 @@ const reachedBy = (source: string): string[] =>
     source.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(REACHED),
     ([, imported, url = ""]) => imported ?? url,
   );
+/** What builds a page runs under Bun, and may read it: no page does. */
 const leaves = (file: string, path: string) =>
-  !path.startsWith(".") || relative(KIT, resolve(KIT, file, "..", path)).startsWith("..");
+  !(file.startsWith("build/") && path.startsWith("node:")) &&
+  (!path.startsWith(".") || relative(KIT, resolve(KIT, file, "..", path)).startsWith(".."));
 
 const code = files
   .filter(({ name }) => name.endsWith(".ts"))
@@ -121,6 +123,8 @@ describe("the kit of a site", () => {
     expect(strays).toEqual([]);
     expect(leaves("dom.ts", "../text/words.ts")).toBe(true);
     expect(leaves("dom.ts", "./motion.ts")).toBe(false);
+    expect(leaves("dom.ts", "node:path")).toBe(true);
+    expect(leaves("build/site.ts", "node:path")).toBe(false);
     expect(
       reachedBy(
         'import { a } from "bun"; a { src: url("../x.woff2"); background: url(../logo.svg); }',

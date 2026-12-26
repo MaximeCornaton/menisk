@@ -387,13 +387,12 @@ figcaption b {
   }
 }
 
-/* The shell of the docs and of the legal page. Between two docs the band stays; the body is the doc being read. */
+/* The shell of the docs and of the pages of text. Between two docs the band stays; the body is the doc being read. */
 #docs-band {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-5);
-  min-height: calc(var(--crest-height) + 2 * var(--space-4));
   padding: var(--space-4) var(--space-5);
   border-radius: var(--round-3);
   background:
@@ -403,6 +402,10 @@ figcaption b {
       transparent 60%
     ),
     var(--mist);
+}
+/* With the glass the band is never lower than it; without, it is as tall as its words */
+#docs-band:has(> #docs-crest) {
+  min-height: calc(var(--crest-height) + 2 * var(--space-4));
 }
 #docs-intro {
   display: grid;
@@ -421,13 +424,9 @@ figcaption b {
   font: var(--text-button);
   color: var(--soft);
 }
-#docs-switch[hidden],
-#docs-crest[hidden] {
+/* No switch leads from a page of text */
+#docs-switch:empty {
   display: none;
-}
-/* Without the glass the band is as tall as its words */
-#docs-band:has(> #docs-crest[hidden]) {
-  min-height: 0;
 }
 #docs-switch a {
   padding: var(--space-2) var(--space-1);
@@ -464,15 +463,21 @@ figcaption b {
   aspect-ratio: 484 / 424;
 }
 
-#docs-text p:not(.lead):not(.chips):not(.callout-title) {
+/* The line under the title of a part made from Markdown is its lead */
+#docs-text p:not(.lead):not(.chips):not(.callout-title):not(h2 + p) {
   font: var(--text-note);
 }
 #docs-text .doc-text {
   max-width: 62ch;
   margin: var(--space-4) 0 0;
 }
-#docs-text .part > :not(.heading) {
+#docs-text .part > :not(.heading, h2, h2 + p) {
   margin-top: var(--space-5);
+}
+#docs-text .part > h2 + p {
+  font: var(--text-body);
+  color: var(--soft);
+  text-wrap: balance;
 }
 
 /* The cube of the home page, as a badge: a lit face, a darker edge below */
@@ -716,42 +721,6 @@ h3 + .lead {
 }
 #docs-text .more .doc-text {
   max-width: none;
-}
-
-/* A remark: one hue says what kind, a word says it again */
-.callout {
-  --hue: var(--violet);
-  padding: var(--space-3) var(--space-4);
-  border-left: 4px solid var(--hue);
-  border-radius: var(--round-2);
-  background: color-mix(in srgb, var(--hue) var(--tint), transparent);
-}
-.callout.tip {
-  --hue: var(--green);
-}
-.callout.important {
-  --hue: var(--pink);
-}
-.callout.warning {
-  --hue: var(--yellow);
-}
-.callout p + p {
-  margin-top: var(--space-1);
-}
-.callout .callout-title {
-  font: var(--text-button);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink);
-}
-.callout .callout-title::before {
-  content: "";
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: var(--space-2);
-  border-radius: 3px;
-  background: var(--hue);
 }
 
 #docs-edit {

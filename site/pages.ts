@@ -6,11 +6,10 @@ import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language } from "./text/words.ts
 /** The docs, in the order of the switch between them. */
 export const DOCS = ["usage", "architecture"] as const;
 export type DocPage = (typeof DOCS)[number];
-
-/** Every page written in blocks: the docs, and the legal page, which is not one of them and stands alone. */
-export type Page = DocPage | "legal";
-/** A page of the site: the home page, or one written in blocks. */
-export type Kind = "home" | Page;
+/** The pages of text, made from the Markdown of the repository (build/texts.ts). None is one of the docs. */
+export type TextKind = "legal";
+/** A page of the site: the home page, a doc or a page of text. */
+export type Kind = "home" | DocPage | TextKind;
 
 export const SITE_PAGES = pagesOf<Kind, Language>({
   defaultLanguage: DEFAULT_LANGUAGE,
@@ -23,11 +22,6 @@ export const SITE_PAGES = pagesOf<Kind, Language>({
 });
 
 export const { pageOf } = SITE_PAGES;
-
-/** The pages written in blocks. */
-export const PAGES: readonly Page[] = SITE_PAGES.names.filter(
-  (name): name is Page => name !== "home",
-);
 
 /** Whether a page is one of the docs, the ones the switch turns between. */
 export const isDoc = (page: Kind): page is DocPage => DOCS.some((one) => one === page);

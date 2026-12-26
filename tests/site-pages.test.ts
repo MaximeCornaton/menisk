@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import shown, { programShows } from "../site/build/shown.ts";
-import { LONGEST_FRAME, make } from "../site/kit/dom.ts";
+import { LONGEST_FRAME } from "../site/kit/dom.ts";
 import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
-import { SITE } from "../site/repository.ts";
-import { inline } from "../site/sections/blocks.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
@@ -15,6 +13,7 @@ import { wish } from "./wish.ts";
 
 const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
+const { left, reloaded } = browser;
 const { scrolled, reached, clickOn, nextFrame, animated, comeOnScreen } = browser;
 
 // The module of what the program shows, made here as the build and the server of the site make it.
@@ -169,39 +168,31 @@ describe("the home page", () => {
   });
 });
 
-describe("the legal page", () => {
-  test("draws a link to this very site as one of its own, and any other as one that leaves", () => {
-    const text = `[here](${SITE}a.txt) [away](https://example.org/a)`;
-    const links = Array.from(make("p", ...inline(text)).children).filter((one) =>
-      one.getAttribute("href"),
-    );
-    expect(
-      links.map((one) => [
-        one.classList.contains("own"),
-        one.classList.contains("external"),
-        one.getAttribute("target"),
-      ]),
-    ).toEqual([
-      [true, false, null],
-      [false, true, "_blank"],
-    ]);
+describe("a page of text", () => {
+  /** The legal page as the build wrote it: its language in `<html>`, before its script runs. */
+  async function openLegal(lang: string, address: string) {
+    page.document.documentElement.lang = lang;
+    page.document.body.dataset.page = "legal";
+    return open("reading.ts", address);
+  }
+
+  test("is asked again when it is come back to, or switched, in another language", async () => {
+    const legal = await openLegal("en", "/menisk/en/legal/?utm=1");
+    expect(brand.getAttribute("href")).toBe("/menisk/en/");
+    expect(pressed()).toEqual(ENGLISH);
+    returnTo(legal, "#privacy");
+    expect(reloaded).toHaveLength(0);
+    press(1);
+    expect(reloaded).toHaveLength(1);
+    returnTo(legal, "/menisk/fr/legal/?utm=1");
+    expect(reloaded).toHaveLength(2);
+    expect(left).toEqual([]);
   });
 
-  test("follows the language of the address it is brought back to, though it is not a doc", async () => {
-    page.document.body.dataset.page = "legal";
-    const legal = await open("docs.ts", "/menisk/en/legal/?utm=1");
-    const english = page.document.title;
-    // A link to a section of the page, then French: the entry behind still says English.
-    returnTo(legal, "#privacy");
-    press(1);
-    await moved();
-    const french = page.document.title;
-    expect(french).not.toBe(english);
-    returnTo(legal, "/menisk/en/legal/?utm=1");
-    expect([spoken(), page.document.title]).toEqual(["en", english]);
-    await moved();
-    returnTo(legal, "/menisk/fr/legal/?utm=1#privacy");
-    expect([spoken(), page.document.title]).toEqual(["fr", french]);
+  test("sends a reader of another language to theirs, at the same part", async () => {
+    page.stored.set("language", "fr");
+    await openLegal("en", "/menisk/legal/?utm=1#privacy");
+    expect(left).toEqual(["/menisk/fr/legal/?utm=1#privacy"]);
   });
 });
 

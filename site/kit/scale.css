@@ -90,6 +90,9 @@
   --reading-width: calc(var(--rail-width) + var(--rail-gap) + var(--doc-column));
   --install-width: 1000px;
 
+  /* How much of a hue tints a box */
+  --tint: 12%;
+
   /* A change of page: how long, how it eases, how far the content slides */
   --page-time: 0.42s;
   --page-ease: var(--ease-soft);
