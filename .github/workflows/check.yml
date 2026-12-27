@@ -1,96 +1,68 @@
 name: check
-# A pull request is checked on one Linux, one that changes only pages too: tests read them. The four systems,
-# and WSL2, are checked before a release, or when somebody asks for it.
+# This branch only: the dispatch of `check` runs the benchmark of bench/. One job is one repetition of one scenario,
+# every contender on the same jobs.
 on:
-  pull_request:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
-
-# CI never asks which version is the latest: it stays offline, and nobody reads that line there.
 env:
   MENISK_NO_UPDATE_CHECK: "1"
 
 jobs:
-  check:
-    # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
-    # differently. Both processors: on macOS Menisk reads structures that a compiler lays out.
+  bench:
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
-        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
-          || '["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm"]') }}
-    runs-on: ${{ matrix.machine }}
+        # The first four fill the machine as it is. The last three are the same jobs on three sizes of machine: does one
+        # number of slots suit them all?
+        case:
+          - { name: crowded, scenario: crowded }
+          - { name: modest, scenario: modest }
+          - { name: cpu, scenario: cpu }
+          - { name: real, scenario: real }
+          - { name: room-06, scenario: crowded, room: 6, sized: 8 }
+          - { name: room-09, scenario: crowded, room: 9, sized: 8 }
+          - { name: room-13, scenario: crowded, room: 13, sized: 8 }
+        seed: [1, 2, 3, 4, 5]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # A machine lost to a full memory is a result, not a fault of the branch: the tables say how many runs they hold.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - run: sh bench/setup.sh "$RUNNER_TEMP/bench"
+      - env:
+          ROOM_GIB: ${{ matrix.case.room }}
+          SIZED_FROM_GIB: ${{ matrix.case.sized }}
+        run: >
+          sh bench/limited.sh bun bench/run.ts --scenario ${{ matrix.case.scenario }} --seed ${{ matrix.seed }}
+          --named ${{ matrix.case.name }}
+          --job "$RUNNER_TEMP/bench/job" --menisk "$RUNNER_TEMP/bench/menisk"
+          --out "$RUNNER_TEMP/${{ matrix.case.name }}-${{ matrix.seed }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: outcomes-${{ matrix.case.name }}-${{ matrix.seed }}
+          path: ${{ runner.temp }}/${{ matrix.case.name }}-${{ matrix.seed }}.json
+
+  report:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - run: bun run check
-
-  # The Linux program inside Windows: a kernel, a memory and a pressure of its own. As a user that is not root, and on
-  # the disk of Linux, like a person's repository.
-  wsl2:
-    if: github.event_name != 'pull_request'
-    runs-on: windows-2025
-    timeout-minutes: 25
-    env:
-      # What Linux is told of the variables of Windows.
-      WSLENV: CI:MENISK_NO_UPDATE_CHECK
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: wsl --install -d Ubuntu-24.04 --no-launch --web-download
-      - run: >-
-          wsl -d Ubuntu-24.04 -u root -- bash -c
-          'apt-get update -qq && apt-get install -y -qq git curl unzip python3 jq > /dev/null && useradd -m dev'
-      - run: wsl -d Ubuntu-24.04 -u dev -- bash scripts/check-in-wsl2.sh
-
-  # What a tag published stays as it was. The tags come with the whole history.
-  changelog:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh bench/setup.sh "$RUNNER_TEMP/bench"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-      - run: bun scripts/changelog-kept.ts
-
-  # A container with less than its machine: its limits count, not the hardware under it. As a user
-  # that is not root, like an agent: a file it cannot read is one it cannot read.
-  container:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    container:
-      image: oven/bun:1.4.2
-      options: --memory 6g --cpus 1
-    steps:
-      - run: apt-get update && apt-get install -y git procps curl perl python3 jq
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: chown -R bun .
-      - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"
-
-  # A container that is nearly full says so, though nothing waits yet: no swap, so the kernel kills before.
-  full:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    container:
-      image: oven/bun:1.4.2
-      options: --memory 2g --memory-swap 2g
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: status says critical when 94% of the container is held
-        run: |
-          bun -e "globalThis.held = Buffer.alloc(1.88 * 1024 ** 3, 1); await Bun.sleep(20000)" &
-          sleep 8
-          bun src/cli/main.ts status
-          bun src/cli/main.ts status --json | grep -F '"pressure":"critical"'
+          path: ${{ runner.temp }}/outcomes
+          merge-multiple: true
+      - run: bun bench/report.ts "$RUNNER_TEMP"/outcomes/*.json
+      - run: bun bench/overhead.ts --menisk "$RUNNER_TEMP/bench/menisk"
