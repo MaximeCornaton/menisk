@@ -159,7 +159,6 @@ export const en = {
     pages: { usage: "User guide", architecture: "Architecture" },
     edit: "The plain text of this page on GitHub",
     note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
-    tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },
   },
   /** The line under the brand, on the legal page. */
   legalNote: "Menisk is free and open source, under the Apache 2.0 licence.",
