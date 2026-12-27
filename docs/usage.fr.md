@@ -29,10 +29,10 @@ Large jobs  up to 5 at once, 10.0 GB together
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
-Menisk fonctionne sur macOS (Apple silicon ou Intel) et Linux (x64 ou arm64).
+Menisk fonctionne sur macOS (Apple silicon ou Intel), sur Linux (x64 ou arm64), et sur Windows dans WSL2.
 
 > [!NOTE]
-> Il n’y a pas encore de version Windows.
+> Sur Windows, tapez la ligne d’installation dans votre distribution Linux de [WSL2](https://learn.microsoft.com/windows/wsl/install), et lancez-y aussi vos agents de code. Un agent lancé dans Windows même ne passe pas par la file : il n’y a pas encore de version pour Windows même.
 
 ## Ce qu’il fait à votre machine
 
@@ -537,7 +537,8 @@ Menisk est jeune. Voici ce qu’il ne fait pas.
 - **Un travail dans un travail.** Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.
 - **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.
 - **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
-- **Non pris en charge.** Windows, et Linux Musl (Alpine).
+- **Windows.** Seulement dans WSL2. Menisk voit la mémoire que Windows donne à WSL2 (la moitié du PC, sauf si vous l’avez changée), et rien de ce qui tourne en dehors. Les tests de Menisk y sont lancés sur une machine Windows Server, avec Ubuntu. Aucun agent de code n’y a été essayé.
+- **Non pris en charge.** Windows sans WSL2, WSL 1, et Linux Musl (Alpine).
 - **Sans cgroup v2.** Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans garde de la mémoire, dit les deux, et le crochet laisse tout passer.
 - **Non signé.** Le programme n’est pas signé avec un certificat de développeur. Celui de macOS est signé ad hoc, ce qui suffit pour le lancer quand il vient de la ligne d’installation.
 
@@ -573,4 +574,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, c84e260f4476 -->
+<!-- From docs/usage.md, 2728618cbf7f -->

@@ -52,7 +52,7 @@ export const en = {
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
-    notYet: "Not on Windows yet.",
+    onWindows: "On Windows, inside WSL2.",
   },
   how: {
     title: "Menisk queues them for you.",

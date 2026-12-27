@@ -29,10 +29,10 @@ Large jobs  up to 5 at once, 10.0 GB together
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
-Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
+Menisk works on macOS (Apple silicon or Intel), on Linux (x64 or arm64), and on Windows inside WSL2.
 
 > [!NOTE]
-> There is no Windows version yet.
+> On Windows, type the install line in your Linux distribution of [WSL2](https://learn.microsoft.com/windows/wsl/install), and start your coding agents there too. An agent started in Windows itself does not go through the queue: there is no version for Windows itself yet.
 
 ## What it does to your machine
 
@@ -537,7 +537,8 @@ Menisk is young. Here is what it does not do.
 - **A job in a job.** It uses the place of its parent, and one left in the background outlives it.
 - **A command that shrank.** One that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. One that since then only fails, or is not told in full, keeps it for as long as it does. `--cost` sets the price at once.
 - **A clock set back.** On macOS, after a restart and a clock set back, Menisk can take other processes for those of an old job, and stop them ([why](internals.md#known-limits)).
-- **Not supported.** Windows, and Musl Linux (Alpine).
+- **Windows.** Only inside WSL2. Menisk sees the memory that Windows gives to WSL2 (half of the PC, unless you changed it), and nothing of what runs outside. The tests of Menisk are run there on a Windows Server machine, with Ubuntu. No coding agent was tried in it.
+- **Not supported.** Windows without WSL2, WSL 1, and Musl Linux (Alpine).
 - **No cgroup v2.** On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
 - **Not signed.** The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
 

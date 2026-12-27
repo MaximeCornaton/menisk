@@ -1,6 +1,6 @@
 name: check
-# A pull request is checked on one Linux, one that changes only pages too: tests read them. The four systems are
-# checked before a release, or when somebody asks for it.
+# A pull request is checked on one Linux, one that changes only pages too: tests read them. The four systems,
+# and WSL2, are checked before a release, or when somebody asks for it.
 on:
   pull_request:
   push:
@@ -31,6 +31,23 @@ jobs:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run check
+
+  # The Linux program inside Windows: a kernel, a memory and a pressure of its own. As a user that is not root, and on
+  # the disk of Linux, like a person's repository.
+  wsl2:
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: wsl --install -d Ubuntu-24.04 --no-launch --web-download
+      - run: >-
+          wsl -d Ubuntu-24.04 -u root -- bash -c
+          'apt-get update -qq && apt-get install -y -qq git curl unzip python3 jq > /dev/null && useradd -m dev'
+      - run: wsl -d Ubuntu-24.04 -u dev -- bash scripts/check-in-wsl2.sh
 
   # What a tag published stays as it was. The tags come with the whole history.
   changelog:

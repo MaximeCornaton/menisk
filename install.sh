@@ -29,7 +29,7 @@ main() {
   case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; *) os= ;; esac
   case "$(uname -m)" in arm64 | aarch64) cpu=arm64 ;; x86_64 | amd64) cpu=x64 ;; *) cpu= ;; esac
   [ -n "$os" ] && [ -n "$cpu" ] ||
-    fail "there is no program for $(uname -s) $(uname -m): Menisk runs on macOS and Linux, on arm64 and x64"
+    fail "there is no program for $(uname -s) $(uname -m): Menisk runs on macOS and Linux, on arm64 and x64, and on Windows inside WSL2"
   command -v curl >/dev/null 2>&1 || fail "curl is needed to download the program"
   asset=menisk-$os-$cpu
 
