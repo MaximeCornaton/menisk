@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MORE } from "../site/build/shown.ts";
+import { codeBlocks } from "../site/kit/build/markdown.ts";
 import { parseRules } from "../src/adapters/rules-file.ts";
 import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
@@ -159,17 +160,6 @@ function samplesOf(block: readonly string[]): Sample[] {
   return samples.map(({ shown, lines }) => ({ shown, lines: trimmed(lines) }));
 }
 
-/** Every block of code, as the parser of the site reads them: fenced or indented, in a quote, a list or a fold. */
-function codeBlocks(markdown: string): string[] {
-  const found: string[] = [];
-  Bun.markdown.render(markdown, {
-    code(block) {
-      found.push(block);
-      return "";
-    },
-  });
-  return found;
-}
 const markdownSamples = (text: string): Sample[] =>
   codeBlocks(text).flatMap((block) => samplesOf(block.split("\n")));
 
@@ -287,7 +277,7 @@ describe("samples", () => {
       expect(quoted).not.toEqual([]);
       for (const line of quoted)
         expect(
-          shown.some((one) => one.startsWith(line)),
+          shown.some((one) => one === line || one.startsWith(`${line},`)),
           `explain has no line ${line}`,
         ).toBe(true);
     } finally {

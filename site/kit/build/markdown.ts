@@ -127,6 +127,18 @@ export function sectionsOf(html: string): { opening: string; sections: Section[]
   return { opening, sections };
 }
 
+/** Every block of code of a text, fenced or indented, in a quote, a list or a fold: what a test holds to the truth. */
+export function codeBlocks(markdown: string): string[] {
+  const found: string[] = [];
+  Bun.markdown.render(markdown, {
+    code(block) {
+      found.push(block);
+      return "";
+    },
+  });
+  return found;
+}
+
 /** With no markup. */
 export const plain = (markdown = ""): string =>
   Bun.markdown.render(markdown).replaceAll("\n", " ").trim();

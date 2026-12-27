@@ -271,6 +271,7 @@ ol.steps > li {
   background: var(--line);
 }
 .steps > li > div {
+  text-wrap: pretty;
   margin-top: var(--space-1);
   font: var(--text-small);
   color: var(--soft);

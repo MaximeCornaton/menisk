@@ -1243,7 +1243,7 @@ On macOS, with the clock set back, a job left in the queue from before a restart
 
 ## The site
 
-`site/` presents Menisk: a home page, the docs and a legal page, in English and French, with no dependency. Bun serves it (`bun run site`) and builds it (`bun run site:build`, into `site/dist`).
+`site/` presents Menisk: a home page, the docs and a legal page, in English and French, with no dependency. Bun serves its home page live (`bun run site`) and builds every page (`bun run site:build`, into `site/dist`).
 
 ### The two docs and the legal page
 

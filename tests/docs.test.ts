@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ledBy } from "../site/kit/build/links.ts";
-import { headingsOf, htmlOf } from "../site/kit/build/markdown.ts";
+import { ledBy, linksLed } from "../site/kit/build/links.ts";
+import { fromFirstPart, headingsOf, htmlOf } from "../site/kit/build/markdown.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
@@ -46,6 +46,26 @@ const docIn = (page: DocPage, language: Language) => read(fileOf(page, language)
 const EVERY_DOC = DOCS.flatMap((page) =>
   LANGUAGE_CODES.map((language) => [fileOf(page, language), page, language] as const),
 );
+/** The pages a person reads in the repository, in the first language. */
+const PAGES = [
+  ...DOCS.map((page) => fileOf(page, DEFAULT_LANGUAGE)),
+  INTERNALS,
+  "README.md",
+  "CONTRIBUTING.md",
+];
+/** The links of a page, each with what it leads to. What a README holds before its first part is drawn by GitHub alone. */
+function linksOf(file: string): ReturnType<typeof ledBy>[] {
+  const text = read(file);
+  const links: ReturnType<typeof ledBy>[] = [];
+  linksLed(htmlOf(file === "README.md" ? fromFirstPart(text) : text), (_, link) => {
+    links.push(ledBy(link, file));
+  });
+  return links;
+}
+/** The folders that git ignores: a doc may name one, which stands there only once it is built. */
+const IGNORED = read(".gitignore")
+  .split("\n")
+  .filter((line) => line.endsWith("/"));
 /** A text without its blocks and words of code. */
 const prose = (markdown: string) => markdown.replace(/^```[\s\S]*?^```$|`[^`]*`/gm, "code");
 /** The list of `docs/usage.md` of what stays in clear. */
@@ -241,33 +261,30 @@ describe("docs", () => {
   // The engine follows the links between the pages of the site; these lead to a file that GitHub alone shows.
   test("every link to a part of docs/internals.md leads to one", () => {
     const parts = headingsOf(htmlOf(read(INTERNALS)));
-    const files = [...EVERY_DOC.map(([file]) => file), INTERNALS, "README.md", "CONTRIBUTING.md"];
-    const linked = files.flatMap((file) =>
-      [...read(file).matchAll(/\]\(([^)\s]+)\)/g)].flatMap(([, link = ""]) => {
-        const led = ledBy(link, file);
-        return "path" in led && led.path === INTERNALS && led.id ? [`${file}: ${led.id}`] : [];
-      }),
+    const linked = PAGES.flatMap((file) =>
+      linksOf(file).flatMap((led) =>
+        "path" in led && led.path === INTERNALS && led.id ? [{ file, part: led.id }] : [],
+      ),
     );
     expect(linked).not.toEqual([]);
-    expect(linked.filter((one) => !parts.some((part) => one.endsWith(`: ${part}`)))).toEqual([]);
+    expect(linked.filter(({ part }) => !parts.includes(part))).toEqual([]);
   });
 
-  test.each([...EVERY_DOC.map(([file]) => file), INTERNALS])(
-    "%s names no command that menisk has not",
-    (file) => {
-      const named = [...read(file).matchAll(/`menisk ([a-z]+)/g)].map(([, name = ""]) => name);
-      expect(named.filter((name) => !Object.hasOwn(COMMANDS, name))).toEqual([]);
-    },
-  );
+  test.each(PAGES)("%s names no command that menisk has not", (file) => {
+    const named = [...read(file).matchAll(/`menisk ([a-z]+)/g)].map(([, name = ""]) => name);
+    expect(named.filter((name) => !Object.hasOwn(COMMANDS, name))).toEqual([]);
+  });
 
   test("every path of the repository the docs name exists", () => {
-    for (const file of [...DOCS.map((page) => fileOf(page, "en")), INTERNALS])
+    for (const file of PAGES)
       for (const [, path = ""] of read(file).matchAll(
         /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
       ))
-        expect(existsSync(join(ROOT, path.replace(/[*<].*$/, ""))), `${path} does not exist`).toBe(
-          true,
-        );
+        if (!IGNORED.some((folder) => `${path}/`.startsWith(folder)))
+          expect(
+            existsSync(join(ROOT, path.replace(/[*<].*$/, ""))),
+            `${path} does not exist`,
+          ).toBe(true);
   });
 
   // What `menisk help` shows is what the guide teaches: a command or an option added to one is missing from the other.
