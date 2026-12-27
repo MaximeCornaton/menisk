@@ -199,6 +199,8 @@ export function linuxAt(
     memoryOf,
     // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
     keepAwake() {},
+    // A crash is a signal here: no program above is asked anything.
+    leaveCrashHandler() {},
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

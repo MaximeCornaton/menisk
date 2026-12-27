@@ -34,6 +34,11 @@ export function keepAwake(pid: number): void {
   system.keepAwake(pid);
 }
 
+/** What this process starts ends when it crashes, whatever started this process (see `System.leaveCrashHandler`). */
+export function leaveCrashHandler(): void {
+  system.leaveCrashHandler();
+}
+
 /** Every process that lives. */
 export function processes(): Process[] {
   return system.pids().flatMap((pid) => {

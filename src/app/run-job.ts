@@ -8,6 +8,7 @@ import {
   identityOf,
   keepAwake,
   launch,
+  leaveCrashHandler,
   startInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
@@ -79,6 +80,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   const { stopped, say } = queue;
   // Before anything is started, `judgedCommand` included: some systems must join the job's container first.
   enterContainers();
+  // Before anything too: what is started after inherits it.
+  leaveCrashHandler();
   const normal = lineOf(command);
   const judged = await judgedCommand(normal, request.folder, queue.rules);
   const { rule } = judged;

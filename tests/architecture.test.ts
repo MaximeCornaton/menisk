@@ -737,16 +737,20 @@ describe("architecture", () => {
   );
 
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
-  // joined first (Windows, later), a process started before is outside of it.
-  test("menisk run enters its container before it starts a process", () => {
-    const source = sourceOf("app/run-job.ts");
-    const entered = source.indexOf("enterContainers()");
-    expect(entered).toBeGreaterThan(0);
-    for (const spawning of ["judgedCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
-      const first = source.indexOf(spawning);
-      if (first >= 0) expect(first).toBeGreaterThan(entered);
-    }
-  });
+  // joined first (Windows, later), a process started before is outside of it. The crash handler of the program above is
+  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour).
+  test.each(["enterContainers()", "leaveCrashHandler()"])(
+    "menisk run asks %s before it starts a process",
+    (act) => {
+      const source = sourceOf("app/run-job.ts");
+      const entered = source.indexOf(act);
+      expect(entered).toBeGreaterThan(0);
+      for (const spawning of ["judgedCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
+        const first = source.indexOf(spawning);
+        if (first >= 0) expect(first).toBeGreaterThan(entered);
+      }
+    },
+  );
 
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
   // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for

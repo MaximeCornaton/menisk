@@ -4,6 +4,7 @@ import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { leaveCrashHandler } from "./crash-handler.ts";
 import { holdAwake, startHolder } from "./holder.ts";
 import { allPids, folderOf, memoryOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeBeside } from "./place-beside.ts";
@@ -25,6 +26,7 @@ export const macos: System = {
   cwdOf: folderOf,
   memoryOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
+  leaveCrashHandler,
   containers: posixContainers({
     pids,
     startOf: born,
