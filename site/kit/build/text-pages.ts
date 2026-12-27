@@ -74,11 +74,12 @@ export function textPages<Kind extends string, Code extends string>({
   );
 
   /** A file, cut at its `## ` headings. */
-  function cut(path: string, { markdown, html }: Text) {
-    if (PICTURE.test(html)) throw new Error(`${path} holds a picture: a page of text has none`);
-    const { opening, sections } = at(path, () => sectionsOf(html));
+  function cut({ file, markdown, html }: Text) {
+    if (PICTURE.test(html)) throw new Error(`${file} holds a picture: a page of text has none`);
+    const { opening, sections } = at(file, () => sectionsOf(html));
     const [title, description] = markdown.split("\n\n");
     return {
+      written: file,
       title: plain(title?.replace(/^# /, "")),
       description: plain(description).match(FIRST_SENTENCE)?.[0] ?? "",
       opening,
@@ -96,7 +97,7 @@ export function textPages<Kind extends string, Code extends string>({
 
   /** The pages of the manifest, with no link followed yet. */
   function gathered(texts: ReadonlyMap<string, Text>, words: PassWords) {
-    const read = new Map([...texts].map(([path, text]) => [path, cut(path, text)]));
+    const read = new Map([...texts].map(([path, text]) => [path, cut(text)]));
     function fileOf(path: string) {
       const file = read.get(path);
       if (!file) throw new Error(`${path} is not read`);
@@ -109,12 +110,14 @@ export function textPages<Kind extends string, Code extends string>({
     }
     const pages = kinds.map((kind) => {
       const { file, parts, passes } = manifest[kind];
-      const { parts: own, ids: _, opening, ...top } = fileOf(file);
+      const { title, description, opening, parts: own } = fileOf(file);
+      if (!title || !description) throw new Error(`${file} does not begin with a title and a text`);
       const drawn = (piece: string, from: string, where: string) =>
-        at(`${from}, ${where}`, () => passed(piece, passes, words));
+        at(`${fileOf(from).written}, ${where}`, () => passed(piece, passes, words));
       const taken = parts ?? own.map(({ id }): Part => [file, id]);
-      const page = {
-        ...top,
+      return {
+        title,
+        description,
         kind,
         file,
         opening: drawn(opening, file, "opening"),
@@ -123,9 +126,6 @@ export function textPages<Kind extends string, Code extends string>({
           html: drawn(part.html, part.from, `part ${part.id}`),
         })),
       };
-      if (!top.title || !top.description)
-        throw new Error(`${file} does not begin with a title and a text`);
-      return page;
     });
     /** Whether a file that is read has this heading; one that is not read is for its own readers to follow. */
     const holds = (path: string, id: string) => read.get(path)?.ids.includes(id) ?? true;
@@ -150,7 +150,8 @@ export function textPages<Kind extends string, Code extends string>({
       const led = ledBy(link, from);
       if ("address" in led) return led.address;
       const { path, id } = led;
-      if (id && !holds(path, id)) throw new Error(`${from} leads to #${id}, which ${path} has not`);
+      if (id && !holds(path, id))
+        throw new Error(`${from} leads to #${id}, no heading that is read in ${path}`);
       const there = pages.find((one) => (id ? idsOf(one, path).includes(id) : one.file === path));
       const anchor = id && `#${id}`;
       if (there === on && anchor) return anchor;

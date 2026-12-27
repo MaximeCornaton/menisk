@@ -72,8 +72,20 @@ describe("Markdown", () => {
   test.each([
     "> <details>\n> <summary>a</summary>\n\nText.\n\n</details>\n",
     "- <details>\n  <summary>a</summary>\n\nText.\n\n</details>\n",
-  ])("is refused with a part that folds in a quote or a list: %j", (written) => {
+    "> ## Part\n>\n> in\n\nText.\n",
+    "1. ## Part\n\nText.\n",
+  ])("is refused with a part, or one that folds, in a quote or a list: %j", (written) => {
     expect(() => htmlOf(written)).toThrow("in a quote or a list");
+  });
+
+  test("is refused with a part in one that folds", () => {
+    const folded = "<details>\n<summary>a</summary>\n\n## Part\n\n</details>\n";
+    expect(() => htmlOf(folded)).toThrow("holds the part Part in one that folds");
+  });
+
+  test("is cut at its parts, with nothing before the first when it begins with it", () => {
+    const cut = sectionsOf(htmlOf("## A\n\na\n\n## B\n"));
+    expect([cut.opening, cut.sections.map(({ id }) => id)]).toEqual(["", ["a", "b"]]);
   });
 
   test("names a heading written on two lines", () => {
@@ -320,7 +332,7 @@ describe("the pages of text", () => {
     ["a link in a heading", { "docs/news.md": "# News\n\nNew.\n\n## [a](b.md)\n" }, "holds a link"],
     ["no text", { "docs/news.md": "# News\n" }, "does not begin with a title and a text"],
     ["a part not there", { "docs/guide.md": "# The guide\n\nWhat.\n" }, "has no part end"],
-    ["a shape left", { "docs/news.md": "# News\n\n[!NOTE] no\n" }, "docs/news.md, opening: "],
+    ["a shape left", { "docs/news.md": "# News\n\nNew. [!ELSE]\n" }, "docs/news.md, opening: "],
   ])("are refused with %s", async (_, changed, said) => {
     await expect(pagesOf({ ...FILES, ...changed })).rejects.toThrow(said);
   });
@@ -363,6 +375,17 @@ describe("the pages of text", () => {
     );
   });
 
+  test("say which file a pass refuses, the translation when it is there", async () => {
+    const guide = "# The guide\n\nWhat.\n\n## End\n\n- **Name.** Said.\n";
+    const files = {
+      "docs/guide.md": guide,
+      "docs/guide.fr.md": `${guide.replace("Name.", "Name")}\n${stampOf("docs/guide.md", guide)}\n`,
+      "docs/news.md": "# News\n\nNew.\n",
+      "docs/news.fr.md": `# News\n\nNew.\n\n${stampOf("docs/news.md", "# News\n\nNew.\n")}\n`,
+    };
+    await expect(pagesOf(files, "fr")).rejects.toThrow("docs/guide.fr.md, part end: a list left");
+  });
+
   describe("of a file that gives its parts alone", () => {
     const head = '<p align="center"><img src="logo.svg"></p>\n\nA <b>word</b>.\n';
     const readme = (opening: string, part = "Said.") => `${opening}\n## Use\n\n${part}\n`;
@@ -381,17 +404,22 @@ describe("the pages of text", () => {
       ["HTML in a part", readme(head, "<p>a</p>"), "no part that folds"],
       ["HTML in a line of a part", readme(head, "A <b>word</b>."), "in a line of its text"],
       ["a picture in a part", readme(head, "![a](a.png)"), "holds a picture"],
+      ["no part", "# Use\n\nSaid.\n", "has no part use"],
+      ["a `## ` in the code of its head", readme("```\n## Not one\n```\n"), "that begins no part"],
       [
-        "a heading written as HTML before its first part",
-        readme('<div>\n<h2 id="use">Use</h2>\n</div>\n'),
-        "holds a heading written as HTML",
+        "a `## ` in a comment of its head",
+        readme("<!--\n## Not one\n-->\n"),
+        "that begins no part",
+      ],
+      ["a part before it, underlined", readme("Other\n---\n"), "a part that begins otherwise"],
+      ["a part before it, in a quote", readme("> ## Other\n"), "a part that begins otherwise"],
+      [
+        "a link to its head",
+        readme("# Top\n", "[up](#top)"),
+        "no heading that is read in README.md",
       ],
     ])("is refused with %s", async (_, text, said) => {
       await expect(built(text)).rejects.toThrow(said);
-    });
-
-    test("names its headings as GitHub does, those before its first part counted", () => {
-      expect(headingsOf(htmlOf("# Use\n\n## Use\n", true))).toEqual(["use-1"]);
     });
 
     test("is translated as any file, what stands before its first part left to whoever writes it", async () => {
