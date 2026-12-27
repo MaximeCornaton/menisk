@@ -324,6 +324,20 @@ A lane says what its running jobs have reserved beside what they use now. A figu
 </details>
 
 <details>
+<summary>Programs that ended and still hold memory</summary>
+
+On a Mac, a program that crashes waits for the crash reporter of the application it was started from. When that reporter is broken, the program stays for ever with its memory, and no signal ends it, `kill -9` included. `status` then says so to a person at a terminal, from 1 GB:
+
+```text
+104 programs have ended and still hold 36.7 GB, and no signal can free them. Started from Visual
+Studio Code: quit it, or restart the computer.
+```
+
+They go when the application that should answer quits. Closing its windows is not enough. A command started by `menisk run` does not wait for that reporter. `status --json` gives them to a script in `stuck` (`programs`, `used` in GB, `usedComplete`, `apps`), `null` when there are none. An agent that reads `status` through a pipe is told nothing: to quit an application is yours to decide.
+
+</details>
+
+<details>
 <summary>Reading your tokens: the figures and the one hour cache advice</summary>
 
 `Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise. The figures are API prices, not your bill: on a subscription, they measure consumption. An amount marked `~` takes the price of another model of its family, and a model with no known price is left out of the amounts: an amount of its calls alone reads `-`. A line names both.

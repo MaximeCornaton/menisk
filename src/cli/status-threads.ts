@@ -9,6 +9,7 @@ import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { MemoryShares, QueueView, SeenView, Used } from "../app/queue-status.ts";
 import { memoryShares, toldOf } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
+import type { StuckPrograms } from "../app/stuck-programs.ts";
 import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Refused } from "../domain/queue.ts";
@@ -179,6 +180,7 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
 export interface ScreenData {
   view: SeenView;
   sessions: readonly SessionView[];
+  stuck?: StuckPrograms | undefined;
 }
 
 /** How much of a screen is shown: the first sessions and the first key lines of running large jobs; the rest is counted. */

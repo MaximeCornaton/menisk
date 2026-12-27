@@ -324,6 +324,20 @@ Une voie dit ce que ses commandes en cours ont réservé à côté de ce qu’el
 </details>
 
 <details>
+<summary>Les programmes terminés qui gardent de la mémoire</summary>
+
+Sur un Mac, un programme qui plante attend le rapporteur de plantage de l’application d’où il a été lancé. Quand ce rapporteur est cassé, le programme reste pour toujours avec sa mémoire, et aucun signal ne le termine, `kill -9` compris. `status` le dit alors à une personne dans un terminal, à partir de 1 Go :
+
+```text
+104 programs have ended and still hold 36.7 GB, and no signal can free them. Started from Visual
+Studio Code: quit it, or restart the computer.
+```
+
+Ils partent quand l’application qui devait répondre se ferme. Fermer ses fenêtres ne suffit pas. Une commande lancée par `menisk run` n’attend pas ce rapporteur. `status --json` les donne à un script dans `stuck` (`programs`, `used` en Go, `usedComplete`, `apps`), `null` quand il n’y en a pas. Un agent qui lit `status` à travers un tube n’en apprend rien : quitter une application, c’est à vous de le décider.
+
+</details>
+
+<details>
 <summary>Lire vos jetons : les chiffres et le conseil du cache d’une heure</summary>
 
 `Paid again` compte le contexte que le cache tenait déjà : `after an expired cache` quand la pause a duré plus que sa vie, `after a changed context` sinon. Les chiffres sont des prix d’API, pas votre facture : sur un abonnement, ils mesurent la consommation. Un montant marqué `~` prend le prix d’un autre modèle de sa famille, et un modèle sans prix connu est laissé hors des montants : un montant fait de ses seuls appels affiche `-`. Une ligne nomme les deux.
@@ -574,4 +588,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 6234bdbe1a0a -->
+<!-- From docs/usage.md, f649c4ac6fdf -->

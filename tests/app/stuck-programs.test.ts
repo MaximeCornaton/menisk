@@ -1,0 +1,94 @@
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { system } from "../../src/adapters/system.ts";
+import { stuckPrograms, watchStuckPrograms } from "../../src/app/stuck-programs.ts";
+import { LONGEST_REPORT } from "../../src/domain/stuck.ts";
+import { BYTES_PER_GB } from "../../src/domain/units.ts";
+
+/** GB of each program on its way out, by pid. */
+let leaving: Record<number, number>;
+let apps: Record<number, string>;
+/** A clock that goes on only by a pause. */
+let at: number;
+/** What happens during a pause. */
+let meanwhile: () => void;
+const time = {
+  now: () => ({ wall: at, awake: at, local: at }),
+  pause: mock(async (ms: number) => {
+    at += ms;
+    meanwhile();
+  }),
+};
+
+beforeEach(() => {
+  leaving = {};
+  apps = {};
+  at = 0;
+  meanwhile = () => {};
+  time.pause.mockClear();
+  spyOn(system, "leaving").mockImplementation(() => Object.keys(leaving).map(Number));
+  spyOn(system, "startOf").mockImplementation((pid) => `start of ${pid}`);
+  spyOn(system, "memoryOf").mockImplementation((pid) => {
+    const gb = leaving[pid];
+    return gb === undefined ? { kind: "ended" } : { kind: "told", bytes: gb * BYTES_PER_GB };
+  });
+  spyOn(system, "appOf").mockImplementation((pid) => apps[pid]);
+});
+afterEach(() => mock.restore());
+
+test("nothing is waited for when nothing worth a word is on its way out", async () => {
+  leaving = { 1: 0.5, 2: 0.4 };
+  expect(await stuckPrograms(time)).toBeUndefined();
+  expect(time.pause).not.toHaveBeenCalled();
+});
+
+test("a large program whose crash is reported in the meantime is not told", async () => {
+  leaving = { 1: 8 };
+  meanwhile = () => {
+    leaving = {};
+  };
+  expect(await stuckPrograms(time)).toBeUndefined();
+  expect(time.pause.mock.calls).toEqual([[LONGEST_REPORT]]);
+});
+
+test("those that stay are told with their memory, and each application once", async () => {
+  leaving = { 1: 0.5, 2: 1, 3: 0.25, 4: 8 };
+  apps = { 1: "Zed", 2: "Editor", 3: "Editor", 4: "Other" };
+  meanwhile = () => {
+    delete leaving[4];
+  };
+  expect(await stuckPrograms(time)).toEqual({
+    programs: 3,
+    used: 1.75,
+    usedComplete: true,
+    apps: ["Editor", "Zed"],
+  });
+});
+
+test("no application is told to quit when that would leave some of them", async () => {
+  leaving = { 1: 0.001, 2: 30 };
+  apps = { 1: "Zed" };
+  expect((await stuckPrograms(time))?.apps).toEqual([]);
+});
+
+test("a screen tells of each one only once it was seen for long enough", () => {
+  leaving = { 1: 2 };
+  const { look } = watchStuckPrograms(time);
+  expect(look()).toBeUndefined();
+  at = LONGEST_REPORT - 1;
+  leaving = { 1: 2, 2: 4 };
+  expect(look()).toBeUndefined();
+  at = LONGEST_REPORT;
+  expect(look()?.programs).toBe(1);
+  at = 2 * LONGEST_REPORT;
+  expect(look()?.programs).toBe(2);
+  leaving = {};
+  expect(look()).toBeUndefined();
+});
+
+test("a system that does not list its processes is one that tells of none", async () => {
+  spyOn(system, "leaving").mockImplementation(() => {
+    throw new NoAnswer("no list");
+  });
+  expect(await stuckPrograms(time)).toBeUndefined();
+});

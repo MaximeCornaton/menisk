@@ -14,7 +14,9 @@ const { symbols: libproc } = dlopen("/usr/lib/libproc.dylib", {
 /** `struct proc_bsdshortinfo` of <sys/proc_info.h>: any process, whoever owns it. */
 const SHORT_INFO = { flavor: 13, size: 64, parent: 4 };
 /** `struct proc_bsdinfo` of <sys/proc_info.h>: only the processes of the same user. */
-const FULL_INFO = { flavor: 3, size: 136, startSeconds: 120, startMicroseconds: 128 };
+const FULL_INFO = { flavor: 3, size: 136, flags: 0, startSeconds: 120, startMicroseconds: 128 };
+/** `PROC_FLAG_INEXIT` of <sys/proc_info.h>. */
+const LEAVING = 4;
 /**
  * `struct proc_vnodepathinfo` of <sys/proc_info.h>: the folder of the process (`pvi_cdir`) then its root. Each is a
  * `vnode_info` of 152 bytes then the path, `MAXPATHLEN` bytes; only the processes of the same user.
@@ -47,6 +49,12 @@ export function startOf(pid: number): bigint | undefined {
   if (!info) return undefined;
   const seconds = info.getBigUint64(FULL_INFO.startSeconds, LITTLE_ENDIAN);
   return epochMicroseconds(seconds, info.getBigUint64(FULL_INFO.startMicroseconds, LITTLE_ENDIAN));
+}
+
+/** Whether it is on its way out: it runs nothing any more, and still has its memory. False for one of another user. */
+export function isLeaving(pid: number): boolean {
+  const flags = infoOf(pid, FULL_INFO)?.getUint32(FULL_INFO.flags, LITTLE_ENDIAN) ?? 0;
+  return (flags & LEAVING) !== 0;
 }
 
 /** The one scale of the moments of macOS that are compared: a start of a process and the boot of the machine. */

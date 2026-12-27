@@ -18,6 +18,7 @@ import {
   usedTogether,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
+import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/stuck-programs.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { jobsAtOnce, type Machine } from "../domain/queue.ts";
@@ -28,6 +29,7 @@ import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
+import { stuckNotice } from "./stuck-notice.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
@@ -70,29 +72,38 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   if (values.live)
     await say("--live needs a terminal for both input and output, and not --json. Printed once.");
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
+  const stuck = person || values.json ? await stuckPrograms() : undefined;
   const json = {
     ...view.status,
+    stuck: stuck ?? null,
     notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
-  await answer(terminal.print({ doc: pages.printed(view.status, names), json }));
+  await answer(
+    terminal.print({ doc: pages.printed(view.status, names, person ? stuck : undefined), json }),
+  );
   return "passed";
 }
 
 /**
  * The whole of what `status` shows, printed or live: the queue, then what a person must know of the rules in `file`
- * and of a `latest` version.
+ * and of a `latest` version. Programs that are stuck come first of these: they are why the memory is short.
  */
 export function statusPages(latest: string | undefined, file = rulesFile()) {
   const rules = rulesNotice(file);
-  const notices: Block[] = [...(rules ? [rules] : []), ...(latest ? [noticeOf(latest)] : [])];
+  const notices = (stuck: StuckPrograms | undefined): Block[] => [
+    ...(stuck ? [stuckNotice(stuck)] : []),
+    ...(rules ? [rules] : []),
+    ...(latest ? [noticeOf(latest)] : []),
+  ];
   return {
     rules,
-    printed: (status: QueueStatus, names: ReadonlyMap<number, string>): Doc => [
-      ...statusDoc(status, names),
-      ...notices,
-    ],
-    live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices, shown),
+    printed: (
+      status: QueueStatus,
+      names: ReadonlyMap<number, string>,
+      stuck?: StuckPrograms,
+    ): Doc => [...statusDoc(status, names), ...notices(stuck)],
+    live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices(data.stuck), shown),
   };
 }
 
@@ -125,9 +136,13 @@ function namesOf(open: ReadonlyMap<number, SessionFacts>): Map<number, string> {
 }
 
 /** One reading of the queue and of the agents, for the screen. */
-async function lookAt(reader: QueueReading, acts: Acts<RecordedName>): Promise<ScreenData> {
+async function lookAt(
+  reader: QueueReading,
+  acts: Acts<RecordedName>,
+  stuck: () => StuckPrograms | undefined,
+): Promise<ScreenData> {
   const view = acts.run("live", (act) => seenView(reader, act));
-  return { view, sessions: groupBySession(view, await openSessions()) };
+  return { view, sessions: groupBySession(view, await openSessions()), stuck: stuck() };
 }
 
 async function live(
@@ -138,14 +153,15 @@ async function live(
   const reader = openReading(meniskFile("queue.db"), processConnections, "none");
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
-    let data = await lookAt(reader, acts);
+    const { look: stuck } = watchStuckPrograms();
+    let data = await lookAt(reader, acts, stuck);
     let failed = 0;
     const doc = (shown?: Fit) => pages.live(data, shown);
     return await showLive(
       {
         async look() {
           try {
-            data = await lookAt(reader, acts);
+            data = await lookAt(reader, acts, stuck);
             failed = 0;
           } catch (error) {
             if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;

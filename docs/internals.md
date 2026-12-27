@@ -1120,7 +1120,8 @@ It can be wrong when one type is defined in two projects, since their calls are 
 
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
-its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
+its program, its working folder, its memory and the application it was started from; which programs are on their way out (`leaving`);
+for the machine its memory, its physical cores and its memory pressure; for a run, to
 keep the machine awake (`keepAwake`), to leave the crash reporter of the program above (`leaveCrashHandler`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
@@ -1143,6 +1144,13 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
   starts anything (`adapters/macos/crash-handler.ts`), so its guard, its command and all below them do too; the reporter
   of macOS still makes its report. A program that sets a reporter of its own keeps it. Nothing is read of who
   the reporter was: the one of a healthy editor is left as well, since what an agent runs is not a crash of the editor.
+  What was started without Menisk still stays, so `status` tells of it (`app/stuck-programs.ts`): the programs that macOS
+  marks as leaving (`PROC_FLAG_INEXIT`) for `LONGEST_REPORT` or more (`domain/stuck.ts`), from 1 GB together. A crash that
+  is reported is over long before. Printed once, `status` waits for that time only when what leaves now holds that much;
+  the live screen counts it from its own looks. The application is the one macOS holds responsible for them, and none is
+  named unless each has one, since to quit it would leave the others. That they go when the process that should answer
+  ends was seen on a real crash, which every Mac of the project makes again in its full check
+  (`tests/adapters/system-live.test.ts`). They are told and never signalled: no signal ends them.
 - Linux (`adapters/linux`): files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the
   kernel writes it (`tests/adapters/linux-parse.test.ts`); `system.ts` reads the files.
   - A zombie has ended: the state of `/proc/<pid>/stat` (Z, X) is read as no process. The name of the program is
