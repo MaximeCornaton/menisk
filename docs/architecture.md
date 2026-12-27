@@ -345,7 +345,7 @@ A command goes through six steps. The rest of this section is the detail of each
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
-keep the machine awake (`keepAwake`) and the
+keep the machine awake (`keepAwake`), to leave the crash reporter of the program above (`leaveCrashHandler`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
@@ -361,6 +361,12 @@ keep the machine awake (`keepAwake`) and the
   lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it
   is stopped. A `menisk run` inside a job puts its own holder (about 2 MB) in the container of its parent, which is
   harmless. Linux holds nothing: its tool is not validated on a real desktop yet.
+- A process of macOS inherits the crash reporter of the program it was started under, and a crash waits for its answer. An
+  editor whose reporter is broken so keeps every program of its agents that crashes: seen on 26 December 2026, 53 of
+  them with 25 GB, that no signal ends, until the process that should answer ends. `menisk run` leaves that reporter before it
+  starts anything (`adapters/macos/crash-handler.ts`), so its guard, its command and all below them do too; the reporter
+  of macOS still makes its report. A program that sets a reporter of its own keeps it. Nothing is read of who
+  the reporter was: the one of a healthy editor is left as well, since what an agent runs is not a crash of the editor.
 - Linux (`adapters/linux`): files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the
   kernel writes it (`tests/adapters/linux-parse.test.ts`); `system.ts` reads the files.
   - A zombie has ended: the state of `/proc/<pid>/stat` (Z, X) is read as no process. The name of the program is
