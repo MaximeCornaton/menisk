@@ -52,7 +52,7 @@ export const en = {
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
-    notYet: "Not on Windows yet.",
+    onWindows: "On Windows, inside WSL2.",
   },
   how: {
     title: "Menisk queues them for you.",
@@ -129,6 +129,7 @@ export const en = {
   install: {
     title: "Install it.",
     lead: "No account, nothing else to install. One line to paste, and it is in place.",
+    onWindows: "On Windows, paste it in a WSL2 terminal.",
     facts: [
       [
         "It adds one line",

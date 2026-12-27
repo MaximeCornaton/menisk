@@ -29,10 +29,10 @@ Large jobs  up to 5 at once, 10.0 GB together
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
-Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
+Menisk works on macOS (Apple silicon or Intel), on Linux (x64 or arm64), and on Windows inside WSL2.
 
 > [!NOTE]
-> There is no Windows version yet.
+> On Windows, type the install line in a [WSL2](https://learn.microsoft.com/windows/wsl/install) terminal, and start your coding agents there too: an agent started outside it does not go through the queue. It takes WSL 2.5 or newer (`wsl --update`). There is no native Windows version yet.
 
 ## What it does to your machine
 
@@ -537,7 +537,8 @@ Menisk is young. Here is what it does not do.
 - **A job in a job.** It uses the place of its parent, and one left in the background outlives it.
 - **A command that shrank.** One that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. One that since then only fails, or is not told in full, keeps it for as long as it does. `--cost` sets the price at once.
 - **A clock set back.** On macOS, after a restart and a clock set back, Menisk can take other processes for those of an old job, and stop them ([why](internals.md#known-limits)).
-- **Not supported.** Windows, and Musl Linux (Alpine).
+- **Windows.** Only inside WSL2. Menisk sees the memory that Windows gives to WSL2 (half of the memory of the PC, unless you changed it), and nothing of what runs outside. The tests of Menisk are run there on a Windows Server machine, with Ubuntu. No coding agent was tried in it.
+- **Not supported.** WSL 1 and Musl Linux (Alpine).
 - **No cgroup v2.** On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
 - **Not signed.** The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
 
@@ -566,9 +567,9 @@ The short answers.
 - **Does it slow my agent down?** The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.
 - **What if Menisk guesses wrong?** Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether runs were seen above their estimates. Then write a rule with the right `cost` and `timeout`.
 - **Does it send anything over the network?** Only to [update](#updating-and-removing). The hook and `menisk run` never touch the network.
-- **Does it work in VS Code?** Yes with Claude Code: the extension reads the same settings files as the terminal, so the hook applies there too.
+- **Does it work in VS Code?** Yes with Claude Code: the extension reads the same settings files as the terminal, so the hook applies there too. On Windows, VS Code has to be connected to WSL.
 - **Where is my data?** In `~/.menisk/`. Delete it to start from nothing: with it goes `digest.key`, and the hidden values of the old history are no longer comparable with the new.
-- **How do I report a problem or suggest an idea?** In an issue on GitHub: your system, `menisk --version`, the command, what you expected and what happened. `menisk status` and `menisk explain` often show the cause.
+- **How do I report a problem or suggest an idea?** In an issue on GitHub: your system (with `wsl --version` on Windows), `menisk --version`, the command, what you expected and what happened. `menisk status` and `menisk explain` often show the cause.
 - **What about a security problem?** It is reported privately, with Report a vulnerability in the Security tab of the repository (see [SECURITY.md](../SECURITY.md)), never in a public issue.
 - **Can I send code?** Code from outside is not accepted for now (see [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Where can I read more?** How Menisk is built is in the [architecture](architecture.md). The short version of this page is in the [README](../README.md).

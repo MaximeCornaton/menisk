@@ -52,7 +52,7 @@ export const fr: Text = {
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
-    notYet: "Pas encore sur Windows.",
+    onWindows: "Sur Windows, dans WSL2.",
   },
   how: {
     title: "Menisk fait la queue à leur place.",
@@ -143,6 +143,7 @@ export const fr: Text = {
   install: {
     title: "Installez-le.",
     lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
+    onWindows: "Sur Windows, collez-la dans un terminal WSL2.",
     facts: [
       [
         "Il ajoute une ligne",

@@ -100,7 +100,7 @@ describe("install.sh", () => {
       const { output, errors, code } = await install([...system]);
       expect([output, code]).toEqual(["", 1]);
       expect(errors).toBe(
-        `menisk install: there is no program for ${system[0]} ${system[1]}: Menisk runs on macOS and Linux, on arm64 and x64\n`,
+        `menisk install: there is no program for ${system[0]} ${system[1]}: Menisk runs on macOS and Linux, on arm64 and x64, and on Windows inside WSL2\n`,
       );
     }
     expect(readdirSync(home)).toEqual([]);

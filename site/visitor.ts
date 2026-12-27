@@ -38,3 +38,7 @@ function read(): Visitor {
 
 /** Read once: every section shows the same computer. */
 export const VISITOR: Visitor = read();
+
+/** What the page says, and after it what only a reader on Windows needs. */
+export const saidToVisitor = (said: string, onWindows: string): string =>
+  VISITOR.machine === "windows" ? `${said} ${onWindows}` : said;

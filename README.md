@@ -18,7 +18,8 @@ hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent 
 
 ## Install
 
-macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew.
+macOS (Apple silicon or Intel), Linux (x64 or arm64), and Windows inside WSL2. Nothing else is needed: no Bun, no
+Homebrew.
 
 The hook it adds puts `menisk run --` before a heavy command, so your agent's permission rules, those that refuse or
 ask included, need a second form for it: read [permission rules](docs/usage.md#permission-rules) first.
