@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ledBy, linksLed } from "../site/kit/build/links.ts";
 import {
   codeBlocks,
@@ -35,6 +35,8 @@ const README = "README.md";
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 /** An apostrophe written straight: after a letter, whatever follows, inside a word or at the end of a possessive. */
 const STRAIGHT = /\p{L}'/u;
+/** The address of a picture, in a tag or in Markdown. */
+const PICTURE = /<img [^>]*src="([^"]*)"|!\[[^\]]*\]\(([^)\s]*)/g;
 const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
 /** Every string of a value, whatever its depth. */
@@ -298,6 +300,15 @@ describe("docs", () => {
         (id !== "" && !headingsOf(shownOnGitHub(read(path))).includes(id)),
     );
     expect(dead).toEqual([]);
+  });
+
+  // A picture asked of another site is a broken one each time that site does not answer.
+  test.each(PAGES)("every picture of %s is a file of the repository", (file) => {
+    const shown = Array.from(
+      read(file).matchAll(PICTURE),
+      ([, tag, markdown]) => tag ?? markdown ?? "",
+    );
+    for (const path of shown) expect(existsSync(join(ROOT, dirname(file), path)), path).toBe(true);
   });
 
   // A tag written bare in a sentence is not shown. The head of the README is HTML that GitHub draws.
