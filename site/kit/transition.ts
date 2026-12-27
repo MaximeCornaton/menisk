@@ -16,48 +16,31 @@ import { lessMotion } from "./motion.ts";
  */
 export type Kind = "page" | "theme" | "language";
 
-interface Options {
-  /** The way the reader goes, for a change that has one. */
-  direction?: "forward" | "back";
-  /** For a theme: what was pressed, where the new light starts. */
-  from?: Element;
-}
-
 /** The kinds that are made at once, whatever the browser can do: the scroll still follows what was pressed. */
 export const INSTANT: readonly Kind[] = ["language"];
 let current = 0;
 
-/** Makes `update` happen as a change of `kind`. Resolves when it has been made and its motion is over. */
-async function changeAs(kind: string, update: () => void, options: Options): Promise<void> {
+/** Makes `update` happen as a change of `kind`, `from` what was pressed, where the new light of a theme starts. Resolves
+    when it has been made and its motion is over. */
+export async function change(kind: Kind, update: () => void, from?: Element): Promise<void> {
   const root = document.documentElement;
-  if (!document.startViewTransition || lessMotion() || INSTANT.some((one) => one === kind)) {
-    inPlace(update, options.from)();
+  if (!document.startViewTransition || lessMotion() || INSTANT.includes(kind)) {
+    inPlace(update, from)();
     return;
   }
   const mine = ++current;
   root.dataset.change = kind;
-  if (options.direction) root.dataset.direction = options.direction;
-  if (options.from) reveal(root, options.from);
+  if (from) reveal(root, from);
   try {
-    const transition = document.startViewTransition(inPlace(update, options.from));
+    const transition = document.startViewTransition(inPlace(update, from));
     // A change made while this one is coming takes its place, and its motion is refused: that is how it was meant.
     transition.ready.catch(reportUnlessStopped);
     await transition.finished;
   } finally {
     // A change made while this one was moving has taken its place: it clears its own marks.
-    if (mine === current) {
-      delete root.dataset.change;
-      delete root.dataset.direction;
-    }
+    if (mine === current) delete root.dataset.change;
   }
 }
-
-/** The changes of view of a site: the kit's kinds, and those the site adds (`Own`), which its CSS moves. */
-export const changer =
-  <Own extends string = never>() =>
-  (kind: Kind | Own, update: () => void, options: Options = {}) =>
-    changeAs(kind, update, options);
-export const change = changer();
 
 /**
  * What was pressed stays where it was on the screen: when the change makes the page longer or shorter above it, the

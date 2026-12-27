@@ -11,12 +11,7 @@ import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 function columns(words: Words): HTMLElement[] {
   const { here, home, docs, project, source, releases, licence, security, legal } = words.links;
   const path = homeOf();
-  const pages = DOCS.map((doc) => {
-    const one = link(words.docs.pages[doc], linkTo(doc));
-    // On the docs, a link to a doc turns the page in place.
-    one.dataset.doc = doc;
-    return one;
-  });
+  const pages = DOCS.map((doc) => link(words.docs.pages[doc], linkTo(doc)));
   return [
     // On the home page these are anchors of the page itself; on a docs page they lead back to it.
     column(

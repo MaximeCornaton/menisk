@@ -68,6 +68,9 @@
   font: var(--text-code);
   font-variant-ligatures: none;
 }
+#docs-text h3 code {
+  font-size: 0.9em;
+}
 /* A long name in a sentence breaks. In a line of code of a block and in a cell of a table it keeps whole: a break there
    would count in the narrowest the cell can be, and the block and the table scroll */
 #docs-text code:not(pre *, .prose table *),
@@ -93,10 +96,11 @@
 .prose > h4 {
   margin-top: var(--space-4);
 }
-.prose > :is(p, ul, ol, blockquote, table) {
+:is(.prose, .prose details, .callout) > :is(p, ul, ol, blockquote, table) {
   font: var(--text-note);
 }
-.prose :is(ul, ol) {
+.prose ul,
+.prose ol {
   padding-left: var(--space-4);
 }
 /* The markers that base.css takes off every list: here a list is read as one */
@@ -112,6 +116,9 @@
 .prose pre {
   overflow-x: auto;
   padding: var(--space-3);
+  background: var(--paper);
+  font: var(--text-code);
+  color: var(--ink);
   border: 1px solid var(--line);
   border-radius: var(--round-2);
 }
@@ -179,6 +186,117 @@
   margin-right: var(--space-2);
   border-radius: 3px;
   background: var(--tone);
+}
+
+/* A flat block, as a badge: a lit face, a darker edge below. Its hues are those of block.ts */
+@property --hue {
+  syntax: "*";
+  inherits: true;
+}
+@property --edge {
+  syntax: "*";
+  inherits: true;
+}
+@property --shine {
+  syntax: "*";
+  inherits: true;
+}
+.cube {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--step-block);
+  height: var(--step-block);
+  border-radius: var(--round-2);
+  background: var(--hue);
+  box-shadow:
+    inset 0 3px 0 var(--shine),
+    0 5px 0 var(--edge);
+  color: var(--on-cube);
+  font: var(--text-button);
+  font-size: 20px;
+  font-style: normal;
+}
+.cube.orange {
+  --hue: var(--orange);
+  --edge: var(--orange-edge);
+  --shine: var(--orange-shine);
+}
+.cube.violet {
+  --hue: var(--violet);
+  --edge: var(--violet-edge);
+  --shine: var(--violet-shine);
+}
+.cube.yellow {
+  --hue: var(--yellow);
+  --edge: var(--yellow-edge);
+  --shine: var(--yellow-shine);
+  color: var(--on-yellow);
+}
+.cube.green {
+  --hue: var(--green);
+  --edge: var(--green-edge);
+  --shine: var(--green-shine);
+}
+.cube.pink {
+  --hue: var(--pink);
+  --edge: var(--pink-edge);
+  --shine: var(--pink-shine);
+}
+
+/* Steps, an `ol.steps`: one under the other, a line leading from the block of each to the next */
+ol.steps {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+ol.steps > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  margin: 0;
+}
+.steps .cube {
+  grid-row: 1 / span 2;
+}
+.steps > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--step-block) + var(--space-2));
+  bottom: calc(var(--space-1) - var(--space-4));
+  left: calc(var(--step-block) / 2 - 1px);
+  width: 2px;
+  background: var(--line);
+}
+.steps > li > div {
+  text-wrap: pretty;
+  margin-top: var(--space-1);
+  font: var(--text-small);
+  color: var(--soft);
+}
+/* What the reader opens when they want it */
+.prose details {
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+.prose summary {
+  padding: var(--space-3);
+  font: var(--text-button);
+  cursor: pointer;
+  transition: color var(--quick);
+}
+@media (hover: hover) {
+  .prose summary:hover {
+    color: var(--accent);
+  }
+}
+.prose details[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.prose details > :not(summary) {
+  margin: var(--space-3);
 }
 
 /* A link in a text says it is one, which base.css leaves to each place: the line under it, thicker when it is aimed

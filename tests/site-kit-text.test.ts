@@ -5,6 +5,7 @@ import { headingsOf, htmlOf, plain, renamed, sectionsOf } from "../site/kit/buil
 import { callout } from "../site/kit/build/passes/callout.ts";
 import { facts } from "../site/kit/build/passes/facts.ts";
 import { type PassWords, passed } from "../site/kit/build/passes/run.ts";
+import { steps } from "../site/kit/build/passes/steps.ts";
 import { readingPage } from "../site/kit/build/reading-page.ts";
 import { type Source, textPages, type Ways } from "../site/kit/build/text-pages.ts";
 import { translations } from "../site/kit/build/translation.ts";
@@ -111,7 +112,7 @@ describe("Markdown", () => {
 });
 
 describe("a pass", () => {
-  const drawn = (markdown: string) => passed(htmlOf(markdown), [callout, facts], WORDS);
+  const drawn = (markdown: string) => passed(htmlOf(markdown), [callout, facts, steps], WORDS);
 
   test("draws an alert as a remark of its tone", () => {
     expect(drawn("> [!TIP]\n> Said.\n")).toBe(
@@ -139,13 +140,25 @@ describe("a pass", () => {
     expect(drawn(list)).toBe(short);
     expect(drawn(`<details>\n<summary>a</summary>\n\n${list}\n</details>\n`)).toContain(short);
     expect(drawn("- plain\n")).toStartWith("<ul>");
-    expect(drawn("1. **First** step\n")).toStartWith("<ol>");
+  });
+
+  test("draws a numbered list of named items as steps, each under the block of its number", () => {
+    const box = (hue: string, number: number, name: string) =>
+      `<li><i class="cube ${hue}">${number}</i><h3>${name}</h3><div>Said.</div></li>\n`;
+    expect(drawn("1. **One.** Said.\n2. **Two?** Said.\n")).toBe(
+      `<ol class="steps">\n${box("violet", 1, "One")}${box("orange", 2, "Two?")}</ol>\n`,
+    );
+    const six = [1, 2, 3, 4, 5, 6].map((number) => `${number}. **N.** Said.\n`).join("");
+    expect(drawn(six)).toContain('<i class="cube violet">6</i>');
+    expect(drawn("1. plain\n")).toStartWith("<ol>");
   });
 
   test.each([
     "- **Name** said.\n",
     "- **Name.** Said.\n\n- **Other.** Said.\n",
     "- **Name.** Said.\n- other\n",
+    "1. **Name** said.\n",
+    "3. **Name.** Said.\n",
   ])("refuses a list left with a name in bold: %j", (markdown) => {
     expect(() => drawn(markdown)).toThrow("starts in bold");
   });

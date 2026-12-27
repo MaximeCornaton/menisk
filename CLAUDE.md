@@ -1,8 +1,9 @@
 # Menisk
 
 Queues the heavy commands of coding agents by the memory each is expected to need, so that one machine does as much as it
-can without filling up. Read `docs/architecture.md` before changing anything: it holds the layers, the decisions and their
-reasons. How a change is made, from its design to its release, is the skill `menisk-build` (`.claude/skills/`).
+can without filling up. Read `docs/architecture.md` before changing anything: it holds the layers and
+how a command goes through them. `docs/internals.md` holds each mechanism, with its decisions and their reasons: read its
+part on what you change. How a change is made, from its design to its release, is the skill `menisk-build` (`.claude/skills/`).
 
 ## Before adding anything
 
@@ -45,5 +46,6 @@ reasons. How a change is made, from its design to its release, is the skill `men
   approved.
 - Before asking for that review, read your own diff for anything written twice.
 - A connection to a queue file is opened once per process by `Connections`; a wait is an act of `ACT_WAITS`.
-- `docs/architecture.md` and `README.md` say what is true now.
+- `docs/architecture.md`, `docs/internals.md` and `README.md` say what is true now. A change of `docs/usage.md` or
+  `docs/architecture.md` is made in its French file too, or the build of the site refuses it.
 - `bun run build --outfile <path>` makes the compiled program; the release workflow uses the same script.

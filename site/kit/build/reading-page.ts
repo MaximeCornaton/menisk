@@ -1,6 +1,7 @@
 // A page of text, made from the shell of a site: what is read stands in the HTML, with no script to wait for. The shell
 // gives the boxes, this fills them.
 import { escaped } from "../html.ts";
+import { leadOut, linksLed } from "./links.ts";
 import { idsIn } from "./markdown.ts";
 import type { TextPage } from "./text-pages.ts";
 
@@ -17,6 +18,8 @@ export interface Around {
   /** What the switch and the rail are called. */
   switchName: string;
   railName: string;
+  /** What leads to the file the page is made of, under its text. */
+  edit?: { name: string; href: string };
 }
 
 const switchOf = (links: readonly SwitchLink[]) =>
@@ -27,10 +30,15 @@ const switchOf = (links: readonly SwitchLink[]) =>
     })
     .join("");
 
+const editOf = ({ name, href }: NonNullable<Around["edit"]>) =>
+  linksLed(`<a id="docs-edit" href="${escaped(href)}">${escaped(name)}</a>`, (a) =>
+    leadOut(a, href),
+  );
+
 export function readingPage(
   shell: string,
   { opening, parts }: TextPage,
-  { links, switchName, railName }: Around,
+  { links, switchName, railName, edit }: Around,
 ): string {
   const boxes: Record<string, { inside: string; name?: string }> = {
     "docs-switch": { inside: switchOf(links), name: switchName },
@@ -40,9 +48,10 @@ export function readingPage(
       name: railName,
     },
     "docs-text": {
-      inside: parts
-        .map(({ id, html }) => `<section class="part prose" id="${id}">${html}</section>`)
-        .join(""),
+      inside: [
+        ...parts.map(({ id, html }) => `<section class="part prose" id="${id}">${html}</section>`),
+        ...(edit ? [editOf(edit)] : []),
+      ].join(""),
     },
   };
   const filled = new Set<string>();

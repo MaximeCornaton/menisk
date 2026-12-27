@@ -1,6 +1,7 @@
 // Where a link of a text of the repository leads: the one reader of what is written between its parentheses, and the one
 // way to write another in its place.
 import { posix } from "node:path";
+import { leaving } from "../dom.ts";
 
 /** A whole address, or a file of the repository and a heading in it (none when empty). */
 type Led = { address: string } | { path: string; id: string };
@@ -43,3 +44,9 @@ export const linksLed = (
   new HTMLRewriter()
     .on("a[href]", { element: (a) => lead(a, a.getAttribute("href") ?? "") })
     .transform(html);
+
+/** Makes a link of a page one that leaves the site, as those that a script draws. */
+export function leadOut(a: HTMLRewriterTypes.Element, href: string): void {
+  const setAttribute = (name: string, value: string) => void a.setAttribute(name, value);
+  leaving({ setAttribute, classList: { add: (name) => setAttribute("class", name) } }, href);
+}

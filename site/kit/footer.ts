@@ -60,7 +60,7 @@ export function offerLanguages<Code extends string>(
     one.addEventListener("click", (event) => {
       if (!pageAnswers(event)) return;
       event.preventDefault();
-      void change("language", () => choose(code), { from: one });
+      void change("language", () => choose(code), one);
     });
     return one;
   });
@@ -74,7 +74,7 @@ export function offerLights(names: Record<Light, string>): void {
     LIGHTS.map((light) => names[light]),
     LIGHTS.indexOf(lightNow()),
     (index) => choose(LIGHTS[index] ?? "system"),
-    (apply, button) => void change("theme", apply, { from: button }),
+    (apply, button) => void change("theme", apply, button),
   );
 }
 

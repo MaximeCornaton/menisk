@@ -51,8 +51,6 @@
   --step-badge: 28px;
   /* The line that installs, in the hero */
   --command-width: 49ch;
-  /* How far the body of a doc rises as one doc turns into the other */
-  --page-rise: 8px;
 
   /* The shadow of a window, from a light above the page */
   --shadow:
@@ -83,14 +81,15 @@
   --far-wave: var(--water);
 }
 
-/* A window is paper, even under water. The one of Menisk is dark, even on paper. */
+/* A window is paper, even under water. The one of Menisk is dark, even on paper, and so is a code of a text. */
 .terminal {
   --paper: light-dark(#fff, #1d4268);
   --ink: light-dark(#14213d, #eaf2fb);
   --soft: light-dark(#64728c, #aec4dc);
   --line: light-dark(#e6ebf2, #2f5a86);
 }
-.terminal.dark {
+.terminal.dark,
+.prose pre {
   --paper: light-dark(#0a2038, #030d19);
   --ink: #e8f1fb;
   --soft: #8fabc9;

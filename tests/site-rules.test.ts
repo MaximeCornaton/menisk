@@ -38,7 +38,6 @@ const measureFixtures = (): Fixtures => ({
   "site/word.ts": [FINE, 'export const a = "m3px";'],
   "site/path-data.ts": [FINE, 'export const a = "M-38-12V-20Q-38-38-20-38H-8";'],
   "site/comment.ts": [FINE, "// 12px, 90deg and 100%\nexport const a = 1;"],
-  "site/text/docs/legal.ts": [FINE, 'export const a = "50% of 12px";'],
 });
 
 const ANIMATE_FIXTURES: Fixtures = {
@@ -141,11 +140,10 @@ const FONT_SIZE_FIXTURES: Fixtures = {
   "site/word.ts": [FINE, 'export const a = "the font is chosen by the css";'],
   "site/other-name.ts": [FINE, 'export const a = { fontFamily: "x", "background-font": 1 };'],
   "site/comment.ts": [FINE, "// font-size and fontSize and font: x\nexport const a = 1;"],
-  "site/text/docs/legal.ts": [FINE, 'export const a = { "font-size": 1 };'],
 };
 
 describe("the rules of the site, read by Biome", () => {
-  test("site code names no measure, but in the prose of the docs", () => {
+  test("site code names no measure", () => {
     const fixtures = measureFixtures();
     expect(flaggedBy("no-measure-literal.grit", fixtures)).toEqual(namedAs(fixtures, FLAGGED));
   });

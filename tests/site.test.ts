@@ -25,11 +25,10 @@ import {
   SMALL,
   shareOf,
 } from "../site/measured.ts";
-import { DOCS, type DocPage, isDoc, pageOf, SITE_PAGES, type TextKind } from "../site/pages.ts";
+import { DOCS, pageOf, SITE_PAGES, type TextKind } from "../site/pages.ts";
 import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
-import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
 import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
@@ -120,10 +119,8 @@ const OF_A_CHANGE_OF_PAGE = "::view-transition-";
 const MADE_OF_THE_PROGRAM = "program:shown";
 
 /** The title of a page under the home page, and those of its parts. */
-function headed(kind: DocPage | TextKind, language: Language): [string, string[]] {
-  const { title, parts } = isDoc(kind)
-    ? { title: docIn(language, kind).title, parts: docIn(language, kind).sections }
-    : textPageOf(kind, language);
+function headed(kind: TextKind, language: Language): [string, string[]] {
+  const { title, parts } = textPageOf(kind, language);
   return [title, parts.map((one) => one.title)];
 }
 
@@ -483,7 +480,7 @@ describe("site", () => {
   test("no selector of a home section can match an element of a docs page", () => {
     const css = RULES.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(sourceOf("index.html")).toMatch(/<body class="home">/);
-    expect(sourceOf("docs.html")).not.toMatch(/<body[^>]*\bclass=/);
+    expect(sourceOf("reading.html")).not.toMatch(/<body[^>]*\bclass=/);
     const leaks: string[] = [];
     for (const [, prelude = ""] of css.matchAll(/([^{}]+)\{/g)) {
       if (prelude.trim().startsWith("@")) continue;
@@ -545,16 +542,6 @@ describe("site", () => {
       ({ name, source }) => name !== "kit/dom.ts" && /\b(?:pushState|replaceState)\b/.test(source),
     );
     expect(strays.map(({ name }) => name)).toEqual([]);
-  });
-
-  test("each kind of change a page adds has its rule in the CSS of the site", () => {
-    const kinds = files.flatMap(({ source }) =>
-      Array.from(source.matchAll(/\bchanger<([^>()]+)>\(\)/g), ([, union = ""]) =>
-        Array.from(union.matchAll(/"([\w-]+)"/g), ([, kind = ""]) => kind),
-      ).flat(),
-    );
-    expect(kinds).toContain("doc");
-    expect(kinds.filter((kind) => !RULES.includes(`html[data-change="${kind}"]`))).toEqual([]);
   });
 
   test("every change of view goes through site/kit/transition.ts", () => {

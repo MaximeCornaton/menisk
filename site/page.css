@@ -403,10 +403,6 @@ figcaption b {
     ),
     var(--mist);
 }
-/* With the glass the band is never lower than it; without, it is as tall as its words */
-#docs-band:has(> #docs-crest) {
-  min-height: calc(var(--crest-height) + 2 * var(--space-4));
-}
 #docs-intro {
   display: grid;
   gap: var(--space-4);
@@ -424,8 +420,9 @@ figcaption b {
   font: var(--text-button);
   color: var(--soft);
 }
-/* No switch leads from a page of text */
-#docs-switch:empty {
+/* A page of text that is no doc stands alone: no switch leads from it, and it has no glass */
+#docs-switch:empty,
+#docs-band:has(#docs-switch:empty) #docs-crest {
   display: none;
 }
 #docs-switch a {
@@ -463,266 +460,12 @@ figcaption b {
   aspect-ratio: 484 / 424;
 }
 
-/* The line under the title of a part made from Markdown is its lead */
-#docs-text p:not(.lead):not(.chips):not(.callout-title):not(h2 + p) {
-  font: var(--text-note);
-}
-#docs-text .doc-text {
-  max-width: 62ch;
-  margin: var(--space-4) 0 0;
-}
-#docs-text .part > :not(.heading, h2, h2 + p) {
-  margin-top: var(--space-5);
-}
+/* The line under the title of a part is its lead */
 #docs-text .part > h2 + p {
   font: var(--text-body);
   color: var(--soft);
   text-wrap: balance;
 }
-
-/* The cube of the home page, as a badge: a lit face, a darker edge below */
-.cube {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  margin-bottom: var(--space-3);
-  border-radius: var(--round-2);
-  background: var(--hue);
-  box-shadow:
-    inset 0 3px 0 var(--shine),
-    0 5px 0 var(--edge);
-  color: var(--on-cube);
-  font: var(--text-button);
-  font-size: 20px;
-  font-style: normal;
-}
-.cube.orange {
-  --hue: var(--orange);
-  --edge: var(--orange-edge);
-  --shine: var(--orange-shine);
-}
-.cube.violet {
-  --hue: var(--violet);
-  --edge: var(--violet-edge);
-  --shine: var(--violet-shine);
-}
-.cube.yellow {
-  --hue: var(--yellow);
-  --edge: var(--yellow-edge);
-  --shine: var(--yellow-shine);
-  color: var(--on-yellow);
-}
-.cube.green {
-  --hue: var(--green);
-  --edge: var(--green-edge);
-  --shine: var(--green-shine);
-}
-.cube.pink {
-  --hue: var(--pink);
-  --edge: var(--pink-edge);
-  --shine: var(--pink-shine);
-}
-
-/* Steps, cards and commands: the boxes of the home page */
-.steps,
-.cards,
-.commands {
-  display: grid;
-  gap: var(--space-3);
-  list-style: none;
-  padding: 0;
-}
-.steps {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  counter-reset: step;
-}
-.cards,
-.commands {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.steps li,
-.cards li,
-.commands .card {
-  position: relative;
-  min-width: 0;
-  padding: var(--space-4);
-  border-radius: var(--round-3);
-  background: var(--mist);
-}
-.steps li:nth-child(n + 4) {
-  margin-top: var(--space-1);
-}
-.steps p,
-.cards p,
-.commands .card > p {
-  margin-top: var(--space-1);
-  font: var(--text-small);
-  color: var(--soft);
-}
-.commands .card {
-  display: grid;
-  align-content: start;
-  gap: var(--space-1);
-}
-.commands .terminal {
-  margin-top: var(--space-2);
-  box-shadow: none;
-}
-.commands h3 code {
-  font-size: 15px;
-}
-/* A step points at the next one */
-.steps li:not(:nth-child(3n))::after {
-  content: "\2192";
-  position: absolute;
-  top: var(--space-4);
-  right: calc(-1 * var(--space-3) + 1px);
-  z-index: 1;
-  color: var(--soft);
-}
-.steps li:last-child::after {
-  content: none;
-}
-/* The layers: each rests on the one below, and the arrow says which way imports go */
-.layers {
-  position: relative;
-  display: grid;
-  gap: var(--space-2);
-  margin-left: var(--space-5);
-  list-style: none;
-  padding: 0;
-}
-.layers::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(-1 * var(--space-4));
-  width: 2px;
-  background: var(--glass-2);
-}
-.layers::after {
-  content: "";
-  position: absolute;
-  bottom: 2px;
-  left: calc(-1 * var(--space-4) - 4px);
-  width: 8px;
-  height: 8px;
-  border: solid var(--glass-2);
-  border-width: 0 2px 2px 0;
-  rotate: 45deg;
-}
-.layers li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--round-3);
-  background: var(--mist);
-}
-.layers .cube {
-  margin: 0 0 5px;
-}
-.layers p {
-  margin-top: 2px;
-  font: var(--text-small);
-  color: var(--soft);
-}
-.layers .imports {
-  align-self: start;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--round-3);
-  font: var(--text-small);
-  color: var(--soft);
-  white-space: nowrap;
-}
-
-/* A window of the terminal, alone or beside what it shows */
-.single {
-  max-width: none;
-}
-.split {
-  display: grid;
-  gap: var(--space-3);
-}
-.split > * {
-  min-width: 0;
-}
-/* What follows the title of a block stands close to it */
-h3 + .lead {
-  margin-top: var(--space-1);
-}
-#docs-text .terminal {
-  width: 100%;
-  max-width: none;
-  margin: 0;
-}
-#docs-text .terminal p {
-  font: var(--text-code);
-  font-variant-ligatures: none;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-#docs-text .terminal .lines {
-  display: grid;
-  gap: 2px;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--space-2);
-}
-.chips span {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--round-3);
-  font: var(--text-small);
-  color: var(--soft);
-}
-.chips .quiet {
-  border-style: dashed;
-}
-.chips code {
-  font-size: 0.9em;
-}
-
-/* What the reader opens when they want it */
-.more {
-  border: 1px solid var(--line);
-  border-radius: var(--round-2);
-}
-@media (hover: hover) {
-  .more summary:hover {
-    background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
-  }
-}
-.more summary {
-  transition: background-color var(--quick);
-  padding: var(--space-3);
-  font: var(--text-button);
-  cursor: pointer;
-}
-.more[open] > summary {
-  border-bottom: 1px solid var(--line);
-}
-/* The inside of a fold keeps its own margin, whatever block it holds */
-#docs-text .more > :not(summary) {
-  margin: var(--space-3);
-}
-.more .facts > div {
-  border: 0;
-  padding: var(--space-1) 0;
-}
-#docs-text .more .doc-text {
-  max-width: none;
-}
-
 #docs-edit {
   display: inline-block;
   margin-top: var(--space-6);
@@ -737,34 +480,6 @@ h3 + .lead {
     color: var(--ink);
   }
 }
-@media (max-width: 880px) {
-  .steps,
-  .cards,
-  .commands,
-  .split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .steps {
-    gap: var(--space-4);
-  }
-  .steps li:not(:nth-child(3n))::after {
-    content: none;
-  }
-  .split {
-    gap: var(--space-3);
-  }
-  .layers {
-    margin-left: var(--space-4);
-  }
-  .layers li {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-  .layers .imports {
-    grid-column: 2;
-    justify-self: start;
-    white-space: normal;
-  }
-}
 @media (max-width: 700px) {
   #docs-band {
     padding: var(--space-3);
@@ -774,69 +489,17 @@ h3 + .lead {
     display: none;
   }
 }
+/* A change of page: the glass goes from one page to the other, and the band of a doc stays for the next one */
 #scene,
 #docs-crest {
   view-transition-name: glass;
 }
-/* The parts a change inside a page moves on their own: the pressed segment of the switch of the docs, the band and the
-   body of a doc; in a change of light, the header and the glass are in the light like the rest */
-html[data-change="doc"] #docs-switch a[aria-current] {
-  view-transition-name: pill;
+#docs-band {
+  view-transition-name: band;
 }
-html[data-change="doc"] #docs-opening {
-  view-transition-name: opening;
-}
-html[data-change="doc"] #docs-body {
-  view-transition-name: body;
-}
-html[data-change="theme"] #scene,
-html[data-change="theme"] #docs-crest {
+/* In a change of light, they are in the light like the rest */
+html[data-change="theme"] :is(#scene, #docs-crest, #docs-band) {
   view-transition-name: none;
-}
-
-/* How a change of page moves, for who accepts movement: the glass goes from one page to the other and the rest slides
-   in; inside a page, each change moves its own way */
-@media (prefers-reduced-motion: no-preference) {
-  /* A doc for the other: the band stays, its words cross, and the body slides the way the reader goes */
-  html[data-change="doc"]::view-transition-old(root),
-  html[data-change="doc"]::view-transition-new(root),
-  ::view-transition-group(opening),
-  ::view-transition-group(body) {
-    animation: none;
-  }
-  /* Two different texts are never on the screen together: the old one leaves first, then the new one comes in with a small rise */
-  html[data-change="doc"]::view-transition-old(opening) {
-    animation: text-out calc(var(--page-time) / 3) ease-in both;
-    mix-blend-mode: normal;
-  }
-  html[data-change="doc"]::view-transition-new(opening) {
-    animation: text-in calc(var(--page-time) * 2 / 3) var(--page-ease) calc(var(--page-time) / 3)
-      both;
-    mix-blend-mode: normal;
-  }
-  @keyframes text-out {
-    to {
-      opacity: 0;
-    }
-  }
-  @keyframes text-in {
-    from {
-      opacity: 0;
-      translate: 0 var(--page-rise);
-    }
-  }
-  html[data-direction="forward"]::view-transition-old(body) {
-    animation: page-out var(--page-time) var(--page-ease) both;
-  }
-  html[data-direction="forward"]::view-transition-new(body) {
-    animation: page-in var(--page-time) var(--page-ease) both;
-  }
-  html[data-direction="back"]::view-transition-old(body) {
-    animation: page-out-back var(--page-time) var(--page-ease) both;
-  }
-  html[data-direction="back"]::view-transition-new(body) {
-    animation: page-in-back var(--page-time) var(--page-ease) both;
-  }
 }
 
 /* The size of the letters of a drawing (site/theme.css), by the words that take them */

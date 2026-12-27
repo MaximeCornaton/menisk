@@ -1,14 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MORE } from "../site/build/shown.ts";
-import { docIn } from "../site/text/docs/index.ts";
-import type { Block } from "../site/text/docs/types.ts";
-import { LANGUAGE_CODES } from "../site/text/words.ts";
+import { codeBlocks } from "../site/kit/build/markdown.ts";
 import { parseRules } from "../src/adapters/rules-file.ts";
 import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
-import { COMMANDS } from "../src/cli/commands.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
 import { statusPages } from "../src/cli/status.ts";
@@ -28,12 +26,12 @@ import { FAKE_DIGEST, placed, spanOf } from "./support.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
 /*
- * The guide (docs/usage.md) and the usage page of the site are held sample by sample, in order. A sample is what
- * follows a `$ ` line in a code block, a block without one, or a command of a list of commands. Each is listed with
+ * The guide (docs/usage.md) is held sample by sample, in order: its translation has the same code, or the build of the
+ * site refuses it. A sample is what follows a `$ ` line in a block of code, or a block without one. Each is listed with
  * what holds it: the lines the program gives from one invented machine (all of them, or their beginning followed by
  * `MORE`, which never stands for a notice), a command to type with nothing below it, the rules example that the
- * program reads, or a file of another program's permission rules, which `docs.test.ts` holds. A command of `menisk`
- * to type is one the program has. Code in running text, tables and labels is not held here.
+ * program reads, or a file of another program's permission rules, which `docs.test.ts` holds. Code in running text,
+ * tables and labels is not held here.
  *
  * The machine is not the one of `cli/fixtures.ts`, which is loaded on purpose (short of memory, long lines, a
  * priority) to try the renderers: a reader of the guide is shown a quiet one.
@@ -42,9 +40,6 @@ import { atTerminal, piped } from "./terminal.ts";
 /** The width of the terminal the samples are drawn for. */
 const SAMPLE_COLUMNS = 100;
 const PROMPT = "$ ";
-const MARKDOWN_CODE = "    ";
-const MARKDOWN_FENCE = /^\s*(`{3,}|~{3,})/;
-const MARKDOWN_QUOTE = /^> ?/;
 /** The home of a person who wrote no rule: nothing lies there. */
 const HOME = join(import.meta.dir, "no-such-home");
 const RULES_FILE = join(HOME, ".menisk", "rules.json");
@@ -85,15 +80,22 @@ const busy = machine({
     },
   ]),
 });
+
 const names = new Map([[NAMED_SESSION, "api migration"]]);
 
-const explained = await explainReport(["pnpm", "type-check"], {
-  path: join(import.meta.dir, ".."),
-  pastOf: () => NO_PAST,
-  capacity,
-  digest: FAKE_DIGEST,
-  file: RULES_FILE,
-});
+const explain = async (command: string[], file: string) =>
+  drawn(
+    (
+      await explainReport(command, {
+        path: join(import.meta.dir, ".."),
+        pastOf: () => NO_PAST,
+        capacity,
+        digest: FAKE_DIGEST,
+        file,
+      })
+    ).doc,
+  );
+const explanation = await explain(["pnpm", "type-check"], RULES_FILE);
 const pages = statusPages(undefined, RULES_FILE);
 
 const runs = (count: number, lane: Lane, klass: string, ran: number, size: number): Finished[] =>
@@ -157,30 +159,8 @@ function samplesOf(block: readonly string[]): Sample[] {
   return samples.map(({ shown, lines }) => ({ shown, lines: trimmed(lines) }));
 }
 
-/** The code blocks of a page of Markdown, fenced or indented: a blank line stays inside one, any other ends it. */
-function markdownSamples(text: string): Sample[] {
-  const blocks: string[][] = [[]];
-  /** The mark that opened the fence the line is in, empty outside of one: only its own kind closes it. */
-  let fence = "";
-  for (const line of text.split("\n").map((line) => line.replace(MARKDOWN_QUOTE, ""))) {
-    const mark = MARKDOWN_FENCE.exec(line)?.[1];
-    if (mark?.startsWith(fence)) {
-      fence = fence === "" ? mark : "";
-      blocks.push([]);
-    } else if (fence !== "") blocks.at(-1)?.push(line);
-    else if (line.startsWith(MARKDOWN_CODE)) blocks.at(-1)?.push(line.slice(MARKDOWN_CODE.length));
-    else if (line === "") blocks.at(-1)?.push(line);
-    else blocks.push([]);
-  }
-  return blocks.flatMap((block) => samplesOf(block.slice(block.findIndex((line) => line !== ""))));
-}
-
-function blockSamples(block: Block): Sample[] {
-  if (block.kind === "terminal") return samplesOf(block.lines);
-  if (block.kind === "commands")
-    return block.items.map(({ command, lines = [] }) => ({ shown: command, lines }));
-  return block.kind === "details" ? block.blocks.flatMap(blockSamples) : [];
-}
+const markdownSamples = (text: string): Sample[] =>
+  codeBlocks(text).flatMap((block) => samplesOf(block.split("\n")));
 
 /** What holds one sample to the truth. */
 type Check = (sample: Sample) => void;
@@ -197,13 +177,8 @@ const printed =
     expect(beginning, shown).toEqual(output.slice(0, beginning.length));
     for (const notice of notices) expect(rest, `${shown} cuts a notice`).not.toContain(notice);
   };
-/** A command to type: nothing stands below it, and one of `menisk` is in the table of the program's commands. */
-const typed: Check = ({ shown, lines }) => {
-  expect([[], [shown]], shown).toContainEqual(lines);
-  const [program, name = ""] = shown.split(" ");
-  if (program === "menisk")
-    expect(Object.hasOwn(COMMANDS, name), `menisk has no command ${name}`).toBe(true);
-};
+/** A command to type: nothing stands below it. That `menisk` has it is held by `docs.test.ts`, for every page. */
+const typed: Check = ({ shown, lines }) => expect([[], [shown]], shown).toContainEqual(lines);
 /** The permission rules of an agent, in its own file and its own syntax: `docs.test.ts` holds them. */
 const permissions: Check = () => {};
 /** The example of `rules.json`: the program reads it. */
@@ -221,7 +196,6 @@ const newer = drawn([noticeOf("<latest>")]).map((line) => line.replace(versionNu
 /** The lines a person must read, whatever else a sample leaves out. */
 const notices = [...drawn(pages.rules ? [pages.rules] : []), ...newer];
 const idleStatus = drawn(pages.printed(idle, new Map()));
-const explanation = drawn(explained.doc);
 
 const INSTALL_LINE =
   "curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh";
@@ -248,66 +222,66 @@ const GUIDE: Expected = [
   ["menisk status", printed(idleStatus)],
   ...PERMISSIONS,
   ["menisk run -- pnpm type-check", typed],
+  ["menisk status", printed(drawn(pages.printed(busy, names)))],
+  ["menisk explain -- pnpm type-check", printed(explanation)],
+  ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
+  ["menisk tokens", printed(drawn(tokensDoc(consumed, TOKENS_DEFAULTS)))],
   ["menisk status --live", printed(drawn(pages.live(screen)))],
   [
     "menisk status | cat",
     printed(piped(pages.printed(busy, new Map()), { home: HOME }).split("\n")),
   ],
-  ["menisk explain -- pnpm type-check", printed(explanation)],
-  ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
-  ["menisk tokens", printed(drawn(tokensDoc(consumed, TOKENS_DEFAULTS)))],
   ["Advice", printed(advice)],
   ["{", rulesExample],
   ["menisk update", printed(updating)],
   [newer.join("\n"), printed(newer)],
   ...UNINSTALL,
 ];
-const SITE: Expected = [
-  [INSTALL_LINE, typed],
-  ["menisk --version", printed(version)],
-  ["menisk status", printed(idleStatus)],
-  ...PERMISSIONS,
-  ["menisk run -- pnpm type-check", typed],
-  ["menisk status", printed(drawn(pages.printed(busy, names)))],
-  ["menisk status --live", typed],
-  ["menisk explain -- pnpm type-check", printed(explanation)],
-  ["menisk history --days 3", printed(drawn(historyDoc(day, 3)))],
-  [
-    "menisk tokens --by agent",
-    printed(drawn(tokensDoc(consumed, { ...TOKENS_DEFAULTS, split: "agent" }))),
-  ],
-  ["menisk install", typed],
-  ["menisk update", typed],
-  ["Advice", printed(advice)],
-  ["{", rulesExample],
-  ["menisk update", printed(updating)],
-  ...UNINSTALL,
-];
-
-const siteSamples = (language: (typeof LANGUAGE_CODES)[number]) =>
-  docIn(language, "usage").sections.flatMap(({ blocks }) => blocks.flatMap(blockSamples));
-
-const PAGES: [page: string, expected: Expected, samples: Sample[]][] = [
-  [
-    "docs/usage.md",
-    GUIDE,
-    markdownSamples(readFileSync(join(import.meta.dir, "../docs/usage.md"), "utf8")),
-  ],
-  ...LANGUAGE_CODES.map((language): [string, Expected, Sample[]] => [
-    `the usage page in ${language}`,
-    SITE,
-    siteSamples(language),
-  ]),
-];
+/** What `menisk explain` answers to the example of `rules.json`: the command, then each line the guide quotes. */
+const EXAMPLE_ANSWER = /`menisk explain -- (pnpm e2e)` answers (.*)/;
 
 describe("samples", () => {
-  test.each(PAGES)("%s shows what the program prints", (_, expected, samples) => {
-    expect(samples.map(({ shown }) => shown)).toEqual(expected.map(([shown]) => shown));
-    for (const [at, sample] of samples.entries()) expected[at]?.[1](sample);
+  const guide = readFileSync(join(import.meta.dir, "../docs/usage.md"), "utf8");
+
+  test("a block of code is read in whatever way it is written", () => {
+    const written = [
+      "```\n$ a\n```",
+      "    $ b",
+      "> ```sh\n> $ c\n> ```",
+      "- said\n\n  ```sh\n  $ d\n  ```",
+    ];
+    expect(markdownSamples(written.join("\n\n")).map(({ shown }) => shown)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
   });
 
-  test("every language keeps the same lines of each sample", () => {
-    const [first = [], ...others] = LANGUAGE_CODES.map(siteSamples);
-    for (const samples of others) expect(samples).toEqual(first);
+  test("docs/usage.md says what `menisk explain` answers to its example of rules.json", async () => {
+    const [, command = "", answer = ""] = guide.match(EXAMPLE_ANSWER) ?? [];
+    const quoted = [...answer.matchAll(/`([^`]+)`/g)].map(([, line = ""]) => line);
+    const example = codeBlocks(guide).find((block) => block.startsWith("{\n")) ?? "";
+    const folder = mkdtempSync(join(tmpdir(), "menisk-samples-"));
+    try {
+      const file = join(folder, "rules.json");
+      writeFileSync(file, example);
+      const lines = await explain(command.split(" "), file);
+      const shown = lines.map((line) => line.trim().replaceAll(/\s+/g, " "));
+      expect(quoted).not.toEqual([]);
+      for (const line of quoted)
+        expect(
+          shown.some((one) => one === line || one.startsWith(`${line},`)),
+          `explain has no line ${line}`,
+        ).toBe(true);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
+  test("docs/usage.md shows what the program prints", () => {
+    const samples = markdownSamples(guide);
+    expect(samples.map(({ shown }) => shown)).toEqual(GUIDE.map(([shown]) => shown));
+    for (const [at, sample] of samples.entries()) GUIDE[at]?.[1](sample);
   });
 });

@@ -74,10 +74,9 @@ export function fromFirstPart(markdown: string): string {
   return text;
 }
 
-/** Rendered at once, before anything reads it: a line of code never passes for a heading. Headings named alike are
-    numbered, as GitHub does. */
-export function htmlOf(markdown: string): string {
-  refuseHtml(markdown);
+/** A text as GitHub shows it, whatever HTML it holds. Rendered at once, before anything reads it: a line of code never
+    passes for a heading. Headings named alike are numbered, as GitHub does. */
+export function shownOnGitHub(markdown: string): string {
   const named = new Map<string, number>();
   return Bun.markdown
     .html(markdown, { headings: { ids: true } })
@@ -87,6 +86,12 @@ export function htmlOf(markdown: string): string {
       named.set(name, before + 1);
       return `<h${level} id="${before ? `${name}-${before}` : name}">${title}</h${level}>`;
     });
+}
+
+/** A text as a page of a site shows it: its HTML is refused, but for a part that folds. */
+export function htmlOf(markdown: string): string {
+  refuseHtml(markdown);
+  return shownOnGitHub(markdown);
 }
 
 /** The names of the headings of a page, in its order. */
@@ -125,6 +130,18 @@ export function sectionsOf(html: string): { opening: string; sections: Section[]
     return { id, title, html: part.slice(heading.length) };
   });
   return { opening, sections };
+}
+
+/** Every block of code of a text, fenced or indented, in a quote, a list or a fold: what a test holds to the truth. */
+export function codeBlocks(markdown: string): string[] {
+  const found: string[] = [];
+  Bun.markdown.render(markdown, {
+    code(block) {
+      found.push(block);
+      return "";
+    },
+  });
+  return found;
 }
 
 /** With no markup. */

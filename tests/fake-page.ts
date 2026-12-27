@@ -16,14 +16,11 @@ export function fakeBrowser() {
   let focused: FakeElement | undefined;
   /** What the browser was asked to do. */
   const replaced: string[] = [];
-  const pushed: string[] = [];
   /** Where the page left for, and the times it was asked again. */
   const left: string[] = [];
   const reloaded: true[] = [];
   const copied: string[] = [];
   const scrolled: ScrollToOptions[] = [];
-  /** The elements the page was brought to. */
-  const reached: FakeElement[] = [];
   /** What was moved, each time it was. */
   const animated: FakeElement[] = [];
   /** Who watches for a part of the page to come on the screen. */
@@ -145,9 +142,6 @@ export function fakeBrowser() {
     toggleAttribute(): void {}
     remove(): void {}
     removeAttribute(): void {}
-    closest(): FakeElement | null {
-      return this.dataset.doc ? this : null;
-    }
     addEventListener(_: string, listener: Listener): void {
       this.heard.push(listener);
     }
@@ -168,9 +162,6 @@ export function fakeBrowser() {
     }
     focus(): void {
       focused = this;
-    }
-    scrollIntoView(): void {
-      reached.push(this);
     }
   }
 
@@ -282,7 +273,6 @@ export function fakeBrowser() {
     history: {
       state: null,
       replaceState: (_: unknown, __: string, address: string) => moved(replaced, address),
-      pushState: (_: unknown, __: string, address: string) => moved(pushed, address),
     },
     localStorage: {
       getItem: (key: string) => page.stored.get(key) ?? null,
@@ -316,18 +306,7 @@ export function fakeBrowser() {
     brand.attributes.clear();
     comeOnScreen(false);
     animated.length = 0;
-    for (const list of [
-      replaced,
-      pushed,
-      left,
-      reloaded,
-      copied,
-      scrolled,
-      reached,
-      iconAtChange,
-      moving,
-      moves,
-    ])
+    for (const list of [replaced, left, reloaded, copied, scrolled, iconAtChange, moving, moves])
       list.length = 0;
     for (const element of [page.document.documentElement, page.document.body])
       for (const name of Object.keys(element.dataset)) delete element.dataset[name];
@@ -344,12 +323,10 @@ export function fakeBrowser() {
     brand,
     elementOf,
     replaced,
-    pushed,
     left,
     reloaded,
     copied,
     scrolled,
-    reached,
     clickOn,
     iconAtChange,
     moving,

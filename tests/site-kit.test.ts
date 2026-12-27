@@ -198,7 +198,7 @@ describe("the kit of a site", () => {
     const ofKit = imports.filter((path) => path.startsWith("kit/"));
     expect(ofKit.sort()).toEqual(sheets.map(({ name }) => `kit/${name}`).sort());
     expect(imports.slice(0, ofKit.length).every((path) => path.startsWith("kit/"))).toBe(true);
-    for (const shell of ["index.html", "docs.html", "404.html"]) {
+    for (const shell of ["index.html", "reading.html", "404.html"]) {
       const links = (await Bun.file(join(SITE, shell)).text()).match(/rel="stylesheet"[^>]*/g);
       expect([shell, links]).toEqual([shell, ['rel="stylesheet" href="./styles.css"']]);
     }

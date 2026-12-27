@@ -2,9 +2,8 @@
 // addresses are made from one constant.
 import { join } from "node:path";
 import { heads, type PageText } from "../kit/head.ts";
-import { isDoc, type Kind, SITE_PAGES } from "../pages.ts";
+import { type Kind, SITE_PAGES } from "../pages.ts";
 import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
-import { docIn } from "../text/docs/index.ts";
 import { type Language, wordsIn } from "../text/words.ts";
 import { textPageOf } from "./texts.ts";
 
@@ -20,12 +19,8 @@ function textOf(kind: Kind, language: Language): PageText {
   const { imageAlt } = words.meta;
   if (kind === "home")
     return { title: words.meta.title, description: words.meta.description, imageAlt };
-  if (!isDoc(kind)) {
-    const { title, description } = textPageOf(kind, language);
-    return { title: inTab(title), description, imageAlt };
-  }
-  const doc = docIn(language, kind);
-  return { title: inTab(doc.title), description: doc.lead, imageAlt };
+  const { title, description } = textPageOf(kind, language);
+  return { title: inTab(title), description, imageAlt };
 }
 
 function application(language: Language, text: PageText, url: string) {
