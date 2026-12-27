@@ -1,8 +1,10 @@
 #!/bin/sh
 # Runs the benchmark in a memory limit below the machine's: a crowded run then has its jobs killed, never the runner
 # that measures them. Menisk reads that limit as the size of its machine.
+# macOS has no such limit to set: the command runs as it is there.
 # limited.sh <command...>
 set -eu
+[ "$(uname)" = Linux ] || exec "$@"
 # What the runner itself holds when nothing runs.
 RUNNER_RESERVE_KIB=$((2 * 1024 * 1024))
 total=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)

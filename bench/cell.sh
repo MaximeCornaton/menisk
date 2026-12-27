@@ -19,13 +19,9 @@ stage() {
     return 1
   }
 }
-# A runner that the memory can take down is protected on Linux only: macOS has no such limit to set.
-limit=""
-[ "$(uname)" != Linux ] || limit="sh bench/limited.sh"
-
 stage "the build" sh bench/setup.sh "$folder" &&
   stage "the install" bun bench/prepare.ts "$folder" &&
-  $limit bun bench/run.ts --case "$name" --round "$round" --seed "$round" --agents "$agents" \
+  sh bench/limited.sh bun bench/run.ts --case "$name" --round "$round" --seed "$round" --agents "$agents" \
     --root "$folder" --menisk "$folder/menisk" --out "$out"
 bun bench/report.ts "$out" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 exit 0

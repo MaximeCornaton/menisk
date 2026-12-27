@@ -35,13 +35,14 @@ jobs:
     if: needs.smoke.outputs.ok == 'true'
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 5
       matrix:
         # One job is one round: every contender on the same agents, on one machine.
         os: [ubuntu-latest]
         case:
           - { name: short, agents: 5 }
-        round: [1]
+          - { name: enough, agents: 2 }
+        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 80
     continue-on-error: true
@@ -66,3 +67,22 @@ jobs:
         with:
           name: cell-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}
           path: ${{ runner.temp }}/cell-*.json
+
+  # Every cell that was written, in one place.
+  report:
+    needs: bench
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/cells
+          merge-multiple: true
+      - continue-on-error: true
+        run: bun bench/report.ts "$RUNNER_TEMP"/cells/*.json | tee -a "$GITHUB_STEP_SUMMARY"

@@ -16,7 +16,8 @@ interface Claim {
   case: "short" | "enough";
   /** The contender Menisk, or for the first claim the case itself, is read against. */
   against: string;
-  met: (menisk: Outcome, other: Outcome) => boolean;
+  /** Undefined when this system does not count what the line reads: the pair is not judged. */
+  met: (menisk: Outcome, other: Outcome) => boolean | undefined;
 }
 
 const CLAIMS: readonly Claim[] = [
@@ -30,7 +31,8 @@ const CLAIMS: readonly Claim[] = [
     name: "B. nothing killed, nothing unfinished",
     case: "short",
     against: NOTHING,
-    met: (menisk) => menisk.oomKills === 0 && menisk.unfinished === 0,
+    met: (menisk) =>
+      menisk.oomKills === null ? undefined : menisk.oomKills === 0 && menisk.unfinished === 0,
   },
   ...SLOTS.map(
     (count): Claim => ({
@@ -63,7 +65,8 @@ export function verdicts(outcomes: readonly Outcome[]): string[] {
     const met = rounds.flatMap((round) => {
       const menisk = of(round, MENISK);
       const other = of(round, claim.against);
-      return menisk && other ? [claim.met(menisk, other)] : [];
+      const judged = menisk && other ? claim.met(menisk, other) : undefined;
+      return judged === undefined ? [] : [judged];
     });
     const count = met.filter(Boolean).length;
     const verdict =
