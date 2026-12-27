@@ -16,6 +16,8 @@ export interface Asked {
 /** What one contender did with the commands of the agents, once. */
 export interface Outcome {
   contender: string;
+  os: string;
+  case: string;
   round: number;
   /** From the start of the run to the last command done. */
   total: number;
@@ -36,6 +38,8 @@ export interface Outcome {
 const isOutcome = (value: unknown): value is Outcome =>
   isObject(value) &&
   typeof value.contender === "string" &&
+  typeof value.os === "string" &&
+  typeof value.case === "string" &&
   isList(value.commands) &&
   [
     "round",

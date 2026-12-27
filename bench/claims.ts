@@ -1,0 +1,77 @@
+// The claims of this benchmark and their lines, written before any result. They are never changed afterwards.
+import { MENISK, NOTHING, SLOTS, slotsName } from "./names.ts";
+import type { Outcome } from "./result.ts";
+
+/** A claim holds when its line is met in this share of the pairs, of at least this many. */
+const SHARE_OF_PAIRS = 0.9;
+const LEAST_PAIRS = 10;
+/** Swapping this much without a queue is being short of memory, as a kill is. */
+const SHORT_SWAP_GIB = 1;
+/** What Menisk may cost when memory is enough: on the time until all is done, and on a small command. */
+const MOST_TOTAL_RATIO = 1.15;
+const MOST_SMALL_EXTRA_SECONDS = 5;
+
+interface Claim {
+  name: string;
+  case: "short" | "enough";
+  /** The contender Menisk, or for the first claim the case itself, is read against. */
+  against: string;
+  met: (menisk: Outcome, other: Outcome) => boolean;
+}
+
+const CLAIMS: readonly Claim[] = [
+  {
+    name: "A. memory runs short without a queue",
+    case: "short",
+    against: NOTHING,
+    met: (_, nothing) => (nothing.oomKills ?? 0) > 0 || nothing.swappedGib >= SHORT_SWAP_GIB,
+  },
+  {
+    name: "B. nothing killed, nothing unfinished",
+    case: "short",
+    against: NOTHING,
+    met: (menisk) => menisk.oomKills === 0 && menisk.unfinished === 0,
+  },
+  ...SLOTS.map(
+    (count): Claim => ({
+      name: `C. small commands sooner than with ${slotsName(count)}`,
+      case: "short",
+      against: slotsName(count),
+      met: (menisk, slots) => menisk.smallMedian < slots.smallMedian,
+    }),
+  ),
+  {
+    name: "D. all done within 1.15 times of no queue",
+    case: "enough",
+    against: NOTHING,
+    met: (menisk, nothing) => menisk.total <= MOST_TOTAL_RATIO * nothing.total,
+  },
+  {
+    name: "E. small commands within 5 s of no queue",
+    case: "enough",
+    against: NOTHING,
+    met: (menisk, nothing) => menisk.smallMedian <= nothing.smallMedian + MOST_SMALL_EXTRA_SECONDS,
+  },
+];
+
+/** The verdict of every claim, on the outcomes of one operating system. */
+export function verdicts(outcomes: readonly Outcome[]): string[] {
+  return CLAIMS.map((claim) => {
+    const of = (round: number, contender: string) =>
+      outcomes.find((o) => o.case === claim.case && o.round === round && o.contender === contender);
+    const rounds = [...new Set(outcomes.map(({ round }) => round))];
+    const met = rounds.flatMap((round) => {
+      const menisk = of(round, MENISK);
+      const other = of(round, claim.against);
+      return menisk && other ? [claim.met(menisk, other)] : [];
+    });
+    const count = met.filter(Boolean).length;
+    const verdict =
+      met.length < LEAST_PAIRS
+        ? "not judged, fewer than 10 pairs"
+        : count >= SHARE_OF_PAIRS * met.length
+          ? "holds"
+          : "does not hold";
+    return `| ${claim.name} | ${claim.case} | ${count} of ${met.length} | ${verdict} |`;
+  });
+}

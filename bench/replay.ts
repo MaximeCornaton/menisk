@@ -22,7 +22,7 @@ export async function replay(
   toLaunch: ToLaunch,
   start: Starter,
   logs: string,
-): Promise<Omit<Outcome, "contender" | "round">> {
+): Promise<Omit<Outcome, "contender" | "os" | "case" | "round">> {
   const stop = new AbortController();
   const limit = setTimeout(() => stop.abort(), RUN_LIMIT);
   const stopWatching = watch();

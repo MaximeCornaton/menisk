@@ -10,6 +10,7 @@ import { agentsOf } from "./agents.ts";
 import { alone, requirePassing } from "./alone.ts";
 import { type Contender, menisk, slots } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
+import { FIRST_RUN, MENISK, NOTHING, SLOTS, slotsName } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
@@ -25,6 +26,7 @@ if (!process.env.CI) throw new Error("the benchmark runs in CI only");
 
 const { values } = parseArgs({
   options: {
+    case: { type: "string", default: "short" },
     round: { type: "string", default: "1" },
     seed: { type: "string", default: "1" },
     agents: { type: "string", default: "5" },
@@ -72,12 +74,10 @@ const distinct = [
   ).values(),
 ];
 const contenders: Contender[] = [
-  slots("nothing", Number.POSITIVE_INFINITY),
-  slots("2 slots", 2),
-  slots("3 slots", 3),
-  slots("4 slots", 4),
-  menisk("Menisk", program, { learned: true }),
-  menisk("Menisk, first run", program, { learned: false }),
+  slots(NOTHING, Number.POSITIVE_INFINITY),
+  ...SLOTS.map((count) => slots(slotsName(count), count)),
+  menisk(MENISK, program, { learned: true }),
+  menisk(FIRST_RUN, program, { learned: false }),
 ];
 
 requirePassing(await alone(root, projects));
@@ -93,7 +93,8 @@ for (const contender of ordered) {
   // Said before it starts: a machine that dies names what it was running.
   console.log(`running: ${contender.name}`);
   const measured = await replay(agents, toLaunch, contender.start(), logs);
-  const outcome = { contender: contender.name, round, ...measured };
+  const which = { os: process.platform, case: values.case, round };
+  const outcome = { contender: contender.name, ...which, ...measured };
   console.log(JSON.stringify({ ...outcome, commands: undefined }));
   outcomes.push(outcome);
   writeFileSync(out, JSON.stringify(outcomes));

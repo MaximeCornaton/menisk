@@ -35,7 +35,7 @@ jobs:
       # A runner that the memory can take down is protected on Linux only: macOS has no such limit to set.
       - run: >
           ${{ runner.os == 'Linux' && 'sh bench/limited.sh' || '' }} bun bench/run.ts
-          --round ${{ matrix.round }} --seed ${{ matrix.round }} --agents ${{ matrix.case.agents }}
+          --round ${{ matrix.round }} --seed ${{ matrix.round }} --agents ${{ matrix.case.agents }} --case ${{ matrix.case.name }}
           --root "$RUNNER_TEMP/bench" --menisk "$RUNNER_TEMP/bench/menisk"
           --out "$RUNNER_TEMP/outcomes-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
