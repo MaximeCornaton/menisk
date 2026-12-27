@@ -197,7 +197,8 @@ const newer = drawn([noticeOf("<latest>")]).map((line) => line.replace(versionNu
 const stuck = drawn([
   stuckNotice({
     programs: 104,
-    memory: { gb: 36.7, complete: true },
+    used: 36.7,
+    usedComplete: true,
     apps: ["Visual Studio Code"],
   }),
 ]);

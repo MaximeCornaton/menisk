@@ -112,7 +112,7 @@ export function rootOf({ pid, born }: ProcessIdentity): number[] {
  * what was compressed or swapped, so it falls just when the machine is full; the system's own count does not.
  */
 export function memoryBelow(processes: readonly Process[], roots: readonly number[]): JobMemory {
-  return memoryOfProcesses(heldBy(processes, roots, readableStart), system.memoryOf);
+  return memoryOfThese(heldBy(processes, roots, readableStart));
 }
 
 /** The programs on their way out now (see `System.leaving`): none when the system does not list them. */
@@ -125,12 +125,9 @@ export function leavingPrograms(): ProcessIdentity[] {
   }
 }
 
-/** The memory these programs hold, and nothing below them. */
-export const memoryOfThese = (programs: readonly ProcessIdentity[]): JobMemory =>
-  memoryOfProcesses(
-    programs.map(({ pid }) => pid),
-    system.memoryOf,
-  );
+/** The memory these processes need, and nothing below them. */
+export const memoryOfThese = (pids: readonly number[]): JobMemory =>
+  memoryOfProcesses(pids, system.memoryOf);
 
 /** The application a program was started from (see `System.appOf`). */
 export const appOf = (pid: number): string | undefined => system.appOf(pid);

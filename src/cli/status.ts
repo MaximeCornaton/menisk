@@ -153,7 +153,7 @@ async function live(
   const reader = openReading(meniskFile("queue.db"), processConnections, "none");
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
-    const stuck = watchStuckPrograms();
+    const { look: stuck } = watchStuckPrograms();
     let data = await lookAt(reader, acts, stuck);
     let failed = 0;
     const doc = (shown?: Fit) => pages.live(data, shown);

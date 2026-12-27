@@ -90,6 +90,19 @@ test.skipIf(!onMac)("an application is named by its outermost bundle", async () 
   expect(appNamedIn("")).toBeUndefined();
 });
 
+test.skipIf(!onMac)("a program answers to the one that its parent answers to", async () => {
+  const { answersFor } = await import("../../src/adapters/macos/responsible.ts");
+  const child = Bun.spawn(["sleep", "30"]);
+  try {
+    expect(answersFor(child.pid)).toBeGreaterThan(0);
+    expect(answersFor(child.pid)).toBe(answersFor(process.pid));
+  } finally {
+    child.kill();
+    await child.exited;
+  }
+  expect(answersFor(child.pid)).toBeUndefined();
+});
+
 test("a program that runs is not on its way out", () => {
   expect(system.leaving()).not.toContain(process.pid);
 });
@@ -111,7 +124,7 @@ test.skipIf(!(onMac && process.env.CI))(
       process.kill(pid, "SIGKILL");
       await Bun.sleep(SECOND);
       expect(system.leaving()).toContain(pid);
-      expect(memoryOfThese([{ pid, born: "" }]).gb).toBeGreaterThan(0);
+      expect(memoryOfThese([pid]).gb).toBeGreaterThan(0);
       host.kill();
       await until(() => !system.leaving().includes(pid));
     } finally {

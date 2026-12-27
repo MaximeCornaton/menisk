@@ -1,46 +1,61 @@
+import { type Clock, clock } from "../adapters/clock.ts";
 import { appOf, leavingPrograms, memoryOfThese } from "../adapters/processes.ts";
-import type { JobMemory } from "../domain/memory.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
-import { stuckSince } from "../domain/stuck.ts";
-import { SECOND } from "../domain/units.ts";
+import { elapsedHere } from "../domain/awake.ts";
+import { isStuck, type Leaving, LONGEST_REPORT, leavingAt } from "../domain/stuck.ts";
 
 /** Programs that ended and that the system still keeps, with their memory. */
 export interface StuckPrograms {
   programs: number;
-  memory: JobMemory;
-  /** The applications they were started from, which free them when they quit; empty when the system names none. */
+  /** GB they hold. */
+  used: number;
+  /** Whether `used` is all of it: else it is a minimum. */
+  usedComplete: boolean;
+  /** The applications they were started from, which free them all when they quit: empty when one of them has none. */
   apps: readonly string[];
 }
 
 /** GB under which they are not worth a word. */
 const WORTH_TELLING = 1;
-/** Between the two looks of a command that prints once: longer than any program takes to leave. */
-const BETWEEN_LOOKS = SECOND;
 
-function toldOf(stuck: readonly ProcessIdentity[]): StuckPrograms | undefined {
-  const memory = memoryOfThese(stuck);
-  if (memory.gb < WORTH_TELLING) return undefined;
-  const apps = new Set(stuck.flatMap(({ pid }) => appOf(pid) ?? []));
-  return { programs: stuck.length, memory, apps: [...apps].sort() };
+/** What tells the time and waits, given by a test. */
+export interface Time extends Pick<Clock, "now"> {
+  pause(ms: number): Promise<unknown>;
 }
+const REAL_TIME: Time = { now: () => clock.now(), pause: Bun.sleep };
 
-/** For a screen that looks again and again: each look is judged with the one before it. */
-export function watchStuckPrograms(): () => StuckPrograms | undefined {
-  let before = leavingPrograms();
-  return () => {
-    const now = leavingPrograms();
-    const stuck = stuckSince(before, now);
-    before = now;
-    return toldOf(stuck);
+function told(programs: readonly Leaving[]): StuckPrograms | undefined {
+  const pids = programs.map(({ pid }) => pid);
+  const { gb, complete } = memoryOfThese(pids);
+  if (gb < WORTH_TELLING) return undefined;
+  const apps = pids.map(appOf);
+  const named = apps.filter((app) => app !== undefined);
+  return {
+    programs: pids.length,
+    used: gb,
+    usedComplete: complete,
+    apps: named.length === apps.length ? [...new Set(named)].sort() : [],
   };
 }
 
-/** For an answer printed once. The second look is waited for only when the first one found something worth it. */
-export async function stuckPrograms(
-  pause: (ms: number) => Promise<unknown> = Bun.sleep,
-): Promise<StuckPrograms | undefined> {
-  const before = leavingPrograms();
-  if (!toldOf(before)) return undefined;
-  await pause(BETWEEN_LOOKS);
-  return toldOf(stuckSince(before, leavingPrograms()));
+/** For a screen that looks again and again: what is stuck is told once it was seen for long enough. */
+export function watchStuckPrograms({ now }: Pick<Time, "now"> = REAL_TIME) {
+  let leaving: Leaving[] = [];
+  const look = () => {
+    const at = now();
+    leaving = leavingAt(leaving, leavingPrograms(), at);
+    return told(leaving.filter((one) => isStuck(one, at)));
+  };
+  look();
+  return { look, suspected: () => told(leaving) !== undefined };
+}
+
+/** For an answer printed once: it waits only when what is on its way out now is worth it. */
+export async function stuckPrograms(time: Time = REAL_TIME): Promise<StuckPrograms | undefined> {
+  const watch = watchStuckPrograms(time);
+  if (!watch.suspected()) return undefined;
+  // A pause may end a little early, and the look would then find nothing old enough.
+  const start = time.now();
+  for (let waited = 0; waited < LONGEST_REPORT; waited = elapsedHere(start, time.now()))
+    await time.pause(LONGEST_REPORT - waited);
+  return watch.look();
 }

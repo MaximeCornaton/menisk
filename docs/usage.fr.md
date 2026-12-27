@@ -333,7 +333,7 @@ Sur un Mac, un programme qui plante attend le rapporteur de plantage de l’appl
 Studio Code: quit it, or restart the computer.
 ```
 
-Ils partent quand l’application qui devait répondre se ferme. Fermer ses fenêtres ne suffit pas. Une commande lancée par `menisk run` ne reste pas ainsi. `status --json` les donne à un script dans `stuck`, `null` quand il n’y en a pas. Un agent qui lit `status` à travers un tube n’en apprend rien : quitter une application, c’est à vous de le décider.
+Ils partent quand l’application qui devait répondre se ferme. Fermer ses fenêtres ne suffit pas. Une commande lancée par `menisk run` n’attend pas ce rapporteur. `status --json` les donne à un script dans `stuck` (`programs`, `used` en Go, `usedComplete`, `apps`), `null` quand il n’y en a pas. Un agent qui lit `status` à travers un tube n’en apprend rien : quitter une application, c’est à vous de le décider.
 
 </details>
 
@@ -588,4 +588,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 811fc043b131 -->
+<!-- From docs/usage.md, f649c4ac6fdf -->

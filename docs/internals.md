@@ -1145,10 +1145,12 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
   of macOS still makes its report. A program that sets a reporter of its own keeps it. Nothing is read of who
   the reporter was: the one of a healthy editor is left as well, since what an agent runs is not a crash of the editor.
   What was started without Menisk still stays, so `status` tells of it (`app/stuck-programs.ts`): the programs that macOS
-  marks as leaving (`PROC_FLAG_INEXIT`) at two looks a second apart, from 1 GB together. A healthy end is over between the
-  two, and the second look is waited for only when the first one found that much. The application is the one macOS holds
-  responsible for them. That it frees them when it quits was seen on a real crash, which the machines of the project make
-  again at each change (`tests/adapters/system-live.test.ts`). They are told and never signalled, since no signal ends them.
+  marks as leaving (`PROC_FLAG_INEXIT`) for `LONGEST_REPORT` or more (`domain/stuck.ts`), from 1 GB together. A crash that
+  is reported is over long before. Printed once, `status` waits for that time only when what leaves now holds that much;
+  the live screen counts it from its own looks. The application is the one macOS holds responsible for them, and none is
+  named unless each has one, since to quit it would leave the others. That they go when the process that should answer
+  ends was seen on a real crash, which every Mac of the project makes again in its full check
+  (`tests/adapters/system-live.test.ts`). They are told and never signalled: no signal ends them.
 - Linux (`adapters/linux`): files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the
   kernel writes it (`tests/adapters/linux-parse.test.ts`); `system.ts` reads the files.
   - A zombie has ended: the state of `/proc/<pid>/stat` (Z, X) is read as no process. The name of the program is
