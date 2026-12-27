@@ -39,7 +39,8 @@ const code = files
   .filter(({ name }) => name.endsWith(".ts"))
   .map(({ source }) => source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""))
   .join("\n");
-const sheets = files.filter(({ name }) => name.endsWith(".css"));
+/** Those a page links: a sheet under build/ is what the build draws with, and no page loads it. */
+const sheets = files.filter(({ name }) => name.endsWith(".css") && !name.startsWith("build/"));
 const cssOf = (names: typeof sheets) => names.map(({ source }) => source).join("\n");
 
 /** The names a stylesheet or code reads with no value of its own to fall back on. */

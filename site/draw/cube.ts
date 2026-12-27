@@ -24,6 +24,15 @@ export const MEMORY: Record<Command, number> = {
   eslint: 1.9,
 };
 
+/** What an agent types for each command. */
+export const TYPED: Record<Command, string> = {
+  build: "npm run build",
+  tsc: "npx tsc --noEmit",
+  vitest: "npx vitest run",
+  jest: "npx jest",
+  eslint: "npx eslint .",
+};
+
 /** Pixels of the side of a cube of one GB, in every drawing at full size. */
 const SIDE_OF_ONE_GB = 41;
 export const sideOf = (memory: number) => SIDE_OF_ONE_GB * Math.sqrt(memory);

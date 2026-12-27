@@ -10,6 +10,7 @@
     "fix": "biome check --write .",
     "release": "bun scripts/release.ts",
     "site": "bun site/index.html",
+    "site:demo": "bun site/build/demo.ts",
     "site:build": "bun site/build.ts"
   },
   "devDependencies": {

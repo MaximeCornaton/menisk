@@ -1,6 +1,6 @@
 import shown from "program:shown";
 import { inOrder } from "../../src/domain/queue.ts";
-import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
+import { cubeAlone, hueOf, sideOf, TYPED } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
 import { comeIn, land } from "../kit/coming.ts";
 import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
@@ -10,14 +10,6 @@ import { type Agent, advanceByFrame, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 
-/** What an agent types for each command. */
-const TYPED: Record<Command, string> = {
-  build: "npm run build",
-  tsc: "npx tsc --noEmit",
-  vitest: "npx vitest run",
-  jest: "npx jest",
-  eslint: "npx eslint .",
-};
 /** What each step of the path shows, live: the newest command, from its agent to its run. */
 const PICTURES = ["asks", "sent", "weighed", "waits", "enters"];
 /** The agents live this many times faster than the reader. */

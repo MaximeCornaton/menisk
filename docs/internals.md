@@ -1285,6 +1285,21 @@ It shows what the program prints. The beginning of an install and the column hea
 program's own code by `site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the
 build and the server of the site load it (`bunfig.toml`), as they load the frame.
 
+### The film of the README
+
+`docs/demo.svg`, at the top of the README, is made and committed: `bun run site:demo` writes it, and
+`tests/demo.test.ts` refuses a file that is not, byte for byte, what would be made now. It is Menisk's scenario
+(`site/build/demo.ts`): four made-up agents of the simulation of "How it works" (`site/simulation.ts`), read one second
+at a time by an adapter (`site/build/demo-screen.ts`) into what `status --live` reads from the queue. Every picture is
+the program's own: `threadsDoc` through the renderer of a terminal. Only the commands, their memory and their durations
+are made up. A change of that screen, of the rules of the queue or of the site's colours makes the file stale.
+
+The film itself is made by the kit, which knows nothing of Menisk: `filmOf` (`site/kit/build/film.ts`) takes frames of
+terminal text with their colours (`site/kit/build/ansi.ts` reads them, and refuses an order it does not draw) and how
+long each lasts, and gives one SVG that loops by CSS alone, so that it plays inside an `<img>`: no script, nothing
+loaded. Each word is placed by its cell and stretched to it, so the columns hold whatever the font. A reader who asks
+for less movement sees the last frame, still.
+
 ### The kit and the frame
 
 `site/kit/` is what a page of this family is built with, and names nothing of Menisk: another site imports it from
@@ -1292,7 +1307,8 @@ the package (`menisk/site/kit/...`, pinned to a version) and links its styleshee
 holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
 types them, cube blocks, labels and the arrival of a hero; the frame of a page, the addresses of its pages, their heads and
 the contents of a long one; the build of the site itself (`buildSite`, `site/kit/build/site.ts`), to which a site gives
-its pages, its plugins, its card and its sitemap; `scale.css` (fonts, sizes of text, distances, widths, corners,
+its pages, its plugins, its card and its sitemap; the maker of a film of a terminal (`site/kit/build/film.ts`, with its
+sheet `film.css`, which no page links); `scale.css` (fonts, sizes of text, distances, widths, corners,
 breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page), `home.css` (the layouts
 of a home page) and `docs.css` (those of a page of reading), with its fonts. What it takes from a site comes in as an
 argument (the words, the lines to copy) or through what `site/kit/names.ts`

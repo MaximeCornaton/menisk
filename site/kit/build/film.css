@@ -1,0 +1,83 @@
+/* The window of a film (film.ts): the terminal window of a page (base.css), drawn in an SVG. Its names are those the
+   site's theme gives its dark window, and the sizes and hues of scale.css: the film takes their values with it. */
+svg {
+  fill: var(--ink);
+  font: var(--text-code);
+}
+text {
+  dominant-baseline: central;
+}
+.window {
+  fill: var(--paper);
+  stroke: var(--line);
+}
+.rule {
+  stroke: var(--line);
+}
+.title {
+  font: var(--text-button);
+}
+.note {
+  fill: var(--soft);
+  text-anchor: end;
+}
+.sign {
+  text-anchor: middle;
+}
+/* The blocks of a bar touch: edges softened on each would draw a seam between two */
+rect:not(.window) {
+  shape-rendering: crispEdges;
+}
+
+/* What the orders of a terminal look like: weight, then the colours, which win over what is dim */
+.b {
+  font-weight: 700;
+}
+.d {
+  fill: var(--soft);
+}
+.c31 {
+  fill: var(--orange);
+}
+.c32 {
+  fill: var(--runs);
+}
+.c33 {
+  fill: var(--waits);
+}
+.c34 {
+  fill: var(--violet-shine);
+}
+.c35 {
+  fill: var(--violet);
+}
+.c36 {
+  fill: var(--green-shine);
+}
+.c94 {
+  fill: var(--pink-shine);
+}
+.c95 {
+  fill: var(--pink);
+}
+
+/* The blocks of a bar, from the darkest shade to the lightest, drawn and not written */
+.shade3 {
+  opacity: 0.75;
+}
+.shade2 {
+  opacity: 0.55;
+}
+.shade1 {
+  opacity: 0.3;
+}
+
+/* What the film does not show on its still frame, the one of a reader who asks for less movement */
+.off {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .moves {
+    animation: var(--film) var(--length) step-end infinite;
+  }
+}

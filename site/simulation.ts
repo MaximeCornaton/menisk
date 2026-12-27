@@ -7,8 +7,14 @@ import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */
 const LASTS: Record<Command, number> = { build: 95, tsc: 52, vitest: 70, jest: 84, eslint: 38 };
-/** An agent at work: the commands it runs, again and again. */
-export type Work = [folder: string, commands: Command[]];
+/** When the browser says nothing of the reader's computer: a common Mac. */
+export const USUAL: Hardware = { memory: 16, cores: 10 };
+
+/**
+ * An agent at work: the commands it runs, again and again. One that `arrives` asks for its first command after
+ * that many seconds, and one with no arrival is there with it from the start.
+ */
+export type Work = [folder: string, commands: Command[], arrives?: number];
 
 const AGENTS: Work[] = [
   ["shop", ["build", "eslint", "jest"]],
@@ -48,8 +54,14 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
   let arrived = 0;
   const ask = (session: number, command: Command) =>
     jobOf(command, MEMORY[command], arrived++, capacity, session);
-  const agents = work.map(([folder, [first = "build"]], session): Agent => {
-    return { folder, state: "waiting", since: 0, waited: 0, job: ask(session, first) };
+  const agents = work.map(([folder, commands, arrives], session): Agent => {
+    const [first = "build"] = commands;
+    if (arrives === undefined) {
+      return { folder, state: "waiting", since: 0, waited: 0, job: ask(session, first) };
+    }
+    // One yet to arrive thinks, as after its last command, so that its first one is next.
+    const job = ask(session, commands.at(-1) ?? first);
+    return { folder, state: "thinking", since: pause - arrives, waited: 0, job };
   });
   const jobsThat = (state: Agent["state"]) =>
     agents.filter((agent) => agent.state === state).map(({ job }) => job);
