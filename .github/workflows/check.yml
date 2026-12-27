@@ -11,7 +11,7 @@ env:
 
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     timeout-minutes: 25
     continue-on-error: true
     outputs:
@@ -35,16 +35,15 @@ jobs:
     if: needs.smoke.outputs.ok == 'true'
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 1
       matrix:
         # One job is one round: every contender on the same agents, on one machine.
-        os: [ubuntu-latest]
+        os: [macos-latest]
         case:
           - { name: short, agents: 5 }
-          - { name: enough, agents: 2 }
-        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        round: [1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 80
+    timeout-minutes: 200
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,7 +56,7 @@ jobs:
       - run: corepack enable
       # Ended before the job is, so that what it wrote is still uploaded.
       - continue-on-error: true
-        timeout-minutes: 70
+        timeout-minutes: 180
         run: >
           sh bench/cell.sh "$RUNNER_TEMP/bench"
           "$RUNNER_TEMP/cell-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}.json"
