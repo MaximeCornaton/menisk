@@ -219,9 +219,10 @@ describe("a link", () => {
 });
 
 type Kind = "guide" | "news";
+const PASSES = [callout, facts];
 const MANIFEST: Record<Kind, Source> = {
-  guide: { file: "docs/guide.md" },
-  news: { file: "docs/news.md", parts: [["docs/guide.md", "end"]] },
+  guide: { file: "docs/guide.md", passes: PASSES },
+  news: { file: "docs/news.md", parts: [["docs/guide.md", "end"]], passes: PASSES },
 };
 const GUIDE = [
   "# The guide",
@@ -234,18 +235,18 @@ const GUIDE = [
 ].join("\n\n");
 const FILES = { "docs/guide.md": GUIDE, "docs/news.md": "# News\n\nWhat is new.\n" };
 
-const pagesOf = (files: Record<string, string> = FILES, language: "en" | "fr" = "en") => {
+const pagesOf = (
+  files: Record<string, string> = FILES,
+  language: "en" | "fr" = "en",
+  manifest: Record<Kind, Source> = MANIFEST,
+) => {
   const ways: Ways<Kind> = {
     read: reading(files),
     page: (kind) => `./${kind}/`,
     file: (path) => `https://forge.example/${path}`,
     site: SITE,
   };
-  return textPages<Kind, "en" | "fr">({ manifest: MANIFEST, textsIn, passes: [callout, facts] })(
-    language,
-    ways,
-    WORDS,
-  );
+  return textPages<Kind, "en" | "fr">({ manifest, textsIn })(language, ways, WORDS);
 };
 
 describe("the pages of text", () => {
@@ -338,6 +339,69 @@ describe("the pages of text", () => {
       "",
     ].join("\n\n");
     expect((await pagesOf({ ...FILES, "docs/news.md": all })).get("news")?.title).toBe("News");
+  });
+
+  test("are each drawn by the passes its own page names, a part taken from another file too", async () => {
+    const list = "- **Name**, said.\n";
+    const files = {
+      "docs/guide.md": `# The guide\n\nWhat.\n\n## End\n\n${list}`,
+      "docs/news.md": "# News\n\nNew.\n\n## Own\n\n- **Name.** Said.\n",
+    };
+    const manifest: Record<Kind, Source> = {
+      guide: { file: "docs/guide.md", passes: [] },
+      news: { file: "docs/news.md", passes: PASSES },
+    };
+    const pages = await pagesOf(files, "en", manifest);
+    expect(pages.get("guide")?.parts[0]?.html).toContain("<ul>");
+    expect(pages.get("news")?.parts[0]?.html).toContain('<dl class="facts">');
+    const taking: Record<Kind, Source> = {
+      ...manifest,
+      news: { file: "docs/news.md", parts: [["docs/guide.md", "end"]], passes: PASSES },
+    };
+    await expect(pagesOf(files, "en", taking)).rejects.toThrow(
+      "docs/guide.md, part end: a list left",
+    );
+  });
+
+  describe("of a file that gives its parts alone", () => {
+    const head = '<p align="center"><img src="logo.svg"></p>\n\nA <b>word</b>.\n';
+    const readme = (opening: string, part = "Said.") => `${opening}\n## Use\n\n${part}\n`;
+    const manifest: Record<Kind, Source> = {
+      ...MANIFEST,
+      news: { file: "docs/news.md", parts: [["README.md", "use"]], passes: PASSES },
+    };
+    const built = (text: string) => pagesOf({ ...FILES, "README.md": text }, "en", manifest);
+
+    test("does not read what stands before its first part: no page shows it", async () => {
+      const page = (await built(readme(head))).get("news");
+      expect(page?.parts.map(({ html }) => html)).toEqual(["<h2>Use</h2>\n<p>Said.</p>\n"]);
+    });
+
+    test.each([
+      ["HTML in a part", readme(head, "<p>a</p>"), "no part that folds"],
+      ["HTML in a line of a part", readme(head, "A <b>word</b>."), "in a line of its text"],
+      ["a picture in a part", readme(head, "![a](a.png)"), "holds a picture"],
+      [
+        "a heading written as HTML before its first part",
+        readme('<div>\n<h2 id="use">Use</h2>\n</div>\n'),
+        "holds a heading written as HTML",
+      ],
+    ])("is refused with %s", async (_, text, said) => {
+      await expect(built(text)).rejects.toThrow(said);
+    });
+
+    test("names its headings as GitHub does, those before its first part counted", () => {
+      expect(headingsOf(htmlOf("# Use\n\n## Use\n", true))).toEqual(["use-1"]);
+    });
+
+    test("is translated as any file, what stands before its first part left to whoever writes it", async () => {
+      const first = readme(head);
+      const french = `<p><img src="logo.svg"></p>\n\n## Usage\n\nDit.\n\n${stampOf("README.md", first)}\n`;
+      const read = reading({ "README.md": first, "README.fr.md": french });
+      const texts = await textsIn("fr", ["README.md"], read, new Set(["README.md"]));
+      expect(headingsOf(texts.get("README.md")?.html ?? "")).toEqual(["use"]);
+      await expect(textsIn("fr", ["README.md"], read)).rejects.toThrow("no part that folds");
+    });
   });
 
   const SHELL = ["docs-switch", "docs-opening", "docs-rail", "docs-text"]

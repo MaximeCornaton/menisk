@@ -1084,8 +1084,8 @@ steps, cards, terminals, details) in `site/text/docs/`, in English and French, a
   publisher, in `site/legal.md` and `site/legal.fr.md`, which GitHub shows too. It says the site sets no cookie and loads nothing from a third party:
   a change that breaks one of the two changes that page.
 - A page of text is made from Markdown of the repository by one engine, `site/kit/build/`, which knows nothing of
-  the site: a site gives it a manifest (the file each page is made of, or the parts it takes from several), its
-  languages and the passes it wants (`site/build/texts.ts` for Menisk). Its title and opening are what stands before
+  the site: a site gives it its languages and a manifest, which says for each page the file it is made of, the parts it
+  takes from others, and the passes that draw it (`site/build/texts.ts` for Menisk). Its title and opening are what stands before
   the first `## `, and each `## ` begins a part named as GitHub names it, so that an `#anchor` holds in both places.
   A link to what a page holds leads to that page, any other relative link to the file on GitHub. A translation is the
   same file beside the first (`legal.fr.md`): it ends with the state of the first it was made from, and the build
@@ -1094,7 +1094,8 @@ steps, cards, terminals, details) in `site/text/docs/`, in English and French, a
   (`passes/callout.ts`), a tight list whose every item begins with its name in bold as short facts
   (`passes/facts.ts`). Its words are in its HTML, all of it written by the parser of
   Markdown: a text holds no HTML of its own but a part that folds, a `details` with its `summary`, in no quote and no list (`markdown.ts`), and
-  no picture. It leads by `https:` and `mailto:` only (`links.ts`), and a link to a heading that a page of text has not
+  no picture. A file that gives no page its title and opening is read from its first `## ` only, so that a README may
+  keep at its head what GitHub alone shows. It leads by `https:` and `mailto:` only (`links.ts`), and a link to a heading that a page of text has not
   is refused.
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
   of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`

@@ -82,16 +82,20 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
   const stampOf = (path: string, markdown: string) =>
     `<!-- From ${path}, ${new Bun.CryptoHasher("sha256").update(markdown).digest("hex").slice(0, 12)} -->`;
 
-  /** Every file of `paths` in a language, its headings and its links named as in the first: a link holds in all. */
+  /**
+   * Every file of `paths` in a language, its headings and its links named as in the first: a link holds in all. Those of
+   * `partsOnly` are read from their first part on (`htmlOf`).
+   */
   async function textsIn(
     language: Code,
     paths: readonly string[],
     read: Read,
+    partsOnly: ReadonlySet<string> = new Set(),
   ): Promise<ReadonlyMap<string, Text>> {
     const firsts = await Promise.all(
       paths.map(async (path) => {
         const markdown = await read(path);
-        return { path, markdown, html: at(path, () => htmlOf(markdown)) };
+        return { path, markdown, html: at(path, () => htmlOf(markdown, partsOnly.has(path))) };
       }),
     );
     if (language === first) return new Map(firsts.map((one) => [one.path, one]));
@@ -106,7 +110,8 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
             `${file} is behind ${one.path}: once it says the same, it ends with ${stamp}`,
           );
         const text = markdown.slice(0, -stamp.length - 1);
-        return { one, file, markdown, html: at(file, () => htmlOf(text)) };
+        const html = at(file, () => htmlOf(text, partsOnly.has(one.path)));
+        return { one, file, markdown, html };
       }),
     );
     /** What each heading of a translation is named, and its name in the first file. */
