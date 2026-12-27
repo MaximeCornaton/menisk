@@ -197,6 +197,9 @@ export function linuxAt(
       }
     },
     memoryOf,
+    // A crash asks no program above here, so none is known to stay on its way out.
+    leaving: () => [],
+    appOf: () => undefined,
     // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
     keepAwake() {},
     // A crash is a signal here: no program above is asked anything.

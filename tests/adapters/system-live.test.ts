@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
-import { memoryBelow, processes } from "../../src/adapters/processes.ts";
+import { memoryBelow, memoryOfThese, processes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { MICROSECONDS_PER_SECOND, SECOND } from "../../src/domain/units.ts";
+import { until } from "../until.ts";
 
 // The real system, asked of processes this test owns.
 /** `uptime` is told in whole seconds, and both are read a moment apart. */
@@ -76,5 +77,79 @@ test.skipIf(!refused)(
       await top.exited;
     }
     expect(system.memoryOf(top.pid)).toEqual({ kind: "ended" });
+  },
+);
+
+const onMac = process.platform === "darwin";
+
+test.skipIf(!onMac)(
+  "a program is of the application that answers for it, by its outermost bundle",
+  async () => {
+    const { appAbove } = await import("../../src/adapters/macos/responsible.ts");
+    const paths: Record<number, string> = {
+      1: "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper",
+      2: "/opt/homebrew/bin/tmux",
+      3: "",
+    };
+    const appOf = (pid: number, responsible: number | undefined) =>
+      appAbove(pid, responsible, (one) => paths[one] ?? "");
+    expect(appOf(9, 1)).toBe("Visual Studio Code");
+    expect(appOf(9, 2)).toBeUndefined();
+    expect(appOf(9, 3)).toBeUndefined();
+    expect(appOf(9, undefined)).toBeUndefined();
+    expect(appOf(1, 1)).toBeUndefined();
+  },
+);
+
+test.skipIf(!onMac)(
+  "the system names the application of a program as its adapter does",
+  async () => {
+    const { answersFor, appAbove } = await import("../../src/adapters/macos/responsible.ts");
+    const { pid } = process;
+    expect(system.appOf(pid)).toBe(appAbove(pid, answersFor(pid), system.pathOf));
+  },
+);
+
+test.skipIf(!onMac)("a program answers to the one that its parent answers to", async () => {
+  const { answersFor } = await import("../../src/adapters/macos/responsible.ts");
+  const child = Bun.spawn(["sleep", "30"]);
+  try {
+    expect(answersFor(child.pid)).toBeGreaterThan(0);
+    expect(answersFor(child.pid)).toBe(answersFor(process.pid));
+  } finally {
+    child.kill();
+    await child.exited;
+  }
+  expect(answersFor(child.pid)).toBeUndefined();
+});
+
+test("a program that runs is not on its way out", () => {
+  expect(system.leaving()).not.toContain(process.pid);
+});
+
+// A real crash leaves a report on the Mac it happens on, so only a machine of the project makes one.
+test.skipIf(!(onMac && process.env.CI))(
+  "a crash that no reporter answers keeps its program, with its memory, until that reporter ends",
+  async () => {
+    const reporter = join(import.meta.dir, "..", "cli", "crash-reporter.ts");
+    const crash = "console.log(process.pid); process.abort()";
+    const host = Bun.spawn([process.execPath, reporter, "under", process.execPath, "-e", crash], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    try {
+      const { value } = await host.stdout.getReader().read();
+      const pid = Number(new TextDecoder().decode(value));
+      await until(() => system.leaving().includes(pid));
+      process.kill(pid, "SIGKILL");
+      await Bun.sleep(SECOND);
+      expect(system.leaving()).toContain(pid);
+      expect(memoryOfThese([pid]).gb).toBeGreaterThan(0);
+      host.kill();
+      await until(() => !system.leaving().includes(pid));
+    } finally {
+      host.kill("SIGKILL");
+      await host.exited;
+    }
   },
 );

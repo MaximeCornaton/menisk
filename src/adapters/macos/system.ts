@@ -6,8 +6,9 @@ import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { leaveCrashHandler } from "./crash-handler.ts";
 import { holdAwake, startHolder } from "./holder.ts";
-import { allPids, folderOf, memoryOf, parentOf, pathOf, startOf } from "./libproc.ts";
+import { allPids, folderOf, isLeaving, memoryOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeBeside } from "./place-beside.ts";
+import { appOf } from "./responsible.ts";
 import { placeOf } from "./session.ts";
 import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
 
@@ -25,6 +26,8 @@ export const macos: System = {
   pathOf,
   cwdOf: folderOf,
   memoryOf,
+  leaving: () => pids().filter(isLeaving),
+  appOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   leaveCrashHandler,
   containers: posixContainers({

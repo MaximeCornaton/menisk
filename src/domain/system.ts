@@ -22,6 +22,14 @@ export interface System {
   cwdOf(pid: number): string | undefined;
   /** What it needs. Says what it does not know, and throws for none of it. */
   memoryOf(pid: number): ProcessMemory;
+  /**
+   * The programs of this user on their way out, which run nothing any more and still have their memory: most for an
+   * instant, and on macOS for ever one that crashed under a reporter that never answers (see `leaveCrashHandler`).
+   * Throws `NoAnswer` when the system does not list the processes.
+   */
+  leaving(): readonly number[];
+  /** The application a program was started from, by the name a person knows; undefined when the system names none. */
+  appOf(pid: number): string | undefined;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;
   /**

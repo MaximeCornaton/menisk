@@ -2,16 +2,17 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.13.0
 
-The user guide and the page on the architecture are shorter, and the site shows the very files of the repository.
+On a Mac, `menisk status` tells which programs ended and still hold memory, and which application to quit to free them. Menisk works on Windows inside WSL2.
 
-- The README opens on a moving picture of `menisk status --live`: agents whose commands start, wait and end.
-- The user guide and the architecture page of the site are made from `docs/usage.md` and `docs/architecture.md`, in English and in French: the site and GitHub say the same thing. Each page leads to its file.
-- `docs/architecture.md` now says how Menisk is built in a few minutes of reading. Every mechanism, with its decisions and their reasons, is in the new `docs/internals.md`.
-- Going from one page of the documentation to the other keeps the top of the page in place.
+- On a Mac, `menisk status` tells a person of the programs that ended and still hold memory, from 1 GB: how many, how much, and which application to quit to free them. No signal can end them. They come from an application whose crash reporter is broken. `status --json` gives them in `stuck`.
 - Menisk works on Windows inside WSL2: the guide says how to install it there and what it sees of the PC. Its tests run there before each release.
 - The first `menisk install` ends on the address of the repository, for whoever wants to give it a star. An update does not.
+- The README opens on a moving picture of `menisk status --live`: agents whose commands start, wait and end.
+- The site makes its user guide and its architecture page from `docs/usage.md` and `docs/architecture.md`, in English and in French, so the site and GitHub say the same thing. Each page leads to its file.
+- `docs/architecture.md` now says how Menisk is built in a few minutes of reading. Every mechanism, with its decisions and their reasons, is in the new `docs/internals.md`.
+- Going from one page of the documentation to the other keeps the top of the page in place.
 
 ## v0.12.2
 
