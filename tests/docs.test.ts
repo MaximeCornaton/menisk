@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { ledBy, linksLed } from "../site/kit/build/links.ts";
 import {
   codeBlocks,
   fromFirstPart,
   headingsOf,
   htmlOf,
+  picturesIn,
   shownOnGitHub,
 } from "../site/kit/build/markdown.ts";
 import { TONE_NAMES } from "../site/kit/build/spoken.ts";
@@ -298,6 +299,15 @@ describe("docs", () => {
         (id !== "" && !headingsOf(shownOnGitHub(read(path))).includes(id)),
     );
     expect(dead).toEqual([]);
+  });
+
+  // A picture asked of another site is a broken one each time that site does not answer.
+  test("every picture of a page is a file of the repository", () => {
+    const shown = PAGES.flatMap((file) =>
+      picturesIn(shownOnGitHub(read(file))).map((address) => join(dirname(file), address)),
+    );
+    expect(shown).not.toEqual([]);
+    expect(shown.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
   });
 
   // A tag written bare in a sentence is not shown. The head of the README is HTML that GitHub draws.

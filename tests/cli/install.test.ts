@@ -9,10 +9,18 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { version } from "../../package.json";
+import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
+import { installDoc } from "../../src/cli/install.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { SOURCE } from "../../src/domain/project.ts";
 import { jsonAt, keysAt } from "../support.ts";
+import { piped } from "../terminal.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+
+const ADDED = { status: "added", copy: undefined, off: undefined } as const;
+const UPDATED = { status: "updated", copy: undefined, off: undefined } as const;
+const ALREADY = { status: "already", copy: undefined, off: undefined } as const;
 
 let machine: TestMachine;
 let settings: string;
@@ -32,7 +40,7 @@ const copies = () => readdirSync(dirname(settings)).filter((name) => name.includ
 const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 0';
 
 describe("menisk install", () => {
-  test("adds the hook, keeps the rest and a copy, and says it in five lines", async () => {
+  test("adds the hook, keeps the rest and a copy, and says it in six lines", async () => {
     const before = JSON.stringify({ model: "sonnet", hooks: { PostToolUse: [] } }, null, 2);
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
@@ -40,7 +48,7 @@ describe("menisk install", () => {
       `${machine.home}/.local/bin:${SYSTEM_PATH}`,
     );
     const lines = output.trim().split("\n");
-    expect([errors, code, lines.length]).toEqual(["", 0, 5]);
+    expect([errors, code, lines.length]).toEqual(["", 0, 6]);
     expect(lines[0]).toBe("Added the Menisk hook to 1 coding agent.");
     expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
     expect(lines[2]).toStartWith("  copy kept as ~/.claude/settings.json.menisk-");
@@ -49,6 +57,7 @@ describe("menisk install", () => {
     );
     expect(lines[3]).toContain("those that refuse or ask included");
     expect(lines[4]).toBe("Next: menisk status");
+    expect(lines[5]).toBe(`If Menisk helps you, a star helps others find it: ${SOURCE}`);
     const after = parseJson(readFileSync(settings, "utf8"));
     expect(keysAt(after)).toEqual(["model", "hooks"]);
     expect(jsonAt(after, "hooks")).toEqual({
@@ -72,7 +81,8 @@ describe("menisk install", () => {
     expect(output).toStartWith(
       "The Menisk hook was already in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  already there\n",
     );
-    // A person who updates ends here: what holds for as long as the hook is there is said again.
+    // A person who updates ends here: what holds for as long as the hook is there is said again, a star is not.
+    expect(output).not.toContain("star");
     expect(output).toContain("Your Bash permission rules do not match a command behind menisk run");
     expect([readFileSync(settings, "utf8"), readdirSync(dirname(settings))]).toEqual([
       once,
@@ -84,14 +94,14 @@ describe("menisk install", () => {
     claude("{}\n");
     const { output } = await menisk("install", SYSTEM_PATH);
     expect(output).toContain('export PATH="$HOME/.local/bin:$PATH"');
-    expect(output.trim().split("\n").at(-1)).toBe("Next: ~/.local/bin/menisk status");
+    expect(output).toContain("\nNext: ~/.local/bin/menisk status\n");
   });
 
   test("a PATH that has it says so", async () => {
     claude("{}\n");
     const { output } = await menisk("install", `${machine.home}/.local/bin:${SYSTEM_PATH}`);
     expect(output).not.toContain("PATH");
-    expect(output.trim().split("\n").at(-1)).toBe("Next: menisk status");
+    expect(output).toContain("\nNext: menisk status\n");
   });
 
   test.each([
@@ -173,6 +183,17 @@ describe("menisk install", () => {
     const { output } = await menisk("install");
     expect(output).toContain("  Left as it is, because it is a link.");
     expect(readFileSync(join(machine.home, "dotfiles", "settings.json"), "utf8")).toBe("{}");
+  });
+
+  test.each([
+    ["added", [ADDED, ADDED], true],
+    ["added beside one that was there", [ADDED, ALREADY], false],
+    ["updated", [UPDATED], false],
+    ["already there", [ALREADY], false],
+    ["in no agent", [], false],
+  ])("a star is spoken of on the first install only: a hook %s", (_, all, spoken) => {
+    const results = all.map((done) => ({ agent: CLAUDE_CODE, file: "", done }));
+    expect(piped(installDoc(results, [CLAUDE_CODE], "", true)).includes("a star")).toBe(spoken);
   });
 
   test("takes no argument", async () => {
