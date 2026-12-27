@@ -7,6 +7,7 @@ import {
   fromFirstPart,
   headingsOf,
   htmlOf,
+  picturesIn,
   shownOnGitHub,
 } from "../site/kit/build/markdown.ts";
 import { TONE_NAMES } from "../site/kit/build/spoken.ts";
@@ -74,22 +75,6 @@ function linksOf(file: string): ReturnType<typeof ledBy>[] {
     links.push(ledBy(link, file));
   });
   return links;
-}
-/** The addresses of the pictures of a page, those for another width or light included. */
-function picturesOf(file: string): string[] {
-  const addresses: string[] = [];
-  new HTMLRewriter()
-    .on("img, source", {
-      element(picture) {
-        const others = picture.getAttribute("srcset")?.split(",") ?? [];
-        for (const written of [picture.getAttribute("src") ?? "", ...others]) {
-          const [address] = written.trim().split(/\s/);
-          if (address) addresses.push(address);
-        }
-      },
-    })
-    .transform(shownOnGitHub(read(file)));
-  return addresses;
 }
 /** The commands of `menisk` in a text, where `before` stands before each. A name is read whole: `uninstall-all` does not
     pass for `uninstall`. An option is none, and so is `Menisk`, which begins a sentence. */
@@ -317,11 +302,12 @@ describe("docs", () => {
   });
 
   // A picture asked of another site is a broken one each time that site does not answer.
-  test.each(PAGES)("every picture of %s is a file of the repository", (file) => {
-    const elsewhere = picturesOf(file).filter(
-      (path) => !existsSync(join(ROOT, dirname(file), path)),
+  test("every picture of a page is a file of the repository", () => {
+    const shown = PAGES.flatMap((file) =>
+      picturesIn(shownOnGitHub(read(file))).map((address) => join(dirname(file), address)),
     );
-    expect(elsewhere).toEqual([]);
+    expect(shown).not.toEqual([]);
+    expect(shown.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
   });
 
   // A tag written bare in a sentence is not shown. The head of the README is HTML that GitHub draws.

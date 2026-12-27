@@ -108,6 +108,23 @@ export function renamed(html: string, names: readonly string[]): string {
 export const idsIn = (html: string): string[] =>
   [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id);
 
+/** The addresses of the pictures of a page, those for another width or light included: what a test holds to the truth. */
+export function picturesIn(html: string): string[] {
+  const addresses: string[] = [];
+  new HTMLRewriter()
+    .on("img, source", {
+      element(picture) {
+        const others = picture.getAttribute("srcset")?.split(",") ?? [];
+        for (const written of [picture.getAttribute("src") ?? "", ...others]) {
+          const [address] = written.trim().split(/\s/);
+          if (address) addresses.push(address);
+        }
+      },
+    })
+    .transform(html);
+  return addresses;
+}
+
 const PART = /^(?=<h2 id=")/m;
 const PART_HEADING = /^<h2 id="([^"]+)">([\s\S]*?)<\/h2>\n/;
 
