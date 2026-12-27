@@ -10,7 +10,7 @@ On a Mac, `menisk status` tells which programs ended and still hold memory, and 
 - Menisk works on Windows inside WSL2: the guide says how to install it there and what it sees of the PC. Its tests run there before each release.
 - The first `menisk install` ends on the address of the repository, for whoever wants to give it a star. An update does not.
 - The README opens on a moving picture of `menisk status --live`: agents whose commands start, wait and end.
-- The user guide and the architecture page are shorter. The site makes them from `docs/usage.md` and `docs/architecture.md`, in English and in French, so the site and GitHub say the same thing. Each page leads to its file.
+- The site makes its user guide and its architecture page from `docs/usage.md` and `docs/architecture.md`, in English and in French, so the site and GitHub say the same thing. Each page leads to its file.
 - `docs/architecture.md` now says how Menisk is built in a few minutes of reading. Every mechanism, with its decisions and their reasons, is in the new `docs/internals.md`.
 - Going from one page of the documentation to the other keeps the top of the page in place.
 
