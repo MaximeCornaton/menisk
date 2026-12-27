@@ -104,9 +104,9 @@ test.skipIf(!onMac)(
 test.skipIf(!onMac)(
   "the system names the application of a program as its adapter does",
   async () => {
-    const { answersFor } = await import("../../src/adapters/macos/responsible.ts");
-    const app = /\/([^/]+)\.app\//.exec(system.pathOf(answersFor(process.pid) ?? 0))?.[1];
-    expect(system.appOf(process.pid)).toBe(app);
+    const { answersFor, appAbove } = await import("../../src/adapters/macos/responsible.ts");
+    const { pid } = process;
+    expect(system.appOf(pid)).toBe(appAbove(pid, answersFor(pid), system.pathOf));
   },
 );
 
