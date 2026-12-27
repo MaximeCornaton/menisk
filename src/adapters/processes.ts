@@ -115,6 +115,26 @@ export function memoryBelow(processes: readonly Process[], roots: readonly numbe
   return memoryOfProcesses(heldBy(processes, roots, readableStart), system.memoryOf);
 }
 
+/** The programs on their way out now (see `System.leaving`): none when the system does not list them. */
+export function leavingPrograms(): ProcessIdentity[] {
+  try {
+    return system.leaving().flatMap((pid) => identityOf(pid) ?? []);
+  } catch (error) {
+    if (error instanceof NoAnswer) return [];
+    throw error;
+  }
+}
+
+/** The memory these programs hold, and nothing below them. */
+export const memoryOfThese = (programs: readonly ProcessIdentity[]): JobMemory =>
+  memoryOfProcesses(
+    programs.map(({ pid }) => pid),
+    system.memoryOf,
+  );
+
+/** The application a program was started from (see `System.appOf`). */
+export const appOf = (pid: number): string | undefined => system.appOf(pid);
+
 /** A command beside any container; `pid` is undefined when it could not be started. */
 export interface Launched {
   running: Running;

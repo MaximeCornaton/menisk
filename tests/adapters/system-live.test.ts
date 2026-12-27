@@ -2,9 +2,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
-import { memoryBelow, processes } from "../../src/adapters/processes.ts";
+import { memoryBelow, memoryOfThese, processes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { MICROSECONDS_PER_SECOND, SECOND } from "../../src/domain/units.ts";
+import { until } from "../until.ts";
 
 // The real system, asked of processes this test owns.
 /** `uptime` is told in whole seconds, and both are read a moment apart. */
@@ -76,5 +77,46 @@ test.skipIf(!refused)(
       await top.exited;
     }
     expect(system.memoryOf(top.pid)).toEqual({ kind: "ended" });
+  },
+);
+
+const onMac = process.platform === "darwin";
+
+test.skipIf(!onMac)("an application is named by its outermost bundle", async () => {
+  const { appNamedIn } = await import("../../src/adapters/macos/responsible.ts");
+  const helper = "/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper";
+  expect(appNamedIn(`/Applications/Visual Studio Code.app${helper}`)).toBe("Visual Studio Code");
+  expect(appNamedIn("/opt/homebrew/bin/tmux")).toBeUndefined();
+  expect(appNamedIn("")).toBeUndefined();
+});
+
+test("a program that runs is not on its way out", () => {
+  expect(system.leaving()).not.toContain(process.pid);
+});
+
+// A real crash leaves a report on the Mac it happens on, so only a machine of the project makes one.
+test.skipIf(!(onMac && process.env.CI))(
+  "a crash that no reporter answers keeps its program, with its memory, until that reporter ends",
+  async () => {
+    const reporter = join(import.meta.dir, "..", "cli", "crash-reporter.ts");
+    const crash = "console.log(process.pid); process.abort()";
+    const host = Bun.spawn([process.execPath, reporter, "under", process.execPath, "-e", crash], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    try {
+      const { value } = await host.stdout.getReader().read();
+      const pid = Number(new TextDecoder().decode(value));
+      await until(() => system.leaving().includes(pid));
+      process.kill(pid, "SIGKILL");
+      await Bun.sleep(SECOND);
+      expect(system.leaving()).toContain(pid);
+      expect(memoryOfThese([{ pid, born: "" }]).gb).toBeGreaterThan(0);
+      host.kill();
+      await until(() => !system.leaving().includes(pid));
+    } finally {
+      host.kill("SIGKILL");
+      await host.exited;
+    }
   },
 );

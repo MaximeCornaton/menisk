@@ -10,6 +10,7 @@ import type { TokenReport } from "../src/app/token-report.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
 import { statusPages } from "../src/cli/status.ts";
+import { stuckNotice } from "../src/cli/stuck-notice.ts";
 import type { Doc } from "../src/cli/terminal/blocks.ts";
 import { adviceBlocks } from "../src/cli/token-advice.ts";
 import { TOKENS_DEFAULTS, tokensDoc } from "../src/cli/tokens.ts";
@@ -193,6 +194,13 @@ const version = drawn(programVersion().doc).map((line) => line.replace(versionNu
 const INSTALLER_OUTPUT = "the lines of the installer";
 const updating = [...drawn(updatingDoc("<yours>", "<latest>")), INSTALLER_OUTPUT];
 const newer = drawn([noticeOf("<latest>")]).map((line) => line.replace(versionNumber, "<yours>"));
+const stuck = drawn([
+  stuckNotice({
+    programs: 104,
+    memory: { gb: 36.7, complete: true },
+    apps: ["Visual Studio Code"],
+  }),
+]);
 /** The lines a person must read, whatever else a sample leaves out. */
 const notices = [...drawn(pages.rules ? [pages.rules] : []), ...newer];
 const idleStatus = drawn(pages.printed(idle, new Map()));
@@ -231,6 +239,7 @@ const GUIDE: Expected = [
     "menisk status | cat",
     printed(piped(pages.printed(busy, new Map()), { home: HOME }).split("\n")),
   ],
+  [stuck[0] ?? "", printed(stuck)],
   ["Advice", printed(advice)],
   ["{", rulesExample],
   ["menisk update", printed(updating)],
