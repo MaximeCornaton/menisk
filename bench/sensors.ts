@@ -56,6 +56,7 @@ export function watch() {
     clearInterval(timer);
     const last = read();
     return {
+      firstGib: first.usedGib,
       peakGib: Math.max(peak, last.usedGib),
       swappedGib: last.swappedGib - first.swappedGib,
       oomKills:
