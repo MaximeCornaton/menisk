@@ -27,9 +27,9 @@ export function rulesOf(
   return rules;
 }
 
-/** The selectors of a list: a comma parts them where no parenthesis is open. It reads no quoted string and no escape:
-    a comma or a parenthesis in one is taken for its own. */
-export function selectorsOf(list: string): string[] {
+/** What a list of CSS holds, between its commas: a comma parts it where no parenthesis is open. It reads no quoted
+    string and no escape: a comma or a parenthesis in one is taken for its own. */
+export function commaParts(list: string): string[] {
   const parts: string[] = [];
   let part = "";
   let depth = 0;
@@ -43,6 +43,9 @@ export function selectorsOf(list: string): string[] {
   }
   return [...parts, part.trim()];
 }
+
+/** The selectors of a list of them. */
+export const selectorsOf: (list: string) => string[] = commaParts;
 
 /** A part of an element that a sheet draws (`::before`, and the four that were first written with one colon), to the end
     of its selector: what is said after it is said of the part. */
@@ -104,5 +107,5 @@ export function valueIn(names: ReadonlyMap<string, string>, name: string): strin
     is no such pair. */
 export function pairOf(value: string): string[] {
   const inside = value.match(/^light-dark\((.*)\)$/s)?.[1] ?? "";
-  return selectorsOf(inside).filter(Boolean);
+  return commaParts(inside).filter(Boolean);
 }

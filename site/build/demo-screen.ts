@@ -76,8 +76,11 @@ export function recordedScreen(hardware: Hardware, work: Work[]) {
         container: null,
       };
     };
+    // By id, as the store gives its jobs: the order of the bar, of its key and so of their colours.
     const thatAre = (state: Agent["state"]) =>
-      simulation.agents.filter((agent) => agent.state === state);
+      simulation.agents
+        .filter((agent) => agent.state === state)
+        .sort((one, other) => one.job.id - other.job.id);
     const running = thatAre("running").map((agent) => {
       const started = at(agent.since);
       return {
@@ -98,12 +101,14 @@ export function recordedScreen(hardware: Hardware, work: Work[]) {
       hardware,
       (job) => ({ used: job.cost, usedComplete: true }),
     );
+    const inLanes = view.status.lanes.flatMap(({ lane, running }) =>
+      running.map((job) => ({ ...job, lane, counted: true, stranded: null })),
+    );
     const seen = {
       ...view,
       now,
-      running: view.status.lanes.flatMap(({ lane, running }) =>
-        running.map((job) => ({ ...job, lane, counted: true, stranded: null })),
-      ),
+      // What lives is one list for all the lanes.
+      running: running.flatMap(({ pid }) => inLanes.filter((job) => job.pid === pid)),
       finished,
     };
     const open = new Map<number, SessionFacts>(

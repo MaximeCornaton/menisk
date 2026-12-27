@@ -4,6 +4,7 @@
 // the renderer of a terminal), and the film is made by the kit (kit/build/film.ts). No clock, no chance.
 
 import { join } from "node:path";
+import { liveLines } from "../../src/cli/status.ts";
 import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { terminalOf } from "../../src/cli/terminal/terminal.ts";
 import { type Frame, filmOf, filmSheet, typedFrames } from "../kit/build/film.ts";
@@ -14,7 +15,7 @@ import { recordedScreen } from "./demo-screen.ts";
 /** The file, from the root of the repository: a file of it, not the address of a page. */
 export const DEMO = join("docs", "demo.svg");
 /** What is said of the film in its window, and what it shows: its label, which is the alt text of the README too. */
-const NOTE = "made-up commands, the real screen";
+const NOTE = "made-up commands, the real screen, sped up";
 export const LABEL = `menisk status --live on a 16 GB machine: the commands of four coding agents start while there is memory, one waits and says what it lacks, and starts when another ends (${NOTE}).`;
 const ROOT = join(import.meta.dir, "../..");
 /** The sheets that name what the window takes, in the order they are read, and the dark window of the site. */
@@ -26,7 +27,7 @@ const DARK_WINDOW = ".terminal.dark";
 const COLUMNS = 100;
 /** Four agents, and the second of theirs at which each asks for its first command. */
 const WORK: Work[] = [
-  ["shop", ["jest"], 0],
+  ["shop", ["jest"], 1],
   ["mobile", ["tsc", "vitest"], 6],
   ["docs", ["eslint"], 21],
   ["blog", ["tsc"], 30],
@@ -63,7 +64,8 @@ function screenFrames(): Frame[] {
     told = moment;
     if (!happens && second % TICK !== 0 && second !== ENDS_AT) continue;
     const ms = second === ENDS_AT ? END_MS : happens ? EVENT_MS : TICK_MS;
-    frames.push({ text: terminal.render(threadsDoc(data)), ms });
+    const picture = terminal.render(threadsDoc(data)).split("\n");
+    frames.push({ text: liveLines(terminal, picture).join("\n"), ms });
   }
   return frames;
 }

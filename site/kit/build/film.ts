@@ -4,7 +4,7 @@
 // reader. A word that stays is written once, whatever the number of frames that show it.
 
 import { join } from "node:path";
-import { pairOf, rootOf, valueIn } from "../css.ts";
+import { pairOf, valueIn } from "../css.ts";
 import { escaped } from "../html.ts";
 import { type Piece, piecesOf } from "./ansi.ts";
 
@@ -40,6 +40,10 @@ const DECIMALS = 3;
 const FONT = /([\d.]+)px\s*\/\s*([\d.]+)px/;
 const PIXELS = /^([\d.]+)px$/;
 const CURSOR = "█";
+/** The names the film gives a value itself: the length of its loop, and the keyframes of what moves. */
+const LENGTH = "--length";
+const FILM = "--film";
+const OWN: readonly string[] = [LENGTH, FILM];
 
 const rounded = (n: number) => Number(n.toFixed(DECIMALS));
 
@@ -64,10 +68,9 @@ function measuresOf(theme: ReadonlyMap<string, string>) {
 
 /** The sheet with the values of the names it reads, by day where a name has two: the window is one, on any page. */
 function styled(sheet: string, theme: ReadonlyMap<string, string>): string {
-  const own = rootOf(sheet);
   const read = Array.from(sheet.matchAll(/var\((--[\w-]+)\)/g), ([, name = ""]) => name);
   const given = [...new Set(read)]
-    .filter((name) => theme.has(name) && !own.has(name))
+    .filter((name) => !OWN.includes(name))
     .sort()
     .map((name) => {
       const value = valueIn(theme, name);
@@ -87,7 +90,7 @@ const classed = (classes: readonly string[]) =>
 
 /** One piece of a row, as its element: a block is drawn, a sign is centred in its cell, a word fills its cells. */
 function elementOf(
-  { at, text, classes }: Piece,
+  { at, text, classes, alone }: Piece,
   row: number,
   { cell, line, padding, bar }: Measures,
 ) {
@@ -99,10 +102,9 @@ function elementOf(
     const looks = shade === SOLID ? classes : [...classes, `shade${shade}`];
     return `<rect${classed(looks)} x="${rounded(x)}" y="${rounded(middle - height / 2)}" width="${rounded(cell)}" height="${rounded(height)}"/>`;
   }
-  const length = [...text].length;
-  if (length === 1 && !/[ -~]/.test(text))
+  if (alone)
     return `<text${classed([...classes, "sign"])} x="${rounded(x + cell / 2)}" y="${rounded(middle)}">${escaped(text)}</text>`;
-  return `<text${classed(classes)} x="${rounded(x)}" y="${rounded(middle)}" textLength="${rounded(length * cell)}" lengthAdjust="spacingAndGlyphs">${escaped(text)}</text>`;
+  return `<text${classed(classes)} x="${rounded(x)}" y="${rounded(middle)}" textLength="${rounded([...text].length * cell)}" lengthAdjust="spacingAndGlyphs">${escaped(text)}</text>`;
 }
 
 /** The keyframes of what is shown in the frames where `shown` says so: one stop at each change. */
@@ -117,7 +119,7 @@ function keyframes(
       ? []
       : [`${rounded(((starts[at] ?? 0) / total) * 100)}%{visibility:${on ? "visible" : "hidden"}}`],
   );
-  return `@keyframes ${name}{${stops.join("")}}.${name}{--film:${name}}`;
+  return `@keyframes ${name}{${stops.join("")}}.${name}{${FILM}:${name}}`;
 }
 
 /** The film as the text of an SVG file. The same film gives the same text, to the byte. */
@@ -169,7 +171,7 @@ export function filmOf(film: Film, sheet: string): string {
   const titled = rounded(bar / 2);
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${escaped(label)}">`,
-    `<style>${styled(sheet, theme)}svg{--length:${total}ms}${animations.join("")}</style>`,
+    `<style>${styled(sheet, theme)}svg{${LENGTH}:${total}ms}${animations.join("")}</style>`,
     `<rect class="window" x="0.5" y="0.5" width="${rounded(width - 1)}" height="${rounded(height - 1)}" rx="${round}"/>`,
     `<path class="rule" d="M0 ${rounded(bar)}H${width}"/>`,
     `<text class="title" x="${padding}" y="${titled}">${escaped(title)}</text>`,

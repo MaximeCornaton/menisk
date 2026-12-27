@@ -1,5 +1,6 @@
-// One line of terminal text read into its cells: what a film draws. A pure function. It knows the orders of colour
-// and weight only, and refuses any other. One code point takes one cell: wide letters are not held.
+// One line of terminal text read into its cells: what a film draws. A pure function. It knows the orders of weight
+// and of the colours that film.css draws, and refuses any other order and any other control character. One code
+// point takes one cell: wide letters are not held.
 
 export interface Piece {
   /** The cell it starts at. */
@@ -8,8 +9,15 @@ export interface Piece {
   text: string;
   /** What it is drawn as: `b` bold, `d` dim, `c32` the colour of order 32. Empty when plain. */
   classes: string[];
+  /** A sign or a block, which stands in its cell alone: a font may draw it with another width than a letter. */
+  alone: boolean;
 }
 
+/** The colours that are drawn: film.css has a rule for each and for no other, which a test holds. */
+export const COLOURS: readonly number[] = [31, 32, 33, 34, 35, 36, 94, 95];
+
+// An order of colour or weight is written in the program's src/cli/terminal/escapes.ts too: the kit imports nothing
+// outside itself, so it is written here again.
 const ESCAPE = String.fromCharCode(27);
 const ORDER = new RegExp(`(${ESCAPE}\\[[0-9;]*m)`);
 const RESET = 0;
@@ -17,9 +25,8 @@ const BOLD = 1;
 const DIM = 2;
 const NORMAL_WEIGHT = 22;
 const NO_COLOUR = 39;
-const isColour = (code: number) => (code >= 30 && code <= 37) || (code >= 90 && code <= 97);
-
-/** What stands in one cell alone: a sign or a block, which a font may draw with another width than a letter. */
+const CONTROL = /\p{Cc}/u;
+/** What is neither a letter, a figure nor a mark of ASCII. */
 const ALONE = /[^ -~]/;
 
 interface Look {
@@ -35,7 +42,7 @@ function ordered(look: Look, code: number): Look {
   if (code === DIM) return { ...look, dim: true };
   if (code === NORMAL_WEIGHT) return { ...look, bold: false, dim: false };
   if (code === NO_COLOUR) return { ...look, colour: undefined };
-  if (isColour(code)) return { ...look, colour: code };
+  if (COLOURS.includes(code)) return { ...look, colour: code };
   throw new Error(`an order of the terminal that is not drawn: ${code}`);
 }
 
@@ -56,15 +63,17 @@ export function piecesOf(line: string): Piece[] {
       for (const code of codes) look = ordered(look, Number(code));
       continue;
     }
+    if (CONTROL.test(part))
+      throw new Error(`a control character that is not drawn: ${JSON.stringify(part)}`);
     let word: Piece | undefined;
     for (const letter of part) {
       if (letter === " ") word = undefined;
       else if (ALONE.test(letter)) {
-        pieces.push({ at, text: letter, classes: classesOf(look) });
+        pieces.push({ at, text: letter, classes: classesOf(look), alone: true });
         word = undefined;
       } else if (word) word.text += letter;
       else {
-        word = { at, text: letter, classes: classesOf(look) };
+        word = { at, text: letter, classes: classesOf(look), alone: false };
         pieces.push(word);
       }
       at++;

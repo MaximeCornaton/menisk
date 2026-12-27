@@ -14,7 +14,7 @@ import {
   PAGE_IDS,
   requireNames,
 } from "../site/kit/names.ts";
-import { readSourceTree } from "./source-tree.ts";
+import { isBuildSheet, readSourceTree } from "./source-tree.ts";
 
 // site/kit is the base that Menisk's site and another are built on: it reaches nothing outside itself and names
 // nothing of Menisk, and what it asks of a site is listed in one place.
@@ -39,8 +39,8 @@ const code = files
   .filter(({ name }) => name.endsWith(".ts"))
   .map(({ source }) => source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""))
   .join("\n");
-/** Those a page links: a sheet under build/ is what the build draws with, and no page loads it. */
-const sheets = files.filter(({ name }) => name.endsWith(".css") && !name.startsWith("build/"));
+/** Those a page links. */
+const sheets = files.filter(({ name }) => name.endsWith(".css") && !isBuildSheet(name));
 const cssOf = (names: typeof sheets) => names.map(({ source }) => source).join("\n");
 
 /** The names a stylesheet or code reads with no value of its own to fall back on. */

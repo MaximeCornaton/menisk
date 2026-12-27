@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+/** A sheet that no page loads: one that the build draws with, under a build/ of the site or of its kit. */
+export const isBuildSheet = (name: string): boolean => /^(kit\/)?build\/.*\.css$/.test(name);
+
 /** One file of a tree: its name from the root, and its text. */
 export interface SourceFile {
   name: string;
