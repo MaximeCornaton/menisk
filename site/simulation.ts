@@ -7,8 +7,14 @@ import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */
 const LASTS: Record<Command, number> = { build: 95, tsc: 52, vitest: 70, jest: 84, eslint: 38 };
-/** An agent at work: the commands it runs, again and again. */
-export type Work = [folder: string, commands: Command[]];
+/** When the browser says nothing of the reader's computer: a common Mac. */
+export const USUAL: Hardware = { memory: 16, cores: 10 };
+
+/**
+ * An agent at work: the commands it runs, again and again. It asks for its first one once `arrives` seconds have
+ * passed, in whole seconds; with none, or 0, it waits for it from the start.
+ */
+export type Work = [folder: string, commands: Command[], arrives?: number];
 
 const AGENTS: Work[] = [
   ["shop", ["build", "eslint", "jest"]],
@@ -22,6 +28,8 @@ export interface Agent {
   state: "thinking" | "waiting" | "running";
   /** Seconds since it is so. */
   since: number;
+  /** Seconds it thinks before it asks. */
+  rest: number;
   /** What it runs or waits for; while it thinks, what it ran last. */
   job: Job;
   /** Seconds the job has waited. */
@@ -48,8 +56,12 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
   let arrived = 0;
   const ask = (session: number, command: Command) =>
     jobOf(command, MEMORY[command], arrived++, capacity, session);
-  const agents = work.map(([folder, [first = "build"]], session): Agent => {
-    return { folder, state: "waiting", since: 0, waited: 0, job: ask(session, first) };
+  const agents = work.map(([folder, commands, arrives = 0], session): Agent => {
+    const [first = "build"] = commands;
+    const start = { folder, since: 0, rest: arrives, waited: 0 };
+    if (arrives === 0) return { ...start, state: "waiting", job: ask(session, first) };
+    // One yet to arrive thinks, as after its last command, so that its first one is next.
+    return { ...start, state: "thinking", job: ask(session, commands.at(-1) ?? first) };
   });
   const jobsThat = (state: Agent["state"]) =>
     agents.filter((agent) => agent.state === state).map(({ job }) => job);
@@ -66,8 +78,8 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         agent.waited++;
         if (agent.job.refusedFor !== null) agent.job.refusedFor += SECOND;
       } else if (agent.state === "running" && agent.since > LASTS[agent.job.command]) {
-        Object.assign(agent, { state: "thinking", since: 0 });
-      } else if (agent.state === "thinking" && agent.since >= pause) {
+        Object.assign(agent, { state: "thinking", since: 0, rest: pause });
+      } else if (agent.state === "thinking" && agent.since >= agent.rest) {
         const job = ask(agent.job.session, next(agent));
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }

@@ -1,4 +1,5 @@
 import type { Hardware } from "../src/domain/machine.ts";
+import { USUAL } from "./simulation.ts";
 
 export type Machine = "mac" | "linux" | "windows" | "unknown";
 
@@ -10,9 +11,6 @@ export interface Visitor extends Hardware {
 /** The memory a browser tells is rounded to a power of two, and this much often means "this much or more": up to it, it
     says nothing. */
 const SAYS_NOTHING_UP_TO = 8;
-
-/** When the browser says nothing: a common Mac. */
-const USUAL: Hardware = { memory: 16, cores: 10 };
 
 function machineOf(userAgent: string): Machine {
   // On a phone or a tablet, as when the browser says nothing of itself (the build's, kit/build/written.ts), the page speaks

@@ -1,6 +1,6 @@
 // What a crawler or a link preview reads of a site. They run no JavaScript, so every page carries it in its HTML, in
 // its own language: the build of a site writes it, from the facts the site gives here.
-import { rootOf } from "./css.ts";
+import { pairOf, rootOf, valueIn } from "./css.ts";
 import { escaped, replaceOnce } from "./html.ts";
 import { requireHtml, requireNames } from "./names.ts";
 import type { Pages } from "./pages.ts";
@@ -45,36 +45,13 @@ export interface Site<Kind extends string, Language extends string> {
   about: (kind: Kind, language: Language, text: PageText, url: string) => object | undefined;
 }
 
-const VARIABLE = /var\(\s*(--[\w-]+)\s*\)/g;
-
-/** The two values of `light-dark(...)`, parted at the comma that stands in no parentheses of their own. */
-function pairOf(value: string): string[] {
-  const inside = value.match(/^light-dark\((.*)\)$/s)?.[1] ?? "";
-  const parts = [""];
-  let depth = 0;
-  for (const char of inside) {
-    if (char === "(") depth++;
-    if (char === ")") depth--;
-    if (char === "," && depth === 0) parts.push("");
-    else parts[parts.length - 1] += char;
-  }
-  return parts.map((one) => one.trim()).filter(Boolean);
-}
-
 /**
  * The colour of the page by day and by night, read from the stylesheet that names it: `name` is a `light-dark()` pair
  * of its `:root`, and a `var()` in it is read from the same place. It refuses what is not such a pair, or keeps a
  * `var()` (a fallback); whether each of the two is a colour is not checked.
  */
 export function paperOf(theme: string, name: string): Paper {
-  const root = rootOf(theme);
-  const resolved = (token: string, seen: readonly string[]): string => {
-    const value = root.get(token);
-    if (value === undefined || seen.includes(token))
-      throw new Error(`the theme gives ${token} no value in its :root`);
-    return value.replace(VARIABLE, (_, inner: string) => resolved(inner, [...seen, token]));
-  };
-  const [light, dark, ...more] = pairOf(resolved(name, []));
+  const [light, dark, ...more] = pairOf(valueIn(rootOf(theme), name));
   if (!light || !dark || more.length > 0 || `${light}${dark}`.includes("var("))
     throw new Error(`${name} is not a light-dark() pair in the theme`);
   return { light, dark };

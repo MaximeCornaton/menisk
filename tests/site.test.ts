@@ -41,7 +41,7 @@ import {
   wordsIn,
 } from "../site/text/words.ts";
 import { parseJson } from "../src/domain/json.ts";
-import { readSourceTree } from "./source-tree.ts";
+import { isBuildSheet, readSourceTree } from "./source-tree.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const { files, sourceOf } = readSourceTree(
@@ -98,7 +98,8 @@ const forLess = (within: string[]) => within.some((rule) => wishOf(rule) === "re
 const forMovement = (within: string[]) => within.some((rule) => wishOf(rule) === "no-preference");
 /** The stylesheets that name the values, the kit's sizes then the site's colours; and the ones that use them. */
 const VALUES = ["kit/scale.css", "theme.css"];
-const sheets = files.filter(({ name }) => name.endsWith(".css"));
+/** Those of the pages. */
+const sheets = files.filter(({ name }) => name.endsWith(".css") && !isBuildSheet(name));
 const TOKENS = VALUES.map(sourceOf).join("\n");
 const RULES = sheets
   .filter(({ name }) => !VALUES.includes(name))

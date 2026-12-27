@@ -175,13 +175,7 @@ async function live(
             data.sessions.length,
             (count) => draw({ sessions: count, jobs }).length <= room,
           );
-          return fitted(
-            draw({ sessions, jobs }),
-            at.render([b.note(["q to leave"])]),
-            rows,
-            (hidden) =>
-              at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
-          );
+          return liveLines(at, draw({ sessions, jobs }), rows);
         },
         last: () => terminal.render(doc()),
       },
@@ -191,6 +185,19 @@ async function live(
     reader.close();
   }
 }
+
+/**
+ * The lines of the live screen in a window `rows` high, around the lines of its picture: what does not fit is cut
+ * and counted, and the way out stands under it. With no `rows`, all of it.
+ */
+export const liveLines = (
+  at: Terminal,
+  picture: readonly string[],
+  rows = Number.POSITIVE_INFINITY,
+): string[] =>
+  fitted(picture, at.render([b.note(["q to leave"])]), rows, (hidden) =>
+    at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
+  );
 
 const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };
 
