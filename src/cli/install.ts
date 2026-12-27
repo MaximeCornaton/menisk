@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { installHook } from "../app/install-hook.ts";
+import { SOURCE } from "../domain/project.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookByHand, leftAsIs } from "./hook-words.ts";
@@ -50,8 +51,15 @@ export function installDoc(
     b.facts([
       { label: "Next", text: [v.name(`${inPath ? "menisk" : "~/.local/bin/menisk"} status`)] },
     ]),
+    ...(isFirst(results)
+      ? [b.note(["If Menisk helps you, a star helps others find it: ", v.path(SOURCE)])]
+      : []),
   ];
 }
+
+/** Whether Menisk comes to this machine: an update, which ends here too, asks for nothing. */
+const isFirst = (results: readonly Result[]) =>
+  results.length > 0 && results.every(({ done }) => done.status === "added");
 
 const nobody = (agents: readonly Agent[]): Doc => [
   b.summary(["No coding agent was found, so no hook was added."]),
