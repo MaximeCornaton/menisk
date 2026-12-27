@@ -1,6 +1,6 @@
 // The pages of text of a site, made from the Markdown of its repository: a text has one home, which GitHub and the site
 // both show. A pipeline: the files are gathered in a language, each is cut at its `## ` headings, each part is drawn by
-// the passes, and the links are led. The manifest of the site says which parts a page is made of.
+// the passes of its page, and the links are led. The manifest of the site says what each page is made of and drawn by.
 import { leaving } from "../dom.ts";
 import { isWhole, ledBy, linksLed } from "./links.ts";
 import { idsIn, plain, sectionsOf } from "./markdown.ts";
@@ -15,6 +15,9 @@ export interface Source {
   file: string;
   /** In the order of the page; all those of the file when it says none. */
   parts?: readonly Part[];
+  /** What draws the shapes of its opening and of its parts, in order. A pass refuses what it leaves: a page whose text
+      is written otherwise than a pass reads it names no such pass. */
+  passes: readonly Pass[];
 }
 
 export interface TextPart {
@@ -44,8 +47,6 @@ export interface Ways<Kind extends string> {
 export interface TextSite<Kind extends string, Code extends string> {
   manifest: Record<Kind, Source>;
   textsIn: TextsIn<Code>;
-  /** What draws the shapes of a part, in order. */
-  passes: readonly Pass[];
 }
 
 /** What a page of results has the room to show. */
@@ -55,7 +56,6 @@ const PICTURE = /<img /;
 export function textPages<Kind extends string, Code extends string>({
   manifest,
   textsIn,
-  passes,
 }: TextSite<Kind, Code>) {
   const isKind = (name: string): name is Kind => Object.hasOwn(manifest, name);
   const kinds: readonly Kind[] = Object.keys(manifest).filter(isKind);
@@ -68,24 +68,28 @@ export function textPages<Kind extends string, Code extends string>({
     ),
   ];
 
-  /** A file, cut at its `## ` headings, each piece drawn. */
-  function cut(path: string, { markdown, html }: Text, words: PassWords) {
-    if (PICTURE.test(html)) throw new Error(`${path} holds a picture: a page of text has none`);
-    const drawn = (piece: string, where: string) =>
-      at(`${path}, ${where}`, () => passed(piece, passes, words));
-    const { opening, sections } = at(path, () => sectionsOf(html));
+  /** The files that give no page its title and opening. */
+  const partsOnly = new Set(
+    files.filter((path) => kinds.every((kind) => manifest[kind].file !== path)),
+  );
+
+  /** A file, cut at its `## ` headings. */
+  function cut({ file, markdown, html }: Text) {
+    if (PICTURE.test(html)) throw new Error(`${file} holds a picture: a page of text has none`);
+    const { opening, sections } = at(file, () => sectionsOf(html));
     const [title, description] = markdown.split("\n\n");
     return {
+      written: file,
       title: plain(title?.replace(/^# /, "")),
       description: plain(description).match(FIRST_SENTENCE)?.[0] ?? "",
-      opening: drawn(opening, "opening"),
+      opening,
       ids: idsIn(html),
       parts: sections.map(
         ({ id, title, html }): TextPart => ({
           id,
           title,
           // The part takes the name of its heading: it is what a link leads to and what the rail follows.
-          html: drawn(`<h2>${title}</h2>\n${html}`, `part ${id}`),
+          html: `<h2>${title}</h2>\n${html}`,
         }),
       ),
     };
@@ -93,7 +97,7 @@ export function textPages<Kind extends string, Code extends string>({
 
   /** The pages of the manifest, with no link followed yet. */
   function gathered(texts: ReadonlyMap<string, Text>, words: PassWords) {
-    const read = new Map([...texts].map(([path, text]) => [path, cut(path, text, words)]));
+    const read = new Map([...texts].map(([path, text]) => [path, cut(text)]));
     function fileOf(path: string) {
       const file = read.get(path);
       if (!file) throw new Error(`${path} is not read`);
@@ -105,12 +109,24 @@ export function textPages<Kind extends string, Code extends string>({
       return { ...part, from: path };
     }
     const pages = kinds.map((kind) => {
-      const { file, parts } = manifest[kind];
-      const { parts: own, ids: _, ...top } = fileOf(file);
-      if (!top.title || !top.description)
-        throw new Error(`${file} does not begin with a title and a text`);
+      const { file, parts, passes } = manifest[kind];
+      const { written, title, description, opening, parts: own } = fileOf(file);
+      if (!title || !description)
+        throw new Error(`${written} does not begin with a title and a text`);
+      const drawn = (piece: string, from: string, where: string) =>
+        at(`${fileOf(from).written}, ${where}`, () => passed(piece, passes, words));
       const taken = parts ?? own.map(({ id }): Part => [file, id]);
-      return { ...top, kind, file, parts: taken.map(partOf) };
+      return {
+        title,
+        description,
+        kind,
+        file,
+        opening: drawn(opening, file, "opening"),
+        parts: taken.map(partOf).map((part) => ({
+          ...part,
+          html: drawn(part.html, part.from, `part ${part.id}`),
+        })),
+      };
     });
     /** Whether a file that is read has this heading; one that is not read is for its own readers to follow. */
     const holds = (path: string, id: string) => read.get(path)?.ids.includes(id) ?? true;
@@ -123,7 +139,7 @@ export function textPages<Kind extends string, Code extends string>({
     ways: Ways<Kind>,
     words: PassWords,
   ): Promise<ReadonlyMap<Kind, TextPage>> {
-    const { pages, holds } = gathered(await textsIn(language, files, ways.read), words);
+    const { pages, holds } = gathered(await textsIn(language, files, ways.read, partsOnly), words);
     type Gathered = (typeof pages)[number];
 
     const idsOf = ({ file, opening, parts }: Gathered, from: string) => [
@@ -135,7 +151,8 @@ export function textPages<Kind extends string, Code extends string>({
       const led = ledBy(link, from);
       if ("address" in led) return led.address;
       const { path, id } = led;
-      if (id && !holds(path, id)) throw new Error(`${from} leads to #${id}, which ${path} has not`);
+      if (id && !holds(path, id))
+        throw new Error(`${from} leads to #${id}, no heading that is read in ${path}`);
       const there = pages.find((one) => (id ? idsOf(one, path).includes(id) : one.file === path));
       const anchor = id && `#${id}`;
       if (there === on && anchor) return anchor;

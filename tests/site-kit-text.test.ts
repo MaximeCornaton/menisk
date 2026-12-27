@@ -72,8 +72,20 @@ describe("Markdown", () => {
   test.each([
     "> <details>\n> <summary>a</summary>\n\nText.\n\n</details>\n",
     "- <details>\n  <summary>a</summary>\n\nText.\n\n</details>\n",
-  ])("is refused with a part that folds in a quote or a list: %j", (written) => {
+    "> ## Part\n>\n> in\n\nText.\n",
+    "1. ## Part\n\nText.\n",
+  ])("is refused with a part, or one that folds, in a quote or a list: %j", (written) => {
     expect(() => htmlOf(written)).toThrow("in a quote or a list");
+  });
+
+  test("is refused with a part in one that folds", () => {
+    const folded = "<details>\n<summary>a</summary>\n\n## Part\n\n</details>\n";
+    expect(() => htmlOf(folded)).toThrow("holds the part Part in one that folds");
+  });
+
+  test("is cut at its parts, with nothing before the first when it begins with it", () => {
+    const cut = sectionsOf(htmlOf("## A\n\na\n\n## B\n"));
+    expect([cut.opening, cut.sections.map(({ id }) => id)]).toEqual(["", ["a", "b"]]);
   });
 
   test("names a heading written on two lines", () => {
@@ -219,9 +231,10 @@ describe("a link", () => {
 });
 
 type Kind = "guide" | "news";
+const PASSES = [callout, facts];
 const MANIFEST: Record<Kind, Source> = {
-  guide: { file: "docs/guide.md" },
-  news: { file: "docs/news.md", parts: [["docs/guide.md", "end"]] },
+  guide: { file: "docs/guide.md", passes: PASSES },
+  news: { file: "docs/news.md", parts: [["docs/guide.md", "end"]], passes: PASSES },
 };
 const GUIDE = [
   "# The guide",
@@ -234,18 +247,18 @@ const GUIDE = [
 ].join("\n\n");
 const FILES = { "docs/guide.md": GUIDE, "docs/news.md": "# News\n\nWhat is new.\n" };
 
-const pagesOf = (files: Record<string, string> = FILES, language: "en" | "fr" = "en") => {
+const pagesOf = (
+  files: Record<string, string> = FILES,
+  language: "en" | "fr" = "en",
+  manifest: Record<Kind, Source> = MANIFEST,
+) => {
   const ways: Ways<Kind> = {
     read: reading(files),
     page: (kind) => `./${kind}/`,
     file: (path) => `https://forge.example/${path}`,
     site: SITE,
   };
-  return textPages<Kind, "en" | "fr">({ manifest: MANIFEST, textsIn, passes: [callout, facts] })(
-    language,
-    ways,
-    WORDS,
-  );
+  return textPages<Kind, "en" | "fr">({ manifest, textsIn })(language, ways, WORDS);
 };
 
 describe("the pages of text", () => {
@@ -319,7 +332,7 @@ describe("the pages of text", () => {
     ["a link in a heading", { "docs/news.md": "# News\n\nNew.\n\n## [a](b.md)\n" }, "holds a link"],
     ["no text", { "docs/news.md": "# News\n" }, "does not begin with a title and a text"],
     ["a part not there", { "docs/guide.md": "# The guide\n\nWhat.\n" }, "has no part end"],
-    ["a shape left", { "docs/news.md": "# News\n\n[!NOTE] no\n" }, "docs/news.md, opening: "],
+    ["a shape left", { "docs/news.md": "# News\n\nNew. [!ELSE]\n" }, "docs/news.md, opening: "],
   ])("are refused with %s", async (_, changed, said) => {
     await expect(pagesOf({ ...FILES, ...changed })).rejects.toThrow(said);
   });
@@ -338,6 +351,93 @@ describe("the pages of text", () => {
       "",
     ].join("\n\n");
     expect((await pagesOf({ ...FILES, "docs/news.md": all })).get("news")?.title).toBe("News");
+  });
+
+  test("are each drawn by the passes its own page names, a part taken from another file too", async () => {
+    const list = "- **Name**, said.\n";
+    const files = {
+      "docs/guide.md": `# The guide\n\nWhat.\n\n## End\n\n${list}`,
+      "docs/news.md": "# News\n\nNew.\n\n## Own\n\n- **Name.** Said.\n",
+    };
+    const manifest: Record<Kind, Source> = {
+      guide: { file: "docs/guide.md", passes: [] },
+      news: { file: "docs/news.md", passes: PASSES },
+    };
+    const pages = await pagesOf(files, "en", manifest);
+    expect(pages.get("guide")?.parts[0]?.html).toContain("<ul>");
+    expect(pages.get("news")?.parts[0]?.html).toContain('<dl class="facts">');
+    const taking: Record<Kind, Source> = {
+      ...manifest,
+      news: { file: "docs/news.md", parts: [["docs/guide.md", "end"]], passes: PASSES },
+    };
+    await expect(pagesOf(files, "en", taking)).rejects.toThrow(
+      "docs/guide.md, part end: a list left",
+    );
+  });
+
+  test("say which file is refused, the translation when it is there", async () => {
+    const guide = "# The guide\n\nWhat.\n\n## End\n\n- **Name.** Said.\n";
+    const files = {
+      "docs/guide.md": guide,
+      "docs/guide.fr.md": `${guide.replace("Name.", "Name")}\n${stampOf("docs/guide.md", guide)}\n`,
+      "docs/news.md": "# News\n\nNew.\n",
+      "docs/news.fr.md": `# News\n\nNew.\n\n${stampOf("docs/news.md", "# News\n\nNew.\n")}\n`,
+    };
+    await expect(pagesOf(files, "fr")).rejects.toThrow("docs/guide.fr.md, part end: a list left");
+    const unended = {
+      ...files,
+      "docs/guide.fr.md": files["docs/guide.fr.md"].replace("What.", "Quoi"),
+    };
+    await expect(pagesOf(unended, "fr")).rejects.toThrow("docs/guide.fr.md does not begin with");
+  });
+
+  describe("of a file that gives its parts alone", () => {
+    const head = '<p align="center"><img src="logo.svg"></p>\n\nA <b>word</b>.\n';
+    const DIFFERS = "is not the same from its first";
+    const readme = (opening: string, part = "Said.") => `${opening}\n## Use\n\n${part}\n`;
+    const manifest: Record<Kind, Source> = {
+      ...MANIFEST,
+      news: { file: "docs/news.md", parts: [["README.md", "use"]], passes: PASSES },
+    };
+    const built = (text: string) => pagesOf({ ...FILES, "README.md": text }, "en", manifest);
+
+    test("does not read what stands before its first part: no page shows it", async () => {
+      const page = (await built(readme(head))).get("news");
+      expect(page?.parts.map(({ html }) => html)).toEqual(["<h2>Use</h2>\n<p>Said.</p>\n"]);
+    });
+
+    test.each([
+      ["HTML in a part", readme(head, "<p>a</p>"), "no part that folds"],
+      ["HTML in a line of a part", readme(head, "A <b>word</b>."), "in a line of its text"],
+      ["a picture in a part", readme(head, "![a](a.png)"), "holds a picture"],
+      ["no part", "# Use\n\nSaid.\n", "has no part use"],
+      ["a `## ` in the code of its head", readme("```\n## Not one\n```\n"), DIFFERS],
+      ["a `## ` in a comment of its head", readme("<!--\n## Not one\n-->\n"), DIFFERS],
+      ["a part before it, underlined", readme("Other\n---\n"), DIFFERS],
+      ["a part before it, in a quote", readme("> ## Other\n"), DIFFERS],
+      ["the title of its part in the code of its head", readme("```\n## Use\n```\n"), DIFFERS],
+      [
+        "a link whose address is in its head",
+        readme("[a]: https://x.example/\n", "See [a]."),
+        DIFFERS,
+      ],
+      [
+        "a link to its head",
+        readme("# Top\n", "[up](#top)"),
+        "no heading that is read in README.md",
+      ],
+    ])("is refused with %s", async (_, text, said) => {
+      await expect(built(text)).rejects.toThrow(said);
+    });
+
+    test("is translated as any file, what stands before its first part left to whoever writes it", async () => {
+      const first = readme(head);
+      const french = `<p><img src="logo.svg"></p>\n\n## Usage\n\nDit.\n\n${stampOf("README.md", first)}\n`;
+      const read = reading({ "README.md": first, "README.fr.md": french });
+      const texts = await textsIn("fr", ["README.md"], read, new Set(["README.md"]));
+      expect(headingsOf(texts.get("README.md")?.html ?? "")).toEqual(["use"]);
+      await expect(textsIn("fr", ["README.md"], read)).rejects.toThrow("no part that folds");
+    });
   });
 
   const SHELL = ["docs-switch", "docs-opening", "docs-rail", "docs-text"]

@@ -4,11 +4,13 @@
 // in each. What the words mean is for whoever writes it: no program checks that.
 import { posix } from "node:path";
 import { ledBy, linksLed } from "./links.ts";
-import { headingsOf, htmlOf, renamed } from "./markdown.ts";
+import { fromFirstPart, headingsOf, htmlOf, renamed } from "./markdown.ts";
 import { at } from "./where.ts";
 
 export type Read = (path: string) => Promise<string>;
 export interface Text {
+  /** The file it is written in, for what is said of it. */
+  file: string;
   markdown: string;
   html: string;
 }
@@ -82,16 +84,22 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
   const stampOf = (path: string, markdown: string) =>
     `<!-- From ${path}, ${new Bun.CryptoHasher("sha256").update(markdown).digest("hex").slice(0, 12)} -->`;
 
-  /** Every file of `paths` in a language, its headings and its links named as in the first: a link holds in all. */
+  /**
+   * Every file of `paths` in a language, its headings and its links named as in the first: a link holds in all. Those of
+   * `partsOnly` are read from their first part on (`fromFirstPart`).
+   */
   async function textsIn(
     language: Code,
     paths: readonly string[],
     read: Read,
+    partsOnly: ReadonlySet<string> = new Set(),
   ): Promise<ReadonlyMap<string, Text>> {
+    const htmlFrom = (path: string, file: string, markdown: string) =>
+      at(file, () => htmlOf(partsOnly.has(path) ? fromFirstPart(markdown) : markdown));
     const firsts = await Promise.all(
       paths.map(async (path) => {
         const markdown = await read(path);
-        return { path, markdown, html: at(path, () => htmlOf(markdown)) };
+        return { path, file: path, markdown, html: htmlFrom(path, path, markdown) };
       }),
     );
     if (language === first) return new Map(firsts.map((one) => [one.path, one]));
@@ -106,7 +114,7 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
             `${file} is behind ${one.path}: once it says the same, it ends with ${stamp}`,
           );
         const text = markdown.slice(0, -stamp.length - 1);
-        return { one, file, markdown, html: at(file, () => htmlOf(text)) };
+        return { one, file, markdown, html: htmlFrom(one.path, file, text) };
       }),
     );
     /** What each heading of a translation is named, and its name in the first file. */
@@ -142,7 +150,7 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
         const text = renamed(led(html, file), headingsOf(one.html));
         const differs = apart(blocksOf(led(one.html, one.path), inFirst), blocksOf(text, inThis));
         if (differs) throw new Error(`${file} is not made as ${one.path}: ${differs}`);
-        return [one.path, { markdown, html: text }] as const;
+        return [one.path, { file, markdown, html: text }] as const;
       }),
     );
   }

@@ -9,7 +9,9 @@ import { type Kind, SITE_PAGES, type TextKind } from "../pages.ts";
 import { BRANCH, SITE, SOURCE } from "../repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../text/words.ts";
 
-const MANIFEST: Record<TextKind, Source> = { legal: { file: "site/legal.md" } };
+const MANIFEST: Record<TextKind, Source> = {
+  legal: { file: "site/legal.md", passes: [callout, facts] },
+};
 
 const { textsIn } = translations<Language>({
   first: DEFAULT_LANGUAGE,
@@ -21,7 +23,7 @@ const { textsIn } = translations<Language>({
   },
 });
 
-const pagesIn = textPages({ manifest: MANIFEST, textsIn, passes: [callout, facts] });
+const pagesIn = textPages({ manifest: MANIFEST, textsIn });
 
 const ROOT = join(import.meta.dir, "../..");
 const read: Read = (path) => Bun.file(join(ROOT, path)).text();
