@@ -29,13 +29,18 @@ export function answersFor(pid: number): number | undefined {
   return responsible > 0 ? responsible : undefined;
 }
 
-/** The application a program was started from, while it is open; undefined for a program that answers for itself. */
-export function appOf(pid: number): string | undefined {
-  const app = answersFor(pid);
-  return app === undefined || app === pid ? undefined : appNamedIn(pathOf(app));
-}
+/** The application a program was started from, while it is open. */
+export const appOf = (pid: number): string | undefined => appAbove(pid, answersFor(pid), pathOf);
 
-/** The name a person knows it by: that of the outermost bundle, since an application holds others. */
-export function appNamedIn(path: string): string | undefined {
-  return /\/([^/]+)\.app\//.exec(path)?.[1];
+/**
+ * The name a person knows an application by: that of the outermost bundle, since an application holds others. None for
+ * a program that answers for itself, which nothing above can free.
+ */
+export function appAbove(
+  pid: number,
+  responsible: number | undefined,
+  pathOf: (pid: number) => string,
+): string | undefined {
+  if (responsible === undefined || responsible === pid) return undefined;
+  return /\/([^/]+)\.app\//.exec(pathOf(responsible))?.[1];
 }
