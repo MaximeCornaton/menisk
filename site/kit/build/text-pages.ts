@@ -110,8 +110,9 @@ export function textPages<Kind extends string, Code extends string>({
     }
     const pages = kinds.map((kind) => {
       const { file, parts, passes } = manifest[kind];
-      const { title, description, opening, parts: own } = fileOf(file);
-      if (!title || !description) throw new Error(`${file} does not begin with a title and a text`);
+      const { written, title, description, opening, parts: own } = fileOf(file);
+      if (!title || !description)
+        throw new Error(`${written} does not begin with a title and a text`);
       const drawn = (piece: string, from: string, where: string) =>
         at(`${fileOf(from).written}, ${where}`, () => passed(piece, passes, words));
       const taken = parts ?? own.map(({ id }): Part => [file, id]);

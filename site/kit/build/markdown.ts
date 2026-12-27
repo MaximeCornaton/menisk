@@ -54,28 +54,23 @@ function refuseHtml(markdown: string): void {
     throw new Error("holds HTML in a line of its text, or an address between < and >");
 }
 
+/** Where its first part begins in a text, and in the HTML the parser makes of one. */
 const FIRST_PART = /^## /m;
-/** The titles of the parts the parser finds in a text, one on each line. */
-function partsIn(markdown: string): string {
-  const titles: string[] = [];
-  Bun.markdown.render(markdown, {
-    heading(title, { level }) {
-      if (level === PART_LEVEL) titles.push(title);
-      return "";
-    },
-  });
-  return titles.join("\n");
-}
+const FIRST_PART_SHOWN = /^<h2>/m;
+const from = (text: string, start: RegExp) => {
+  const at = text.search(start);
+  return at < 0 ? "" : text.slice(at);
+};
 
 /**
- * A text from its first part on: what stands before is not read at all, the names it takes and the addresses it gives to
- * links included. A README holds there what GitHub alone draws. The parts must be the same with and without it: a `## ` in the code or the comment of a head begins none.
+ * A text from its first part on: what stands before is not read at all. A README holds there what GitHub alone draws.
+ * What follows must be the same without it: it is not when the `## ` found is in a code or a comment of the head, when
+ * a part begins otherwise before it, or when a link has its address in the head.
  */
 export function fromFirstPart(markdown: string): string {
-  const first = markdown.search(FIRST_PART);
-  const text = first < 0 ? "" : markdown.slice(first);
-  if (partsIn(text) !== partsIn(markdown))
-    throw new Error("has a first `## ` that begins no part, or a part that begins otherwise");
+  const text = from(markdown, FIRST_PART);
+  if (Bun.markdown.html(text) !== from(Bun.markdown.html(markdown), FIRST_PART_SHOWN))
+    throw new Error("is not the same from its first `## ` on without what stands before");
   return text;
 }
 

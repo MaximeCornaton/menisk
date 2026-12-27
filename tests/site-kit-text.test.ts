@@ -375,7 +375,7 @@ describe("the pages of text", () => {
     );
   });
 
-  test("say which file a pass refuses, the translation when it is there", async () => {
+  test("say which file is refused, the translation when it is there", async () => {
     const guide = "# The guide\n\nWhat.\n\n## End\n\n- **Name.** Said.\n";
     const files = {
       "docs/guide.md": guide,
@@ -384,10 +384,16 @@ describe("the pages of text", () => {
       "docs/news.fr.md": `# News\n\nNew.\n\n${stampOf("docs/news.md", "# News\n\nNew.\n")}\n`,
     };
     await expect(pagesOf(files, "fr")).rejects.toThrow("docs/guide.fr.md, part end: a list left");
+    const unended = {
+      ...files,
+      "docs/guide.fr.md": files["docs/guide.fr.md"].replace("What.", "Quoi"),
+    };
+    await expect(pagesOf(unended, "fr")).rejects.toThrow("docs/guide.fr.md does not begin with");
   });
 
   describe("of a file that gives its parts alone", () => {
     const head = '<p align="center"><img src="logo.svg"></p>\n\nA <b>word</b>.\n';
+    const DIFFERS = "is not the same from its first";
     const readme = (opening: string, part = "Said.") => `${opening}\n## Use\n\n${part}\n`;
     const manifest: Record<Kind, Source> = {
       ...MANIFEST,
@@ -405,14 +411,16 @@ describe("the pages of text", () => {
       ["HTML in a line of a part", readme(head, "A <b>word</b>."), "in a line of its text"],
       ["a picture in a part", readme(head, "![a](a.png)"), "holds a picture"],
       ["no part", "# Use\n\nSaid.\n", "has no part use"],
-      ["a `## ` in the code of its head", readme("```\n## Not one\n```\n"), "that begins no part"],
+      ["a `## ` in the code of its head", readme("```\n## Not one\n```\n"), DIFFERS],
+      ["a `## ` in a comment of its head", readme("<!--\n## Not one\n-->\n"), DIFFERS],
+      ["a part before it, underlined", readme("Other\n---\n"), DIFFERS],
+      ["a part before it, in a quote", readme("> ## Other\n"), DIFFERS],
+      ["the title of its part in the code of its head", readme("```\n## Use\n```\n"), DIFFERS],
       [
-        "a `## ` in a comment of its head",
-        readme("<!--\n## Not one\n-->\n"),
-        "that begins no part",
+        "a link whose address is in its head",
+        readme("[a]: https://x.example/\n", "See [a]."),
+        DIFFERS,
       ],
-      ["a part before it, underlined", readme("Other\n---\n"), "a part that begins otherwise"],
-      ["a part before it, in a quote", readme("> ## Other\n"), "a part that begins otherwise"],
       [
         "a link to its head",
         readme("# Top\n", "[up](#top)"),
