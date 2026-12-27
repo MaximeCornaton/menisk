@@ -112,13 +112,13 @@ async function play(title: Title, signal: AbortSignal): Promise<void> {
 function supports(words: Words): HTMLElement {
   const { on, once, systemNames, onWindows } = words.hero;
   const list = new Intl.ListFormat(words.language, { type: "conjunction" });
-  // A line breaks between names, never inside one, and never inside "on macOS and Linux".
+  // A line breaks between names, never inside one, and never inside what is said of the systems.
   const whole = (text: string) => text.replaceAll(" ", "\u00a0");
   const agents = list
     .formatToParts(AGENT_NAMES.map(whole))
     .map((part) => (part.type === "element" ? make("b", part.value) : part.value));
   const where = `, ${whole(`${on} ${list.format(systemNames)}.`)}`;
-  const today = VISITOR.machine === "windows" ? `${where} ${onWindows}` : where;
+  const today = VISITOR.machine === "windows" ? `${where} ${whole(onWindows)}` : where;
   return make("p.small", ...agents, today, make("br"), once);
 }
 

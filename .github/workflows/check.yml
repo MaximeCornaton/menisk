@@ -38,6 +38,9 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: windows-2025
     timeout-minutes: 25
+    env:
+      # What Linux is told of the variables of Windows: without CI, a missing snapshot is written, not refused.
+      WSLENV: CI:MENISK_NO_UPDATE_CHECK
     defaults:
       run:
         shell: pwsh

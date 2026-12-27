@@ -55,7 +55,7 @@ Engine, site, tests, scripts and pages alike. A small change is no exception.
    Then `bun run check`, or its run in CI. Never on the real `~/.menisk`: a test makes a home of its own.
 6. **Have it reviewed** by an agent with a fresh context, told to break it and to answer GO or NO GO for one commit.
    What it finds is fixed at its root, then checked again.
-7. **Merge** on a green pull request and the four systems (`gh workflow run check.yml --ref <branch>`), both on the exact
+7. **Merge** on a green pull request and every machine (`gh workflow run check.yml --ref <branch>`), both on the exact
    commit that is merged: `gh pr merge <n> --merge --match-head-commit <sha>`. Never force a pushed branch.
 8. **Release** with `bun run release <version>`: the notes say what a person sees, with no figure that a measure does not
    carry, and nothing is public until a person publishes the draft.

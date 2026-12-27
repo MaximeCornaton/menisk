@@ -143,6 +143,7 @@ export const fr: Text = {
   install: {
     title: "Installez-le.",
     lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
+    onWindows: "Sur Windows, collez-la dans le terminal de WSL2.",
     facts: [
       [
         "Il ajoute une ligne",

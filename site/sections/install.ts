@@ -8,6 +8,7 @@ import { typedWindow } from "../kit/typed.ts";
 import { linkTo } from "../language.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import type { Words } from "../text/words.ts";
+import { VISITOR } from "../visitor.ts";
 
 /** What each fact comes to, on a cube: one line more, nothing, nothing, one line less. */
 const COUNTED = [
@@ -18,7 +19,7 @@ const COUNTED = [
 ] as const;
 
 export function showInstall(words: Words, rendering: Rendering): void {
-  const { title, lead, facts, remove } = words.install;
+  const { title, lead, onWindows, facts, remove } = words.install;
   const said = [
     ...facts.map(([fact = "", more = ""]) => [make("b", fact), more]),
     [make("b", remove), make("code", "menisk uninstall")],
@@ -31,7 +32,7 @@ export function showInstall(words: Words, rendering: Rendering): void {
   // For the reader who wants more than the page says.
   const guide = make("a.guide", words.install.guide);
   guide.setAttribute("href", linkTo("usage"));
-  const opening = heading(title, lead);
+  const opening = heading(title, VISITOR.machine === "windows" ? `${lead} ${onWindows}` : lead);
   const section = find("install");
   section.replaceChildren(
     make("div.page.install", opening, window, make("ul.counted", ...list), guide),

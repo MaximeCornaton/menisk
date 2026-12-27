@@ -9,5 +9,4 @@ git config --global --add safe.directory '*'
 git clone --quiet "$from" "$HOME/menisk"
 cd "$HOME/menisk"
 bun install --frozen-lockfile
-bun src/cli/main.ts status
 bun run check
