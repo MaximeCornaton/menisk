@@ -7,20 +7,19 @@ import { facts } from "../site/kit/build/passes/facts.ts";
 import { type PassWords, passed } from "../site/kit/build/passes/run.ts";
 import { steps } from "../site/kit/build/passes/steps.ts";
 import { readingPage } from "../site/kit/build/reading-page.ts";
+import { NUMBERS, TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { type Source, textPages, type Ways } from "../site/kit/build/text-pages.ts";
 import { translations } from "../site/kit/build/translation.ts";
 
 // The text engine of a site (site/kit/build): pages made from the Markdown of its repository, and what it refuses.
 
-const WORDS: PassWords = {
-  tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },
-};
+const WORDS: PassWords = { tones: TONE_NAMES.en };
 const SITE = "https://example.org/thing/";
 
 const { textsIn, stampOf } = translations<"en" | "fr">({
   first: "en",
   codes: ["en", "fr"],
-  numbers: { en: { group: ",", decimal: "." }, fr: { group: " \u00a0\u202f", decimal: ",." } },
+  numbers: NUMBERS,
 });
 /** A repository in memory. */
 const reading = (files: Record<string, string>) => async (path: string) => {

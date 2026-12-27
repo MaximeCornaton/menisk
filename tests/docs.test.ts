@@ -9,6 +9,7 @@ import {
   htmlOf,
   shownOnGitHub,
 } from "../site/kit/build/markdown.ts";
+import { TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
@@ -30,6 +31,7 @@ import { atTerminal, piped } from "./terminal.ts";
 const ROOT = join(import.meta.dir, "..");
 /** Each mechanism in full: English only, and no page of the site. */
 const INTERNALS = "docs/internals.md";
+const README = "README.md";
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 /** An apostrophe written straight: after a letter, whatever follows, inside a word or at the end of a possessive. */
 const STRAIGHT = /\p{L}'/u;
@@ -42,6 +44,11 @@ const strings = (value: unknown): string[] =>
     : value && typeof value === "object"
       ? Object.values(value).flatMap(strings)
       : [];
+/** The words of the site in a language, those that the text engine writes included. */
+const wordsOf = (language: Language) => [
+  ...strings(wordsIn(language)),
+  ...strings(TONE_NAMES[language]),
+];
 /** The words between backticks. */
 const quoted = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((one) => one[1] ?? "");
 /** A doc in a language. A translation holds the code, the links and the numbers of the first, or the build refuses it
@@ -56,7 +63,7 @@ const EVERY_DOC = DOCS.flatMap((page) =>
 const PAGES = [
   ...DOCS.map((page) => fileOf(page, DEFAULT_LANGUAGE)),
   INTERNALS,
-  "README.md",
+  README,
   "CONTRIBUTING.md",
   "SECURITY.md",
 ];
@@ -68,12 +75,18 @@ function linksOf(file: string): ReturnType<typeof ledBy>[] {
   });
   return links;
 }
-/** The commands of `menisk` that a page names: between backticks, and at the start of a line of a block of code. */
-const commandsOf = (markdown: string) =>
-  [
-    ...markdown.matchAll(/`menisk ([a-z]+)/g),
-    ...codeBlocks(markdown).flatMap((block) => [...block.matchAll(/^(?:\$ )?menisk ([a-z]+)/gm)]),
-  ].map(([, name = ""]) => name);
+/** The commands of `menisk` in a text, where `before` stands before each. A name is read whole: `uninstall-all` does not
+    pass for `uninstall`. An option is none, and so is `Menisk`, which begins a sentence. */
+const commandsAfter = (before: string, text: string) =>
+  Array.from(
+    text.matchAll(new RegExp(`${before}menisk ([a-zA-Z_][\\w-]*)`, "gm")),
+    ([, name = ""]) => name,
+  );
+/** Those that a page names: between backticks, and at the start of a line of a block of code. */
+const commandsOf = (markdown: string) => [
+  ...commandsAfter("`", markdown),
+  ...codeBlocks(markdown).flatMap((block) => commandsAfter("^(?:\\$ )?", block)),
+];
 /** The folders that git ignores: a doc may name one, which stands there only once it is built. */
 const IGNORED = read(".gitignore")
   .split("\n")
@@ -252,9 +265,13 @@ describe("docs", () => {
     expect(read(file)).not.toMatch(LONG_DASH);
   });
 
+  test.each(LANGUAGE_CODES)("the words of the site in %s have no long dash", (language) => {
+    expect(wordsOf(language).filter((text) => LONG_DASH.test(text))).toEqual([]);
+  });
+
   test("the words of the site and the French docs have curly apostrophes, but in code", () => {
     const texts = [
-      ...LANGUAGE_CODES.map((language) => [language, strings(wordsIn(language))] as const),
+      ...LANGUAGE_CODES.map((language) => [language, wordsOf(language)] as const),
       ...DOCS.map((page) => [page, docIn(page, "fr").split("\n\n")] as const),
     ];
     for (const [name, all] of texts)
@@ -284,13 +301,9 @@ describe("docs", () => {
   });
 
   // A tag written bare in a sentence is not shown. The head of the README is HTML that GitHub draws.
-  test.each([
-    [INTERNALS, read(INTERNALS)],
-    ["CONTRIBUTING.md", read("CONTRIBUTING.md")],
-    ["SECURITY.md", read("SECURITY.md")],
-    ["README.md", fromFirstPart(read("README.md"))],
-  ])("%s holds no HTML but a part that folds", (_, text) => {
-    expect(() => htmlOf(text)).not.toThrow();
+  test.each(PAGES)("%s holds no HTML but a part that folds", (file) => {
+    const text = read(file);
+    expect(() => htmlOf(file === README ? fromFirstPart(text) : text)).not.toThrow();
   });
 
   test.each(PAGES)("%s names no command that menisk has not", (file) => {
@@ -402,7 +415,7 @@ describe("docs", () => {
     // The home page says the rule too: its sentences that are built with a number are read as they come out.
     const pacing: typeof places = [
       ...places,
-      ["README.md", read("README.md"), "en"],
+      [README, read(README), "en"],
       ...LANGUAGE_CODES.map((language): [string, string, Language] => [
         `home ${language}`,
         strings(wordsIn(language)).join("\n"),

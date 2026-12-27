@@ -173,7 +173,6 @@ export const fr: Text = {
     pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
     edit: "Le texte brut de cette page sur GitHub",
     note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
-    tones: { note: "Note", tip: "Astuce", important: "Important", warning: "Attention" },
   },
   legalNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
   lost: {
