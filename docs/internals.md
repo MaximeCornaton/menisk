@@ -1291,14 +1291,15 @@ build and the server of the site load it (`bunfig.toml`), as they load the frame
 `tests/demo.test.ts` refuses a file that is not, byte for byte, what would be made now. It is Menisk's scenario
 (`site/build/demo.ts`): four made-up agents of the simulation of "How it works" (`site/simulation.ts`), read one second
 at a time by an adapter (`site/build/demo-screen.ts`) into what `status --live` reads from the queue. Every picture is
-the program's own: `threadsDoc` through the renderer of a terminal. Only the commands, their memory and their durations
-are made up, and they run faster than the reader reads, which the window says. A change of that screen, of the rules of the queue or of the site's colours makes the file stale.
+the program's own: `threadsDoc` through the renderer of a terminal, then `liveLines`, which adds the way out as the live
+screen does. Only the commands, their memory and their durations are made up, and time is sped up, which the window
+says. A change of that screen, of the rules of the queue or of the site's colours makes the file stale.
 
 The film itself is made by the kit, which knows nothing of Menisk: `filmOf` (`site/kit/build/film.ts`) takes frames of
-terminal text with their colours (`site/kit/build/ansi.ts` reads them, and refuses an order it does not draw, or any other control character) and how
-long each lasts, and gives one SVG that loops by CSS alone, so that it plays inside an `<img>`: no script, nothing
-loaded. Each word is placed by its cell and stretched to it, so the columns hold whatever the font. A reader who asks
-for less movement sees the last frame, still.
+terminal text with their colours and how long each lasts, and gives one SVG that loops by CSS alone, so that it plays
+inside an `<img>`: no script, nothing loaded. `site/kit/build/ansi.ts` reads the colours, and refuses an order that it
+does not draw or any other control character. Each word is placed by its cell and stretched to it, so the columns hold
+whatever the font. A reader who asks for less movement sees the last frame, still.
 
 ### The kit and the frame
 
