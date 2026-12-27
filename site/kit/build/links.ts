@@ -2,7 +2,7 @@
 import { posix } from "node:path";
 
 /** A whole address, or a file of the repository and a heading in it (none when empty). */
-export type Led = { address: string } | { path: string; id: string };
+type Led = { address: string } | { path: string; id: string };
 
 const SCHEME = /^([a-z][a-z\d+.-]*):/i;
 /** What a text may lead to outside the repository: never what a browser would run. */

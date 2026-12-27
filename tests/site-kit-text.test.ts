@@ -35,6 +35,46 @@ describe("Markdown", () => {
     expect(plain("A **word** of `code`,\non two lines.")).toBe("A word of code, on two lines.");
   });
 
+  // What loads, what runs, what a browser ends another way than it is written, and what closes a box around the page.
+  test.each([
+    '<script src="https://example.net/a.js"></script>',
+    '<IFRAME src="https://example.net/"></IFRAME>',
+    "<p onclick=run() ",
+    "<!-- no end",
+    "<![CDATA[ no end",
+    "</section>",
+    "<blockquote><p>a</blockquote>\n</div>",
+    "<details open>\n<summary>a</summary>\n\n</details>",
+    '<details ontoggle="run()">\n<summary>a</summary>\n\n</details>',
+    "<details>\n<summary><svg onload=run()></summary>\n\n</details>",
+    "</details>",
+    "> <style\n",
+  ])("is refused with a block of HTML that is no part that folds: %j", (written) => {
+    expect(() => htmlOf(`Text.\n\n${written}\n`)).toThrow("no part that folds");
+  });
+
+  test.each([
+    "A <b>word</b>.",
+    "A <img src=a onerror=run()>.",
+    "A </section>.",
+    "A <!-- note -->.",
+    "| a |\n| - |\n| <i> |",
+    "## A <a href=' javascript:run()'>title</a>",
+    "<https://example.net/>",
+  ])("is refused with HTML in a line: %j", (written) => {
+    expect(() => htmlOf(`Text.\n\n${written}\n`)).toThrow("in a line of its text");
+  });
+
+  test("is refused with a part that folds and has no end", () => {
+    expect(() => htmlOf("<details>\n<summary>a</summary>\n\nText.\n")).toThrow("has no end");
+  });
+
+  test("shows a tag in code, or escaped, as words", () => {
+    expect(htmlOf("`<b>` \\<b> &lt;b>\n")).toBe(
+      "<p><code>&lt;b&gt;</code> &lt;b&gt; &lt;b&gt;</p>\n",
+    );
+  });
+
   test("is cut into the elements of its top level, joined as they were", () => {
     const html = "<p>a<br />b</p>\n<!-- c -->\n<ul>\n<li>d</li>\n</ul>\n";
     expect(blocks(html)).toEqual(["<p>a<br />b</p>\n<!-- c -->\n", "<ul>\n<li>d</li>\n</ul>\n"]);
@@ -61,7 +101,7 @@ describe("a pass", () => {
   test.each([
     "> [!NOTE] on its line\n",
     "> [!ELSE]\n> Said.\n",
-    "<details>\n\n> [!NOTE]\n> Said.\n\n</details>\n",
+    "<details>\n<summary>a</summary>\n\n> [!NOTE]\n> Said.\n\n</details>\n",
   ])("refuses an alert it has not drawn: %j", (markdown) => {
     expect(() => drawn(markdown)).toThrow("no alert there");
   });
@@ -71,7 +111,7 @@ describe("a pass", () => {
     const short =
       '<dl class="facts">\n<div><dt>Name</dt><dd>Said.</dd></div>\n<div><dt>Why?</dt><dd>Because.</dd></div>\n</dl>\n';
     expect(drawn(list)).toBe(short);
-    expect(drawn(`<details>\n\n${list}\n</details>\n`)).toContain(short);
+    expect(drawn(`<details>\n<summary>a</summary>\n\n${list}\n</details>\n`)).toContain(short);
     expect(drawn("- plain\n")).toStartWith("<ul>");
     expect(drawn("1. **First** step\n")).toStartWith("<ol>");
   });
@@ -108,6 +148,11 @@ describe("a translation", () => {
       "a.fr.md": `${FRENCH}\n${stampOf("a.md", FIRST)}\n`,
     });
     await expect(textsIn("fr", ["a.md"], behind)).rejects.toThrow("a.fr.md is behind a.md");
+  });
+
+  test("is refused with an anchor that holds on the site alone", async () => {
+    const french = FRENCH.replace("#une-partie", "#a-part");
+    await expect(read(french)).rejects.toThrow("a.fr.md leads to #a-part, which a.fr.md has not");
   });
 
   test.each([
@@ -232,24 +277,14 @@ describe("the pages of text", () => {
       { "docs/news.md": "# News\n\nWhat is new, [lost](guide.md#gone).\n" },
       "leads to #gone",
     ],
+    ["a picture", { "docs/news.md": "# News\n\nWhat is new. ![a](a.png)\n" }, "holds a picture"],
+    ["HTML", { "docs/news.md": "# News\n\nWhat is <b>new</b>.\n" }, "docs/news.md: holds HTML"],
+    ["a link in a heading", { "docs/news.md": "# News\n\nNew.\n\n## [a](b.md)\n" }, "holds a link"],
     ["no text", { "docs/news.md": "# News\n" }, "does not begin with a title and a text"],
     ["a part not there", { "docs/guide.md": "# The guide\n\nWhat.\n" }, "has no part end"],
     ["a shape left", { "docs/news.md": "# News\n\n[!NOTE] no\n" }, "docs/news.md, opening: "],
   ])("are refused with %s", async (_, changed, said) => {
     await expect(pagesOf({ ...FILES, ...changed })).rejects.toThrow(said);
-  });
-
-  // One of each: what loads, what runs, what a browser spells another way, and what closes a box of the shell.
-  test.each([
-    ["![a](a.png)", "<img>"],
-    ['<IFRAME src="https://example.net/"></IFRAME>', "<iframe>"],
-    ['<script src="https://example.net/a.js"></script>', "<script>"],
-    ['<details ontoggle="run()">\n\nHeld.\n\n</details>', "<details ontoggle>"],
-    ['<p style="color: red">Red.</p>', "<p style>"],
-    ["Text.\n\n</section>", "an end with no beginning"],
-  ])("hold nothing but words: %s", async (written, said) => {
-    const files = { ...FILES, "docs/news.md": `# News\n\nWhat is new.\n\n${written}\n` };
-    await expect(pagesOf(files)).rejects.toThrow(`docs/news.md holds ${said}`);
   });
 
   test("hold all that Markdown writes, and `details`", async () => {
@@ -262,7 +297,7 @@ describe("the pages of text", () => {
       "| a | b |\n| :- | -: |\n| 1 | 2 |",
       "```ts\nx\n```",
       "---",
-      "<details open>\n<summary>More</summary>\n\n### Below\n\n</details>",
+      "<details>\n<summary>More</summary>\n\n### Below\n\n</details>",
       "",
     ].join("\n\n");
     expect((await pagesOf({ ...FILES, "docs/news.md": all })).get("news")?.title).toBe("News");

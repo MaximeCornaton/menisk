@@ -10,9 +10,35 @@ const nameOf = (title: string) =>
     .replace(/[^\p{L}\p{N}_ -]/gu, "")
     .replaceAll(" ", "-");
 
+/** The two blocks of HTML a text may hold, as they are written: what opens a part that folds, and what closes it. */
+const FOLD = /^<details>\n<summary>[^<]+<\/summary>\n$/;
+const END_OF_FOLD = "</details>\n";
+
+/**
+ * Refuses the HTML of a text, but for a part that folds. Markdown lets any through, and a page of text must load
+ * nothing, run nothing and close none of the boxes it is written in. It is refused as the parser tells it, before it is
+ * among what the parser writes: after that, a tag with no end or an end with no tag passes for something else.
+ */
+function refuseHtml(markdown: string): void {
+  let folds = 0;
+  Bun.markdown.render(markdown, {
+    html(block) {
+      if (FOLD.test(block)) folds++;
+      else if (block === END_OF_FOLD && folds > 0) folds--;
+      else throw new Error(`holds HTML that is no part that folds, ${JSON.stringify(block)}`);
+      return "";
+    },
+  });
+  if (folds > 0) throw new Error("holds a part that folds and has no end");
+  // The parser tells the blocks alone: what stands in a line is seen by what it writes without it.
+  if (Bun.markdown.html(markdown) !== Bun.markdown.html(markdown, { noHtmlSpans: true }))
+    throw new Error("holds HTML in a line of its text, or an address between < and >");
+}
+
 /** Rendered at once, before anything reads it: a line of code never passes for a heading. Headings named alike are
     numbered, as GitHub does. */
 export function htmlOf(markdown: string): string {
+  refuseHtml(markdown);
   const named = new Map<string, number>();
   return Bun.markdown
     .html(markdown, { headings: { ids: true } })
@@ -28,6 +54,12 @@ export function htmlOf(markdown: string): string {
 export const headingsOf = (html: string): string[] =>
   [...html.matchAll(HEADING)].map(([heading]) => heading.match(/ id="([^"]*)"/)?.[1] ?? "");
 
+/** The same page, its headings named `names` in their order. */
+export function renamed(html: string, names: readonly string[]): string {
+  const left = [...names];
+  return html.replace(/(<h\d) id="[^"]*"/g, (_, tag) => `${tag} id="${left.shift()}"`);
+}
+
 /** The names a page can be led to, in its order. */
 export const idsIn = (html: string): string[] =>
   [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id);
@@ -35,7 +67,7 @@ export const idsIn = (html: string): string[] =>
 const PART = /^(?=<h2 id=")/m;
 const PART_HEADING = /^<h2 id="([^"]+)">(.*)<\/h2>\n/;
 
-export interface Section {
+interface Section {
   id: string;
   title: string;
   /** What stands below its heading. */
@@ -47,6 +79,8 @@ export function sectionsOf(html: string): { opening: string; sections: Section[]
   const sections = parts.map((part) => {
     const [heading, id, title] = part.match(PART_HEADING) ?? [];
     if (!heading || !id || !title) throw new Error("a heading that is not read");
+    // A title is shown in the contents of the page too, where it is itself what leads.
+    if (title.includes("<a ")) throw new Error(`the heading ${id} holds a link`);
     return { id, title, html: part.slice(heading.length) };
   });
   return { opening, sections };

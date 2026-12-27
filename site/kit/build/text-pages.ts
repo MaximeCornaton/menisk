@@ -2,11 +2,11 @@
 // both show. A pipeline: the files are gathered in a language, each is cut at its `## ` headings, each part is drawn by
 // the passes, and the links are led. The manifest of the site says which parts a page is made of.
 import { leaving } from "../dom.ts";
-import { strayIn } from "./allowed.ts";
 import { isWhole, ledBy } from "./links.ts";
 import { idsIn, plain, sectionsOf } from "./markdown.ts";
 import { type Pass, type PassWords, passed } from "./passes/run.ts";
 import type { Read, Text, TextsIn } from "./translation.ts";
+import { at } from "./where.ts";
 
 /** One part of a page: a file, and the id of a `## ` heading in it. */
 type Part = readonly [file: string, id: string];
@@ -50,6 +50,7 @@ export interface TextSite<Kind extends string, Code extends string> {
 
 /** What a page of results has the room to show. */
 const FIRST_SENTENCE = /^.*?\.(?= |$)/;
+const PICTURE = /<img /;
 
 export function textPages<Kind extends string, Code extends string>({
   manifest,
@@ -69,17 +70,10 @@ export function textPages<Kind extends string, Code extends string>({
 
   /** A file, cut at its `## ` headings, each piece drawn. */
   function cut(path: string, { markdown, html }: Text, words: PassWords) {
-    const stray = strayIn(html);
-    if (stray) throw new Error(`${path} holds ${stray}: a page of text has none`);
-    function drawn(piece: string, where: string): string {
-      try {
-        return passed(piece, passes, words);
-      } catch (cause) {
-        const why = cause instanceof Error ? cause.message : String(cause);
-        throw new Error(`${path}, ${where}: ${why}`, { cause });
-      }
-    }
-    const { opening, sections } = sectionsOf(html);
+    if (PICTURE.test(html)) throw new Error(`${path} holds a picture: a page of text has none`);
+    const drawn = (piece: string, where: string) =>
+      at(`${path}, ${where}`, () => passed(piece, passes, words));
+    const { opening, sections } = at(path, () => sectionsOf(html));
     const [title, description] = markdown.split("\n\n");
     return {
       title: plain(title?.replace(/^# /, "")),

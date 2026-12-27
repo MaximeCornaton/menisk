@@ -4,7 +4,8 @@
 // in each. What the words mean is for whoever writes it: no program checks that.
 import { posix } from "node:path";
 import { ledBy } from "./links.ts";
-import { headingsOf, htmlOf } from "./markdown.ts";
+import { headingsOf, htmlOf, renamed } from "./markdown.ts";
+import { at } from "./where.ts";
 
 export type Read = (path: string) => Promise<string>;
 export interface Text {
@@ -90,7 +91,7 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
     const firsts = await Promise.all(
       paths.map(async (path) => {
         const markdown = await read(path);
-        return { path, markdown, html: htmlOf(markdown) };
+        return { path, markdown, html: at(path, () => htmlOf(markdown)) };
       }),
     );
     if (language === first) return new Map(firsts.map((one) => [one.path, one]));
@@ -104,16 +105,18 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
           throw new Error(
             `${file} is behind ${one.path}: once it says the same, it ends with ${stamp}`,
           );
-        return { one, file, markdown, html: htmlOf(markdown.slice(0, -stamp.length - 1)) };
+        const text = markdown.slice(0, -stamp.length - 1);
+        return { one, file, markdown, html: at(file, () => htmlOf(text)) };
       }),
     );
     /** What each heading of a translation is named, and its name in the first file. */
     const names = new Map(
       translated.flatMap(({ one, file, html }) => {
-        const own = headingsOf(html);
-        return headingsOf(one.html).map((name, at) => [`${file}#${own[at]}`, name] as const);
+        const these = headingsOf(html);
+        return headingsOf(one.html).map((name, nth) => [`${file}#${these[nth]}`, name] as const);
       }),
     );
+    const own = new Set(translated.map(({ file }) => file));
     function linkOf(link: string, file: string): string {
       const led = ledBy(link, file);
       if ("address" in led) return led.address;
@@ -121,7 +124,11 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
       // Its own first file is where its reader changes language; any other would leave them there with no notice.
       if (variant.test(file) && paths.includes(path) && path !== firstOf(file))
         throw new Error(`${file} leads to ${path}, which is in another language`);
-      const id = names.get(`${path}#${led.id}`) ?? led.id;
+      const named = names.get(`${path}#${led.id}`);
+      // Its name in the first file would hold on the site and not on GitHub.
+      if (led.id && named === undefined && own.has(path))
+        throw new Error(`${file} leads to #${led.id}, which ${path} has not`);
+      const id = named ?? led.id;
       const way = path === file ? "" : posix.relative(posix.dirname(file), firstOf(path));
       return id ? `${way}#${id}` : way;
     }
@@ -132,11 +139,7 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
 
     return new Map(
       translated.map(({ one, file, markdown, html }) => {
-        const ids = headingsOf(one.html);
-        const text = led(html, file).replace(
-          /(<h\d) id="[^"]*"/g,
-          (_, tag) => `${tag} id="${ids.shift()}"`,
-        );
+        const text = renamed(led(html, file), headingsOf(one.html));
         const differs = apart(blocksOf(led(one.html, one.path), inFirst), blocksOf(text, inThis));
         if (differs) throw new Error(`${file} is not made as ${one.path}: ${differs}`);
         return [one.path, { markdown, html: text }] as const;
