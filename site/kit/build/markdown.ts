@@ -3,12 +3,12 @@
 /** One written on two lines, above `---`, keeps them. */
 const HEADING = /<h(\d) id="[^"]*">([\s\S]*?)<\/h\1>/g;
 
+/** What a name keeps of a title, one character at a time; a tag and an entity are read whole, and not kept. */
+const NAMED = /<[^>]*>|&#?\w+;|([\p{L}\p{N}_ -])/gu;
 /** What GitHub names a heading, so that `#anchor` holds there and on the site: it keeps its accents. */
 const nameOf = (title: string) =>
-  title
-    .replace(/<[^>]*>|&#?\w+;/g, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}_ -]/gu, "")
+  Array.from(title.toLowerCase().matchAll(NAMED), ([, kept = ""]) => kept)
+    .join("")
     .replaceAll(" ", "-");
 
 /** The two blocks of HTML a text may hold, as they are written: what opens a part that folds, and what closes it. */
