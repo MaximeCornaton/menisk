@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ledBy, linksLed } from "../site/kit/build/links.ts";
-import { fromFirstPart, headingsOf, htmlOf } from "../site/kit/build/markdown.ts";
+import { codeBlocks, headingsOf, shownOnGitHub } from "../site/kit/build/markdown.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
@@ -52,16 +52,22 @@ const PAGES = [
   INTERNALS,
   "README.md",
   "CONTRIBUTING.md",
+  "SECURITY.md",
 ];
-/** The links of a page, each with what it leads to. What a README holds before its first part is drawn by GitHub alone. */
+/** The links of a page, each with what it leads to. */
 function linksOf(file: string): ReturnType<typeof ledBy>[] {
-  const text = read(file);
   const links: ReturnType<typeof ledBy>[] = [];
-  linksLed(htmlOf(file === "README.md" ? fromFirstPart(text) : text), (_, link) => {
+  linksLed(shownOnGitHub(read(file)), (_, link) => {
     links.push(ledBy(link, file));
   });
   return links;
 }
+/** The commands of `menisk` that a page names: between backticks, and at the start of a line of a block of code. */
+const commandsOf = (markdown: string) =>
+  [
+    ...markdown.matchAll(/`menisk ([a-z]+)/g),
+    ...codeBlocks(markdown).flatMap((block) => [...block.matchAll(/^(?:\$ )?menisk ([a-z]+)/gm)]),
+  ].map(([, name = ""]) => name);
 /** The folders that git ignores: a doc may name one, which stands there only once it is built. */
 const IGNORED = read(".gitignore")
   .split("\n")
@@ -250,7 +256,7 @@ describe("docs", () => {
   });
 
   test("the link that install gives for permission rules leads to a section of the guide", () => {
-    const anchors = headingsOf(htmlOf(read("docs/usage.md")));
+    const anchors = headingsOf(shownOnGitHub(read("docs/usage.md")));
     const linked = AGENTS.map(({ permissionRules }) => permissionRules).flatMap((said) =>
       [...said.matchAll(/docs\/usage\.md#([a-z-]+)/g)].map(([, anchor = ""]) => anchor),
     );
@@ -258,21 +264,21 @@ describe("docs", () => {
     for (const anchor of linked) expect(anchors).toContain(anchor);
   });
 
-  // The engine follows the links between the pages of the site; these lead to a file that GitHub alone shows.
-  test("every link to a part of docs/internals.md leads to one", () => {
-    const parts = headingsOf(htmlOf(read(INTERNALS)));
-    const linked = PAGES.flatMap((file) =>
-      linksOf(file).flatMap((led) =>
-        "path" in led && led.path === INTERNALS && led.id ? [{ file, part: led.id }] : [],
-      ),
+  test("every link of a page leads to a file, and to a part it has", () => {
+    const inside = PAGES.flatMap((file) =>
+      linksOf(file).flatMap((led) => ("path" in led ? [{ file, ...led }] : [])),
     );
-    expect(linked).not.toEqual([]);
-    expect(linked.filter(({ part }) => !parts.includes(part))).toEqual([]);
+    expect(inside).not.toEqual([]);
+    const dead = inside.filter(
+      ({ path, id }) =>
+        !existsSync(join(ROOT, path)) ||
+        (id !== "" && !headingsOf(shownOnGitHub(read(path))).includes(id)),
+    );
+    expect(dead).toEqual([]);
   });
 
   test.each(PAGES)("%s names no command that menisk has not", (file) => {
-    const named = [...read(file).matchAll(/`menisk ([a-z]+)/g)].map(([, name = ""]) => name);
-    expect(named.filter((name) => !Object.hasOwn(COMMANDS, name))).toEqual([]);
+    expect(commandsOf(read(file)).filter((name) => !Object.hasOwn(COMMANDS, name))).toEqual([]);
   });
 
   test("every path of the repository the docs name exists", () => {
