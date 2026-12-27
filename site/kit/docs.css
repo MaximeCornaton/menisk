@@ -270,7 +270,7 @@ ol.steps > li {
   width: 2px;
   background: var(--line);
 }
-.steps p {
+.steps > li > div {
   margin-top: var(--space-1);
   font: var(--text-small);
   color: var(--soft);

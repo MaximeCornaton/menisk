@@ -326,7 +326,7 @@ Une voie dit ce que ses commandes en cours ont réservé à côté de ce qu’el
 <details>
 <summary>Lire vos jetons : les chiffres et le conseil du cache d’une heure</summary>
 
-`Paid again` compte le contexte que le cache tenait déjà : `after an expired cache` quand la pause a duré plus que sa vie, `after a changed context` sinon. Les chiffres sont des prix d’API, pas votre facture : sur un abonnement, ils mesurent la consommation. Un montant marqué `~` prend le prix d’un autre modèle de sa famille, et un modèle sans prix connu est laissé hors des montants. Une ligne nomme les deux.
+`Paid again` compte le contexte que le cache tenait déjà : `after an expired cache` quand la pause a duré plus que sa vie, `after a changed context` sinon. Les chiffres sont des prix d’API, pas votre facture : sur un abonnement, ils mesurent la consommation. Un montant marqué `~` prend le prix d’un autre modèle de sa famille, et un modèle sans prix connu est laissé hors des montants : un montant fait de ses seuls appels affiche `-`. Une ligne nomme les deux.
 
 Sur sept jours ou plus, `menisk tokens` dit aussi quels types d’agents, et si vos conversations principales, auraient coûté moins avec un cache qui vit une heure au lieu de 5 minutes. La fin de sa sortie se lit alors :
 
@@ -412,7 +412,7 @@ Vos règles sont essayées dans l’ordre, avant les règles générales. Dans `
 }
 ```
 
-Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `estimate 6.0 GB` et `limit 45 min`.
+Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` et `limit 45 min`.
 
 | Champ           | Signification |
 | --------------- | ------------- |
@@ -460,7 +460,7 @@ Updating menisk from <yours> to <latest>.
 ```
 
 - **Il demande d’abord.** Quand votre version est la dernière, il le dit et ne télécharge rien.
-- **L’installeur fait le travail.** Sinon il récupère `install.sh` de cette version en https et le lance avec `/bin/sh`, comme la ligne d’installation, donc une mise à jour a les garanties de la première installation. Un fichier qui ne commence pas par `#!/bin/sh` et ne finit pas par la dernière ligne de l’installeur n’est pas lancé. Les travaux en cours gardent leur programme.
+- **L’installeur fait le travail.** Sinon il récupère `install.sh` de cette version en https et le lance avec `/bin/sh`, comme la ligne d’installation, donc une mise à jour a les garanties de la première installation. Un fichier qui ne commence pas par `#!/bin/sh`, ou ne finit pas par la dernière ligne de l’installeur n’est pas lancé. Les travaux en cours gardent leur programme.
 - **Quand il échoue.** Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché. Si la version est inaccessible ou illisible, rien n’est lancé. Dans les deux cas le code de sortie est 2, comme pour un programme que l’installeur n’a pas placé.
 - **Ce qu’il refuse.** Il ne met à jour que le programme placé par l’installeur, `~/.local/bin/menisk` (un lien vers lui compte). Toute autre copie, par exemple celle qu’un gestionnaire de paquets a mise ailleurs, est refusée en une ligne, et se met à jour comme elle a été installée.
 - **Derrière un proxy.** Un proxy qui intercepte le TLS peut ne pas être reconnu par `menisk update`, qui porte sa propre liste d’autorités, pas celle de votre système. La ligne d’installation, qui utilise `curl` et votre système, sert de secours. La relancer marche aussi quand `menisk` ne fonctionne plus.
@@ -503,7 +503,7 @@ Menisk nettoie derrière une commande qui a perdu son `menisk run`, et continue 
 
 ### Un `menisk run` tué
 
-Sans terminal, comme quand un agent le lance, la commande et ce qu’elle a démarré sont arrêtés en quelques secondes et la place est libérée, même après un `kill -9`. Un navigateur lancé par un lanceur de tests est arrêté aussi. Un démon qui a quitté la session de son travail, une fois son parent terminé, est laissé tranquille et ne tient aucune place.
+Sans terminal, comme quand un agent le lance (Codex peut en donner un à une commande), la commande et ce qu’elle a démarré sont arrêtés en quelques secondes et la place est libérée, même après un `kill -9`. Un navigateur lancé par un lanceur de tests est arrêté aussi. Un démon qui a quitté la session de son travail, une fois son parent terminé, est laissé tranquille et ne tient aucune place.
 
 Avec un terminal, la commande reçoit à sa limite de temps la demande de finir par un `menisk run` ou un `menisk status`, et est forcée par un suivant, 10 secondes plus tard au plus tôt. Une commande qui se termine en laissant un enfant le laisse là.
 
@@ -573,4 +573,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 544527eebdeb -->
+<!-- From docs/usage.md, c84e260f4476 -->

@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { ledBy } from "../site/kit/build/links.ts";
+import { headingsOf, htmlOf } from "../site/kit/build/markdown.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
+import { COMMANDS } from "../src/cli/commands.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { COMMAND_MAX } from "../src/cli/terminal/pipe.ts";
 import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../src/domain/estimate.ts";
@@ -19,6 +22,8 @@ import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
+/** Each mechanism in full: English only, and no page of the site. */
+const INTERNALS = "docs/internals.md";
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 /** An apostrophe written straight: after a letter, whatever follows, inside a word or at the end of a possessive. */
 const STRAIGHT = /\p{L}'/u;
@@ -194,7 +199,7 @@ describe("docs", () => {
         `until ${PASSES_TO_TRUST} of them count`,
         newer,
       ],
-      "docs/internals.md": [
+      [INTERNALS]: [
         `the last ${REMEMBERED_RUNS}, and the last ${PASSES_TO_TRUST}`,
         `Until ${PASSES_TO_TRUST} of them`,
         `Once ${PASSES_TO_TRUST} runs of its kind`,
@@ -211,12 +216,9 @@ describe("docs", () => {
     expect(read("docs/usage.md")).toContain(`wider than ${COMMAND_MAX} cells`);
   });
 
-  test.each([...EVERY_DOC.map(([file]) => file), "docs/internals.md"])(
-    "%s has no long dash",
-    (file) => {
-      expect(read(file)).not.toMatch(LONG_DASH);
-    },
-  );
+  test.each([...EVERY_DOC.map(([file]) => file), INTERNALS])("%s has no long dash", (file) => {
+    expect(read(file)).not.toMatch(LONG_DASH);
+  });
 
   test("the words of the site and the French docs have curly apostrophes, but in code", () => {
     const texts = [
@@ -228,10 +230,7 @@ describe("docs", () => {
   });
 
   test("the link that install gives for permission rules leads to a section of the guide", () => {
-    const slug = (title: string) => title.toLowerCase().replaceAll(" ", "-");
-    const anchors = [...read("docs/usage.md").matchAll(/^#+ (.+)$/gm)].map(([, title = ""]) =>
-      slug(title),
-    );
+    const anchors = headingsOf(htmlOf(read("docs/usage.md")));
     const linked = AGENTS.map(({ permissionRules }) => permissionRules).flatMap((said) =>
       [...said.matchAll(/docs\/usage\.md#([a-z-]+)/g)].map(([, anchor = ""]) => anchor),
     );
@@ -239,8 +238,30 @@ describe("docs", () => {
     for (const anchor of linked) expect(anchors).toContain(anchor);
   });
 
+  // The engine follows the links between the pages of the site; these lead to a file that GitHub alone shows.
+  test("every link to a part of docs/internals.md leads to one", () => {
+    const parts = headingsOf(htmlOf(read(INTERNALS)));
+    const files = [...EVERY_DOC.map(([file]) => file), INTERNALS, "README.md", "CONTRIBUTING.md"];
+    const linked = files.flatMap((file) =>
+      [...read(file).matchAll(/\]\(([^)\s]+)\)/g)].flatMap(([, link = ""]) => {
+        const led = ledBy(link, file);
+        return "path" in led && led.path === INTERNALS && led.id ? [`${file}: ${led.id}`] : [];
+      }),
+    );
+    expect(linked).not.toEqual([]);
+    expect(linked.filter((one) => !parts.some((part) => one.endsWith(`: ${part}`)))).toEqual([]);
+  });
+
+  test.each([...EVERY_DOC.map(([file]) => file), INTERNALS])(
+    "%s names no command that menisk has not",
+    (file) => {
+      const named = [...read(file).matchAll(/`menisk ([a-z]+)/g)].map(([, name = ""]) => name);
+      expect(named.filter((name) => !Object.hasOwn(COMMANDS, name))).toEqual([]);
+    },
+  );
+
   test("every path of the repository the docs name exists", () => {
-    for (const file of [...DOCS.map((page) => fileOf(page, "en")), "docs/internals.md"])
+    for (const file of [...DOCS.map((page) => fileOf(page, "en")), INTERNALS])
       for (const [, path = ""] of read(file).matchAll(
         /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
       ))
@@ -289,9 +310,7 @@ describe("docs", () => {
   test("the fields of a rule are in the docs, and the files of the agents in the guide", () => {
     const fieldsIn = (table: string) =>
       [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
-    const architecture = (read("docs/internals.md").split("### A rule of")[1] ?? "").split(
-      "\n#",
-    )[0];
+    const architecture = (read(INTERNALS).split("### A rule of")[1] ?? "").split("\n#")[0];
     const usage = (read("docs/usage.md").split("| Field ")[1] ?? "").split("\n\n")[0];
     const fields = Object.keys(FIELDS).toSorted();
     expect(fieldsIn(architecture ?? "")).toEqual(fields);
@@ -318,14 +337,14 @@ describe("docs", () => {
         read(file),
         language,
       ]),
-      ["docs/internals.md", read("docs/internals.md"), "en"],
+      [INTERNALS, read(INTERNALS), "en"],
     ];
     const NAMES_THE_GUARD = /runaway|ran away|emball/i;
 
     test("every page that names the guard says its share and its span as the code has them", () => {
       const naming = places.filter(([, text]) => NAMES_THE_GUARD.test(text));
       expect(naming.map(([name]) => name).toSorted()).toEqual([
-        "docs/internals.md",
+        INTERNALS,
         "docs/usage.fr.md",
         "docs/usage.md",
       ]);
@@ -374,11 +393,7 @@ describe("docs", () => {
 
     test("every page that says when a job asks again says it as the code has it", () => {
       const naming = pacing.filter(([, text]) => NAMES_THE_PACE.test(text));
-      expect(naming.map(([name]) => name).toSorted()).toEqual([
-        "docs/internals.md",
-        "home en",
-        "home fr",
-      ]);
+      expect(naming.map(([name]) => name).toSorted()).toEqual([INTERNALS, "home en", "home fr"]);
       for (const [name, text, language] of naming) {
         const { count, duration } = wordsIn(language);
         // The home page gives the longest pause alone, its count in words before the unit of both languages.
@@ -390,7 +405,7 @@ describe("docs", () => {
             figure.replaceAll("\u00a0", " "),
           );
       }
-      const written = read("docs/internals.md").replaceAll(/\s+/g, " ");
+      const written = read(INTERNALS).replaceAll(/\s+/g, " ");
       expect(written).toContain(`from place ${Math.ceil(POLL / POLL_PER_PLACE)} on`);
       expect(written).toContain(`at most ${MORE_LOOKS} times a minute more`);
     });

@@ -81,7 +81,7 @@ One line in the settings of each agent connects it, and a settings file keeps ev
 
 The install line downloads the program for your system, checks it, puts it in place and runs `menisk install`: see [The install line](internals.md#the-install-line).
 
-Each agent has one file in `src/adapters/agents`, with everything that is about it. No file outside that folder names an agent, so a new one is a file and a line in the list: see [What each agent was written from](internals.md#what-each-agent-was-written-from).
+Each agent has one file in `src/adapters/agents`, with everything that is about it. No file outside that folder names an agent, but for what reads the transcripts and the prices of Claude Code, so a new one is a file and a line in the list: see [What each agent was written from](internals.md#what-each-agent-was-written-from).
 
 The hook line holds no path of your machine and is the same for every agent:
 
@@ -136,7 +136,7 @@ bun run build --outfile menisk
 bun run site
 ```
 
-The first line installs the tools, the second runs what GitHub runs, the third runs one test file, the fourth builds the program as a release does, and the last shows the site live on your machine. A pull request is checked on Linux, a release on every system it ships for.
+The first line installs the tools, the second runs what GitHub runs, the third runs one test file, the fourth builds the program as a release does, and the last shows the home page of the site live on your machine. A pull request is checked on Linux, a release on every system it ships for.
 
 > [!TIP]
 > Run tests through `bun run check` or `scripts/test.ts`. A plain `bun test` from the root is refused, and from a subfolder it keeps a shorter time limit that ends the tests which start programs.
@@ -157,4 +157,4 @@ A switch leads from one doc to the other, and a link under the text leads to its
 - **Two languages.** The French file has the same blocks in the same order, and the build refuses it otherwise.
 - **A stamp.** The last line of a French file names the version of the English one it follows.
 
-To change a page, change its Markdown. A change in English is followed by one in French, and the build tells you when they differ.
+To change a page, change its Markdown, then look at it in `site/dist`, where `bun run site:build` writes every page. A change in English is followed by one in French, and the build tells you when they differ.

@@ -81,7 +81,7 @@ Une ligne dans les réglages de chaque agent le branche, et un fichier de régla
 
 La ligne d’installation télécharge le programme pour votre système, le vérifie, le met en place et lance `menisk install` : voir [La ligne d’installation](internals.md#the-install-line).
 
-Chaque agent a un fichier dans `src/adapters/agents`, avec tout ce qui le concerne. Aucun fichier hors de ce dossier ne nomme un agent, un nouvel agent est donc un fichier et une ligne dans la liste : voir [De quoi chaque agent a été écrit](internals.md#what-each-agent-was-written-from).
+Chaque agent a un fichier dans `src/adapters/agents`, avec tout ce qui le concerne. Aucun fichier hors de ce dossier ne nomme un agent, sauf ce qui lit les transcriptions et les prix de Claude Code, un nouvel agent est donc un fichier et une ligne dans la liste : voir [De quoi chaque agent a été écrit](internals.md#what-each-agent-was-written-from).
 
 La ligne du crochet ne contient aucun chemin de votre machine et elle est la même pour chaque agent :
 
@@ -136,7 +136,7 @@ bun run build --outfile menisk
 bun run site
 ```
 
-La première ligne installe les outils, la deuxième lance ce que GitHub lance, la troisième lance un fichier de tests, la quatrième construit le programme comme une version publiée, et la dernière montre le site en direct sur votre machine. Une pull request est vérifiée sur Linux, une version publiée sur tous les systèmes pour lesquels elle sort.
+La première ligne installe les outils, la deuxième lance ce que GitHub lance, la troisième lance un fichier de tests, la quatrième construit le programme comme une version publiée, et la dernière montre la page d’accueil du site en direct sur votre machine. Une pull request est vérifiée sur Linux, une version publiée sur tous les systèmes pour lesquels elle sort.
 
 > [!TIP]
 > Lancez les tests avec `bun run check` ou `scripts/test.ts`. Un simple `bun test` depuis la racine est refusé, et depuis un sous-dossier il garde une limite de temps plus courte qui coupe les tests qui lancent des programmes.
@@ -157,6 +157,6 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 - **Deux langues.** Le fichier français a les mêmes blocs dans le même ordre, et la construction le refuse sinon.
 - **Un tampon.** La dernière ligne d’un fichier français nomme la version du fichier anglais qu’il suit.
 
-Pour changer une page, changez son Markdown. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
+Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, 40e9d435658a -->
+<!-- From docs/architecture.md, 5e8ec51f8b3b -->

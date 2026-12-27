@@ -326,7 +326,7 @@ A lane says what its running jobs have reserved beside what they use now. A figu
 <details>
 <summary>Reading your tokens: the figures and the one hour cache advice</summary>
 
-`Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise. The figures are API prices, not your bill: on a subscription, they measure consumption. An amount marked `~` takes the price of another model of its family, and a model with no known price is left out of the amounts. A line names both.
+`Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise. The figures are API prices, not your bill: on a subscription, they measure consumption. An amount marked `~` takes the price of another model of its family, and a model with no known price is left out of the amounts: an amount of its calls alone reads `-`. A line names both.
 
 On seven days or more, `menisk tokens` also says which types of agent, and whether your main conversations, would have cost less with a cache that lives one hour instead of 5 minutes. The end of its output then reads:
 
@@ -412,7 +412,7 @@ Your rules are tried in order, before the general ones. In `~/.menisk/rules.json
 }
 ```
 
-Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `limit 45 min`.
+Then `menisk explain -- pnpm e2e` answers `class e2e`, `memory about 6.0 GB` and `limit 45 min`.
 
 | Field           | Meaning |
 | --------------- | ------- |
@@ -503,7 +503,7 @@ Menisk cleans up behind a command that lost its `menisk run`, and keeps running 
 
 ### A killed `menisk run`
 
-With no terminal, as when an agent runs it, the command and what it started are stopped within seconds and the place is freed, even after `kill -9`. A browser started by a test runner is stopped too. A daemon that left the session of its job, once its parent ended, is left alone and holds no place.
+With no terminal, as when an agent runs it (Codex can give a command one), the command and what it started are stopped within seconds and the place is freed, even after `kill -9`. A browser started by a test runner is stopped too. A daemon that left the session of its job, once its parent ended, is left alone and holds no place.
 
 At a terminal, the command is asked to end at its time limit by one `menisk run` or `menisk status`, and forced by a later one, 10 seconds on at the earliest. A command that ends and leaves a child behind leaves it there.
 

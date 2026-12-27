@@ -144,7 +144,7 @@ describe("a pass", () => {
 
   test("draws a numbered list of named items as steps, each under the block of its number", () => {
     const box = (hue: string, number: number, name: string) =>
-      `<li><i class="cube ${hue}">${number}</i><h3>${name}</h3><p>Said.</p></li>\n`;
+      `<li><i class="cube ${hue}">${number}</i><h3>${name}</h3><div>Said.</div></li>\n`;
     expect(drawn("1. **One.** Said.\n2. **Two?** Said.\n")).toBe(
       `<ol class="steps">\n${box("violet", 1, "One")}${box("orange", 2, "Two?")}</ol>\n`,
     );

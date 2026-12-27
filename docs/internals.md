@@ -875,8 +875,8 @@ coding agent whose folder exists. `src/adapters/agents/` holds one file per agen
 hook (`groupedShape` or `flatShape`, where `event`, shell tool, timeout in its unit, and whether a failing hook
 refuses decide the line), how its question is read (`ask`, which returns nothing for what it does not send),
 how a refusal is answered (`answer`), its process, and what the person must still do. `index.ts` lists them, and no
-file outside that folder names an agent (a test reads every source file for it, but the files that read Claude Code
-transcripts). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall once nothing else is in it, with no copy kept, and its leftovers and the `hooks/` folder, if empty, go too.
+file outside that folder names an agent (a test reads every source file for it, but the files that read the transcripts and the prices of Claude
+Code). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall once nothing else is in it, with no copy kept, and its leftovers and the `hooks/` folder, if empty, go too.
 
 A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
 `src/domain/hook-file.ts`, and take the shape as an argument.
@@ -907,11 +907,9 @@ that release, with every redirect kept on https; `adapters/installer.ts` hands t
 lets its output through, but only a script that starts with `#!/bin/sh` and ends with the installer's last line, and only
 from the program the installer placed (`isPlacedProgram`). Nothing else downloads, checks or places: the checksum and the rename stay in `install.sh`,
 tested once. Another system adds its installer (a script and the way to run it) in `adapters/installer.ts` only.
-The release is `https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file),
-with a `VERSION` file where GitHub has the redirect: it is what makes both commands testable offline.
 
 `menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure
-function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), versions are compared by semver in
+function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), versions are compared as [semver](https://semver.org) in
 `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`: a table of its own,
 created by the first write that needs it, as `history` is, so an older menisk is not affected
 (`tests/adapters/coexistence.test.ts`).
@@ -929,7 +927,7 @@ queue.
 only. `tests/architecture.test.ts` checks that no file but `adapters/release.ts` holds network code, and that
 `menisk hook` and `menisk run` cannot reach it.
 
-Two `status` at the same moment ask once. Versions are compared as [semver](https://semver.org). The switch of the notice is an environment variable and not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. For tests, `MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number.
+Two `status` at the same moment ask once. The switch of the notice is an environment variable and not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. For tests, `MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number, where GitHub has the redirect.
 
 ### Releases
 
@@ -1474,7 +1472,7 @@ of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.t
 holds the docs: the paths they name and what they must say (that a translation has the same blocks is for the engine, as above).
 `tests/site-kit-text.test.ts` holds the engine of the pages of text.
 `tests/samples.test.ts` lists every sample of `docs/usage.md` (each `$ ` line
-of a code block, each block without one, each command of a list): what a command prints is held to what the
+of a code block, each block without one, whatever way the block is written): what a command prints is held to what the
 program draws, a command to type has nothing below it and, if it is one of `menisk`, is one the program has, and
 the example of `rules.json` is read by the program. It lists the permission rules of the agents, which
 `tests/docs.test.ts` holds; code in running text, tables and labels is not held by it.

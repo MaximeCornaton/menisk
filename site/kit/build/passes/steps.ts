@@ -6,7 +6,7 @@ import { named } from "./named.ts";
 export const steps = named("ol", (items) => {
   const boxes = items.map(({ name, text }, index) => {
     const hue = HUES[index % HUES.length];
-    return `<li><i class="cube ${hue}">${index + 1}</i><h3>${name}</h3><p>${text}</p></li>\n`;
+    return `<li><i class="cube ${hue}">${index + 1}</i><h3>${name}</h3><div>${text}</div></li>\n`;
   });
   return `<ol class="steps">\n${boxes.join("")}</ol>\n`;
 });

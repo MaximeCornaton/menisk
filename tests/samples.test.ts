@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MORE } from "../site/build/shown.ts";
 import { parseRules } from "../src/adapters/rules-file.ts";
@@ -39,8 +40,6 @@ import { atTerminal, piped } from "./terminal.ts";
 /** The width of the terminal the samples are drawn for. */
 const SAMPLE_COLUMNS = 100;
 const PROMPT = "$ ";
-/** What a fence holds, in a quote too. */
-const FENCED = /^(?:> )?```\w+\n([\s\S]*?)^(?:> )?```$/gm;
 /** The home of a person who wrote no rule: nothing lies there. */
 const HOME = join(import.meta.dir, "no-such-home");
 const RULES_FILE = join(HOME, ".menisk", "rules.json");
@@ -84,13 +83,19 @@ const busy = machine({
 
 const names = new Map([[NAMED_SESSION, "api migration"]]);
 
-const explained = await explainReport(["pnpm", "type-check"], {
-  path: join(import.meta.dir, ".."),
-  pastOf: () => NO_PAST,
-  capacity,
-  digest: FAKE_DIGEST,
-  file: RULES_FILE,
-});
+const explain = async (command: string[], file: string) =>
+  drawn(
+    (
+      await explainReport(command, {
+        path: join(import.meta.dir, ".."),
+        pastOf: () => NO_PAST,
+        capacity,
+        digest: FAKE_DIGEST,
+        file,
+      })
+    ).doc,
+  );
+const explanation = await explain(["pnpm", "type-check"], RULES_FILE);
 const pages = statusPages(undefined, RULES_FILE);
 
 const runs = (count: number, lane: Lane, klass: string, ran: number, size: number): Finished[] =>
@@ -154,10 +159,19 @@ function samplesOf(block: readonly string[]): Sample[] {
   return samples.map(({ shown, lines }) => ({ shown, lines: trimmed(lines) }));
 }
 
+/** Every block of code, as the parser of the site reads them: fenced or indented, in a quote, a list or a fold. */
+function codeBlocks(markdown: string): string[] {
+  const found: string[] = [];
+  Bun.markdown.render(markdown, {
+    code(block) {
+      found.push(block);
+      return "";
+    },
+  });
+  return found;
+}
 const markdownSamples = (text: string): Sample[] =>
-  [...text.matchAll(FENCED)].flatMap(([, block = ""]) =>
-    samplesOf(block.replace(/^> ?/gm, "").split("\n")),
-  );
+  codeBlocks(text).flatMap((block) => samplesOf(block.split("\n")));
 
 /** What holds one sample to the truth. */
 type Check = (sample: Sample) => void;
@@ -198,7 +212,6 @@ const newer = drawn([noticeOf("<latest>")]).map((line) => line.replace(versionNu
 /** The lines a person must read, whatever else a sample leaves out. */
 const notices = [...drawn(pages.rules ? [pages.rules] : []), ...newer];
 const idleStatus = drawn(pages.printed(idle, new Map()));
-const explanation = drawn(explained.doc);
 
 const INSTALL_LINE =
   "curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh";
@@ -240,11 +253,50 @@ const GUIDE: Expected = [
   [newer.join("\n"), printed(newer)],
   ...UNINSTALL,
 ];
+/** What `menisk explain` answers to the example of `rules.json`: the command, then each line the guide quotes. */
+const EXAMPLE_ANSWER = /`menisk explain -- (pnpm e2e)` answers (.*)/;
+
 describe("samples", () => {
+  const guide = readFileSync(join(import.meta.dir, "../docs/usage.md"), "utf8");
+
+  test("a block of code is read in whatever way it is written", () => {
+    const written = [
+      "```\n$ a\n```",
+      "    $ b",
+      "> ```sh\n> $ c\n> ```",
+      "- said\n\n  ```sh\n  $ d\n  ```",
+    ];
+    expect(markdownSamples(written.join("\n\n")).map(({ shown }) => shown)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
+  });
+
+  test("docs/usage.md says what `menisk explain` answers to its example of rules.json", async () => {
+    const [, command = "", answer = ""] = guide.match(EXAMPLE_ANSWER) ?? [];
+    const quoted = [...answer.matchAll(/`([^`]+)`/g)].map(([, line = ""]) => line);
+    const example = codeBlocks(guide).find((block) => block.startsWith("{\n")) ?? "";
+    const folder = mkdtempSync(join(tmpdir(), "menisk-samples-"));
+    try {
+      const file = join(folder, "rules.json");
+      writeFileSync(file, example);
+      const lines = await explain(command.split(" "), file);
+      const shown = lines.map((line) => line.trim().replaceAll(/\s+/g, " "));
+      expect(quoted).not.toEqual([]);
+      for (const line of quoted)
+        expect(
+          shown.some((one) => one.startsWith(line)),
+          `explain has no line ${line}`,
+        ).toBe(true);
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  });
+
   test("docs/usage.md shows what the program prints", () => {
-    const samples = markdownSamples(
-      readFileSync(join(import.meta.dir, "../docs/usage.md"), "utf8"),
-    );
+    const samples = markdownSamples(guide);
     expect(samples.map(({ shown }) => shown)).toEqual(GUIDE.map(([shown]) => shown));
     for (const [at, sample] of samples.entries()) GUIDE[at]?.[1](sample);
   });

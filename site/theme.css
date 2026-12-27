@@ -51,8 +51,6 @@
   --step-badge: 28px;
   /* The line that installs, in the hero */
   --command-width: 49ch;
-  /* How far the body of a doc rises as one doc turns into the other */
-  --page-rise: 8px;
 
   /* The shadow of a window, from a light above the page */
   --shadow:
