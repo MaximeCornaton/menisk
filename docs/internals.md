@@ -1250,7 +1250,8 @@ On macOS, with the clock set back, a job left in the queue from before a restart
 The docs (`/docs/` and `/docs/architecture/`) and the legal page are made from Markdown of the repository: `docs/usage.md`, `docs/architecture.md`, `site/legal.md` and their `.fr.md` files. GitHub shows the same files. The build writes their words in the HTML of each page from one shell, `site/reading.html`. Its one script, `site/reading.ts`, draws only what stands around the text. A switch leads from one doc to the other, and a link under the text leads to its file on GitHub.
 
 A page of text is made from Markdown of the repository by one engine, `site/kit/build/`, which knows nothing of
-the site: a site gives it its languages and a manifest, which says for each page the file it is made of, the parts it
+the site: what it asks of a language is one table (`spoken.ts`), and a site goes through one facade
+(`text-folders.ts`), which it gives its languages, its addresses and a manifest, which says for each page the file it is made of, the parts it
 takes from others, and the passes that draw it (`site/build/texts.ts` for Menisk). Its title and opening are what
 stands before the first `## `, and each `## ` begins a part named as GitHub names it, so that an `#anchor` holds in both places.
 A link to what a page holds leads to that page, any other relative link to the file on GitHub.

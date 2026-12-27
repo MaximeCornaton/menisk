@@ -9,6 +9,7 @@ import {
   htmlOf,
   shownOnGitHub,
 } from "../site/kit/build/markdown.ts";
+import { TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
@@ -43,6 +44,11 @@ const strings = (value: unknown): string[] =>
     : value && typeof value === "object"
       ? Object.values(value).flatMap(strings)
       : [];
+/** The words of the site in a language, those that the text engine writes included. */
+const wordsOf = (language: Language) => [
+  ...strings(wordsIn(language)),
+  ...strings(TONE_NAMES[language]),
+];
 /** The words between backticks. */
 const quoted = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((one) => one[1] ?? "");
 /** A doc in a language. A translation holds the code, the links and the numbers of the first, or the build refuses it
@@ -70,10 +76,10 @@ function linksOf(file: string): ReturnType<typeof ledBy>[] {
   return links;
 }
 /** The commands of `menisk` in a text, where `before` stands before each. A name is read whole: `uninstall-all` does not
-    pass for `uninstall`. An option is none. */
+    pass for `uninstall`. An option is none, and so is `Menisk`, which begins a sentence. */
 const commandsAfter = (before: string, text: string) =>
   Array.from(
-    text.matchAll(new RegExp(`${before}menisk ([a-z_][\\w-]*)`, "gim")),
+    text.matchAll(new RegExp(`${before}menisk ([a-zA-Z_][\\w-]*)`, "gm")),
     ([, name = ""]) => name,
   );
 /** Those that a page names: between backticks, and at the start of a line of a block of code. */
@@ -259,9 +265,13 @@ describe("docs", () => {
     expect(read(file)).not.toMatch(LONG_DASH);
   });
 
+  test.each(LANGUAGE_CODES)("the words of the site in %s have no long dash", (language) => {
+    expect(wordsOf(language).filter((text) => LONG_DASH.test(text))).toEqual([]);
+  });
+
   test("the words of the site and the French docs have curly apostrophes, but in code", () => {
     const texts = [
-      ...LANGUAGE_CODES.map((language) => [language, strings(wordsIn(language))] as const),
+      ...LANGUAGE_CODES.map((language) => [language, wordsOf(language)] as const),
       ...DOCS.map((page) => [page, docIn(page, "fr").split("\n\n")] as const),
     ];
     for (const [name, all] of texts)
