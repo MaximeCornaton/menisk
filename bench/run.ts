@@ -2,7 +2,7 @@
 //   bun bench/run.ts --round 1 --seed 1 --root <root> --menisk <program> --out <file>
 // The odd rounds take the contenders in the order the seed fixes, the even ones in the reverse of it.
 import { execFileSync } from "node:child_process";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -14,7 +14,7 @@ import { FIRST_RUN, MENISK, NOTHING, SLOTS, slotsName } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
-import type { Outcome } from "./result.ts";
+import { type Cell, writeCell } from "./result.ts";
 
 /** What fixes the order of the contenders, the same in every round. */
 const ORDER_SEED = 1;
@@ -80,22 +80,42 @@ const contenders: Contender[] = [
   menisk(FIRST_RUN, program, { learned: false }),
 ];
 
-requirePassing(await alone(root, projects));
-const ordered = shuffled(contenders, seeded(ORDER_SEED));
-if (round % 2 === 0) ordered.reverse();
-const outcomes: Outcome[] = [];
-for (const contender of ordered) {
-  if (contender.teach) {
+/** Void until every contender has run: a job that dies or is ended leaves this on the disk. */
+const cell: Cell = {
+  os: process.platform,
+  case: values.case,
+  round,
+  void: "the round did not finish",
+  outcomes: [],
+};
+
+async function measure(): Promise<void> {
+  requirePassing(await alone(root, projects));
+  const ordered = shuffled(contenders, seeded(ORDER_SEED));
+  if (round % 2 === 0) ordered.reverse();
+  for (const contender of ordered) {
+    if (contender.teach) {
+      await reset();
+      await contender.teach(distinct);
+    }
     await reset();
-    await contender.teach(distinct);
+    // Said before it starts: a machine that dies names what it was running.
+    console.log(`running: ${contender.name}`);
+    const measured = await replay(agents, toLaunch, contender.start(), logs);
+    const which = { os: cell.os, case: cell.case, round };
+    const outcome = { contender: contender.name, ...which, ...measured };
+    console.log(JSON.stringify({ ...outcome, commands: undefined }));
+    cell.outcomes.push(outcome);
+    writeCell(out, cell);
   }
-  await reset();
-  // Said before it starts: a machine that dies names what it was running.
-  console.log(`running: ${contender.name}`);
-  const measured = await replay(agents, toLaunch, contender.start(), logs);
-  const which = { os: process.platform, case: values.case, round };
-  const outcome = { contender: contender.name, ...which, ...measured };
-  console.log(JSON.stringify({ ...outcome, commands: undefined }));
-  outcomes.push(outcome);
-  writeFileSync(out, JSON.stringify(outcomes));
 }
+
+writeCell(out, cell);
+try {
+  await measure();
+  cell.void = null;
+} catch (error) {
+  cell.void = error instanceof Error ? error.message : String(error);
+  console.log(cell.void);
+}
+writeCell(out, cell);

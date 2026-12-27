@@ -1,5 +1,6 @@
 name: check
-# This branch only, never to merge: the dispatch of `check` runs the benchmark of bench/.
+# This branch only, never to merge: the dispatch of `check` runs the benchmark of bench/. Every job ends green: read
+# the result file and the summary, not the colour.
 on:
   workflow_dispatch:
 permissions:
@@ -9,7 +10,29 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    outputs:
+      ok: ${{ steps.smoke.outputs.ok }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - id: smoke
+        continue-on-error: true
+        timeout-minutes: 20
+        run: sh bench/smoke.sh "$RUNNER_TEMP/bench"
+
   bench:
+    needs: smoke
+    if: needs.smoke.outputs.ok == 'true'
     strategy:
       fail-fast: false
       max-parallel: 6
@@ -20,7 +43,8 @@ jobs:
           - { name: short, agents: 5 }
         round: [1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+    timeout-minutes: 80
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -30,16 +54,15 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: sh bench/setup.sh "$RUNNER_TEMP/bench"
-      - run: bun bench/prepare.ts "$RUNNER_TEMP/bench"
-      # A runner that the memory can take down is protected on Linux only: macOS has no such limit to set.
-      - run: >
-          ${{ runner.os == 'Linux' && 'sh bench/limited.sh' || '' }} bun bench/run.ts
-          --round ${{ matrix.round }} --seed ${{ matrix.round }} --agents ${{ matrix.case.agents }} --case ${{ matrix.case.name }}
-          --root "$RUNNER_TEMP/bench" --menisk "$RUNNER_TEMP/bench/menisk"
-          --out "$RUNNER_TEMP/outcomes-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}.json"
+      # Ended before the job is, so that what it wrote is still uploaded.
+      - continue-on-error: true
+        timeout-minutes: 70
+        run: >
+          sh bench/cell.sh "$RUNNER_TEMP/bench"
+          "$RUNNER_TEMP/cell-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}.json"
+          ${{ matrix.case.name }} ${{ matrix.case.agents }} ${{ matrix.round }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: outcomes-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}
-          path: ${{ runner.temp }}/outcomes-*.json
+          name: cell-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}
+          path: ${{ runner.temp }}/cell-*.json

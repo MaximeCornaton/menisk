@@ -1,11 +1,14 @@
-// The tables of all repetitions: bun bench/report.ts <outcomes.json>...
+// The tables of all repetitions: bun bench/report.ts <cell.json>...
 import { readFileSync } from "node:fs";
 import { verdicts } from "./claims.ts";
 import { MENISK } from "./names.ts";
-import { type Outcome, outcomesOf } from "./result.ts";
+import { cellOf, type Outcome } from "./result.ts";
 import { median } from "./stats.ts";
 
-const all = process.argv.slice(2).flatMap((file) => outcomesOf(readFileSync(file, "utf8")));
+const cells = process.argv.slice(2).map((file) => cellOf(readFileSync(file, "utf8")));
+const all = cells.flatMap((cell) => cell.outcomes);
+/** What a claim is judged on: a void round counts for none. */
+const counted = cells.flatMap((cell) => (cell.void === null ? cell.outcomes : []));
 
 const spread = (values: readonly number[], digits: number) =>
   `${median(values).toFixed(digits)} (${Math.min(...values).toFixed(digits)} to ${Math.max(...values).toFixed(digits)})`;
@@ -87,5 +90,11 @@ for (const os of new Set(all.map((outcome) => outcome.os))) {
     table(ofSystem.filter((outcome) => outcome.case === name));
   }
   console.log(`\n### ${os}, claims\n\n| claim | case | pairs met | verdict |\n|---|---|---|---|`);
-  for (const line of verdicts(ofSystem)) console.log(line);
+  for (const line of verdicts(counted.filter((outcome) => outcome.os === os))) console.log(line);
+}
+
+for (const cell of cells) {
+  if (cell.void !== null) {
+    console.log(`\nvoid: ${cell.os}, ${cell.case}, round ${cell.round}: ${cell.void}`);
+  }
 }

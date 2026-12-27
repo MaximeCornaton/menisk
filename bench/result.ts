@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { isList, isObject, parseJson } from "../src/domain/json.ts";
 
 /** One command of one agent. Times in seconds from the start of the run. */
@@ -53,8 +54,32 @@ const isOutcome = (value: unknown): value is Outcome =>
     "unfinished",
   ].every((name) => typeof value[name] === "number");
 
-export function outcomesOf(text: string): Outcome[] {
+/** One job of the matrix: what it measured, and why it does not count if it does not. */
+export interface Cell {
+  os: string;
+  case: string;
+  round: number;
+  /** Why the round does not count; null once every contender has run. */
+  void: string | null;
+  outcomes: Outcome[];
+}
+
+export const writeCell = (file: string, cell: Cell): void =>
+  writeFileSync(file, JSON.stringify(cell));
+
+export function cellOf(text: string): Cell {
   const read = parseJson(text);
-  if (!isList(read) || !read.every(isOutcome)) throw new Error("not a list of outcomes");
-  return read;
+  if (
+    !isObject(read) ||
+    typeof read.os !== "string" ||
+    typeof read.case !== "string" ||
+    typeof read.round !== "number" ||
+    !(read.void === null || typeof read.void === "string") ||
+    !isList(read.outcomes) ||
+    !read.outcomes.every(isOutcome)
+  ) {
+    throw new Error("not the result of a cell");
+  }
+  const { os, round, outcomes } = read;
+  return { os, case: read.case, round, void: read.void, outcomes };
 }
