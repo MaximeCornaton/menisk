@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { blocks, opened } from "../site/kit/build/blocks.ts";
 import { ledBy } from "../site/kit/build/links.ts";
-import { headingsOf, htmlOf, plain, renamed, sectionsOf } from "../site/kit/build/markdown.ts";
+import {
+  headingsOf,
+  htmlOf,
+  picturesIn,
+  plain,
+  renamed,
+  sectionsOf,
+  shownOnGitHub,
+} from "../site/kit/build/markdown.ts";
 import { callout } from "../site/kit/build/passes/callout.ts";
 import { facts } from "../site/kit/build/passes/facts.ts";
 import { type PassWords, passed } from "../site/kit/build/passes/run.ts";
@@ -107,6 +115,24 @@ describe("Markdown", () => {
     expect(opened("<ul>\n<li>d</li>\n</ul>\n")).toEqual(["<ul>", "\n<li>d</li>\n", "</ul>\n"]);
     expect(() => blocks("<div>\n<p>a</p>\n")).toThrow("left open");
     expect(() => opened("<hr />")).toThrow("no element whole");
+  });
+
+  test("its pictures are read in every form that GitHub draws, and none in its code", () => {
+    const text = [
+      "![a](a.png) ![b][b] `![no](no.png)`",
+      "",
+      "<picture><source srcset='c.png 1x, //x.example/d.png 2x'><img",
+      '  src="e.png"></picture>',
+      "",
+      "[b]: https://x.example/b.png",
+    ].join("\n");
+    expect(picturesIn(shownOnGitHub(text)).sort()).toEqual([
+      "//x.example/d.png",
+      "a.png",
+      "c.png",
+      "e.png",
+      "https://x.example/b.png",
+    ]);
   });
 });
 

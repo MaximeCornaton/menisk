@@ -6,9 +6,7 @@
 Menisk weighs your coding agents' heavy commands and starts each one when there is room.</p>
 
 <p align="center">
-  <a href="https://github.com/MaximeCornaton/menisk/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MaximeCornaton/menisk?color=036ec5"></a>
-  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-14213d"></a>
-  <img alt="macOS and Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-x64%20%C2%B7%20arm64-51a2f8">
+  <a href="https://github.com/MaximeCornaton/menisk/releases/latest">Latest release</a> · <a href="LICENSE">Apache 2.0</a> · macOS and Linux, x64 and arm64
   <br><a href="https://maximecornaton.github.io/menisk/"><b>See how it works</b></a>
 </p>
 
