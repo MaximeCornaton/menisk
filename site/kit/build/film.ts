@@ -1,10 +1,10 @@
 // A film of a terminal as one SVG that plays and loops alone inside an <img>: CSS only, no script, and nothing
-// loaded. Facade: `filmOf`, a pure function of its frames, its theme and its sheet (film.css, read by `filmSheet`).
-// Every word is placed by its cell and stretched to the cells it takes, so columns hold whatever the font of the
-// reader. A word that stays is written once, whatever the number of frames that show it.
+// loaded. Facade: `filmOf`, a pure function of its frames, its theme (made by `filmTheme`) and its sheet (film.css, read
+// by `filmSheet`). Every word is placed by its cell and stretched to the cells it takes, so columns hold whatever the
+// font of the reader. A word that stays is written once, whatever the number of frames that show it.
 
 import { join } from "node:path";
-import { pairOf, valueIn } from "../css.ts";
+import { namesOf, pairOf, rootOf, valueIn } from "../css.ts";
 import { escaped } from "../html.ts";
 import { type Piece, piecesOf } from "./ansi.ts";
 
@@ -24,11 +24,21 @@ export interface Film {
   note: string;
   /** What the picture says, for who cannot see it. */
   label: string;
-  /** The names of the window: those of scale.css, then those the site's theme gives its dark window. */
+  /** The names of the window (`filmTheme`). */
   theme: ReadonlyMap<string, string>;
 }
 
 export const filmSheet = (): Promise<string> => Bun.file(join(import.meta.dir, "film.css")).text();
+
+/** The sizes and hues of every page of the family, and the dark window that a site's theme colours. */
+const SIZES = join(import.meta.dir, "../scale.css");
+const DARK_WINDOW = ".terminal.dark";
+
+/** The names of the window of a film, from `colours`, the text of the sheet that gives a site its colours. */
+export async function filmTheme(colours: string): Promise<ReadonlyMap<string, string>> {
+  const sizes = await Bun.file(SIZES).text();
+  return new Map([...rootOf(`${sizes}\n${colours}`), ...namesOf(colours, DARK_WINDOW)]);
+}
 
 /** The advance of a letter of a monospace font, in em. */
 const ADVANCE = 0.6;
