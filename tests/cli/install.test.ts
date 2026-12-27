@@ -9,11 +9,18 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { version } from "../../package.json";
+import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
+import { installDoc } from "../../src/cli/install.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { SOURCE } from "../../src/domain/project.ts";
 import { jsonAt, keysAt } from "../support.ts";
+import { piped } from "../terminal.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+
+const ADDED = { status: "added", copy: undefined, off: undefined } as const;
+const UPDATED = { status: "updated", copy: undefined, off: undefined } as const;
+const ALREADY = { status: "already", copy: undefined, off: undefined } as const;
 
 let machine: TestMachine;
 let settings: string;
@@ -176,6 +183,17 @@ describe("menisk install", () => {
     const { output } = await menisk("install");
     expect(output).toContain("  Left as it is, because it is a link.");
     expect(readFileSync(join(machine.home, "dotfiles", "settings.json"), "utf8")).toBe("{}");
+  });
+
+  test.each([
+    ["added", [ADDED, ADDED], true],
+    ["added beside one that was there", [ADDED, ALREADY], false],
+    ["updated", [UPDATED], false],
+    ["already there", [ALREADY], false],
+    ["in no agent", [], false],
+  ])("a star is spoken of on the first install only: a hook %s", (_, all, spoken) => {
+    const results = all.map((done) => ({ agent: CLAUDE_CODE, file: "", done }));
+    expect(piped(installDoc(results, [CLAUDE_CODE], "", true)).includes("a star")).toBe(spoken);
   });
 
   test("takes no argument", async () => {
