@@ -11,6 +11,7 @@ The user guide and the page on the architecture are shorter, and the site shows 
 - `docs/architecture.md` now says how Menisk is built in a few minutes of reading. Every mechanism, with its decisions and their reasons, is in the new `docs/internals.md`.
 - Going from one page of the documentation to the other keeps the top of the page in place.
 - Menisk works on Windows inside WSL2: the guide says how to install it there and what it sees of the PC. Its tests run there before each release.
+- The first `menisk install` ends on the address of the repository, for whoever wants to give it a star. An update does not.
 
 ## v0.12.2
 
