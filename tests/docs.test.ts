@@ -35,8 +35,6 @@ const README = "README.md";
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 /** An apostrophe written straight: after a letter, whatever follows, inside a word or at the end of a possessive. */
 const STRAIGHT = /\p{L}'/u;
-/** The address of a picture, in a tag or in Markdown. */
-const PICTURE = /<img [^>]*src="([^"]*)"|!\[[^\]]*\]\(([^)\s]*)/g;
 const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
 /** Every string of a value, whatever its depth. */
@@ -76,6 +74,22 @@ function linksOf(file: string): ReturnType<typeof ledBy>[] {
     links.push(ledBy(link, file));
   });
   return links;
+}
+/** The addresses of the pictures of a page, those for another width or light included. */
+function picturesOf(file: string): string[] {
+  const addresses: string[] = [];
+  new HTMLRewriter()
+    .on("img, source", {
+      element(picture) {
+        const others = picture.getAttribute("srcset")?.split(",") ?? [];
+        for (const written of [picture.getAttribute("src") ?? "", ...others]) {
+          const [address] = written.trim().split(/\s/);
+          if (address) addresses.push(address);
+        }
+      },
+    })
+    .transform(shownOnGitHub(read(file)));
+  return addresses;
 }
 /** The commands of `menisk` in a text, where `before` stands before each. A name is read whole: `uninstall-all` does not
     pass for `uninstall`. An option is none, and so is `Menisk`, which begins a sentence. */
@@ -304,11 +318,10 @@ describe("docs", () => {
 
   // A picture asked of another site is a broken one each time that site does not answer.
   test.each(PAGES)("every picture of %s is a file of the repository", (file) => {
-    const shown = Array.from(
-      read(file).matchAll(PICTURE),
-      ([, tag, markdown]) => tag ?? markdown ?? "",
+    const elsewhere = picturesOf(file).filter(
+      (path) => !existsSync(join(ROOT, dirname(file), path)),
     );
-    for (const path of shown) expect(existsSync(join(ROOT, dirname(file), path)), path).toBe(true);
+    expect(elsewhere).toEqual([]);
   });
 
   // A tag written bare in a sentence is not shown. The head of the README is HTML that GitHub draws.
