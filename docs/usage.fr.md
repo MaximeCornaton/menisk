@@ -32,7 +32,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 Menisk fonctionne sur macOS (Apple silicon ou Intel), sur Linux (x64 ou arm64) et sur Windows dans WSL2.
 
 > [!NOTE]
-> Sur Windows, tapez la ligne d’installation dans le Linux de [WSL2](https://learn.microsoft.com/windows/wsl/install) et lancez-y aussi vos agents de code : un agent lancé en dehors ne passe pas par la file. Il faut WSL 2.5 ou plus récent (`wsl --update`). Il n’y a pas encore de version Windows native.
+> Sur Windows, tapez la ligne d’installation dans un terminal [WSL2](https://learn.microsoft.com/windows/wsl/install) et lancez-y aussi vos agents de code : un agent lancé en dehors ne passe pas par la file. Il faut WSL 2.5 ou plus récent (`wsl --update`). Il n’y a pas encore de version Windows native.
 
 ## Ce qu’il fait à votre machine
 
@@ -538,7 +538,7 @@ Menisk est jeune. Voici ce qu’il ne fait pas.
 - **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.
 - **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
 - **Windows.** Seulement dans WSL2. Menisk voit la mémoire que Windows donne à WSL2 (la moitié de celle du PC, sauf si vous l’avez changée) et rien de ce qui tourne en dehors. Les tests de Menisk y sont lancés sur une machine Windows Server, avec Ubuntu. Aucun agent de code n’y a été essayé.
-- **Non pris en charge.** WSL 1, et Linux Musl (Alpine).
+- **Non pris en charge.** WSL 1 et Linux Musl (Alpine).
 - **Sans cgroup v2.** Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans garde de la mémoire, dit les deux, et le crochet laisse tout passer.
 - **Non signé.** Le programme n’est pas signé avec un certificat de développeur. Celui de macOS est signé ad hoc, ce qui suffit pour le lancer quand il vient de la ligne d’installation.
 
@@ -569,9 +569,9 @@ Les réponses courtes.
 - **Envoie-t-il quelque chose sur le réseau ?** Seulement pour [mettre à jour](#mettre-à-jour-et-retirer). Le crochet et `menisk run` ne touchent jamais au réseau.
 - **Marche-t-il dans VS Code ?** Oui avec Claude Code : l’extension lit les mêmes fichiers de réglages que le terminal, donc le crochet s’applique là aussi. Sur Windows, VS Code doit être connecté à WSL.
 - **Où sont mes données ?** Dans `~/.menisk/`. Supprimez-le pour repartir de zéro : `digest.key` part avec, et les valeurs masquées de l’ancien historique ne se comparent plus aux nouvelles.
-- **Comment signaler un problème ou proposer une idée ?** Dans une issue sur GitHub : votre système, `menisk --version`, la commande, ce que vous attendiez et ce qui s’est passé. `menisk status` et `menisk explain` montrent souvent la cause.
+- **Comment signaler un problème ou proposer une idée ?** Dans une issue sur GitHub : votre système (avec `wsl --version` sur Windows), `menisk --version`, la commande, ce que vous attendiez et ce qui s’est passé. `menisk status` et `menisk explain` montrent souvent la cause.
 - **Et un problème de sécurité ?** Il se signale en privé, avec Report a vulnerability dans l’onglet Security du dépôt (voir [SECURITY.md](../SECURITY.md)), jamais dans une issue publique.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 3621c968ecca -->
+<!-- From docs/usage.md, 6234bdbe1a0a -->

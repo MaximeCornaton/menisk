@@ -11,7 +11,7 @@ import { cameFromOutside } from "../language.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import { drawScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
-import { VISITOR } from "../visitor.ts";
+import { saidToVisitor, VISITOR } from "../visitor.ts";
 import { climb, LAST, LEVELS, ON_THE_REEL } from "./climb.ts";
 
 /** The start of a text, up to the first space a line may break on. */
@@ -117,9 +117,9 @@ function supports(words: Words): HTMLElement {
   const agents = list
     .formatToParts(AGENT_NAMES.map(whole))
     .map((part) => (part.type === "element" ? make("b", part.value) : part.value));
-  const where = `, ${whole(`${on} ${list.format(systemNames)}.`)}`;
-  const today = VISITOR.machine === "windows" ? `${where} ${whole(onWindows)}` : where;
-  return make("p.small", ...agents, today, make("br"), once);
+  const systems = whole(`${on} ${list.format(systemNames)}.`);
+  const where = saidToVisitor(`, ${systems}`, whole(onWindows));
+  return make("p.small", ...agents, where, make("br"), once);
 }
 
 // The glass is drawn once for the visit; it comes in with the first screen, on the same condition.

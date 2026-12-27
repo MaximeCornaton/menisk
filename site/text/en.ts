@@ -129,7 +129,7 @@ export const en = {
   install: {
     title: "Install it.",
     lead: "No account, nothing else to install. One line to paste, and it is in place.",
-    onWindows: "On Windows, paste it in the terminal of WSL2.",
+    onWindows: "On Windows, paste it in a WSL2 terminal.",
     facts: [
       [
         "It adds one line",
