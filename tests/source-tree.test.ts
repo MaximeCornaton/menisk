@@ -9,6 +9,13 @@ describe("the tree of sources", () => {
     expect(tree.files.map(({ source }) => source)).toEqual([tree.sourceOf("until.ts")]);
   });
 
+  test("its files are in the order of their names, not in that of the disk", () => {
+    const names = readSourceTree(import.meta.dir, "tests", (name) =>
+      name.endsWith(".ts"),
+    ).files.map(({ name }) => name);
+    expect(names).toEqual(names.toSorted());
+  });
+
   test("a name that is not one of its files is refused, not read as empty", () => {
     expect(() => tree.sourceOf("nothing.ts")).toThrow("nothing.ts is not a file of tests");
   });

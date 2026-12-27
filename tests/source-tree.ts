@@ -9,6 +9,7 @@ export interface SourceFile {
 
 /** A tree of files read once, and the one way to ask it for a file by name. */
 export interface SourceTree {
+  /** By name, whatever the machine. */
   files: SourceFile[];
   /** The text of a file. A name that is not one is a mistake of the test, never an empty file. */
   sourceOf(name: string): string;
@@ -29,6 +30,8 @@ export function readSourceTree(
 ): SourceTree {
   const files = readdirSync(root, { recursive: true, encoding: "utf8" })
     .filter(keep)
+    // A disk lists its files in an order of its own, which a test may not lean on.
+    .sort()
     .map((name) => ({ name, source: readFileSync(join(root, name), "utf8") }));
   const derive = <Value extends NonNullable<unknown>>(read: (file: SourceFile) => Value) => {
     const table = new Map(files.map((file) => [file.name, read(file)]));
