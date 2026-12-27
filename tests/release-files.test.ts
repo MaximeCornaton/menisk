@@ -8,7 +8,7 @@ import { releasedFiles, versionShown } from "../scripts/release-files.ts";
 const ROOT = join(import.meta.dir, "..");
 const inRepository = (file: string) => readFileSync(join(ROOT, file), "utf8");
 /** What a person reads: a version of the program in one of them grows old, unless the release writes it. */
-const PAGES = ["*.md", "docs/*.md", "site/*.html", "site/{sections,text}/**/*.ts"].map(
+const PAGES = ["*.md", "docs/*.md", "site/*.{html,md}", "site/{sections,text}/**/*.ts"].map(
   (path) => new Bun.Glob(path),
 );
 const SAID = /\bmenisk v?\d+\.\d+\.\d+/gi;

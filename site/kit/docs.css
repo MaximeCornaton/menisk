@@ -141,10 +141,49 @@
   border-left: 4px solid var(--line);
   color: var(--soft);
 }
+/* A remark, a `div.callout`: one hue says what kind, a word says it again */
+@property --tone {
+  syntax: "*";
+  inherits: true;
+}
+.callout {
+  --tone: var(--violet);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--tone);
+  border-radius: var(--round-2);
+  background: color-mix(in srgb, var(--tone) var(--tint), transparent);
+}
+.callout.tip {
+  --tone: var(--green);
+}
+.callout.important {
+  --tone: var(--pink);
+}
+.callout.warning {
+  --tone: var(--yellow);
+}
+.callout p + p {
+  margin-top: var(--space-1);
+}
+.callout .callout-title {
+  font: var(--text-button);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+.callout .callout-title::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: 3px;
+  background: var(--tone);
+}
+
 /* A link in a text says it is one, which base.css leaves to each place: the line under it, thicker when it is aimed
    at */
-.prose a,
-a.own {
+.prose a {
   text-decoration: underline var(--accent);
   --aim-thick: var(--aimed) 3px;
   text-decoration-thickness: var(--aim-thick, auto);

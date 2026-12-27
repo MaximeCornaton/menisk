@@ -1,31 +1,22 @@
 import { moveTo, pageAnswers } from "./kit/dom.ts";
 import { followLight } from "./kit/footer.ts";
-import { showHeader } from "./kit/header.ts";
 import { isLate, ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
-import { DOCS, isDoc, PAGES, type Page, pageOf } from "./pages.ts";
+import { DOCS, type DocPage, isDoc, pageOf } from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
-import { showFooter } from "./sections/footer.ts";
+import { showFrame } from "./sections/frame.ts";
 import { type Language, wordsIn } from "./text/words.ts";
 
-// One shell for every page written in blocks: the docs, and the legal page.
-const body = document.body;
-let page: Page = PAGES.find((one) => one === body.dataset.page) ?? "usage";
+// The shell of the docs: the text of each is written in blocks.
+let page: DocPage = DOCS.find((one) => one === document.body.dataset.page) ?? "usage";
 let language: Language = first();
 
-/** Draws the page asked for, in the language asked for. */
+/** Draws the doc asked for, in the language asked for. */
 function draw(): void {
-  const words = wordsIn(language);
-  const home = linkTo("home");
-  body.dataset.home = home;
-  body.dataset.page = page;
-  for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
-  document.documentElement.lang = language;
-  showHeader(words.nav, words.menu);
-  showDoc(words, page);
-  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, speak);
+  showFrame(page, language, speak);
+  showDoc(wordsIn(language), page);
 }
 
 function speak(chosen: Language): void {
@@ -42,12 +33,11 @@ const turn = changer<"doc">();
  * at once and drawn when the change is made: a second step taken meanwhile is compared with the first, not with what is
  * still on the screen.
  */
-function go(next: Page, spoken: Language): void {
+function go(next: DocPage, spoken: Language): void {
   const turns = next !== page;
   if (!turns && spoken === language) return;
-  // Only a doc turns into another: the order is the one of their switch.
-  const order: readonly Page[] = DOCS;
-  const forward = order.indexOf(next) > order.indexOf(page);
+  // The order of the docs is the one of their switch.
+  const forward = DOCS.indexOf(next) > DOCS.indexOf(page);
   page = next;
   language = spoken;
   const doChange = () => {
@@ -57,21 +47,20 @@ function go(next: Page, spoken: Language): void {
   void turn(turns ? "doc" : "language", doChange, { direction: forward ? "forward" : "back" });
 }
 
-// Only a doc turns into another in place: from the legal page, a link to a doc is a change of page like any other.
 document.addEventListener("click", (event) => {
   const link =
     event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-doc]") : null;
   const next = DOCS.find((one) => one === link?.dataset.doc);
-  if (!isDoc(page) || !next || !pageAnswers(event)) return;
+  if (!next || !pageAnswers(event)) return;
   event.preventDefault();
   if (next === page) return;
   moveTo("push", linkTo(next), "");
   go(next, spokenAt(language));
 });
-// The language follows the address on every page of this shell; only from one doc to another is there a turn.
+// The language follows the address; an address of another doc turns to it.
 addEventListener("popstate", () => {
   const next = pageOf(location.pathname);
-  go(isDoc(page) && next && isDoc(next) ? next : page, spokenAt(language));
+  go(next && isDoc(next) ? next : page, spokenAt(language));
 });
 
 followLight();

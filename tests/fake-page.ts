@@ -17,6 +17,9 @@ export function fakeBrowser() {
   /** What the browser was asked to do. */
   const replaced: string[] = [];
   const pushed: string[] = [];
+  /** Where the page left for, and the times it was asked again. */
+  const left: string[] = [];
+  const reloaded: true[] = [];
   const copied: string[] = [];
   const scrolled: ScrollToOptions[] = [];
   /** The elements the page was brought to. */
@@ -273,6 +276,8 @@ export function fakeBrowser() {
       get hash() {
         return location().hash;
       },
+      replace: (address: string) => void left.push(address),
+      reload: () => void reloaded.push(true),
     },
     history: {
       state: null,
@@ -311,7 +316,18 @@ export function fakeBrowser() {
     brand.attributes.clear();
     comeOnScreen(false);
     animated.length = 0;
-    for (const list of [replaced, pushed, copied, scrolled, reached, iconAtChange, moving, moves])
+    for (const list of [
+      replaced,
+      pushed,
+      left,
+      reloaded,
+      copied,
+      scrolled,
+      reached,
+      iconAtChange,
+      moving,
+      moves,
+    ])
       list.length = 0;
     for (const element of [page.document.documentElement, page.document.body])
       for (const name of Object.keys(element.dataset)) delete element.dataset[name];
@@ -329,6 +345,8 @@ export function fakeBrowser() {
     elementOf,
     replaced,
     pushed,
+    left,
+    reloaded,
     copied,
     scrolled,
     reached,

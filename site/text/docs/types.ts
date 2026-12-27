@@ -1,7 +1,6 @@
 /** The docs of the site are written as blocks, each drawn by its own renderer (site/sections/blocks.ts). A word between backticks is code. */
 import type { Hue } from "../../kit/block.ts";
-
-export type Tone = "note" | "tip" | "important" | "warning";
+import type { Tone } from "../../kit/tones.ts";
 
 export type Block =
   /** A short piece of text. */
