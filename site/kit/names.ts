@@ -24,7 +24,7 @@ export const HOME_NAMES = [
   "--command-width", // the line to copy of the hero
 ] as const;
 
-/** The rule whose names colour a terminal by night: a site gives it when it makes a film (build/film.ts asks for it). */
+/** The rule whose names colour the dark window, by day as by night: a site that makes a film gives it (build/film.ts). */
 export const DARK_WINDOW = ".terminal.dark";
 
 /** Throws unless `theme`, the text of the site's stylesheet, defines every name for the whole page. */
