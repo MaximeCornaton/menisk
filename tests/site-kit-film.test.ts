@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { COLOURS, piecesOf } from "../site/kit/build/ansi.ts";
-import { type Film, filmOf, filmSheet, typedFrames } from "../site/kit/build/film.ts";
+import { type Film, filmOf, filmSheet, filmTheme, typedFrames } from "../site/kit/build/film.ts";
 
 // The maker of a film of a terminal: what a line of text becomes, and what the SVG holds.
 
@@ -61,6 +61,21 @@ describe("a line of a terminal", () => {
   test("has a rule of the sheet for each colour that is drawn, and no other", () => {
     const styled = Array.from(sheet.matchAll(/^\.c(\d+)\b/gm), ([, code]) => Number(code));
     expect(styled).toEqual([...COLOURS]);
+  });
+});
+
+describe("the theme of a film", () => {
+  test("is the page's, with the colours of its dark window over them", async () => {
+    const names = await filmTheme(
+      ":root { --ink: black; --line: gray } .terminal.dark { --ink: white }",
+    );
+    expect(names.get("--ink")).toBe("white");
+    expect(names.get("--line")).toBe("gray");
+    expect(names.has("--text-code")).toBe(true);
+  });
+
+  test("is refused without a dark window: the film would be drawn by day", async () => {
+    await expect(filmTheme(":root { --ink: black }")).rejects.toThrow("the theme colours no");
   });
 });
 

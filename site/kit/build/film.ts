@@ -1,11 +1,12 @@
 // A film of a terminal as one SVG that plays and loops alone inside an <img>: CSS only, no script, and nothing
-// loaded. Facade: `filmOf`, a pure function of its frames, its theme and its sheet (film.css, read by `filmSheet`).
-// Every word is placed by its cell and stretched to the cells it takes, so columns hold whatever the font of the
-// reader. A word that stays is written once, whatever the number of frames that show it.
+// loaded. Facade: `filmOf`, a pure function of its frames, its theme (made by `filmTheme`) and its sheet (film.css, read
+// by `filmSheet`). Every word is placed by its cell and stretched to the cells it takes, so columns hold whatever the
+// font of the reader. A word that stays is written once, whatever the number of frames that show it.
 
 import { join } from "node:path";
-import { pairOf, valueIn } from "../css.ts";
+import { namesOf, pairOf, rootOf, valueIn } from "../css.ts";
 import { escaped } from "../html.ts";
+import { DARK_WINDOW } from "../names.ts";
 import { type Piece, piecesOf } from "./ansi.ts";
 
 /** One picture of the film: lines of terminal text with their colours, and how long it is shown. */
@@ -24,11 +25,22 @@ export interface Film {
   note: string;
   /** What the picture says, for who cannot see it. */
   label: string;
-  /** The names of the window: those of scale.css, then those the site's theme gives its dark window. */
+  /** The names of the window (`filmTheme`). */
   theme: ReadonlyMap<string, string>;
 }
 
 export const filmSheet = (): Promise<string> => Bun.file(join(import.meta.dir, "film.css")).text();
+
+/** The sizes and hues of every page of the family. */
+const SIZES = join(import.meta.dir, "../scale.css");
+
+/** The names of the window of a film, from `colours`, the text of the sheet that gives a site its colours. */
+export async function filmTheme(colours: string): Promise<ReadonlyMap<string, string>> {
+  const dark = namesOf(colours, DARK_WINDOW);
+  if (dark.size === 0) throw new Error(`the theme colours no ${DARK_WINDOW}`);
+  const sizes = await Bun.file(SIZES).text();
+  return new Map([...rootOf(`${sizes}\n${colours}`), ...dark]);
+}
 
 /** The advance of a letter of a monospace font, in em. */
 const ADVANCE = 0.6;

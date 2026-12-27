@@ -7,8 +7,7 @@ import { join } from "node:path";
 import { liveLines } from "../../src/cli/status.ts";
 import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { terminalOf } from "../../src/cli/terminal/terminal.ts";
-import { type Frame, filmOf, filmSheet, typedFrames } from "../kit/build/film.ts";
-import { namesOf, rootOf } from "../kit/css.ts";
+import { type Frame, filmOf, filmSheet, filmTheme, typedFrames } from "../kit/build/film.ts";
 import { USUAL, type Work } from "../simulation.ts";
 import { recordedScreen } from "./demo-screen.ts";
 
@@ -18,10 +17,8 @@ export const DEMO = join("docs", "demo.svg");
 const NOTE = "made-up commands, the real screen, sped up";
 export const LABEL = `menisk status --live on a 16 GB machine: the commands of four coding agents start while there is memory, one waits and says what it lacks, and starts when another ends (${NOTE}).`;
 const ROOT = join(import.meta.dir, "../..");
-/** The sheets that name what the window takes, in the order they are read, and the dark window of the site. */
-const SIZES = "site/kit/scale.css";
+/** The sheet that gives the site its colours. */
 const COLOURS = "site/theme.css";
-const DARK_WINDOW = ".terminal.dark";
 
 /** The width of the terminal: from 100 the program sets done, now and next side by side. */
 const COLUMNS = 100;
@@ -70,14 +67,6 @@ function screenFrames(): Frame[] {
   return frames;
 }
 
-/** The names of the dark window of the site: the sizes and hues of every page, then the theme, then that window. */
-async function windowTheme(): Promise<Map<string, string>> {
-  const [sizes, colours] = await Promise.all(
-    [SIZES, COLOURS].map((file) => Bun.file(join(ROOT, file)).text()),
-  );
-  return new Map([...rootOf(`${sizes}\n${colours}`), ...namesOf(colours ?? "", DARK_WINDOW)]);
-}
-
 export async function demoFilm(): Promise<string> {
   return filmOf(
     {
@@ -86,7 +75,7 @@ export async function demoFilm(): Promise<string> {
       title: "Menisk",
       note: NOTE,
       label: LABEL,
-      theme: await windowTheme(),
+      theme: await filmTheme(await Bun.file(join(ROOT, COLOURS)).text()),
     },
     await filmSheet(),
   );

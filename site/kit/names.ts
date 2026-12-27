@@ -24,6 +24,9 @@ export const HOME_NAMES = [
   "--command-width", // the line to copy of the hero
 ] as const;
 
+/** The rule whose names colour the dark window, by day as by night: a site that makes a film gives it (build/film.ts). */
+export const DARK_WINDOW = ".terminal.dark";
+
 /** Throws unless `theme`, the text of the site's stylesheet, defines every name for the whole page. */
 export function requireNames(theme: string): void {
   if (!theme) throw new Error("the site gives no theme: the text of its stylesheet");
