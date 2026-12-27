@@ -1,8 +1,9 @@
 // A text of the repository in another language: the same Markdown file beside the first (usage.fr.md), read on GitHub
 // and on the site. The first one leads. Its translation says on its last line which state of the first it was made
-// from, and has the same blocks in the same order, with the same code, links and numbers in each. What the words mean
-// is for whoever writes it: no program checks that.
+// from, and has the same kinds of blocks in the same order, with the same code, links, numbers and count of bold words
+// in each. What the words mean is for whoever writes it: no program checks that.
 import { posix } from "node:path";
+import { ledBy } from "./links.ts";
 import { headingsOf, htmlOf } from "./markdown.ts";
 
 export type Read = (path: string) => Promise<string>;
@@ -24,7 +25,7 @@ export interface Languages<Code extends string> {
   numbers: Record<Code, Signs>;
 }
 
-const BLOCK = /<(h\d|p|ul|ol|li|table|tr|t[dh]|pre|blockquote)\b[^>]*>/;
+const BLOCK = /<(h\d|hr|p|ul|ol|li|table|tr|t[dh]|pre|blockquote|details|summary)\b[^>]*>/;
 const inClass = (characters: string) => `[${characters.replace(/[\\\]^-]/g, "\\$&")}]`;
 
 /** What reads the numbers of a text, each as one value however its language writes it. */
@@ -43,7 +44,7 @@ function numbersOf({ group, decimal }: Signs): (words: string) => string[] {
 }
 
 /** The blocks of a page in their order, each said by what does not change with the language: its kind, and the code,
-    the links and the numbers in it. */
+    the links, the numbers and the bold words in it. */
 function blocksOf(html: string, numbers: (words: string) => string[]): string[] {
   const [, ...cut] = html.split(BLOCK);
   return Array.from({ length: cut.length / 2 }, (_, at) => {
@@ -53,6 +54,7 @@ function blocksOf(html: string, numbers: (words: string) => string[]): string[] 
     const held = [
       ...all(/<code[^>]*>([^<]*)/g),
       ...all(/<a [^>]*href="([^"]*)"/g),
+      ...all(/<(strong)>/g),
       ...numbers(words),
     ];
     return `${kind} [${held.toSorted().join(", ")}]`;
@@ -113,14 +115,14 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
       }),
     );
     function linkOf(link: string, file: string): string {
-      if (/^[a-z]+:/.test(link)) return link;
-      const [target = "", name = ""] = link.split("#");
-      const path = target ? posix.join(posix.dirname(file), target) : file;
+      const led = ledBy(link, file);
+      if ("address" in led) return led.address;
+      const { path } = led;
       // Its own first file is where its reader changes language; any other would leave them there with no notice.
       if (variant.test(file) && paths.includes(path) && path !== firstOf(file))
         throw new Error(`${file} leads to ${path}, which is in another language`);
-      const id = names.get(`${path}#${decodeURIComponent(name)}`) ?? name;
-      const way = target && posix.relative(posix.dirname(file), firstOf(path));
+      const id = names.get(`${path}#${led.id}`) ?? led.id;
+      const way = path === file ? "" : posix.relative(posix.dirname(file), firstOf(path));
       return id ? `${way}#${id}` : way;
     }
     const led = (html: string, file: string) =>

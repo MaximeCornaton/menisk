@@ -1,6 +1,7 @@
 // A page of text, made from the shell of a site: what is read stands in the HTML, with no script to wait for. The shell
 // gives the boxes, this fills them.
 import { escaped } from "../html.ts";
+import { idsIn } from "./markdown.ts";
 import type { TextPage } from "./text-pages.ts";
 
 /** A link of the switch at the top of a page, between those that lead to each other. */
@@ -57,7 +58,7 @@ export function readingPage(
   const html = page.transform(shell);
   const missing = Object.keys(boxes).filter((id) => !filled.has(id));
   if (missing.length > 0) throw new Error(`the shell has no ${missing.join(", ")}`);
-  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id);
+  const ids = idsIn(html);
   const twice = ids.find((id, at) => ids.indexOf(id) !== at);
   if (twice) throw new Error(`the page has two elements named ${twice}`);
   return html;

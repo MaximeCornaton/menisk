@@ -137,14 +137,12 @@ describe("site", () => {
 
   // The page shows what the program does because it runs its rules, and what it prints through the one module the
   // build makes of it (build/shown.ts); it depends on nothing else.
-  // The build runs on Bun beside the page, it is not part of it.
-  test.each(files.filter(({ name }) => name !== "build.ts" && !name.startsWith("build/")))(
+  // The build runs on Bun beside the page, it is not part of it; what the kit gives it is held by site-kit.test.ts.
+  test.each(files.filter(({ name }) => !/^(kit\/)?build[./]/.test(name)))(
     "$name imports only the site and the domain",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
         if (target === MADE_OF_THE_PROGRAM) continue;
-        // What of the kit builds a page runs on Bun, and may read it.
-        if (name.startsWith("kit/build/") && target.startsWith("node:")) continue;
         const path = normalize(join("site", dirname(name), target));
         // The manifest of the program: its version is the one the site shows (repository.ts).
         const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
@@ -539,15 +537,6 @@ describe("site", () => {
       const legal = textPageOf("legal", language);
       expect(Object.keys(wordsIn(language).docs.pages)).toEqual([...DOCS]);
       expect(legal.parts.map(({ id }) => id)).toEqual(["legal-notice", "privacy"]);
-      const text = JSON.stringify(legal);
-      for (const must of [
-        "GitHub, Inc.",
-        "88 Colin P. Kelly",
-        "localStorage",
-        "MENISK_NO_UPDATE_CHECK",
-        "2026",
-      ])
-        expect(text).toContain(must);
     }
   });
 

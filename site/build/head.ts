@@ -12,6 +12,9 @@ import { textPageOf } from "./texts.ts";
 export const IMAGE = { file: "social.png", width: 1280, height: 640 };
 const LICENCE = "https://www.apache.org/licenses/LICENSE-2.0";
 
+/** The title of a page that is not the home page, as a tab and a page of results show it. */
+const inTab = (title: string) => `${title} · Menisk`;
+
 function textOf(kind: Kind, language: Language): PageText {
   const words = wordsIn(language);
   const { imageAlt } = words.meta;
@@ -19,10 +22,10 @@ function textOf(kind: Kind, language: Language): PageText {
     return { title: words.meta.title, description: words.meta.description, imageAlt };
   if (!isDoc(kind)) {
     const { title, description } = textPageOf(kind, language);
-    return { title: `${title} · Menisk`, description, imageAlt };
+    return { title: inTab(title), description, imageAlt };
   }
   const doc = docIn(language, kind);
-  return { title: `${doc.title} · Menisk`, description: doc.lead, imageAlt };
+  return { title: inTab(doc.title), description: doc.lead, imageAlt };
 }
 
 function application(language: Language, text: PageText, url: string) {

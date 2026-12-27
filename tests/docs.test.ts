@@ -506,7 +506,13 @@ describe("docs", () => {
   // The legal page is not written in blocks: its words are the Markdown of the repository (site/build/texts.ts).
   test.each(["site/legal.md", "site/legal.fr.md"])("%s says what it must", (file) => {
     const text = read(file);
-    const must = ["GitHub, Inc.", "88 Colin P. Kelly", "localStorage", "MENISK_NO_UPDATE_CHECK"];
+    const must = [
+      "GitHub, Inc.",
+      "88 Colin P. Kelly",
+      "localStorage",
+      "MENISK_NO_UPDATE_CHECK",
+      "2026",
+    ];
     for (const word of [...must, "Apache", AUTHOR.name]) expect(text).toContain(word);
     expect(text).not.toMatch(LONG_DASH);
     expect(text.replace(/`[^`]*`/g, "code")).not.toMatch(STRAIGHT);

@@ -1083,10 +1083,12 @@ steps, cards, terminals, details) in `site/text/docs/`, in English and French, a
   the first `## `, and each `## ` begins a part named as GitHub names it, so that an `#anchor` holds in both places.
   A link to what a page holds leads to that page, any other relative link to the file on GitHub. A translation is the
   same file beside the first (`legal.fr.md`): it ends with the state of the first it was made from, and the build
-  refuses it once that changes, or when its blocks, code, links or numbers differ. A pass draws one shape of plain
+  refuses it once that changes, or when its kinds of blocks, code, links, numbers or count of bold words differ. A pass draws one shape of plain
   Markdown, and refuses what it should have drawn and left: an alert of GitHub as a remark
   (`passes/callout.ts`), a tight list whose every item begins with its name in bold as short facts
-  (`passes/facts.ts`). A page of text has no picture, and its words are in its HTML.
+  (`passes/facts.ts`). Its words are in its HTML, which holds what Markdown writes and `details`, and nothing
+  else (`allowed.ts`): no picture, frame or script, no style of its own. It leads by `https:` and `mailto:`
+  only (`links.ts`), and a link to a heading that a page of text has not is refused.
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
   of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.

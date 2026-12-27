@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { blocks, opened } from "../site/kit/build/blocks.ts";
+import { ledBy } from "../site/kit/build/links.ts";
 import { headingsOf, htmlOf, plain } from "../site/kit/build/markdown.ts";
 import { callout } from "../site/kit/build/passes/callout.ts";
 import { facts } from "../site/kit/build/passes/facts.ts";
@@ -49,6 +50,9 @@ describe("a pass", () => {
   test("draws an alert as a remark of its tone", () => {
     expect(drawn("> [!TIP]\n> Said.\n")).toBe(
       '<div class="callout tip">\n<p class="callout-title">Tip</p>\n<p>Said.</p>\n</div>\n',
+    );
+    expect(drawn("> [!TIP]\n>\n> - Said.\n")).toBe(
+      '<div class="callout tip">\n<p class="callout-title">Tip</p>\n<ul>\n<li>Said.</li>\n</ul>\n</div>\n',
     );
     expect(drawn("> A quote.\n")).toStartWith("<blockquote>");
     expect(drawn("`[!TIP]`\n")).toContain("<code>[!TIP]</code>");
@@ -111,6 +115,8 @@ describe("a translation", () => {
     ["a number written as a word", FRENCH.replace("1er", "premier")],
     ["a block missing", FRENCH.replace("\n\n[là](#une-partie)", "")],
     ["another link", FRENCH.replace("#une-partie", "other.md")],
+    ["a word in bold that the first has not", FRENCH.replace("essais", "**essais**")],
+    ["a rule that the first has not", FRENCH.replace("\n\n## ", "\n\n---\n\n## ")],
   ])("is refused with %s", async (_, french) => {
     await expect(read(french)).rejects.toThrow("is not made as a.md");
   });
@@ -127,6 +133,29 @@ describe("a translation", () => {
     await expect(textsIn("fr", ["a.md", "b.md"], inRepository)).rejects.toThrow(
       "which is in another language",
     );
+  });
+});
+
+describe("a link", () => {
+  test.each([
+    ["https://example.net/#a", { address: "https://example.net/#a" }],
+    ["mailto:a@example.net", { address: "mailto:a@example.net" }],
+    ["#%C3%A9t%C3%A9", { path: "docs/a.md", id: "été" }],
+    ["../b.md#c", { path: "b.md", id: "c" }],
+    ["b.md", { path: "docs/b.md", id: "" }],
+  ])("%s leads where it says", (link, led) => {
+    expect(ledBy(link, "docs/a.md")).toEqual(led);
+  });
+
+  test.each([
+    ["javascript:run()", "javascript is not led to"],
+    ["JavaScript:run()", "JavaScript is not led to"],
+    ["data:text/html,a", "data is not led to"],
+    ["http://example.net/", "http is not led to"],
+    ["#100%", "whose anchor cannot be read"],
+  ])("%s is refused, with the file that holds it", (link, said) => {
+    expect(() => ledBy(link, "docs/a.md")).toThrow(`docs/a.md leads to ${link}`);
+    expect(() => ledBy(link, "docs/a.md")).toThrow(said);
   });
 });
 
@@ -163,6 +192,7 @@ const pagesOf = (files: Record<string, string> = FILES, manifest = MANIFEST) => 
 describe("the pages of text", () => {
   test("are cut at their headings, each part taking the name of its own", async () => {
     const guide = (await pagesOf()).get("guide");
+    expect(guide?.opening).toContain('id="the-guide"');
     expect([guide?.title, guide?.description]).toEqual(["The guide", "What it is."]);
     expect(guide?.parts.map(({ id, title }) => [id, title])).toEqual([
       ["start", "Start"],
@@ -184,18 +214,58 @@ describe("the pages of text", () => {
     ]);
   });
 
+  test("lead to a heading by its accents, and to the title of a page", async () => {
+    const news = "# Été\n\nWhat is new. [up](#été) [guide](guide.md#the-guide) [file](../a.md#b)\n";
+    const page = (await pagesOf({ ...FILES, "docs/news.md": news })).get("news");
+    const ways = [...(page?.opening.matchAll(/href="([^"]*)"/g) ?? [])].map(([, way]) => way);
+    expect(ways).toEqual(["#été", "./guide/#the-guide", "https://forge.example/a.md#b"]);
+  });
+
   test("take a part of another file when the manifest says so", async () => {
     const news = (await pagesOf()).get("news");
     expect(news?.parts.map(({ id }) => id)).toEqual(["end"]);
   });
 
   test.each<[string, Record<string, string>, string]>([
-    ["a picture", { "docs/news.md": "# News\n\n![a](a.png)\n" }, "holds a picture"],
+    [
+      "a dead anchor",
+      { "docs/news.md": "# News\n\nWhat is new, [lost](guide.md#gone).\n" },
+      "leads to #gone",
+    ],
     ["no text", { "docs/news.md": "# News\n" }, "does not begin with a title and a text"],
     ["a part not there", { "docs/guide.md": "# The guide\n\nWhat.\n" }, "has no part end"],
     ["a shape left", { "docs/news.md": "# News\n\n[!NOTE] no\n" }, "docs/news.md, opening: "],
   ])("are refused with %s", async (_, changed, said) => {
     await expect(pagesOf({ ...FILES, ...changed })).rejects.toThrow(said);
+  });
+
+  // One of each: what loads, what runs, what a browser spells another way, and what closes a box of the shell.
+  test.each([
+    ["![a](a.png)", "<img>"],
+    ['<IFRAME src="https://example.net/"></IFRAME>', "<iframe>"],
+    ['<script src="https://example.net/a.js"></script>', "<script>"],
+    ['<details ontoggle="run()">\n\nHeld.\n\n</details>', "<details ontoggle>"],
+    ['<p style="color: red">Red.</p>', "<p style>"],
+    ["Text.\n\n</section>", "an end with no beginning"],
+  ])("hold nothing but words: %s", async (written, said) => {
+    const files = { ...FILES, "docs/news.md": `# News\n\nWhat is new.\n\n${written}\n` };
+    await expect(pagesOf(files)).rejects.toThrow(`docs/news.md holds ${said}`);
+  });
+
+  test("hold all that Markdown writes, and `details`", async () => {
+    const all = [
+      "# News",
+      "What *is* **new**, ~~old~~ `code`,  \nand [more](guide.md 'The guide').",
+      "> Said.",
+      "3. three",
+      "- one",
+      "| a | b |\n| :- | -: |\n| 1 | 2 |",
+      "```ts\nx\n```",
+      "---",
+      "<details open>\n<summary>More</summary>\n\n### Below\n\n</details>",
+      "",
+    ].join("\n\n");
+    expect((await pagesOf({ ...FILES, "docs/news.md": all })).get("news")?.title).toBe("News");
   });
 
   const SHELL = ["docs-switch", "docs-opening", "docs-rail", "docs-text"]

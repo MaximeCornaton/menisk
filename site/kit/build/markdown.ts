@@ -28,6 +28,30 @@ export function htmlOf(markdown: string): string {
 export const headingsOf = (html: string): string[] =>
   [...html.matchAll(HEADING)].map(([heading]) => heading.match(/ id="([^"]*)"/)?.[1] ?? "");
 
+/** The names a page can be led to, in its order. */
+export const idsIn = (html: string): string[] =>
+  [...html.matchAll(/ id="([^"]+)"/g)].map(([, id = ""]) => id);
+
+const PART = /^(?=<h2 id=")/m;
+const PART_HEADING = /^<h2 id="([^"]+)">(.*)<\/h2>\n/;
+
+export interface Section {
+  id: string;
+  title: string;
+  /** What stands below its heading. */
+  html: string;
+}
+/** A page cut at its `## ` headings: what stands before the first, then each. */
+export function sectionsOf(html: string): { opening: string; sections: Section[] } {
+  const [opening = "", ...parts] = html.split(PART);
+  const sections = parts.map((part) => {
+    const [heading, id, title] = part.match(PART_HEADING) ?? [];
+    if (!heading || !id || !title) throw new Error("a heading that is not read");
+    return { id, title, html: part.slice(heading.length) };
+  });
+  return { opening, sections };
+}
+
 /** With no markup. */
 export const plain = (markdown = ""): string =>
   Bun.markdown.render(markdown).replaceAll("\n", " ").trim();

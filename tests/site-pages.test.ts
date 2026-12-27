@@ -58,6 +58,15 @@ async function moved(): Promise<void> {
   await Promise.resolve();
 }
 
+/** Gives the page one part of text, of this id, and returns the rail that leads to it. */
+function laidOut(id: string | undefined) {
+  const part = Object.assign(new FakeElement("section"), { id });
+  const rail = elementOf("docs-rail");
+  elementOf("docs-text").querySelectorAll = () => [part];
+  rail.querySelectorAll = () => rail.children;
+  return rail;
+}
+
 describe("the home page", () => {
   /** The places of the section of the queue, each made as it is asked for, and what each holds. */
   function placesOfHow() {
@@ -189,6 +198,17 @@ describe("a page of text", () => {
     expect(left).toEqual([]);
   });
 
+  test("marks in its contents the part being read, as soon as it is laid out", async () => {
+    const rail = laidOut("privacy");
+    // Its contents are in its HTML, as the build writes them.
+    const link = new FakeElement("a");
+    link.setAttribute("href", "#privacy");
+    rail.append(link);
+    await openLegal("en", "/menisk/legal/");
+    nextFrame();
+    expect(link.getAttribute("aria-current")).toBe("location");
+  });
+
   test("sends a reader of another language to theirs, at the same part", async () => {
     page.stored.set("language", "fr");
     await openLegal("en", "/menisk/legal/?utm=1#privacy");
@@ -199,11 +219,7 @@ describe("a page of text", () => {
 describe("the docs", () => {
   test("mark in their contents the part being read, as soon as they are laid out", async () => {
     page.document.body.dataset.page = "usage";
-    const [section] = docIn("en", "usage").sections;
-    const part = Object.assign(new FakeElement("section"), { id: section?.id });
-    const rail = elementOf("docs-rail");
-    elementOf("docs-text").querySelectorAll = () => [part];
-    rail.querySelectorAll = () => rail.children;
+    const rail = laidOut(docIn("en", "usage").sections[0]?.id);
     await open("docs.ts", "/menisk/docs/");
     nextFrame();
     expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
@@ -302,12 +318,15 @@ describe("every page of the site", () => {
   const DOC = "usage";
   test.each([
     ["the home page", "main.ts", "/menisk/", undefined],
-    ["a page of text", "docs.ts", "/menisk/docs/", DOC],
+    ["a doc", "docs.ts", "/menisk/docs/", DOC],
+    ["a page of text", "reading.ts", "/menisk/legal/", "legal"],
     ["the page of a missing address", "lost.ts", "/menisk/none", undefined],
   ])(
     "%s is in the light that was chosen, then in the one chosen in another tab",
     async (_what, name, address, doc) => {
       if (doc) page.document.body.dataset.page = doc;
+      // As the build writes it: a page of text in another language than its reader's is left at once.
+      page.document.documentElement.lang = "en";
       keep("light", "night");
       const opened = await open(name, address);
       const { dataset } = page.document.documentElement;

@@ -11,7 +11,7 @@ import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../tex
 
 const MANIFEST: Record<TextKind, Source> = { legal: { file: "site/legal.md" } };
 
-export const { textsIn, stampOf } = translations<Language>({
+const { textsIn } = translations<Language>({
   first: DEFAULT_LANGUAGE,
   codes: LANGUAGE_CODES,
   numbers: {
@@ -24,13 +24,13 @@ export const { textsIn, stampOf } = translations<Language>({
 const pagesIn = textPages({ manifest: MANIFEST, textsIn, passes: [callout, facts] });
 
 const ROOT = join(import.meta.dir, "../..");
-const inRepository: Read = (path) => Bun.file(join(ROOT, path)).text();
+const read: Read = (path) => Bun.file(join(ROOT, path)).text();
 
 /** The language folder a page stands in, or none. */
 type Folder = Language | "";
 
 /** Every page of text as it stands in a language folder: its links stay in it. */
-export function textsOf(folder: Folder, read: Read = inRepository) {
+function textsOf(folder: Folder) {
   const language = folder || DEFAULT_LANGUAGE;
   const ways: Ways<TextKind> = {
     read,
