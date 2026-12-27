@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ledBy, linksLed } from "../site/kit/build/links.ts";
-import { codeBlocks, headingsOf, shownOnGitHub } from "../site/kit/build/markdown.ts";
+import {
+  codeBlocks,
+  fromFirstPart,
+  headingsOf,
+  htmlOf,
+  shownOnGitHub,
+} from "../site/kit/build/markdown.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
@@ -275,6 +281,16 @@ describe("docs", () => {
         (id !== "" && !headingsOf(shownOnGitHub(read(path))).includes(id)),
     );
     expect(dead).toEqual([]);
+  });
+
+  // A tag written bare in a sentence is not shown. The head of the README is HTML that GitHub draws.
+  test.each([
+    [INTERNALS, read(INTERNALS)],
+    ["CONTRIBUTING.md", read("CONTRIBUTING.md")],
+    ["SECURITY.md", read("SECURITY.md")],
+    ["README.md", fromFirstPart(read("README.md"))],
+  ])("%s holds no HTML but a part that folds", (_, text) => {
+    expect(() => htmlOf(text)).not.toThrow();
   });
 
   test.each(PAGES)("%s names no command that menisk has not", (file) => {

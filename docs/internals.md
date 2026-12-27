@@ -1469,10 +1469,10 @@ changes the case of a word.
 
 `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
 of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
-holds the docs: the paths they name and what they must say (that a translation has the same blocks is for the engine, as above).
+holds the docs: the paths, the links and the commands they name, and what they must say (that a translation has the same blocks is for the engine, as above).
 `tests/site-kit-text.test.ts` holds the engine of the pages of text.
 `tests/samples.test.ts` lists every sample of `docs/usage.md` (each `$ ` line
 of a code block, each block without one, whatever way the block is written): what a command prints is held to what the
-program draws, a command to type has nothing below it and, if it is one of `menisk`, is one the program has, and
+program draws, a command to type has nothing below it, and
 the example of `rules.json` is read by the program. It lists the permission rules of the agents, which
 `tests/docs.test.ts` holds; code in running text, tables and labels is not held by it.

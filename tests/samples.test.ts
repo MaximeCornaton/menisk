@@ -7,7 +7,6 @@ import { codeBlocks } from "../site/kit/build/markdown.ts";
 import { parseRules } from "../src/adapters/rules-file.ts";
 import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
-import { COMMANDS } from "../src/cli/commands.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
 import { statusPages } from "../src/cli/status.ts";
@@ -31,8 +30,8 @@ import { atTerminal, piped } from "./terminal.ts";
  * site refuses it. A sample is what follows a `$ ` line in a block of code, or a block without one. Each is listed with
  * what holds it: the lines the program gives from one invented machine (all of them, or their beginning followed by
  * `MORE`, which never stands for a notice), a command to type with nothing below it, the rules example that the
- * program reads, or a file of another program's permission rules, which `docs.test.ts` holds. A command of `menisk`
- * to type is one the program has. Code in running text, tables and labels is not held here.
+ * program reads, or a file of another program's permission rules, which `docs.test.ts` holds. Code in running text,
+ * tables and labels is not held here.
  *
  * The machine is not the one of `cli/fixtures.ts`, which is loaded on purpose (short of memory, long lines, a
  * priority) to try the renderers: a reader of the guide is shown a quiet one.
@@ -178,13 +177,8 @@ const printed =
     expect(beginning, shown).toEqual(output.slice(0, beginning.length));
     for (const notice of notices) expect(rest, `${shown} cuts a notice`).not.toContain(notice);
   };
-/** A command to type: nothing stands below it, and one of `menisk` is in the table of the program's commands. */
-const typed: Check = ({ shown, lines }) => {
-  expect([[], [shown]], shown).toContainEqual(lines);
-  const [program, name = ""] = shown.split(" ");
-  if (program === "menisk")
-    expect(Object.hasOwn(COMMANDS, name), `menisk has no command ${name}`).toBe(true);
-};
+/** A command to type: nothing stands below it. That `menisk` has it is held by `docs.test.ts`, for every page. */
+const typed: Check = ({ shown, lines }) => expect([[], [shown]], shown).toContainEqual(lines);
 /** The permission rules of an agent, in its own file and its own syntax: `docs.test.ts` holds them. */
 const permissions: Check = () => {};
 /** The example of `rules.json`: the program reads it. */
