@@ -30,10 +30,16 @@ export const PROJECTS: readonly Project[] = [
     env: {},
     commands: [
       check("type-check", "pnpm", "exec", "tsc"),
-      check("tests", "pnpm", "test:app", "--watch=false"),
+      check("tests", "pnpm", "test:app", "--watch=false", "packages/element"),
       check("build", "pnpm", "--dir", "excalidraw-app", "build:app"),
       small("lint one file", "pnpm", "exec", "eslint", "packages/common/src/utils.ts"),
-      small("one test file", "pnpm", "test:app", "--watch=false", "packages/common/tests/binary-heap"),
+      small(
+        "one test file",
+        "pnpm",
+        "test:app",
+        "--watch=false",
+        "packages/common/tests/binary-heap",
+      ),
     ],
   },
   {
@@ -62,14 +68,19 @@ export const PROJECTS: readonly Project[] = [
     env: {},
     commands: [
       check("type-check", "yarn", "tsc", "--noEmit"),
-      check("tests", "yarn", "jest"),
+      check("tests", "yarn", "jest", "packages/@mantine/dates"),
       check("build", "npm", "run", "build", "all"),
       small(
         "lint one file",
-        ...["yarn", "oxlint", "-c", "oxlint.config.mjs"],
+        ...["yarn", "exec", "oxlint", "-c", "oxlint.config.mjs"],
         "packages/@mantine/core/src/components/Button/Button.tsx",
       ),
-      small("one test file", "yarn", "jest", "packages/@mantine/core/src/components/Button/Button.test"),
+      small(
+        "one test file",
+        "yarn",
+        "jest",
+        "packages/@mantine/core/src/components/Button/Button.test",
+      ),
     ],
   },
 ];

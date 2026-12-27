@@ -17,11 +17,16 @@ const LINKED = process.platform === "darwin" ? ["-cR"] : ["-al"];
 /** What the install built is copied: a build writes into it, and two builds must not write into one file. */
 const COPIED = process.platform === "darwin" ? ["-cR"] : ["-a"];
 
+export const folderOf = (root: string, project: Project, agent: number) =>
+  join(copiesOf(root), `${project.name}-${agent}`);
+
 export function copyOf(root: string, project: Project, agent: number): string {
   const source = installed(root, project);
-  const folder = join(copiesOf(root), `${project.name}-${agent}`);
+  const folder = folderOf(root, project, agent);
   git(source, "worktree", "add", "--force", "--detach", "-q", folder);
-  const notHeld = git(source, "ls-files", "-z", "--others", "--directory").split("\0").filter(Boolean);
+  const notHeld = git(source, "ls-files", "-z", "--others", "--directory")
+    .split("\0")
+    .filter(Boolean);
   for (const entry of notHeld) {
     const path = entry.replace(/\/$/, "");
     const how = basename(path) === "node_modules" ? LINKED : COPIED;

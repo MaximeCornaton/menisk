@@ -1,33 +1,48 @@
 import { isList, isObject, parseJson } from "../src/domain/json.ts";
 
-/** What one contender did with the jobs of one scenario, once. Times in seconds. */
+/** One command of one agent. Times in seconds from the start of the run. */
+export interface Asked {
+  agent: number;
+  project: string;
+  command: string;
+  small: boolean;
+  asked: number;
+  ended: number;
+  /** Attempts that did not end well before the one that did, or all of them. */
+  lost: number;
+  ok: boolean;
+}
+
+/** What one contender did with the commands of the agents, once. */
 export interface Outcome {
-  scenario: string;
   contender: string;
-  seed: number;
-  /** From the first arrival asked to the last job done. */
+  round: number;
+  /** From the start of the run to the last command done. */
   total: number;
-  /** Arrival to end of a job a person waits for: its median and its worst. */
+  /** Asked to done, of the commands an agent waits for. */
   smallMedian: number;
   smallWorst: number;
+  largeMedian: number;
   peakGib: number;
   swappedGib: number;
   oomKills: number | null;
   /** Attempts that did not end well: each was asked again. */
   lost: number;
-  /** Jobs still not done when the run was given up. */
+  /** Commands still not done when they were given up. */
   unfinished: number;
+  commands: Asked[];
 }
 
 const isOutcome = (value: unknown): value is Outcome =>
   isObject(value) &&
-  typeof value.scenario === "string" &&
   typeof value.contender === "string" &&
+  isList(value.commands) &&
   [
-    "seed",
+    "round",
     "total",
     "smallMedian",
     "smallWorst",
+    "largeMedian",
     "peakGib",
     "swappedGib",
     "lost",

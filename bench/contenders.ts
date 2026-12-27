@@ -1,40 +1,39 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync } from "node:fs";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { cpSync, rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { launch } from "./launch.ts";
-import type { Job } from "./workload.ts";
+import { type Launch, launch } from "./launch.ts";
 
-/** One way to decide when a job starts. */
+/** One way to decide when a command starts. */
 export interface Contender {
   name: string;
-  /** What must be done once before a run of these jobs; gives what starts one of them. */
-  open(jobs: readonly Job[]): Promise<Starter>;
+  /** What it learns once before a run, from each distinct command of the agents. */
+  teach?: (commands: readonly Launch[]) => Promise<void>;
+  /** What starts the commands of one run, with nothing left of the run before. */
+  start(): Starter;
 }
 
-/** Starts one job when its turn comes, and says whether it ended well. */
-export type Starter = (job: Job, stop: AbortSignal) => Promise<boolean>;
+/** Starts one command when its turn comes, and says whether it ended well. */
+export type Starter = (command: Launch, stop: AbortSignal) => Promise<boolean>;
 
-/** The environment of a job: that of the benchmark, without the place a queue around it may have given. */
-function jobEnv(extra: Record<string, string> = {}): Record<string, string | undefined> {
-  const { MENISK_JOB: _, ...env } = process.env;
-  return { ...env, ...extra };
+/** The environment without the place a queue around the benchmark may have given. */
+function unplaced(env: Launch["env"]): Launch["env"] {
+  const { MENISK_JOB: _, ...rest } = env;
+  return rest;
 }
 
-const direct: Starter = (job, stop) => launch({ ...job, env: jobEnv() }, stop);
-
-/** As many jobs at once as there are slots, first come first served, at no cost: the rival at its best. */
+/** As many commands at once as there are slots, first come first served, at no cost: the rival at its best. */
 export function slots(name: string, count: number): Contender {
   return {
     name,
-    open: async () => {
+    start: () => {
       let free = count;
       const waiting: (() => void)[] = [];
-      return async (job, stop) => {
+      return async (command, stop) => {
         if (free > 0) free--;
         else await new Promise<void>((resolve) => waiting.push(resolve));
         try {
-          return await direct(job, stop);
+          return await launch({ ...command, env: unplaced(command.env) }, stop);
         } finally {
           const next = waiting.shift();
           if (next) next();
@@ -45,91 +44,56 @@ export function slots(name: string, count: number): Contender {
   };
 }
 
-/** The share of the memory that GNU parallel is told to find free before it starts a job. */
-const FREE_WANTED = 0.25;
-const BYTES_PER_GIB = 1024 ** 3;
-
-/** GNU parallel as a queue across callers (`sem`), one slot per core and a floor of free memory. */
-export function gnuParallel(): Contender {
-  let runs = 0;
-  return {
-    name: "GNU parallel --memfree",
-    open: async () => {
-      const id = `bench-${process.pid}-${runs++}`;
-      const free = `${Math.round((totalmem() / BYTES_PER_GIB) * FREE_WANTED)}G`;
-      return (job, stop) =>
-        launch(
-          {
-            command: [
-              ...["parallel", "--semaphore", "--fg", "--id", id],
-              ...["--jobs", String(availableParallelism()), "--memfree", free, "--"],
-              ...job.command,
-            ],
-            folder: job.folder,
-            env: jobEnv(),
-          },
-          stop,
-        );
-    },
-  };
-}
-
 /** Passing runs of a command before Menisk books what it measured. */
 const RUNS_TO_LEARN = 3;
 
-/** What Menisk knows of the jobs when a run starts, and what it is told of them. */
-export interface Knowledge {
-  /** It has run each command before, in a HOME of its own. */
-  learned: boolean;
-  /** GB announced with every job, in place of what Menisk would book. */
-  announced?: number;
-}
+/** Where Menisk keeps what it knows. The commands keep the HOME of the machine under every contender. */
+const dataFolder = () => join(homedir(), ".menisk");
 
-export function menisk(name: string, program: string, knowledge: Knowledge): Contender {
-  /** The data folder of the learning, made once and copied for each run. */
-  let taught: string | undefined;
-  const newHome = () => mkdtempSync(join(tmpdir(), "bench-home-"));
-  const envOf = (home: string) => jobEnv({ HOME: home, MENISK_NO_UPDATE_CHECK: "1" });
-  const starter =
-    (home: string): Starter =>
-    (job, stop) => {
-      const cost = knowledge.announced;
-      const announced = cost === undefined ? [] : ["--cost", String(cost)];
-      return launch(
-        {
-          command: [program, "run", ...announced, "--", ...job.command],
-          folder: job.folder,
-          env: envOf(home),
-        },
-        stop,
-      );
-    };
-  const teach = async (jobs: readonly Job[]) => {
-    const home = newHome();
-    const run = starter(home);
-    // Copies of one repository share its history: a command is taught once, whichever copy asks it.
-    const commands = new Map(jobs.map((job) => [JSON.stringify(job.command), job]));
-    for (const job of commands.values()) {
-      for (let n = 0; n < RUNS_TO_LEARN; n++) await run(job, new AbortController().signal);
+/**
+ * Menisk as installed, `--fresh` so that no command is answered by a kept pass: an agent changes its files between two
+ * checks, and here they do not change.
+ */
+export function menisk(
+  name: string,
+  program: string,
+  { learned }: { learned: boolean },
+): Contender {
+  const taught = join(homedir(), ".menisk-taught");
+  const forget = () => rmSync(dataFolder(), { recursive: true, force: true });
+  const run: Starter = (command, stop) =>
+    launch(
+      {
+        ...command,
+        command: [program, "run", "--fresh", "--", ...command.command],
+        env: unplaced(command.env),
+      },
+      stop,
+    );
+  const teach = async (commands: readonly Launch[]) => {
+    forget();
+    for (const command of commands) {
+      for (let n = 0; n < RUNS_TO_LEARN; n++) {
+        const ok = await run(command, new AbortController().signal);
+        if (!ok) throw new Error(`void: ${command.command.join(" ")} fails while taught`);
+      }
       // What it will book, in the log: the proof that it learned.
-      const known = execFileSync(program, ["explain", "--", ...job.command], {
-        cwd: job.folder,
-        env: envOf(home),
+      const known = execFileSync(program, ["explain", "--", ...command.command], {
+        cwd: command.folder,
         encoding: "utf8",
       });
       console.log(known.trim());
     }
-    return home;
+    rmSync(taught, { recursive: true, force: true });
+    cpSync(dataFolder(), taught, { recursive: true });
   };
   return {
     name,
-    open: async (jobs) => {
-      const home = newHome();
-      if (knowledge.learned) {
-        taught ??= await teach(jobs);
-        cpSync(taught, home, { recursive: true });
-      }
-      return starter(home);
+    ...(learned && { teach }),
+    start: () => {
+      forget();
+      if (learned) cpSync(taught, dataFolder(), { recursive: true });
+      return run;
     },
   };
 }

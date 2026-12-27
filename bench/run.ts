@@ -1,94 +1,100 @@
-// One repetition of one scenario: every contender on the same jobs, in an order the seed fixes.
-//   bun bench/run.ts --scenario busy --seed 1 --job <program> --menisk <program> --out <file>
-// `--memory` is the GiB the large jobs are sized from, when the machine is not what bounds them; `--named` is the
-// title of the table of this run.
+// One round: every contender on the same agents, on one machine, one after the other.
+//   bun bench/run.ts --round 1 --seed 1 --root <root> --menisk <program> --out <file>
+// The odd rounds take the contenders in the order the seed fixes, the even ones in the reverse of it.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { join, resolve } from "node:path";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { type Contender, gnuParallel, menisk, slots } from "./contenders.ts";
+import { agentsOf } from "./agents.ts";
+import { alone, requirePassing } from "./alone.ts";
+import { type Contender, menisk, slots } from "./contenders.ts";
+import { copyOf, folderOf, removeCopies } from "./copies.ts";
+import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
-import { replay } from "./replay.ts";
+import { replay, type ToLaunch } from "./replay.ts";
 import type { Outcome } from "./result.ts";
-import { type Job, realJobs, SCENARIOS, syntheticJobs } from "./workload.ts";
 
-const BYTES_PER_GIB = 1024 ** 3;
-const REAL_COPIES = 6;
+/** What fixes the order of the contenders, the same in every round. */
+const ORDER_SEED = 1;
 /** Milliseconds between two runs, for the machine to give back what the last one held. */
-const SETTLE = 3000;
-/** GB that the careless announcement says of every job. */
-const CARELESS = 1;
+const REST = 30_000;
+
+// It deletes the data of Menisk between contenders: never on the machine of a person.
+if (!process.env.CI) throw new Error("the benchmark runs in CI only");
 
 const { values } = parseArgs({
   options: {
-    scenario: { type: "string", default: "busy" },
+    round: { type: "string", default: "1" },
     seed: { type: "string", default: "1" },
-    job: { type: "string", default: "" },
+    agents: { type: "string", default: "5" },
+    projects: { type: "string", default: PROJECTS.map(({ name }) => name).join(",") },
+    root: { type: "string", default: "" },
     menisk: { type: "string", default: "" },
     out: { type: "string", default: "outcomes.json" },
-    memory: { type: "string", default: String(totalmem() / BYTES_PER_GIB) },
-    only: { type: "string" },
-    named: { type: "string" },
   },
 });
+const { root, menisk: program, out } = values;
+const round = Number(values.round);
 const seed = Number(values.seed);
-const repository = resolve(import.meta.dirname, "..");
+const projects = values.projects.split(",").map(projectNamed);
+const agents = agentsOf(projects, Number(values.agents), seed);
 
-const isSynthetic = (name: string): name is keyof typeof SCENARIOS =>
-  Object.hasOwn(SCENARIOS, name);
-
-/** Worktrees of this repository, which share its history in Menisk as the worktrees of a person do. */
-function copies(): string[] {
-  const root = mkdtempSync(join(tmpdir(), "bench-copies-"));
-  return Array.from({ length: REAL_COPIES }, (_, n) => {
-    const folder = join(root, `copy-${n}`);
-    execFileSync("git", ["-C", repository, "worktree", "add", "--detach", "-q", folder]);
-    symlinkSync(join(repository, "node_modules"), join(folder, "node_modules"));
-    return folder;
-  });
+/** The state every contender starts from: fresh copies, no cache of a run before, a rested machine. */
+async function reset(): Promise<void> {
+  removeCopies(root, projects);
+  for (const agent of agents) copyOf(root, agent.project, agent.number);
+  for (const entry of readdirSync(tmpdir())) {
+    if (entry.startsWith("jest_")) rmSync(join(tmpdir(), entry), { recursive: true, force: true });
+  }
+  if (process.platform === "linux") {
+    execFileSync("sudo", ["sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]);
+  }
+  await Bun.sleep(REST);
 }
 
-function jobsOf(scenario: string): Job[] {
-  if (scenario === "real") return realJobs(copies(), seed);
-  if (!isSynthetic(scenario)) throw new Error(`no scenario ${scenario}`);
-  return syntheticJobs(SCENARIOS[scenario], seed, {
-    memoryGib: Number(values.memory),
-    program: resolve(values.job),
-    folder: repository,
-  });
-}
-
-const cores = availableParallelism();
-const program = values.menisk && resolve(values.menisk);
+const logs = join(root, "logs");
+const toLaunch: ToLaunch = (agent, step, log) => ({
+  command: step.command.argv,
+  folder: folderOf(root, agent.project, agent.number),
+  env: { ...process.env, ...agent.project.env },
+  log,
+});
+/** Each command of each project once: copies share their history, so it is taught once whichever agent asks it. */
+const distinct = [
+  ...new Map(
+    agents.flatMap((agent) =>
+      agent.steps.map((step) => [
+        `${agent.project.name} ${step.command.name}`,
+        toLaunch(agent, step, join(logs, "teach.log")),
+      ]),
+    ),
+  ).values(),
+];
 const contenders: Contender[] = [
   slots("nothing", Number.POSITIVE_INFINITY),
-  slots("1 slot", 1),
   slots("2 slots", 2),
   slots("3 slots", 3),
-  slots(`${cores} slots (cores)`, cores),
-  gnuParallel(),
+  slots("4 slots", 4),
   menisk("Menisk", program, { learned: true }),
   menisk("Menisk, first run", program, { learned: false }),
-  menisk("Menisk, told 1 GB", program, { learned: false, announced: CARELESS }),
 ];
-const asked = values.only?.split(",");
-const jobs = jobsOf(values.scenario);
+
+requirePassing(await alone(root, projects));
+const ordered = shuffled(contenders, seeded(ORDER_SEED));
+if (round % 2 === 0) ordered.reverse();
 const outcomes: Outcome[] = [];
-for (const contender of shuffled(contenders, seeded(seed))) {
-  if (asked && !asked.includes(contender.name)) continue;
+for (const contender of ordered) {
+  if (contender.teach) {
+    await reset();
+    await contender.teach(distinct);
+  }
+  await reset();
   // Said before it starts: a machine that dies names what it was running.
   console.log(`running: ${contender.name}`);
-  const start = await contender.open(jobs);
-  await Bun.sleep(SETTLE);
-  const measured = await replay(jobs, start);
-  const outcome = {
-    scenario: values.named ?? values.scenario,
-    contender: contender.name,
-    seed,
-    ...measured,
-  };
-  console.log(JSON.stringify(outcome));
+  const measured = await replay(agents, toLaunch, contender.start(), logs);
+  const outcome = { contender: contender.name, round, ...measured };
+  console.log(JSON.stringify({ ...outcome, commands: undefined }));
   outcomes.push(outcome);
-  writeFileSync(values.out, JSON.stringify(outcomes));
+  writeFileSync(out, JSON.stringify(outcomes));
 }

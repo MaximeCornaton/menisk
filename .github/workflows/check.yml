@@ -9,15 +9,18 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
-  probe:
+  bench:
     strategy:
       fail-fast: false
       max-parallel: 6
       matrix:
+        # One job is one round: every contender on the same agents, on one machine.
         os: [ubuntu-latest]
-        project: [excalidraw, outline, mantine]
+        case:
+          - { name: short, agents: 5 }
+        round: [1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
@@ -27,5 +30,16 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      - run: bun bench/prepare.ts "$RUNNER_TEMP/bench" ${{ matrix.project }}
-      - run: bun bench/alone.ts --root "$RUNNER_TEMP/bench" --only ${{ matrix.project }}
+      - run: sh bench/setup.sh "$RUNNER_TEMP/bench"
+      - run: bun bench/prepare.ts "$RUNNER_TEMP/bench"
+      # A runner that the memory can take down is protected on Linux only: macOS has no such limit to set.
+      - run: >
+          ${{ runner.os == 'Linux' && 'sh bench/limited.sh' || '' }} bun bench/run.ts
+          --round ${{ matrix.round }} --seed ${{ matrix.round }} --agents ${{ matrix.case.agents }}
+          --root "$RUNNER_TEMP/bench" --menisk "$RUNNER_TEMP/bench/menisk"
+          --out "$RUNNER_TEMP/outcomes-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: outcomes-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}
+          path: ${{ runner.temp }}/outcomes-*.json

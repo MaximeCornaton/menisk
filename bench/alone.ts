@@ -25,7 +25,8 @@ export async function alone(root: string, projects: readonly Project[]): Promise
   const measures: Measure[] = [];
   for (const project of projects) {
     const folder = copyOf(root, project, 0);
-    for (const command of project.commands) measures.push(await one(root, project, command, folder));
+    for (const command of project.commands)
+      measures.push(await one(root, project, command, folder));
   }
   removeCopies(root, projects);
   return measures;
