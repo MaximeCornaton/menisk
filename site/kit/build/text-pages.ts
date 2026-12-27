@@ -2,7 +2,7 @@
 // both show. A pipeline: the files are gathered in a language, each is cut at its `## ` headings, each part is drawn by
 // the passes, and the links are led. The manifest of the site says which parts a page is made of.
 import { leaving } from "../dom.ts";
-import { isWhole, ledBy } from "./links.ts";
+import { isWhole, ledBy, linksLed } from "./links.ts";
 import { idsIn, plain, sectionsOf } from "./markdown.ts";
 import { type Pass, type PassWords, passed } from "./passes/run.ts";
 import type { Read, Text, TextsIn } from "./translation.ts";
@@ -142,20 +142,12 @@ export function textPages<Kind extends string, Code extends string>({
       return `${there ? ways.page(there.kind) : ways.file(path)}${anchor}`;
     }
     const led = (html: string, from: string, on: Gathered) =>
-      new HTMLRewriter()
-        .on("a[href]", {
-          element(a) {
-            const href = wayTo(a.getAttribute("href") ?? "", from, on);
-            if (!isWhole(href) || href.startsWith(ways.site))
-              return void a.setAttribute("href", href);
-            const setAttribute = (name: string, value: string) => void a.setAttribute(name, value);
-            leaving(
-              { setAttribute, classList: { add: (name) => setAttribute("class", name) } },
-              href,
-            );
-          },
-        })
-        .transform(html);
+      linksLed(html, (a, link) => {
+        const href = wayTo(link, from, on);
+        if (!isWhole(href) || href.startsWith(ways.site)) return void a.setAttribute("href", href);
+        const setAttribute = (name: string, value: string) => void a.setAttribute(name, value);
+        leaving({ setAttribute, classList: { add: (name) => setAttribute("class", name) } }, href);
+      });
 
     return new Map(
       pages.map((page) => [

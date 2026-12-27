@@ -3,7 +3,7 @@
 // from, and has the same kinds of blocks in the same order, with the same code, links, numbers and count of bold words
 // in each. What the words mean is for whoever writes it: no program checks that.
 import { posix } from "node:path";
-import { ledBy } from "./links.ts";
+import { ledBy, linksLed } from "./links.ts";
 import { headingsOf, htmlOf, renamed } from "./markdown.ts";
 import { at } from "./where.ts";
 
@@ -133,7 +133,7 @@ export function translations<Code extends string>({ first, codes, numbers }: Lan
       return id ? `${way}#${id}` : way;
     }
     const led = (html: string, file: string) =>
-      html.replace(/(<a [^>]*href=")([^"]*)/g, (_, tag, link) => `${tag}${linkOf(link, file)}`);
+      linksLed(html, (a, link) => void a.setAttribute("href", linkOf(link, file)));
     const inFirst = numbersOf(numbers[first]);
     const inThis = numbersOf(numbers[language]);
 

@@ -1,4 +1,5 @@
-// Where a link of a text of the repository leads: the one reader of what is written between its parentheses.
+// Where a link of a text of the repository leads: the one reader of what is written between its parentheses, and the one
+// way to write another in its place.
 import { posix } from "node:path";
 
 /** A whole address, or a file of the repository and a heading in it (none when empty). */
@@ -33,3 +34,12 @@ function named(name: string, link: string, from: string): string {
     throw new Error(`${from} leads to ${link}, whose anchor cannot be read`, { cause });
   }
 }
+
+/** The links of a page, each given to `lead` as it is written: what `lead` sets on it is escaped. */
+export const linksLed = (
+  html: string,
+  lead: (a: HTMLRewriterTypes.Element, link: string) => void,
+) =>
+  new HTMLRewriter()
+    .on("a[href]", { element: (a) => lead(a, a.getAttribute("href") ?? "") })
+    .transform(html);

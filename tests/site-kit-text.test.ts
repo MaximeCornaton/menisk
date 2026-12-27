@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { blocks, opened } from "../site/kit/build/blocks.ts";
 import { ledBy } from "../site/kit/build/links.ts";
-import { headingsOf, htmlOf, plain } from "../site/kit/build/markdown.ts";
+import { headingsOf, htmlOf, plain, renamed, sectionsOf } from "../site/kit/build/markdown.ts";
 import { callout } from "../site/kit/build/passes/callout.ts";
 import { facts } from "../site/kit/build/passes/facts.ts";
 import { type PassWords, passed } from "../site/kit/build/passes/run.ts";
@@ -67,6 +67,20 @@ describe("Markdown", () => {
 
   test("is refused with a part that folds and has no end", () => {
     expect(() => htmlOf("<details>\n<summary>a</summary>\n\nText.\n")).toThrow("has no end");
+  });
+
+  test.each([
+    "> <details>\n> <summary>a</summary>\n\nText.\n\n</details>\n",
+    "- <details>\n  <summary>a</summary>\n\nText.\n\n</details>\n",
+  ])("is refused with a part that folds in a quote or a list: %j", (written) => {
+    expect(() => htmlOf(written)).toThrow("in a quote or a list");
+  });
+
+  test("names a heading written on two lines", () => {
+    const html = htmlOf("Text.\n\na\nb\n---\n\n## C\n");
+    expect(headingsOf(html)).toEqual(["ab", "c"]);
+    expect(headingsOf(renamed(html, ["x", "y"]))).toEqual(["x", "y"]);
+    expect(sectionsOf(html).sections.map(({ title }) => title)).toEqual(["a\nb", "C"]);
   });
 
   test("shows a tag in code, or escaped, as words", () => {
@@ -220,15 +234,15 @@ const GUIDE = [
 ].join("\n\n");
 const FILES = { "docs/guide.md": GUIDE, "docs/news.md": "# News\n\nWhat is new.\n" };
 
-const pagesOf = (files: Record<string, string> = FILES, manifest = MANIFEST) => {
+const pagesOf = (files: Record<string, string> = FILES, language: "en" | "fr" = "en") => {
   const ways: Ways<Kind> = {
     read: reading(files),
     page: (kind) => `./${kind}/`,
     file: (path) => `https://forge.example/${path}`,
     site: SITE,
   };
-  return textPages<Kind, "en" | "fr">({ manifest, textsIn, passes: [callout, facts] })(
-    "en",
+  return textPages<Kind, "en" | "fr">({ manifest: MANIFEST, textsIn, passes: [callout, facts] })(
+    language,
     ways,
     WORDS,
   );
@@ -264,6 +278,29 @@ describe("the pages of text", () => {
     const page = (await pagesOf({ ...FILES, "docs/news.md": news })).get("news");
     const ways = [...(page?.opening.matchAll(/href="([^"]*)"/g) ?? [])].map(([, way]) => way);
     expect(ways).toEqual(["#été", "./guide/#the-guide", "https://forge.example/a.md#b"]);
+  });
+
+  test("write a link as an address and nothing more, in every language", async () => {
+    const news =
+      "# News\n\nWhat is new, [there](a.md#%22%20onmouseover=%22run%28%29%22%3E%3Ci%3E).\n";
+    const guide = "# The guide\n\nWhat.\n\n## End\n\nDone.\n";
+    const translated = (path: string, text: string) => `${text}\n${stampOf(path, text)}\n`;
+    const files = {
+      "docs/guide.md": guide,
+      "docs/guide.fr.md": translated("docs/guide.md", guide),
+      "docs/news.md": news,
+      "docs/news.fr.md": translated("docs/news.md", news),
+    };
+    for (const language of ["en", "fr"] as const) {
+      const attributes: string[] = [];
+      new HTMLRewriter()
+        .on("a, i", {
+          element: (a) => void attributes.push(...[...a.attributes].map(([one = ""]) => one)),
+        })
+        .on("i", { element: () => void attributes.push("<i>") })
+        .transform((await pagesOf(files, language)).get("news")?.opening ?? "");
+      expect(attributes.toSorted()).toEqual(["class", "href", "rel", "target"]);
+    }
   });
 
   test("take a part of another file when the manifest says so", async () => {
