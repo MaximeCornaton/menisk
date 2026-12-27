@@ -82,13 +82,33 @@ test.skipIf(!refused)(
 
 const onMac = process.platform === "darwin";
 
-test.skipIf(!onMac)("an application is named by its outermost bundle", async () => {
-  const { appNamedIn } = await import("../../src/adapters/macos/responsible.ts");
-  const helper = "/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper";
-  expect(appNamedIn(`/Applications/Visual Studio Code.app${helper}`)).toBe("Visual Studio Code");
-  expect(appNamedIn("/opt/homebrew/bin/tmux")).toBeUndefined();
-  expect(appNamedIn("")).toBeUndefined();
-});
+test.skipIf(!onMac)(
+  "a program is of the application that answers for it, by its outermost bundle",
+  async () => {
+    const { appAbove } = await import("../../src/adapters/macos/responsible.ts");
+    const paths: Record<number, string> = {
+      1: "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper",
+      2: "/opt/homebrew/bin/tmux",
+      3: "",
+    };
+    const appOf = (pid: number, responsible: number | undefined) =>
+      appAbove(pid, responsible, (one) => paths[one] ?? "");
+    expect(appOf(9, 1)).toBe("Visual Studio Code");
+    expect(appOf(9, 2)).toBeUndefined();
+    expect(appOf(9, 3)).toBeUndefined();
+    expect(appOf(9, undefined)).toBeUndefined();
+    expect(appOf(1, 1)).toBeUndefined();
+  },
+);
+
+test.skipIf(!onMac)(
+  "the system names the application of a program as its adapter does",
+  async () => {
+    const { answersFor, appAbove } = await import("../../src/adapters/macos/responsible.ts");
+    const { pid } = process;
+    expect(system.appOf(pid)).toBe(appAbove(pid, answersFor(pid), system.pathOf));
+  },
+);
 
 test.skipIf(!onMac)("a program answers to the one that its parent answers to", async () => {
   const { answersFor } = await import("../../src/adapters/macos/responsible.ts");

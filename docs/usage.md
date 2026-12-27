@@ -333,7 +333,7 @@ On a Mac, a program that crashes waits for the crash reporter of the application
 Studio Code: quit it, or restart the computer.
 ```
 
-They go when the application that should answer quits. Closing its windows is not enough. A command started by `menisk run` does not wait for that reporter. `status --json` gives them to a script in `stuck` (`programs`, `used` in GB, `usedComplete`, `apps`), `null` when there are none. An agent that reads `status` through a pipe is told nothing: to quit an application is yours to decide.
+They go when the application that should answer quits. Closing its windows is not enough. A command started by `menisk run` does not wait for that reporter. `status --json` gives them to a script in `stuck` (`programs`, `used` in GB, `usedComplete`, `apps`), `null` when there are none. An agent that reads `status` without `--json` through a pipe is told nothing: to quit an application is yours to decide.
 
 </details>
 
