@@ -1087,7 +1087,7 @@ steps, cards, terminals, details) in `site/text/docs/`, in English and French, a
   Markdown, and refuses what it should have drawn and left: an alert of GitHub as a remark
   (`passes/callout.ts`), a tight list whose every item begins with its name in bold as short facts
   (`passes/facts.ts`). Its words are in its HTML, all of it written by the parser of
-  Markdown: a text holds no HTML of its own but a part that folds, a `details` with its `summary` (`markdown.ts`), and
+  Markdown: a text holds no HTML of its own but a part that folds, a `details` with its `summary`, in no quote and no list (`markdown.ts`), and
   no picture. It leads by `https:` and `mailto:` only (`links.ts`), and a link to a heading that a page of text has not
   is refused.
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
