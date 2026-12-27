@@ -12,6 +12,7 @@ The user guide and the page on the architecture are shorter, and the site shows 
 - Going from one page of the documentation to the other keeps the top of the page in place.
 - On a Mac, `menisk status` tells of the programs that ended and still hold memory, how much, and which application to quit to free them. No signal can end them. They come from an application whose crash reporter is broken.
 - Menisk works on Windows inside WSL2: the guide says how to install it there and what it sees of the PC. Its tests run there before each release.
+- The first `menisk install` ends on the address of the repository, for whoever wants to give it a star. An update does not.
 
 ## v0.12.2
 
