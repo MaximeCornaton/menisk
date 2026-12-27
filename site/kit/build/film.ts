@@ -6,6 +6,7 @@
 import { join } from "node:path";
 import { namesOf, pairOf, rootOf, valueIn } from "../css.ts";
 import { escaped } from "../html.ts";
+import { DARK_WINDOW } from "../names.ts";
 import { type Piece, piecesOf } from "./ansi.ts";
 
 /** One picture of the film: lines of terminal text with their colours, and how long it is shown. */
@@ -30,14 +31,15 @@ export interface Film {
 
 export const filmSheet = (): Promise<string> => Bun.file(join(import.meta.dir, "film.css")).text();
 
-/** The sizes and hues of every page of the family, and the dark window that a site's theme colours. */
+/** The sizes and hues of every page of the family. */
 const SIZES = join(import.meta.dir, "../scale.css");
-const DARK_WINDOW = ".terminal.dark";
 
 /** The names of the window of a film, from `colours`, the text of the sheet that gives a site its colours. */
 export async function filmTheme(colours: string): Promise<ReadonlyMap<string, string>> {
+  const dark = namesOf(colours, DARK_WINDOW);
+  if (dark.size === 0) throw new Error(`the theme colours no ${DARK_WINDOW}`);
   const sizes = await Bun.file(SIZES).text();
-  return new Map([...rootOf(`${sizes}\n${colours}`), ...namesOf(colours, DARK_WINDOW)]);
+  return new Map([...rootOf(`${sizes}\n${colours}`), ...dark]);
 }
 
 /** The advance of a letter of a monospace font, in em. */
