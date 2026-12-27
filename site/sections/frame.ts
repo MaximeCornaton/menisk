@@ -1,12 +1,12 @@
-// What stands around a doc or a page of text, in its language: the header, the footer and the way home.
+// What stands around a page of text, in its language: the header, the footer and the way home.
 import { showHeader } from "../kit/header.ts";
 import { linkTo } from "../language.ts";
-import { isDoc, type Kind } from "../pages.ts";
+import { isDoc, type TextKind } from "../pages.ts";
 import { type Language, wordsIn } from "../text/words.ts";
 import { showFooter } from "./footer.ts";
 
 export function showFrame(
-  page: Exclude<Kind, "home">,
+  page: TextKind,
   language: Language,
   speak: (language: Language) => void,
 ): void {

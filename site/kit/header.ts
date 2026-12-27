@@ -29,7 +29,7 @@ const THIS_PAGE = "";
  * An old link that still carries #hero is cleaned the same way.
  */
 function backToTop(): void {
-  const clean = () => moveTo("replace", location.pathname, "");
+  const clean = () => moveTo(location.pathname, "");
   if (location.hash === "#hero") clean();
   for (const brand of document.querySelectorAll<HTMLAnchorElement>("a.brand")) {
     // In a new tab too, it is this page, in this language.

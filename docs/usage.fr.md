@@ -1,0 +1,576 @@
+# Utiliser Menisk
+
+Menisk met en file les commandes lourdes de vos agents de code et lance chacune quand il y a la place.
+
+## Installer
+
+Une commande. Ni Bun, ni Homebrew, ni mot de passe.
+
+```sh
+curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
+```
+
+1. **Il télécharge.** Le programme de votre machine, dont il vérifie la somme de contrôle.
+2. **Il branche vos agents.** Il ajoute un crochet à chaque agent de code qu’il trouve.
+3. **Il vous le dit.** Une ligne pour le programme, une par agent, et une aide si `~/.local/bin` n’est pas dans votre PATH.
+
+Vérifiez que ça marche, dans n’importe quel dossier :
+
+```console
+$ menisk --version
+menisk <version>
+$ menisk status
+Idle. Nothing runs and nothing waits.
+
+Small jobs  up to 10 at once, 3.0 GB together
+
+Large jobs  up to 5 at once, 10.0 GB together
+
+Only the general rules apply: there is no rule in ~/.menisk/rules.json.
+```
+
+Menisk fonctionne sur macOS (Apple silicon ou Intel) et Linux (x64 ou arm64).
+
+> [!NOTE]
+> Il n’y a pas encore de version Windows.
+
+## Ce qu’il fait à votre machine
+
+Quatre choses, et rien d’autre.
+
+- **Un programme.** `~/.local/bin/menisk`, un seul fichier.
+- **Une ligne par agent de code.** Un crochet qui s’exécute avant chaque commande du shell. Il est ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.
+- **Un dossier de données.** `~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, `digest.key` (la clé qui masque les secrets), et des comptes du temps que ses commandes ont mis à verrouiller la file et cet index, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.
+- **Rien dans vos dépôts.** Il n’y a pas de démon. Git n’est utilisé que s’il est là.
+
+Les seuls appels réseau sont le téléchargement de l’installation et les deux de la [mise à jour](#mettre-à-jour-et-retirer). Le crochet va dans un fichier par agent :
+
+| Agent              | Fichier qui reçoit le crochet  |
+| ------------------ | ------------------------------ |
+| Claude Code        | `~/.claude/settings.json`      |
+| Codex              | `~/.codex/hooks.json`          |
+| Gemini CLI         | `~/.gemini/settings.json`      |
+| GitHub Copilot CLI | `~/.copilot/hooks/menisk.json` |
+
+Un agent n’est branché que si son dossier existe. Sans aucun agent, le crochet est ignoré et la file marche quand même.
+
+<details>
+<summary>Comment vos fichiers de réglages et votre dossier de données sont gardés</summary>
+
+- **Vos réglages.** Tous les autres réglages et crochets gardent leur valeur et leur ordre. L’espacement, l’indentation et les fins de ligne sont gardés aussi, mais seuls les valeurs et leur ordre sont promis.
+- **Une copie d’abord.** Elle est enregistrée à côté du fichier sous le nom `<file>.menisk-<time>`. Elle garde le mode du fichier et contient ce que le fichier contenait, secrets de `env` compris.
+- **Deux fois, c’est une.** Relancer `menisk install` ne change rien.
+- **Copilot.** GitHub Copilot CLI lit chaque fichier `.json` de son dossier de crochets. Menisk y écrit un fichier à lui et ne touche à aucun des vôtres.
+- **Crochets coupés.** Le crochet n’est compté présent que si son groupe correspond à `Bash`. Si vos réglages coupent tous les crochets (`disableAllHooks` pour Claude Code et Copilot, `hooksConfig.enabled` pour Gemini CLI), le message le dit.
+- **Laissé tel quel.** Le message dit quoi ajouter à la main quand un fichier n’est pas du JSON valide ou pas de l’UTF-8, quand on ne peut pas le réécrire avec les mêmes valeurs, quand c’est un lien, ou quand il est dans un dossier lié (tout dossier depuis celui de l’agent jusqu’au fichier).
+- **Votre dossier de données.** Il est à vous seul : Menisk reprend l’accès des autres utilisateurs quand le dossier en a, même un dossier que vous avez créé à la main. Une liste d’accès (ACL) que vous avez ajoutée sur macOS reste. Un `~/.menisk` qui est un lien mène à un dossier que vous avez choisi, dont Menisk laisse le mode tel quel.
+
+</details>
+
+<details>
+<summary>Où le crochet de chaque agent est lu</summary>
+
+- **Claude Code.** Dans `CLAUDE_CONFIG_DIR` s’il est défini, sinon dans `~/.claude`.
+- **Codex.** Dans `CODEX_HOME`, sinon dans `~/.codex`. Codex n’exécute un nouveau crochet qu’une fois que vous lui faites confiance : ouvrez `/hooks` dans Codex (`menisk install` le dit).
+- **Gemini CLI.** Dans le dossier `.gemini` de `GEMINI_CLI_HOME`, sinon de votre dossier personnel.
+- **GitHub Copilot CLI.** Dans `COPILOT_HOME`, sinon dans `~/.copilot`.
+
+</details>
+
+## Règles de permission
+
+Les règles de permission de votre agent lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --` : `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`.
+
+> [!WARNING]
+> Cela vaut aussi pour une règle qui refuse ou qui demande : avec `Bash(npm install *)` dans `deny`, `npm install` est arrêtée et `menisk run -- npm install` ne l’est pas.
+
+Mettez d’abord `~/.local/bin` dans votre PATH. Sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer.
+
+Ces règles comparent du texte. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) : aucune n’est donc une barrière de sécurité ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.
+
+**Claude Code** ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander. Le refus l’emporte sur la demande, et la demande sur l’autorisation. Dans `~/.claude/settings.json` :
+
+```json
+"permissions": {
+  "allow": ["Bash(menisk run -- npm test *)"],
+  "deny": ["Bash(menisk run * npm install*)"]
+}
+```
+
+> [!WARNING]
+> N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande.
+
+**Codex** compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)). Dans `~/.codex/rules/default.rules` :
+
+```text
+prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")
+```
+
+`decision` vaut `allow`, `prompt` ou `forbidden`. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.
+
+**Gemini CLI** accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Dans `~/.gemini/policies/menisk.toml` :
+
+```toml
+[[rule]]
+toolName = "run_shell_command"
+commandRegex = "menisk run .*npm install"
+decision = "deny"
+priority = 100
+```
+
+**GitHub Copilot CLI** : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Vérifiez les vôtres.
+
+## Les commandes du quotidien
+
+Vous les tapez rarement : votre agent met `menisk run --` devant une commande lourde, et Menisk lui répond. Elles sont pour vous, pour regarder et comprendre.
+
+> [!TIP]
+> Ajoutez `--json` à `status`, `history` et `tokens` quand un script lit la réponse.
+
+### `menisk run`
+
+Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels. Tant qu’elle attend ou tourne, ou qu’il lui reste un dernier message que personne n’a lu, le Mac ne se met pas en veille pour cause d’inactivité.
+
+```console
+$ menisk run -- pnpm type-check
+```
+
+### `menisk status`
+
+Ce qui tourne et ce qui attend, dans l’ordre de la file, imprimé une fois. Les petites et les grosses commandes ont chacune leur voie. `--live` ouvre un écran vivant.
+
+```console
+$ menisk status
+1 running, 1 waiting.
+
+Small jobs  up to 10 at once, 3.0 GB together
+
+Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
+  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND
+  running     4m 42s   3.7 GB  api      api migration  pnpm type-check
+  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build
+
+~ is the memory a waiting job is expected to need.
+
+Only the general rules apply: there is no rule in ~/.menisk/rules.json.
+```
+
+### `menisk explain`
+
+La classe d’une commande et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
+
+```console
+$ menisk explain -- pnpm type-check
+pnpm type-check goes to the large jobs and needs about 4.0 GB.
+
+  class   type-check
+  why     a type-check loads a whole program in memory
+  folder  the top of the repository
+  memory  about 4.0 GB, from its rule: not measured enough yet
+  lane    large jobs
+  limit   30 min
+  pass    not kept
+
+Only the general rules apply: there is no rule in ~/.menisk/rules.json.
+```
+
+### `menisk history`
+
+Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
+
+```console
+$ menisk history
+Last 24 hours: 18 commands ran.
+
+  Wait    half waited 0s or less, 9 in 10 waited 0s or less
+  Memory  no run was seen above the estimate
+
+By lane
+  LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small          8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
+  large         10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+
+By class
+…
+```
+
+### `menisk tokens`
+
+Où sont passés les jetons de Claude Code. `--by` répartit le total par `session`, `agent`, `type` ou `model`, et `--top` limite les lignes.
+
+```console
+$ menisk tokens
+$0.22 at API prices in the last 7 days.
+
+  Calls       6, reading 55k tokens each
+  Split       cache read 29%, cache write 27%, output 44%, input 0%
+  Paid again  $0.00: $0.00 after an expired cache, $0.00 after a changed context
+
+By session
+…
+```
+
+### `menisk install`
+
+Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La ligne d’installation le lance pour vous.
+
+### Les autres commandes
+
+- **`menisk update`.** Amène le programme à la dernière version, ou dit qu’il y est déjà ([mettre à jour](#mettre-à-jour-et-retirer)).
+- **`menisk uninstall`.** Retire le crochet ([retirer](#mettre-à-jour-et-retirer)).
+- **`menisk --version`.** La version du programme.
+- **`menisk hook`.** Vous n’avez rien à taper : l’agent l’appelle avant chaque commande du shell.
+
+### Options et codes de sortie de `menisk run`
+
+Une commande démarre quand la mémoire dont elle a besoin est libre. Il n’y a rien à régler. Quand il le faut, `menisk run` accepte ces options :
+
+- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go.
+- **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
+- **`--priority`.** La sert en premier dans sa voie.
+- **`--allow-refused`.** Lance une commande qu’une de vos règles refuse avec `unless-allowed`.
+- **`--fresh`.** Relance une vérification, même si elle a déjà réussi sur les mêmes fichiers.
+
+Le code de sortie de `menisk run` est celui de sa commande. Quand Menisk termine la commande ou ne la lance pas, c’est celui qu’un shell donne :
+
+| Code | Pourquoi |
+| ---- | -------- |
+| 0    | Elle a réussi, ou une réussite sur les mêmes fichiers a répondu. |
+| 1    | Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée) ou parce que son dossier n’existe plus ou n’est pas accessible, ou Menisk a planté. |
+| 2    | Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu. |
+| 124  | Sa limite de temps est passée. |
+| 126  | Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté, ou, là où le système n’a pas `nice`, l’interpréteur de son script n’existe pas. |
+| 127  | Son programme n’existe pas, ou, là où le système a `nice`, l’interpréteur de son script n’existe pas. |
+| 137  | Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. |
+| 143  | Menisk a reçu l’ordre de s’arrêter (un signal envoyé à `menisk run`). |
+
+Une commande qui ne peut pas démarrer est dite en une ligne sur stderr, et sa place est rendue. [Un travail et ses processus](internals.md#a-job-and-its-processes) dit ce qui se passe d’autre à la fin d’une exécution.
+
+### La mémoire qu’une commande demande
+
+Menisk la mesure sur les exécutions passées de la même commande dans le même dossier, et l’estime d’après une règle tant qu’il n’y en a pas eu assez qui ont réussi. Menisk retient les 10 dernières exécutions, et les 3 dernières qui ont compté, aussi anciennes soient-elles : tant que 3 d’entre elles ne comptent pas, ce que dit la règle est le minimum attendu. Ce que la machine peut prendre est calculé d’après sa mémoire et ses cœurs.
+
+Une exécution dont le système n’a pas dit toute la mémoire ne compte pas comme une réussite, et ne peut que relever ce qui est attendu. [Comment la mémoire est estimée](internals.md#how-memory-is-expected) en dit plus.
+
+### Quand une commande doit attendre
+
+Chaque voie est servie dans l’ordre de la file. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Une commande prioritaire qui ne tient pas n’est jamais dépassée.
+
+Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. [Qui démarre, et qui passe devant](internals.md#who-starts-and-who-passes) dit ce que signifient les lignes d’attente.
+
+### L’écran vivant
+
+`menisk status --live` relit la file chaque seconde et la montre par session : ce que chacune a fait dernièrement (done), ce qui tourne pour elle (now) et ce qui l’attend (next).
+
+```console
+$ menisk status --live
+4 running, 4 waiting.  16.0 GB, 10 cores
+
+  ██████████████████▓▓▓▓▓▓▓▓▓██████████████░░░░░▒▒░░░░░░░░░░░░
+
+                 reserved   in use
+  █ type-check     4.0 GB   4.5 GB
+  ▓ tests          2.0 GB   1.8 GB
+  █ build          3.0 GB   2.5 GB
+  ░ free           1.0 GB
+  ▒ small          0.5 GB   0.3 GB   of 3.0 GB
+
+         done               now                next
+shop     ✓ tests x2 41s     ● type-check 26s   ○ deploy 2nd
+         ✗ bun test 1s      ● lint 9s
+         ✓ tests 14s        ● tests 1s
+
+mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
+                                                 smaller jobs may pass it for 10m 00s
+                                               ○ tests x2 3rd, 4th
+
+blog     ✓ check 3m 41s                        ! waits for you 4m 00s
+
+Only the general rules apply: there is no rule in ~/.menisk/rules.json.
+```
+
+`q` ou Ctrl-C pour quitter. La dernière image reste dans votre terminal, écrite une fois, et le code de sortie est 0. Ctrl-Z arrête l’écran et `fg` le reprend. L’écran ne fait que lire : il n’arrête rien, ne libère aucune place et n’écrit rien dans la file.
+
+- **La barre.** La mémoire que les grosses commandes peuvent prendre. La légende en dessous donne, pour chaque part, `reserved` (sa part) et `in use` (ce que ses processus tiennent maintenant).
+- **done.** Les commandes que Menisk a lancées pour la session, nommées par leur classe. Réussie s’écrit `✓` et ratée `✗` (`ok` et `x` sans Unicode).
+- **next.** L’ordre de la file, priorité comprise, qui n’est pas toujours l’ordre de démarrage. La première commande qui ne tient pas dit ce qu’elle attend.
+- **Laissée derrière.** Une commande dont le `menisk run` est parti, ou que plus personne ne surveille, apparaît comme telle, à arrêter.
+- **waits for you.** Affiché seulement quand l’agent le dit dans son propre fichier de session. Menisk ne voit jamais ce que l’agent compte faire ensuite.
+
+Une session sans rien qui tourne, rien qui attend et aucune étape depuis une heure n’est pas montrée. Une fenêtre courte dit combien de sessions sont cachées, et sous environ 100 colonnes les trois parties d’une session sont empilées.
+
+`--live` demande un terminal en entrée comme en sortie, `TERM` différent de `dumb` et pas de `--json`. Sans cela, il imprime une fois, comme `status`, et dit pourquoi sur stderr. Il n’est jamais lancé pour vous : un agent qui lance `menisk status` obtient toujours une seule réponse. `NO_COLOR` est respecté. Une file qu’un écrivain garde est attendue au moins 5 secondes. [L’écran vivant et la sortie simple](internals.md#the-live-screen-and-the-plain-output) dit comment ils sont dessinés.
+
+<details>
+<summary>La sortie pour un programme</summary>
+
+Dans un tube, `status` est du texte simple :
+
+```console
+$ menisk status | cat
+1 running, 1 waiting.
+Small jobs: up to 10 at once, 3.0GB together
+Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
+state	time	memory	project	session	command
+running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
+waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+Only the general rules apply: there is no rule in ~/.menisk/rules.json.
+```
+
+Une commande plus large que 200 cellules (une lettre large ou un emoji en prend deux) y est coupée en son milieu, de sorte que son début et sa fin disent encore laquelle c’est. Seul `status --json` la rend entière.
+
+Une voie dit ce que ses commandes en cours ont réservé à côté de ce qu’elles utilisent maintenant. Un chiffre suivi de `+` (`1.2GB+`) est un minimum, parce que le système ne dit pas la mémoire de chaque processus de la commande ; quand il en dit trop peu, il affiche `?`. `status --json` le donne à part, dans `usedComplete`.
+
+</details>
+
+<details>
+<summary>Lire vos jetons : les chiffres et le conseil du cache d’une heure</summary>
+
+`Paid again` compte le contexte que le cache tenait déjà : `after an expired cache` quand la pause a duré plus que sa vie, `after a changed context` sinon. Les chiffres sont des prix d’API, pas votre facture : sur un abonnement, ils mesurent la consommation. Un montant marqué `~` prend le prix d’un autre modèle de sa famille, et un modèle sans prix connu est laissé hors des montants. Une ligne nomme les deux.
+
+Sur sept jours ou plus, `menisk tokens` dit aussi quels types d’agents, et si vos conversations principales, auraient coûté moins avec un cache qui vit une heure au lieu de 5 minutes. La fin de sa sortie se lit alors :
+
+```console
+Advice
+  1h cache  builder would have cost $52.40 less (17%) at API prices in the last 7 days, with
+            cacheTtl: 1h under experimental in the file of its definition.
+  1h cache  main session would have cost $14.20 less (15%) at API prices in the last 7 days, with
+            "promptCacheTtl": "1h" in the settings of Claude Code.
+
+A built-in type has no file: a definition of its name replaces its prompt
+(https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage credits may win over
+one already there.
+```
+
+- **Un agent.** Il prend `cacheTtl: 1h` dans le bloc `experimental` de sa [définition](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields), à partir de Claude Code 2.1.248. Il n’est lu que dans le fichier d’un agent : `--agents` l’ignore.
+- **Les conversations principales.** Elles prennent `"promptCacheTtl": "1h"` dans les [réglages](https://code.claude.com/docs/en/settings-reference#promptcachettl), à partir de 2.1.242. Sur un abonnement, dans ses limites, elles ont déjà l’heure. Avec elle vient la [compaction au repos](https://code.claude.com/docs/en/settings-reference#idlecompaction) : une conversation de plus de 200 000 jetons laissée environ une heure est compactée, sauf si `idleCompaction` vaut `false`.
+- **Moins de sept jours.** Aucun conseil (`--days 1`), et une ligne le dit. Avec `--json`, c’est la liste `oneHourCache`.
+
+Le conseil est une estimation sur les jours passés, et il peut se tromper. [Comment le conseil est calculé](internals.md#how-the-advice-is-worked-out) dit quand, et ce qui peut l’emporter sur le réglage.
+
+</details>
+
+<details>
+<summary>Les secrets d’une ligne de commande</summary>
+
+Ce que la file garde d’une commande, et montre (`menisk status`, `menisk history`), cache ce qui ressemble à un secret. La ligne est lue argument par argument et aucun guillemet n’est lu : un secret finit avec son argument.
+
+- Un nom qui dit un secret et qui donne cache tout ce qui le suit, jusqu’à la fin de son argument, quoi qu’il contienne. Un nom dit un secret, quelle que soit la casse, quand il contient `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (mais pas `author`), `api key`, `private key` ou `access key` (écrits attachés ou avec `-`, `_` ou `.`), ou `pass` comme dernière partie (`--pass`, `DB_PASS`, `dbPass`, `dbPASS`, pas `pass.word` ni `pass-on-no-patterns`).
+- Il donne par une marque, après d’éventuels parenthèses, guillemets, barres obliques inversées et blancs : une suite de `= : + > ! ? |` qui contient `=` (`=`, `+=`, `:=`, `==`, `=>`), un `>` sans blanc devant (`<password>...`), ou un deux-points (`Authorization: ...`, `"password": ...`). Un deux-points qui touche ce qui est de ses deux côtés, après un nom qui n’est pas écrit comme un en-tête, n’en est pas une (`auth:test`, `HEAD:src/Token.ts`). Une option n’a pas besoin de marque (`--token ...`).
+- Quand il ne reste que des parenthèses, des guillemets et des blancs après le nom d’une option, ou après une marque, l’argument suivant est caché en entier (`--token ...`, `--token= ...`, `-H "Authorization: " ...`). Si cet argument se lit comme une option qui dit un secret, celui d’après est caché aussi. Un argument vide, un argument qui commence par `--` et une lettre et un mot d’enveloppe (`:::`, `{}`, `;`, `+`) ne sont jamais la valeur, pas plus que ce qui suit une variable vide donnée par `env` (`env TOKEN= npx tsc`).
+- Une variable dont le nom ne dit rien est cachée aussi quand elle est tout en capitales ou donnée à une commande par un `env` que Menisk sait lire. L’argument par lequel `env` la donne est caché après son premier `=` ; ailleurs (`sh -c 'CI=1 npx tsc'`, `-DFOO=...`) sa valeur s’arrête au premier blanc.
+- Dans une adresse, l’utilisateur et le mot de passe (`https://user:password@host`, quelle que soit la casse, jusqu’au dernier `@` avant l’hôte), à l’intérieur d’un argument.
+
+Le prix : ce qui suit un secret dans le même argument n’est plus lisible. `sh -c "API_TOKEN=... npx tsc"` est montré comme `sh -c API_TOKEN=#...`, `git commit -m "fix(auth): the login"` et `git commit -m "auth: ..."` perdent leur message, et une option dont le nom dit un secret et qui ne prend pas de valeur cache le mot suivant (`docker run -eGITHUB_TOKEN img`, `env -uGITHUB_TOKEN npx tsc`). Les commandes restent distinguées, par les chiffres. Pour garder une ligne lisible, écrivez `API_TOKEN=... menisk run -- npx tsc` ou `env API_TOKEN=... npx tsc`.
+
+Chaque valeur est remplacée par `#` et 12 chiffres hexadécimaux, qui distinguent les valeurs égales et ne rendent rien. La clé est `~/.menisk/digest.key` : un fichier de clé qui ne peut pas être lu, ou d’une autre longueur, est une erreur qui dit quoi faire, et `menisk run` et `menisk explain` s’arrêtent dessus. Copier `queue.db` seul montre quelles valeurs sont égales et rien qu’on puisse en deviner. [Comment un secret est masqué](internals.md#how-a-secret-is-hidden) en dit plus sur la clé.
+
+Les exécutions écrites avant cette version, ou par une plus ancienne qui travaille encore sur le même fichier, restent dans `queue.db` comme elles ont été écrites, secrets en clair compris, et certaines pour toujours. Pour vous en défaire, supprimez le fichier quand aucun `menisk run` n’attend ni ne tourne : l’historique repart de zéro.
+
+Ce qui reste en clair :
+
+- un argument nu (`mysql ...`) et une option courte (`-p ...`) ;
+- un nom qui ne dit rien : `build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...` ;
+- pass avant la fin d’un nom ou écrit dans un mot plus long : `db_pass_prod=...`, `user_pass2=...`, `mypass=...`, `sshpass=...` ;
+- un nom hors ASCII (`--clé`) ;
+- une valeur par défaut derrière un nom (`token || ...`, `token ?? ...`), et une valeur après un signe égal écrit comme un argument à part (`--token = ...`) ;
+- un nom ou une adresse écrits avec l’encodage par pourcents (`token%3D...`, `https%3A%2F%2F...`), et une adresse sans schéma (`user:password@host`) ;
+- un nom qui n’est pas une option et sa valeur en deux mots ou deux arguments (`npm config set _authToken ...`, `echo password ...`, `gh secret set TOKEN --body ...`), ou en deux champs (`name` et `value`) ;
+- un nom et sa valeur séparés par une virgule ou une parenthèse (`h.set('Authorization', ...)`, `setToken('...')`) ;
+- un index qui contient quelque chose (`TOKEN[0]=...`), et une balise avec des attributs (`<password type="a">...`) ;
+- un nom qui n’est pas tout en capitales, avec un deux-points sans espace (`x-api-key:...`, `authToken:...`) ;
+- après une option, une valeur qui commence par deux tirets et une lettre (`--token --...`) ;
+- la suite, après un blanc, d’une variable dont le nom ne dit rien (`-e "CONN=a b"`) ;
+- une here-string après un nom qui n’est pas une option (`gh secret set API_TOKEN <<< ...`) ;
+- un en-tête sans les guillemets que son shell demande, après son premier mot (`-H Authorization: Bearer ...`) ;
+- ce qu’un programme lit après sa propre marque de liste (`parallel t --token ::: ...`) ;
+- une variable donnée par un env écrit dans le texte d’un shell, quand son nom ne dit rien et n’est pas en capitales (`sh -c "env conn=... tsc"`) ;
+- une adresse dont le mot de passe contient une barre oblique, un point d’interrogation, un dièse, un guillemet ou un blanc, ou dont les barres obliques sont échappées (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a'b@h`, `u:a b@h`, `https:\/\/u:p@h`).
+
+Ce qu’une commande affiche lui appartient, et n’est pas masqué, pas plus que ce que `nice` dit d’un script dont il ne peut pas lancer l’interpréteur : il nomme le script, avec son chemin. Pour garder un secret hors de l’historique, donnez-le à la commande dans une variable ou une option dont le nom dit ce que c’est.
+
+</details>
+
+## Vos propres règles
+
+Sans règles, les règles générales s’appliquent, et `menisk status` le dit. Écrivez-en une quand vous savez mieux, par exemple pour une suite de tests qui lance toute une appli.
+
+Vos règles sont essayées dans l’ordre, avant les règles générales. Dans `~/.menisk/rules.json` :
+
+```json
+{
+  "rules": [
+    {
+      "class": "e2e",
+      "why": "the browser tests start a whole app",
+      "match": "^pnpm e2e\\b",
+      "cost": 6,
+      "timeout": 45,
+      "cached": false
+    }
+  ]
+}
+```
+
+Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `estimate 6.0 GB` et `limit 45 min`.
+
+| Champ           | Signification |
+| --------------- | ------------- |
+| `class`         | Son nom, montré par `explain` et `status`. Pas `other` : c’est une commande qu’aucune règle ne décrit. |
+| `why`           | La raison, montrée par `explain` et quand la commande est refusée. |
+| `match`         | Une expression régulière sur la ligne de commande. |
+| `cost`          | Les Go dont la commande a besoin, tant qu’elle n’a pas été assez mesurée. Un nombre positif et fini. |
+| `timeout`       | Minutes d’exécution pendant que la machine est éveillée (sa veille n’est pas comptée), jusqu’à 1440 (24 heures). À la limite, la commande est arrêtée. |
+| `cached`        | Si c’est une vérification dont la réussite est gardée un jour. |
+| `onlyFiles`     | Facultatif. S’applique seulement quand les cibles sont toutes des fichiers, dont au moins un correspond à cette expression. |
+| `repositoryHas` | Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin. |
+| `folder`        | Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/web/.*)?$` correspond à la racine et à tout ce qui est sous `apps/web` ; `^(apps/web/)?$` correspond à la racine et à `apps/web` seulement, pas à ses sous-dossiers. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un. |
+| `refused`       | Facultatif. `unless-allowed` (`--allow-refused` la lance) ou `always`. |
+
+> [!NOTE]
+> Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.
+
+### Les enveloppes
+
+Une règle lit la commande derrière ses enveloppes (`env`, `timeout`, `nice`, `xargs`, `find -exec` et les autres) : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière, comme `^env FORCE=1 npx tsc` ou `^timeout \d+ bun`, parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre.
+
+Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
+
+<details>
+<summary>Sauter une vérification déjà réussie</summary>
+
+Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. Une réussite ne compte que dans le worktree où la vérification a tourné, car ce qui est installé peut être différent dans un autre. Un worktree supprimé puis recréé au même chemin compte comme le même.
+
+La clé est ce que git contient : les fichiers qu’il ignore (paquets installés, fichiers générés, `.env`), les variables, les versions d’outils et ce qui est hors du dépôt ne sont pas comparés. Ne dites `cached` que d’une vérification dont vous acceptez la réussite à ces conditions. `--fresh` la lance quand même.
+
+Une réussite est gardée pour la ligne telle qu’écrite, enveloppes comprises, donc `env CI=1 pnpm e2e` ne prend jamais la réussite de `pnpm e2e`. Une variable posée en dehors de la ligne (`CI=1 menisk run -- pnpm e2e`) n’en fait pas partie. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.
+
+Aucune règle générale ne le fait : Menisk ne peut pas savoir ce que lit d’autre votre vérification (fichiers générés, paquets installés, versions d’outils).
+
+</details>
+
+## Mettre à jour et retirer
+
+Une commande pour mettre à jour. Pour retirer, `menisk uninstall`, puis ce qu’il vous dit.
+
+```console
+$ menisk update
+Updating menisk from <yours> to <latest>.
+…
+```
+
+- **Il demande d’abord.** Quand votre version est la dernière, il le dit et ne télécharge rien.
+- **L’installeur fait le travail.** Sinon il récupère `install.sh` de cette version en https et le lance avec `/bin/sh`, comme la ligne d’installation, donc une mise à jour a les garanties de la première installation. Un fichier qui ne commence pas par `#!/bin/sh` et ne finit pas par la dernière ligne de l’installeur n’est pas lancé. Les travaux en cours gardent leur programme.
+- **Quand il échoue.** Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché. Si la version est inaccessible ou illisible, rien n’est lancé. Dans les deux cas le code de sortie est 2, comme pour un programme que l’installeur n’a pas placé.
+- **Ce qu’il refuse.** Il ne met à jour que le programme placé par l’installeur, `~/.local/bin/menisk` (un lien vers lui compte). Toute autre copie, par exemple celle qu’un gestionnaire de paquets a mise ailleurs, est refusée en une ligne, et se met à jour comme elle a été installée.
+- **Derrière un proxy.** Un proxy qui intercepte le TLS peut ne pas être reconnu par `menisk update`, qui porte sa propre liste d’autorités, pas celle de votre système. La ligne d’installation, qui utilise `curl` et votre système, sert de secours. La relancer marche aussi quand `menisk` ne fonctionne plus.
+
+`menisk status` dit à une personne quand une version plus récente existe, dans une dernière ligne :
+
+```text
+menisk <latest> is out (you have <yours>): menisk update
+```
+
+<details>
+<summary>L’avis, ce qui est envoyé, et comment le couper</summary>
+
+- **Qui le reçoit.** Une personne dans un terminal, qui décide de mettre à jour. Dans un tube, comme le lance un agent, `status` n’imprime pas cette ligne et ne demande rien, pour qu’un agent ne lise jamais `menisk update` comme quelque chose à faire. `menisk status --json` ne demande jamais non plus : son `newerVersion` est la version retenue d’un jour précédent, ou `null`.
+- **Seulement status.** Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, dans un terminal, il demande à GitHub la dernière version et retient la réponse.
+- **Quand la question échoue.** Elle attend 1,5 seconde au plus. Sans réseau ou sans réponse, `status` ne dit rien, et la question est reposée le lendemain.
+- **Ce qui est envoyé.** Une requête `HEAD` vers `https://github.com/MaximeCornaton/menisk/releases/latest`, qui répond par une redirection vers la page du dernier tag. Le programme lit cette adresse et ne suit rien. Il envoie les en-têtes standard de son environnement d’exécution (`Host`, `Accept`, `Accept-Encoding`, `Connection` et un `User-Agent` de la forme `Bun/<version>`) et rien d’autre : pas d’identifiant, pas de jeton, pas de cookie, pas de version de Menisk, aucune information sur votre machine. GitHub voit votre adresse IP, comme pour toute requête vers lui. Il n’utilise ni API ni compte. Ce qui revient n’est jamais affiché.
+- **Le couper.** Mettez `MENISK_NO_UPDATE_CHECK` à n’importe quoi (`export MENISK_NO_UPDATE_CHECK=1` dans le profil de votre shell) : `status` ne demande plus et ne dit plus rien. `menisk update` ne la lit pas : vous l’avez demandé.
+
+</details>
+
+Pour retirer Menisk, lancez :
+
+```console
+$ menisk uninstall
+```
+
+Il reprend exactement son crochet, après avoir enregistré une copie des réglages. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition. Le crochet de Copilot CLI est dans un fichier que seul Menisk écrit, `~/.copilot/hooks/menisk.json`, qui est supprimé dès qu’il ne contient plus rien d’autre : aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.
+
+Il vous dit comment supprimer les copies qu’il a gardées (il les liste, avec la ligne `rm`). Il ne supprime ni programme ni données de lui-même, donc il vous dit de supprimer le reste :
+
+```console
+$ rm ~/.local/bin/menisk
+$ rm -r ~/.menisk
+```
+
+## Quand une exécution est interrompue ou que la file ne sert plus
+
+Menisk nettoie derrière une commande qui a perdu son `menisk run`, et continue à lancer des commandes quand sa file est hors d’atteinte.
+
+### Un `menisk run` tué
+
+Sans terminal, comme quand un agent le lance, la commande et ce qu’elle a démarré sont arrêtés en quelques secondes et la place est libérée, même après un `kill -9`. Un navigateur lancé par un lanceur de tests est arrêté aussi. Un démon qui a quitté la session de son travail, une fois son parent terminé, est laissé tranquille et ne tient aucune place.
+
+Avec un terminal, la commande reçoit à sa limite de temps la demande de finir par un `menisk run` ou un `menisk status`, et est forcée par un suivant, 10 secondes plus tard au plus tôt. Une commande qui se termine en laissant un enfant le laisse là.
+
+Un arrêt met fin à tout ce que le travail tient, et force ce qui reste après 10 secondes. Si quelque chose ne peut pas recevoir de signal, `menisk run` dit `something of it is still there after the stop: its place is held until that ends, or 30 s after the KILL`, et finit avec le même code de sortie que d’habitude. Si Menisk ne peut pas garder un travail ainsi, il le dit en une ligne et lance la commande comme avant. [Un travail et ses processus](internals.md#a-job-and-its-processes) dit comment, avec les cas rares.
+
+### Une file qui ne peut pas servir
+
+La file, son dossier ou la clé peuvent être hors d’atteinte : un dossier où l’on ne peut pas écrire, comme dans le bac à sable d’un agent, ou une base endommagée. Alors `menisk run` lance une seule commande à la fois à côté de la file, sur macOS comme sur Linux. Les autres attendent, le disent une fois, et continuent d’interroger la file, donc elles y reviennent quand elle est réparée.
+
+Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre. Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
+
+Ce qu’il ne fait pas :
+
+- La file ne compte pas une commande qui tourne à côté d’elle, même réparée : des travaux peuvent démarrer par-dessus. Sa réussite, sa mémoire et son historique ne sont pas gardés.
+- Les travaux déjà lancés continuent. Une file supprimée puis recréée ne les compte pas non plus.
+- À côté de la file il n’y a ni ordre, ni priorité, ni voie des petites commandes, donc une attente n’a d’autre borne que les limites de temps des commandes d’avant.
+- Des commandes qui ont besoin l’une de l’autre (`menisk run -- a | menisk run -- b`) y restent bloquées jusqu’à la limite de la première.
+- Une commande qui cache son parent (`env -i`, `sudo`, un bac à sable) à un `menisk run` lancé en son sein attend son propre parent.
+
+[Les cas rares](internals.md#a-queue-that-cannot-be-used) sont listés à part.
+
+## Limites
+
+Menisk est jeune. Voici ce qu’il ne fait pas.
+
+> [!WARNING]
+> Le crochet ne fait que rappeler un agent à l’ordre. Il ne voit pas une commande lourde derrière `bash -c`, un script, une variable ou une enveloppe qu’il ne connaît pas (`sudo`, `setsid`). La pression mémoire retient alors quand même la file. Il est là par habitude, pas contre une envie de le contourner.
+
+- **Essayé sur peu de machines.** Chaque version est construite et lancée une fois sur macOS arm64, macOS Intel, Linux x64 et Linux arm64, mais les chiffres de mémoire ont été réglés sur un seul Mac.
+- **Une machine.** La file est par machine et par utilisateur. Deux conteneurs qui partagent un même `~/.menisk` prennent les travaux de l’autre pour terminés.
+- **Un travail dans un travail.** Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.
+- **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.
+- **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
+- **Non pris en charge.** Windows, et Linux Musl (Alpine).
+- **Sans cgroup v2.** Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans garde de la mémoire, dit les deux, et le crochet laisse tout passer.
+- **Non signé.** Le programme n’est pas signé avec un certificat de développeur. Celui de macOS est signé ad hoc, ce qui suffit pour le lancer quand il vient de la ligne d’installation.
+
+<details>
+<summary>Ce qui a été essayé sur le vrai programme</summary>
+
+Claude Code est utilisé tous les jours. Rien d’autre n’est installé sur la machine où Menisk est construit. Codex, Gemini CLI et GitHub Copilot CLI sont donc écrits d’après leurs propres pages de documentation. Ils ne sont essayés que contre la ligne de crochet enregistrée. Menisk n’a jamais tourné dans aucun d’eux.
+
+La ligne enregistrée finit par `|| exit 0` pour chaque agent. Un échec de Menisk (programme absent ou plus ancien, plantage, charge qu’il ne connaît pas) est alors un passage silencieux. Les agents qui laissent la commande s’exécuter quand un crochet échoue ou dépasse son délai font du crochet un simple rappel. [Crochets et agents](internals.md#hooks-and-agents) dit d’après quoi chacun a été écrit.
+
+</details>
+
+<details>
+<summary>Agents non pris en charge</summary>
+
+- **Cursor.** Pas pour l’instant : un JSON invalide ou une réponse qui ne correspond pas au schéma bloque l’action, et sans vrai Cursor pour vérifier, un crochet pourrait bloquer toutes les commandes. Il lit aussi seul les crochets de Claude Code : qui a les deux fait tourner la ligne Claude de Menisk dans Cursor, sans vérification.
+- **OpenCode et Amp.** Ils n’atteignent leur agent que par des greffons JavaScript, pas par une commande qui refuse.
+- **Windsurf.** Il n’a pas de page de crochets à lui.
+
+</details>
+
+## Questions
+
+Les réponses courtes.
+
+- **Ça ralentit mon agent ?** Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde est d’abord refusée puis renvoyée derrière `menisk run` : elle n’attend alors que si la machine n’a pas de place pour elle.
+- **Et si Menisk se trompe ?** Lancez `menisk explain -- <command>` pour voir ce qu’il pense, et `menisk history` pour savoir si des exécutions ont été mesurées au-dessus de leur estimation. Écrivez ensuite une règle avec le bon `cost` et le bon `timeout`.
+- **Envoie-t-il quelque chose sur le réseau ?** Seulement pour [mettre à jour](#mettre-à-jour-et-retirer). Le crochet et `menisk run` ne touchent jamais au réseau.
+- **Marche-t-il dans VS Code ?** Oui avec Claude Code : l’extension lit les mêmes fichiers de réglages que le terminal, donc le crochet s’applique là aussi.
+- **Où sont mes données ?** Dans `~/.menisk/`. Supprimez-le pour repartir de zéro : `digest.key` part avec, et les valeurs masquées de l’ancien historique ne se comparent plus aux nouvelles.
+- **Comment signaler un problème ou proposer une idée ?** Dans une issue sur GitHub : votre système, `menisk --version`, la commande, ce que vous attendiez et ce qui s’est passé. `menisk status` et `menisk explain` montrent souvent la cause.
+- **Et un problème de sécurité ?** Il se signale en privé, avec Report a vulnerability dans l’onglet Security du dépôt (voir [SECURITY.md](../SECURITY.md)), jamais dans une issue publique.
+- **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
+- **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
+
+<!-- From docs/usage.md, 544527eebdeb -->

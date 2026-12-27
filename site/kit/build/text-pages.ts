@@ -1,8 +1,7 @@
 // The pages of text of a site, made from the Markdown of its repository: a text has one home, which GitHub and the site
 // both show. A pipeline: the files are gathered in a language, each is cut at its `## ` headings, each part is drawn by
 // the passes of its page, and the links are led. The manifest of the site says what each page is made of and drawn by.
-import { leaving } from "../dom.ts";
-import { isWhole, ledBy, linksLed } from "./links.ts";
+import { isWhole, leadOut, ledBy, linksLed } from "./links.ts";
 import { idsIn, plain, sectionsOf } from "./markdown.ts";
 import { type Pass, type PassWords, passed } from "./passes/run.ts";
 import type { Read, Text, TextsIn } from "./translation.ts";
@@ -26,6 +25,8 @@ export interface TextPart {
   html: string;
 }
 export interface TextPage {
+  /** The one its title and opening are written in, a translation when it is one. */
+  file: string;
   title: string;
   /** The first sentence of its text, with no markup. */
   description: string;
@@ -117,6 +118,7 @@ export function textPages<Kind extends string, Code extends string>({
         at(`${fileOf(from).written}, ${where}`, () => passed(piece, passes, words));
       const taken = parts ?? own.map(({ id }): Part => [file, id]);
       return {
+        written,
         title,
         description,
         kind,
@@ -161,15 +163,15 @@ export function textPages<Kind extends string, Code extends string>({
     const led = (html: string, from: string, on: Gathered) =>
       linksLed(html, (a, link) => {
         const href = wayTo(link, from, on);
-        if (!isWhole(href) || href.startsWith(ways.site)) return void a.setAttribute("href", href);
-        const setAttribute = (name: string, value: string) => void a.setAttribute(name, value);
-        leaving({ setAttribute, classList: { add: (name) => setAttribute("class", name) } }, href);
+        if (isWhole(href) && !href.startsWith(ways.site)) leadOut(a, href);
+        else a.setAttribute("href", href);
       });
 
     return new Map(
       pages.map((page) => [
         page.kind,
         {
+          file: page.written,
           title: page.title,
           description: page.description,
           opening: led(page.opening, page.file, page),

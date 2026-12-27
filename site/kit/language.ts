@@ -57,7 +57,7 @@ export function languagesOf<Page extends string, Language extends string>(
   function settle(language: Language): void {
     keep("language", language);
     const path = addressIn(language);
-    if (path !== location.pathname) moveTo("replace", path, location.hash);
+    if (path !== location.pathname) moveTo(path, location.hash);
   }
 
   /** The language a page opens in, and only that: the one its address asks for, else the reader's choice, else the

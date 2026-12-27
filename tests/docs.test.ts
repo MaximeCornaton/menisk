@@ -3,9 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR } from "../site/repository.ts";
-import { docIn } from "../site/text/docs/index.ts";
-import type { Block } from "../site/text/docs/types.ts";
-import { LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
+import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
@@ -26,50 +24,27 @@ const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 const STRAIGHT = /\p{L}'/u;
 const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
 
-/** Every string of a value, whatever its depth, but what stands under a key of `without`. */
-const strings = (value: unknown, without: readonly string[] = []): string[] =>
+/** Every string of a value, whatever its depth. */
+const strings = (value: unknown): string[] =>
   typeof value === "string"
     ? [value]
     : value && typeof value === "object"
-      ? Object.entries(value).flatMap(([key, one]) =>
-          without.includes(key) ? [] : strings(one, without),
-        )
+      ? Object.values(value).flatMap(strings)
       : [];
-/** The keys of a block under which stands what a terminal takes or shows: code, not text. */
-const TERMINAL_KEYS = ["command", "lines"];
-/** The shape of a block: its kind and, inside, the kinds and the number of items. */
-const shape = (block: Block): unknown => ({
-  kind: block.kind,
-  items: "items" in block ? block.items.length : 0,
-  inside: block.kind === "details" ? block.blocks.map(shape) : [],
-});
 /** The words between backticks. */
 const quoted = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((one) => one[1] ?? "");
-/** The same, the placeholders in angle brackets set aside. */
-const codes = (text: string) => quoted(text).map((code) => code.replace(/<[^>]+>/g, "<>"));
-const everything = (page: DocPage, language: Language) => strings(docIn(language, page)).join("\n");
+/** A doc in a language. A translation holds the code, the links and the numbers of the first, or the build refuses it
+    (site-kit-text.test.ts): what only those say is read in the first alone. */
+const fileOf = (page: DocPage, language: Language) =>
+  `docs/${page}${language === DEFAULT_LANGUAGE ? "" : `.${language}`}.md`;
+const docIn = (page: DocPage, language: Language) => read(fileOf(page, language));
+const EVERY_DOC = DOCS.flatMap((page) =>
+  LANGUAGE_CODES.map((language) => [fileOf(page, language), page, language] as const),
+);
+/** A text without its blocks and words of code. */
+const prose = (markdown: string) => markdown.replace(/^```[\s\S]*?^```$|`[^`]*`/gm, "code");
 /** The list of `docs/usage.md` of what stays in clear. */
 const CLEAR_LIST = /What stays in clear:\n\n((?:- .*\n)+)/;
-/** How the site opens the same list, one clause for each bullet, set apart by `;`. */
-const CLEAR_OPENING: Record<Language, string> = {
-  en: "What stays in clear:",
-  fr: "Ce qui reste en clair",
-};
-
-/** The bullets or clauses of each page that say what stays in clear. */
-function clearPassages(): [page: string, forms: string[]][] {
-  const [, list = ""] = read("docs/usage.md").match(CLEAR_LIST) ?? [];
-  return [
-    ["docs/usage.md", list.trim().split("\n")],
-    ...LANGUAGE_CODES.map((language): [string, string[]] => {
-      const text = strings(docIn(language, "usage")).find((one) =>
-        one.startsWith(CLEAR_OPENING[language]),
-      );
-      return [`the usage page in ${language}`, text?.split(";") ?? []];
-    }),
-  ];
-}
-
 /** What Menisk accepts for one command: plain, an option before `--`, a wrapper or an argument after it. */
 const queued = (command: string) => [
   `menisk run -- ${command}`,
@@ -154,36 +129,28 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
   ],
 };
 
-/** The permission section of each guide: its words, its block of Claude Code settings, its language. */
-function permissionSections(): [page: string, text: string, block: string, language: Language][] {
-  const [, guide = ""] = read("docs/usage.md").split("## Permission rules\n");
-  const section = guide.split("\n## ")[0] ?? "";
-  const [pasted = ""] = section.match(/^ {4}"permissions": \{\n[\s\S]*?^ {4}\}$/m) ?? [];
-  return [
-    ["docs/usage.md", section, pasted, "en"],
-    ...LANGUAGE_CODES.map((language): [string, string, string, Language] => {
-      const page = docIn(language, "usage").sections.find(({ id }) => id === "permissions");
-      const block = page?.blocks.find((one) => one.kind === "terminal" && one.name === "json");
-      const lines = block?.kind === "terminal" ? block.lines : [];
-      return [
-        `the usage page in ${language}`,
-        strings(page).join("\n"),
-        lines.join("\n"),
-        language,
-      ];
-    }),
-  ];
-}
+/** The heading of the permission section of each guide. */
+const PERMISSIONS: Record<Language, string> = {
+  en: "\n## Permission rules\n",
+  fr: "\n## Règles de permission\n",
+};
+/** The permission section of each guide: its words and its block of Claude Code settings. */
+const permissionSections = LANGUAGE_CODES.map((language) => {
+  const [, guide = ""] = docIn("usage", language).split(PERMISSIONS[language]);
+  const [section = ""] = guide.split("\n## ");
+  const [, pasted = ""] = section.match(/^```json\n([\s\S]*?)^```$/m) ?? [];
+  return [fileOf("usage", language), section, pasted, language] as const;
+});
 
 describe("docs", () => {
-  test.each(permissionSections())(
+  test.each(permissionSections)(
     "%s writes the permission rules that hold",
     (_, text, __, language) => {
-      // A rule of Gemini CLI is its whole table: docs/usage.md indents its lines, the site does not.
+      // A rule of Gemini CLI is its whole table.
       const written = [
-        ...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)|\[\[rule\]\](?:\n(?: {4})?\w+ = .*)*/g),
+        ...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)|\[\[rule\]\](?:\n\w+ = .*)*/g),
       ];
-      expect([...new Set(written.map(([rule]) => rule.replace(/^ {4}/gm, "")))].sort()).toEqual(
+      expect([...new Set(written.map(([rule]) => rule))].sort()).toEqual(
         [...Object.keys(GUIDE_RULES), CODEX_RULE].sort(),
       );
       for (const words of PERMISSION_WORDS[language]) expect(text).toContain(words);
@@ -196,7 +163,7 @@ describe("docs", () => {
     },
   );
 
-  test.each(permissionSections())(
+  test.each(permissionSections)(
     "%s gives a block that allows one command and refuses another",
     (_, __, block) => {
       const pasted = parseJson(`{${block}}`);
@@ -211,30 +178,9 @@ describe("docs", () => {
     },
   );
 
-  test.each(DOCS)("%s has the same sections and blocks in both languages", (page) => {
-    const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
-    if (!en || !fr) throw new Error("missing language");
-    expect(fr.sections.map(({ id }) => id)).toEqual(en.sections.map(({ id }) => id));
-    // The page finds a section by what follows the # of its address, as it is written there (site/docs.ts).
-    for (const { id } of en.sections) expect(encodeURIComponent(id)).toBe(id);
-    expect(fr.sections.map(({ blocks }) => blocks.map(shape))).toEqual(
-      en.sections.map(({ blocks }) => blocks.map(shape)),
-    );
-    for (const doc of [en, fr]) {
-      expect(doc.title).not.toBe("");
-      expect(doc.lead).not.toBe("");
-      for (const section of doc.sections) {
-        expect(section.title).not.toBe("");
-        expect(section.short).not.toBe("");
-        expect(section.lead).not.toBe("");
-        expect(section.blocks.length).toBeGreaterThan(0);
-      }
-    }
-    expect(codes(strings(fr).join("\n"))).toEqual(codes(strings(en).join("\n")));
-  });
-
-  // Both ways: a form of the table is quoted by every page, and a page quotes nothing the table does not hold.
-  test.each(clearPassages())("%s says what stays in clear as CLEAR_FORMS does", (_, forms) => {
+  // Both ways: a form of the table is quoted by the page, and the page quotes nothing the table does not hold.
+  test("docs/usage.md says what stays in clear as CLEAR_FORMS does", () => {
+    const forms = read("docs/usage.md").match(CLEAR_LIST)?.[1]?.trim().split("\n") ?? [];
     for (const form of forms) expect(quoted(form), `no example in: ${form}`).not.toEqual([]);
     const examples = CLEAR_FORMS.flatMap(({ docs }) => docs);
     expect([...new Set(forms.flatMap(quoted))].sort()).toEqual([...new Set(examples)].sort());
@@ -248,7 +194,7 @@ describe("docs", () => {
         `until ${PASSES_TO_TRUST} of them count`,
         newer,
       ],
-      "docs/architecture.md": [
+      "docs/internals.md": [
         `the last ${REMEMBERED_RUNS}, and the last ${PASSES_TO_TRUST}`,
         `Until ${PASSES_TO_TRUST} of them`,
         `Once ${PASSES_TO_TRUST} runs of its kind`,
@@ -265,29 +211,20 @@ describe("docs", () => {
     expect(read("docs/usage.md")).toContain(`wider than ${COMMAND_MAX} cells`);
   });
 
-  test("the anchors are unique and the text has no long dash", () => {
-    for (const language of LANGUAGE_CODES) {
-      for (const page of DOCS) {
-        const ids = docIn(language, page).sections.map(({ id }) => id);
-        expect(new Set(ids).size).toBe(ids.length);
-        expect(everything(page, language)).not.toMatch(LONG_DASH);
-      }
-    }
-  });
+  test.each([...EVERY_DOC.map(([file]) => file), "docs/internals.md"])(
+    "%s has no long dash",
+    (file) => {
+      expect(read(file)).not.toMatch(LONG_DASH);
+    },
+  );
 
-  test("the site writes its apostrophes curly, but in code", () => {
-    const prose = (value: unknown) =>
-      strings(value, TERMINAL_KEYS).map((text) => text.replace(/`[^`]*`/g, "code"));
-    for (const language of LANGUAGE_CODES)
-      for (const [name, value] of [
-        ["words", wordsIn(language)],
-        ...DOCS.map((page) => [page, docIn(language, page)] as const),
-      ] as const)
-        expect([language, name, prose(value).filter((text) => STRAIGHT.test(text))]).toEqual([
-          language,
-          name,
-          [],
-        ]);
+  test("the words of the site and the French docs have curly apostrophes, but in code", () => {
+    const texts = [
+      ...LANGUAGE_CODES.map((language) => [language, strings(wordsIn(language))] as const),
+      ...DOCS.map((page) => [page, docIn(page, "fr").split("\n\n")] as const),
+    ];
+    for (const [name, all] of texts)
+      expect([name, all.map(prose).filter((text) => STRAIGHT.test(text))]).toEqual([name, []]);
   });
 
   test("the link that install gives for permission rules leads to a section of the guide", () => {
@@ -303,19 +240,17 @@ describe("docs", () => {
   });
 
   test("every path of the repository the docs name exists", () => {
-    for (const page of DOCS)
-      for (const language of LANGUAGE_CODES)
-        for (const [, path = ""] of everything(page, language).matchAll(
-          /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
-        ))
-          expect(
-            existsSync(join(ROOT, path.replace(/[*<].*$/, ""))),
-            `${path} does not exist`,
-          ).toBe(true);
+    for (const file of [...DOCS.map((page) => fileOf(page, "en")), "docs/internals.md"])
+      for (const [, path = ""] of read(file).matchAll(
+        /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
+      ))
+        expect(existsSync(join(ROOT, path.replace(/[*<].*$/, ""))), `${path} does not exist`).toBe(
+          true,
+        );
   });
 
   // What `menisk help` shows is what the guide teaches: a command or an option added to one is missing from the other.
-  test("every command and option of `menisk help` is in both guides and in docs/usage.md", () => {
+  test("every command and option of `menisk help` is in docs/usage.md", () => {
     const shown = atTerminal(help(), { columns: 120, plain: true });
     // What the page says of the two it does not list: the hook, which the agents call, and the version.
     expect(shown).toContain("hook");
@@ -330,20 +265,9 @@ describe("docs", () => {
       (one[1] ?? "").split("|"),
     );
     expect(commands.length).toBeGreaterThan(5);
-    const places = [
-      ["docs/usage.md", read("docs/usage.md")],
-      ...LANGUAGE_CODES.map(
-        (language) => [`usage ${language}`, everything("usage", language)] as const,
-      ),
-    ] as const;
-    for (const [name, text] of places) {
-      for (const word of commands)
-        expect(text.includes(`menisk ${word}`), `${name} shows no command menisk ${word}`).toBe(
-          true,
-        );
-      for (const word of new Set([...options, ...values]))
-        expect(text.includes(word), `${name} shows no ${word}`).toBe(true);
-    }
+    const guide = read("docs/usage.md");
+    for (const word of commands) expect(guide).toContain(`menisk ${word}`);
+    for (const word of new Set([...options, ...values])) expect(guide).toContain(word);
   });
 
   // A pipe drops the legend, so a fact in a legend is lost to an agent: the help says the same through a pipe.
@@ -362,10 +286,10 @@ describe("docs", () => {
       expect(shown).toContain(word);
   });
 
-  test("the fields of a rule and the files of the agents are in the docs", () => {
+  test("the fields of a rule are in the docs, and the files of the agents in the guide", () => {
     const fieldsIn = (table: string) =>
       [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
-    const architecture = (read("docs/architecture.md").split("### A rule of")[1] ?? "").split(
+    const architecture = (read("docs/internals.md").split("### A rule of")[1] ?? "").split(
       "\n#",
     )[0];
     const usage = (read("docs/usage.md").split("| Field ")[1] ?? "").split("\n\n")[0];
@@ -376,54 +300,34 @@ describe("docs", () => {
       (one) => one[1] ?? "",
     );
     expect(agents.length).toBe(4);
-    for (const language of LANGUAGE_CODES) {
-      for (const field of fields) {
-        expect(everything("usage", language)).toContain(`\`${field}\``);
-        expect(everything("architecture", language)).toContain(`\`${field}\``);
-      }
-      for (const file of agents) expect(everything("usage", language)).toContain(file);
-    }
   });
 
   // The numbers of the guard against a runaway and the exit codes live in the code: the pages say them, never own them.
   describe("the figures that the code owns", () => {
-    const usageMd = read("docs/usage.md");
-    const exitCodesOf = (text: string) =>
-      [...text.matchAll(/^\| (\d+)\s*\|/gm), ...text.matchAll(/^`(\d+)`$/gm)]
-        .map((one) => Number(one[1]))
-        .toSorted((a, b) => a - b);
-    const usageIn = (language: Language) =>
-      strings(docIn(language, "usage").sections.flatMap(({ blocks }) => blocks))
-        .filter((text) => /^`\d+`$/.test(text))
-        .join("\n");
-    const CODES = Object.values(EXIT_CODES).toSorted((a, b) => a - b);
-
-    test("docs/usage.md and both usage pages list exactly the exit codes of the program", () => {
-      expect(exitCodesOf(usageMd)).toEqual(CODES);
-      for (const language of LANGUAGE_CODES) expect(exitCodesOf(usageIn(language))).toEqual(CODES);
+    test("docs/usage.md lists exactly the exit codes of the program", () => {
+      const listed = [...read("docs/usage.md").matchAll(/^\| `?(\d+)`?\s*\|/gm)].map(([, code]) =>
+        Number(code),
+      );
+      const codes = Object.values(EXIT_CODES).toSorted((a, b) => a - b);
+      expect(listed.toSorted((a, b) => a - b)).toEqual(codes);
     });
 
-    const places = [
-      ["docs/usage.md", () => usageMd, "en"],
-      ["docs/architecture.md", () => read("docs/architecture.md"), "en"],
-      ...DOCS.flatMap((page) =>
-        LANGUAGE_CODES.map(
-          (language) =>
-            [`${page} ${language}`, () => everything(page, language), language] as const,
-        ),
-      ),
-    ] as const;
+    const places: [name: string, text: string, language: Language][] = [
+      ...EVERY_DOC.map(([file, , language]): [string, string, Language] => [
+        file,
+        read(file),
+        language,
+      ]),
+      ["docs/internals.md", read("docs/internals.md"), "en"],
+    ];
     const NAMES_THE_GUARD = /runaway|ran away|emball/i;
 
     test("every page that names the guard says its share and its span as the code has them", () => {
-      const naming = places.filter(([, text]) => NAMES_THE_GUARD.test(text()));
+      const naming = places.filter(([, text]) => NAMES_THE_GUARD.test(text));
       expect(naming.map(([name]) => name).toSorted()).toEqual([
-        "architecture en",
-        "architecture fr",
-        "docs/architecture.md",
+        "docs/internals.md",
+        "docs/usage.fr.md",
         "docs/usage.md",
-        "usage en",
-        "usage fr",
       ]);
       for (const [name, text, language] of naming) {
         const share = RUNAWAY_SHARE.toLocaleString(language);
@@ -432,20 +336,21 @@ describe("docs", () => {
           unit: "minute",
           unitDisplay: "long",
         }).format(SUSTAINED_FOR / MINUTE);
-        expect(text(), `${name} lacks the share ${share}`).toContain(share);
-        expect(text(), `${name} lacks the span ${span}`).toContain(span);
+        expect(text, `${name} lacks the share ${share}`).toContain(share);
+        expect(text, `${name} lacks the span ${span}`).toContain(span);
       }
     });
 
     // The home page says the rule too: its sentences that are built with a number are read as they come out.
-    const pacing = [
+    const pacing: typeof places = [
       ...places,
-      ["README.md", () => read("README.md"), "en"],
-      ...LANGUAGE_CODES.map(
-        (language) =>
-          [`home ${language}`, () => strings(wordsIn(language)).join("\n"), language] as const,
-      ),
-    ] as const;
+      ["README.md", read("README.md"), "en"],
+      ...LANGUAGE_CODES.map((language): [string, string, Language] => [
+        `home ${language}`,
+        strings(wordsIn(language)).join("\n"),
+        language,
+      ]),
+    ];
     const NAMES_THE_PACE = /asks? again|redemande/;
     /** The rule that was: one pause for every job. */
     const flat = (language: Language) =>
@@ -464,15 +369,13 @@ describe("docs", () => {
 
     test("no page says that every waiting job asks after the same time", () => {
       for (const [name, text, language] of pacing)
-        expect(text(), `${name} gives the old rule`).not.toMatch(flat(language));
+        expect(text, `${name} gives the old rule`).not.toMatch(flat(language));
     });
 
     test("every page that says when a job asks again says it as the code has it", () => {
-      const naming = pacing.filter(([, text]) => NAMES_THE_PACE.test(text()));
+      const naming = pacing.filter(([, text]) => NAMES_THE_PACE.test(text));
       expect(naming.map(([name]) => name).toSorted()).toEqual([
-        "architecture en",
-        "architecture fr",
-        "docs/architecture.md",
+        "docs/internals.md",
         "home en",
         "home fr",
       ]);
@@ -483,11 +386,11 @@ describe("docs", () => {
           ? [`${count(POLL / SECOND)} second`]
           : [duration(POLL), duration(POLL_PER_PLACE)];
         for (const figure of figures)
-          expect(text().replaceAll("\u00a0", " "), `${name} lacks ${figure}`).toContain(
+          expect(text.replaceAll("\u00a0", " "), `${name} lacks ${figure}`).toContain(
             figure.replaceAll("\u00a0", " "),
           );
       }
-      const written = read("docs/architecture.md").replaceAll(/\s+/g, " ");
+      const written = read("docs/internals.md").replaceAll(/\s+/g, " ");
       expect(written).toContain(`from place ${Math.ceil(POLL / POLL_PER_PLACE)} on`);
       expect(written).toContain(`at most ${MORE_LOOKS} times a minute more`);
     });
@@ -497,13 +400,10 @@ describe("docs", () => {
     usage: ["menisk install", "rules.json", "|| exit 0", "menisk uninstall"],
     architecture: ["src/domain", "src/app", "src/adapters", "src/cli", "|| exit 0", "rules.json"],
   };
-  test.each(DOCS)("%s still says what it must", (page) => {
-    for (const language of LANGUAGE_CODES)
-      for (const word of MUST[page])
-        expect(everything(page, language), `${page} ${language} lacks ${word}`).toContain(word);
+  test.each(EVERY_DOC)("%s still says what it must", (_, page, language) => {
+    for (const word of MUST[page]) expect(docIn(page, language)).toContain(word);
   });
 
-  // The legal page is not written in blocks: its words are the Markdown of the repository (site/build/texts.ts).
   test.each(["site/legal.md", "site/legal.fr.md"])("%s says what it must", (file) => {
     const text = read(file);
     const must = [
@@ -515,6 +415,6 @@ describe("docs", () => {
     ];
     for (const word of [...must, "Apache", AUTHOR.name]) expect(text).toContain(word);
     expect(text).not.toMatch(LONG_DASH);
-    expect(text.replace(/`[^`]*`/g, "code")).not.toMatch(STRAIGHT);
+    expect(prose(text)).not.toMatch(STRAIGHT);
   });
 });

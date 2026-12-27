@@ -4,17 +4,15 @@ import shown, { programShows } from "../site/build/shown.ts";
 import { LONGEST_FRAME } from "../site/kit/dom.ts";
 import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
-import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
 // The pages of the site as they run, against a browser in memory: what each does when it opens, when the reader goes
-// back or forward in it, and when they turn from one doc to the other.
+// back or forward in it.
 
 const browser = fakeBrowser();
-const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
-const { left, reloaded } = browser;
-const { scrolled, reached, clickOn, nextFrame, animated, comeOnScreen } = browser;
+const { FakeElement, brand, page, elementOf, listeners, left, reloaded } = browser;
+const { clickOn, nextFrame, animated, comeOnScreen } = browser;
 
 // The module of what the program shows, made here as the build and the server of the site make it.
 Bun.plugin(shown);
@@ -35,15 +33,10 @@ async function open(
   await import(`${join(import.meta.dir, "..", "site", name)}?run=${runs}`);
   return listeners.slice(from);
 }
-/** Tells every listener of a page for `type` that it happened. */
-const tell = (of: typeof listeners, type: string, event = clickOn()) => {
-  for (const one of of) if (one.type === type) one.listener(event);
-  return event;
-};
 /** Goes back or forward to `path`, as the browser does: the address first, then it says so. */
 const returnTo = (of: typeof listeners, path: string) => {
   page.address = new URL(path, page.address).href;
-  tell(of, "popstate");
+  for (const { type, listener } of of) if (type === "popstate") listener(clickOn());
 };
 const spoken = () => page.document.documentElement.lang;
 /** The switch of language of the footer: which of its links is of the page shown, and a press on one by its place. */
@@ -52,12 +45,6 @@ const pressed = () => switches().map((one) => one.getAttribute("aria-current"));
 const press = (at: number) => switches()[at]?.click();
 const ENGLISH = ["page", null];
 const FRENCH = [null, "page"];
-/** Lets the change of view that is moving end. */
-async function moved(): Promise<void> {
-  moves.at(-1)?.();
-  await Promise.resolve();
-}
-
 /** Gives the page one part of text, of this id, and returns the rail that leads to it. */
 function laidOut(id: string | undefined) {
   const part = Object.assign(new FakeElement("section"), { id });
@@ -216,109 +203,10 @@ describe("a page of text", () => {
   });
 });
 
-describe("the docs", () => {
-  test("mark in their contents the part being read, as soon as they are laid out", async () => {
-    page.document.body.dataset.page = "usage";
-    const rail = laidOut(docIn("en", "usage").sections[0]?.id);
-    await open("docs.ts", "/menisk/docs/");
-    nextFrame();
-    expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
-  });
-
-  // An id of a section is written the same in an address: docs.test.ts holds it.
-  test.each<[how: string, ScriptState, hash: string, reached: string[]]>([
-    ["to the section of their address", "coming", "#commands", ["commands"]],
-    ["at their top with an address that names none", "coming", "#100%", []],
-    ["where the reader already is, when their script is late", "settled", "#commands", []],
-  ])("open %s", async (_, state, hash, ids) => {
-    page.document.body.dataset.page = "usage";
-    page.document.getElementById = (id) => (id === "100%" ? null : elementOf(id));
-    await open("docs.ts", `/menisk/docs/${hash}`, state);
-    expect(reached).toEqual(ids.map(elementOf));
-    expect(page.document.documentElement.getAttribute(SCRIPT_STATE)).toBe("ran");
-  });
-
-  test("lead their brand to the home page of the language of their address", async () => {
-    page.document.body.dataset.page = "usage";
-    await open("docs.ts", "/menisk/fr/docs/");
-    expect(brand.getAttribute("href")).toBe("/menisk/fr/");
-  });
-
-  test("speak the language of the address a turn leads to", async () => {
-    page.document.body.dataset.page = "usage";
-    const docs = await open("docs.ts", "/menisk/docs/");
-    // The address has taken a language that was not drawn yet: the link and the page it opens agree.
-    page.address = new URL("/menisk/fr/docs/", page.address).href;
-    const link = new FakeElement("a");
-    link.dataset.doc = "architecture";
-    tell(docs, "click", clickOn(link));
-    expect([pushed, spoken()]).toEqual([["/menisk/fr/docs/architecture/"], "fr"]);
-  });
-
-  test("turn the way the reader goes, and follow the language of the address", async () => {
-    page.document.body.dataset.page = "usage";
-    const docs = await open("docs.ts", "/menisk/docs/");
-    const link = new FakeElement("a");
-    link.dataset.doc = "architecture";
-    tell(docs, "click", clickOn(link));
-    expect(pushed).toEqual(["/menisk/docs/architecture/"]);
-    expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
-    await moved();
-
-    page.stored.set("language", "fr");
-    returnTo(docs, "/menisk/docs/");
-    expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "back" });
-    expect(spoken()).toBe("en");
-    await moved();
-    returnTo(docs, "/menisk/fr/docs/");
-    expect(spoken()).toBe("fr");
-  });
-
-  test("open a doc from its top, and leave where the reader is what only changes of language", async () => {
-    page.document.body.dataset.page = "usage";
-    const docs = await open("docs.ts", "/menisk/docs/");
-    returnTo(docs, "/menisk/docs/architecture/");
-    await moved();
-    expect(scrolled).toEqual([{ top: 0, behavior: "instant" }]);
-    returnTo(docs, "/menisk/fr/docs/architecture/");
-    await moved();
-    expect(scrolled).toHaveLength(1);
-  });
-
-  test("answer a click on the doc already shown, and stay as they are", async () => {
-    page.document.body.dataset.page = "usage";
-    const docs = await open("docs.ts", "/menisk/docs/");
-    const link = new FakeElement("a");
-    link.dataset.doc = "usage";
-    expect(tell(docs, "click", clickOn(link)).answered).toBe(true);
-    expect([pushed, moving, scrolled]).toEqual([[], [], []]);
-    // With a key held, the link is the browser's: another tab.
-    link.dataset.doc = "architecture";
-    expect(tell(docs, "click", clickOn(link, { metaKey: true })).answered).toBe(false);
-    expect([pushed, moving]).toEqual([[], []]);
-  });
-
-  test("end on the page of the last step when another is taken before the first is drawn", async () => {
-    page.document.body.dataset.page = "usage";
-    const docs = await open("docs.ts", "/menisk/docs/");
-    // As a browser does: the change of view is drawn later, not as it is asked.
-    const drawings: (() => void)[] = [];
-    page.document.startViewTransition = (update) => {
-      drawings.push(update);
-      return { ready: Promise.resolve(), finished: Promise.resolve() };
-    };
-    returnTo(docs, "/menisk/docs/architecture/");
-    returnTo(docs, "/menisk/docs/");
-    for (const draw of drawings) draw();
-    expect(page.document.body.dataset.page).toBe("usage");
-  });
-});
-
 describe("every page of the site", () => {
-  const DOC = "usage";
   test.each([
     ["the home page", "main.ts", "/menisk/", undefined],
-    ["a doc", "docs.ts", "/menisk/docs/", DOC],
+    ["a doc", "reading.ts", "/menisk/docs/", "usage"],
     ["a page of text", "reading.ts", "/menisk/legal/", "legal"],
     ["the page of a missing address", "lost.ts", "/menisk/none", undefined],
   ])(

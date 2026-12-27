@@ -5,8 +5,8 @@ description: How a change to Menisk is designed, written, checked, reviewed and 
 
 # Change Menisk
 
-The rules are in `CLAUDE.md` and the reasons in `docs/architecture.md`, at the root of this repository: read both
-first. This is the way to work with them.
+The rules are in `CLAUDE.md`, the shape in `docs/architecture.md` and the reasons in `docs/internals.md`, at the root of
+this repository: read the first two, then the part of the third on what you change. This is the way to work with them.
 
 ## The bar, for every line
 

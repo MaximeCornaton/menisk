@@ -249,7 +249,7 @@ describe("the type checker", () => {
         plugins: ["./biome/no-own-answer.grit"],
       },
       {
-        includes: ["site/**", "!site/text/docs/**"],
+        includes: ["site/**"],
         plugins: ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"],
       },
       { includes: ["site/**", "!site/kit/arrival.ts"], plugins: ["./biome/no-animate-call.grit"] },

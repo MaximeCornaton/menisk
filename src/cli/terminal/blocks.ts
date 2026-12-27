@@ -126,7 +126,7 @@ export type Block =
   | { kind: "warning"; text: Inline }
   /** Explains the look only (a sign, a column) and never carries a fact: a pipe leaves it out. */
   | { kind: "legend"; text: Inline }
-  /** The legend of the signs (`~`, `+`, `?`); which it explains: docs/architecture.md, Terminal. */
+  /** The legend of the signs (`~`, `+`, `?`); which it explains: docs/internals.md, the live screen and the plain output. */
   | { kind: "signs" };
 
 export type Doc = readonly Block[];

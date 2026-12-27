@@ -147,18 +147,18 @@ describe("the built pages of a site", () => {
     await Bun.write(join(folder, "page.ts"), "");
     await Bun.write(join(folder, "index.html"), shell("", HOME_IDS));
     await Bun.write(
-      join(folder, "docs.html"),
+      join(folder, "text.html"),
       shell(' data-home="%%HOME%%" data-page="%%PAGE%%"', DOC_IDS),
     );
     const { success } = await Bun.build({
-      entrypoints: ["index.html", "docs.html"].map((name) => join(folder, name)),
+      entrypoints: ["index.html", "text.html"].map((name) => join(folder, name)),
       outdir: join(folder, "shells"),
       plugins: [framing({ name: "other", logo: "./mark.svg" }, (path) => Bun.file(path).text())],
     });
     expect(success).toBe(true);
     const textOf = (name: string) => Bun.file(join(folder, "shells", name)).text();
     const home = await textOf("index.html");
-    const blocks = await textOf("docs.html");
+    const blocks = await textOf("text.html");
     for (const { kind, language } of site.allPages()) {
       const { file, html } = site.pageIn(kind === "home" ? home : blocks, kind, language);
       await Bun.write(join(out, file), html);

@@ -55,6 +55,8 @@
   /* The letters of the blocks */
   --size-cube-label-max: 34px;
   --size-badge: 46px;
+  /* The flat block of a step in a text */
+  --step-block: 44px;
   /* A block's label: its word fills this share of the face, and a letter of Gabarito bold is at most this wide, in
      em. --face and --letters come from the code (label.ts) */
   --label-fill: 0.72;

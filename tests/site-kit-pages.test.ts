@@ -15,7 +15,7 @@ import { choose, type Light, lightNow, shine } from "../site/kit/light.ts";
 import { DOC_IDS, HOME_IDS, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
-import { change, changer } from "../site/kit/transition.ts";
+import { change } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
@@ -26,7 +26,7 @@ import { wish } from "./wish.ts";
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
 
 const browser = fakeBrowser();
-const { FakeElement, page, icon, brand, elementOf, replaced, pushed, iconAtChange } = browser;
+const { FakeElement, page, icon, brand, elementOf, replaced, iconAtChange } = browser;
 const { moving, moves, copied, scrolled, clickOn } = browser;
 
 /** What became of the script of the page. */
@@ -100,7 +100,7 @@ describe("what the reader chose", () => {
     expect(shown()).toEqual(["page", null]);
     press("languages", 0);
     expect([...page.stored]).toEqual([["language", "en"]]);
-    expect([drawn, pushed, moving]).toEqual([[], [], []]);
+    expect([drawn, moving]).toEqual([[], []]);
     press("languages", 1);
     expect(drawn).toEqual(["fr"]);
   });
@@ -182,12 +182,9 @@ describe("what the reader chose", () => {
 describe("a change of address inside a page", () => {
   test("keeps the query, says its hash, and makes the way to the icon whole first", () => {
     page.address = "https://example.org/menisk/docs/?from=a#usage";
-    moveTo("push", "../docs/architecture/", "");
-    expect(pushed).toEqual(["../docs/architecture/?from=a"]);
-    expect(replaced).toEqual([]);
+    moveTo("../docs/architecture/", "#how");
+    expect(replaced).toEqual(["../docs/architecture/?from=a#how"]);
     expect(iconAtChange).toEqual(["https://example.org/menisk/docs/favicon.svg"]);
-    moveTo("replace", "/menisk/", "#how");
-    expect(replaced).toEqual(["/menisk/?from=a#how"]);
   });
 
   test("the header takes #hero off the address and keeps the query, for the brand too", () => {
@@ -225,32 +222,25 @@ describe("a change of address inside a page", () => {
 describe("a change of view", () => {
   const marks = () => ({ ...page.document.documentElement.dataset });
 
-  test("marks the page with its kind and its way while it moves, and no longer", async () => {
-    const turn = changer<"doc">();
-    for (const direction of ["back", "forward"] as const) {
-      let made = false;
-      const over = turn(
-        "doc",
-        () => {
-          made = true;
-        },
-        { direction },
-      );
-      expect(made).toBe(true);
-      expect(moving.at(-1)).toEqual({ change: "doc", direction });
-      expect(marks()).toEqual({ change: "doc", direction });
-      moves.at(-1)?.();
-      await over;
-      expect(marks()).toEqual({});
-    }
+  test("marks the page with its kind while it moves, and no longer", async () => {
+    let made = false;
+    const over = change("page", () => {
+      made = true;
+    });
+    expect(made).toBe(true);
+    expect(moving.at(-1)).toEqual({ change: "page" });
+    expect(marks()).toEqual({ change: "page" });
+    moves.at(-1)?.();
+    await over;
+    expect(marks()).toEqual({});
   });
 
   test("a change made while another moves keeps its own marks", async () => {
     const earlier = change("theme", () => {});
-    const later = change("page", () => {}, { direction: "back" });
+    const later = change("page", () => {});
     moves[0]?.();
     await earlier;
-    expect(marks()).toEqual({ change: "page", direction: "back" });
+    expect(marks()).toEqual({ change: "page" });
     moves[1]?.();
     await later;
     expect(marks()).toEqual({});
