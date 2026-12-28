@@ -2,10 +2,6 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
-
-- A test run on named files stays small when one of its options holds a `*`, as `--coverage.include "src/**"`.
-
 ## v0.13.1
 
 The guide says when Menisk helps and when it does not, with figures. A light command no longer hides a heavy one on the same shell line.

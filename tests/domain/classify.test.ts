@@ -102,7 +102,7 @@ describe("what any repository has", () => {
     ["npx vitest run src/a.test.mts", "tests of named files", 0.5, false],
     ["npx vitest run src/**/*.test.js", "tests", 4, false],
     ["npx vitest run src/{a,b}.test.js", "tests", 4, false],
-    ["npx vitest run src/a.test.ts --coverage.include src/**", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.ts src/**", "tests", 4, false],
     ["npx jest src/a.spec.jsx", "tests of named files", 0.5, false],
     ["npm run test:unit -- src/a.test.ts", "tests of named files", 0.5, false],
     ["pnpm test src", "tests", 4, false],
