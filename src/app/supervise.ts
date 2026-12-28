@@ -1,15 +1,13 @@
 import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
+import { elapsedHere } from "../domain/awake.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
 import type { JobMemory } from "../domain/memory.ts";
-import type { MemoryWatch, Strain } from "../domain/memory-watch.ts";
+import { type MemoryWatch, pauseAfterLook, type Strain } from "../domain/memory-watch.ts";
 import type { StopRecord, StopState } from "../domain/stop-record.ts";
 import { MINUTE } from "../domain/units.ts";
-
-/** Milliseconds between two looks at the memory of a command. */
-export const SAMPLE = 250;
 
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
@@ -55,7 +53,10 @@ export async function supervise(
   }: Supervision,
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
-  const measure = () => {
+  let next: Timer | undefined;
+  const started = at.now();
+  const look = () => {
+    const began = at.now();
     let memory: JobMemory | undefined;
     try {
       memory = command.measure();
@@ -64,9 +65,10 @@ export async function supervise(
     }
     const runaway = watch.sample(memory, () => at.now());
     if (runaway) ran.resolve({ end: "runaway", ...runaway });
+    const ended = at.now();
+    next = setTimeout(look, pauseAfterLook(elapsedHere(began, ended), elapsedHere(started, ended)));
   };
-  measure();
-  const sampling = setInterval(measure, SAMPLE);
+  look();
   try {
     const asked: { signal?: NodeJS.Signals } = {};
     const ends = Promise.race<End>([
@@ -91,7 +93,7 @@ export async function supervise(
     const { peak, complete } = watch;
     return { ...end, left, peak, complete, strain: watch.strain() };
   } finally {
-    clearInterval(sampling);
+    clearTimeout(next);
     command.detach();
   }
 }

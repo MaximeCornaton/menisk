@@ -258,7 +258,6 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     capacity: {
       large: { memory: 10, jobs: 3 },
       small: { memory: 3, jobs: 4, each: 1 },
-      threads: 1,
       workers: 1,
     },
     pressure: "normal",
