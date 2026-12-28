@@ -22,6 +22,6 @@ stage() {
 stage "the build" sh bench/setup.sh "$folder" &&
   stage "the install" bun bench/prepare.ts "$folder" &&
   sh bench/limited.sh bun bench/run.ts --case "$name" --round "$round" --seed "$round" --agents "$agents" \
-    --root "$folder" --menisk "$folder/menisk" --out "$out"
+    --root "$folder" --menisk "$folder/menisk" --next "$folder/menisk-next" --out "$out"
 bun bench/report.ts "$out" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 exit 0

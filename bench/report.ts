@@ -1,7 +1,7 @@
 // The tables of all repetitions: bun bench/report.ts <cell.json>...
 import { readFileSync } from "node:fs";
 import { verdicts } from "./claims.ts";
-import { MENISK } from "./names.ts";
+import { FIRST_RUN } from "./names.ts";
 import { cellOf, type Outcome } from "./result.ts";
 import { median } from "./stats.ts";
 
@@ -18,7 +18,9 @@ const sum = (values: readonly number[]) => values.reduce((total, value) => total
 /** How many times longer than the reference, on the same jobs: the median over the repetitions. */
 function against(runs: readonly Outcome[], all: readonly Outcome[]): string {
   const ratios = runs.flatMap((run) => {
-    const reference = all.find((other) => other.contender === MENISK && other.round === run.round);
+    const reference = all.find(
+      (other) => other.contender === FIRST_RUN && other.round === run.round,
+    );
     return reference ? [run.total / reference.total] : [];
   });
   return ratios.length > 0 ? `x${median(ratios).toFixed(2)}` : "";
@@ -28,7 +30,7 @@ const HEAD = [
   "contender",
   "runs",
   "all done, s",
-  "total / Menisk",
+  "total / 0.13.0",
   "small: median s",
   "small: worst s",
   "large: median s",

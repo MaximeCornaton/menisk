@@ -10,7 +10,7 @@ import { agentsOf } from "./agents.ts";
 import { alone, requirePassing } from "./alone.ts";
 import { type Contender, menisk, slots } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
-import { FIRST_RUN, MENISK, NOTHING, SLOTS, slotsName } from "./names.ts";
+import { FIRST_RUN, FIRST_RUN_NEXT, NOTHING } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
@@ -33,10 +33,11 @@ const { values } = parseArgs({
     projects: { type: "string", default: PROJECTS.map(({ name }) => name).join(",") },
     root: { type: "string", default: "" },
     menisk: { type: "string", default: "" },
+    next: { type: "string", default: "" },
     out: { type: "string", default: "outcomes.json" },
   },
 });
-const { root, menisk: program, out } = values;
+const { root, menisk: program, next, out } = values;
 const round = Number(values.round);
 const seed = Number(values.seed);
 const projects = values.projects.split(",").map(projectNamed);
@@ -75,9 +76,8 @@ const distinct = [
 ];
 const contenders: Contender[] = [
   slots(NOTHING, Number.POSITIVE_INFINITY),
-  ...SLOTS.map((count) => slots(slotsName(count), count)),
-  menisk(MENISK, program, { learned: true }),
   menisk(FIRST_RUN, program, { learned: false }),
+  menisk(FIRST_RUN_NEXT, next, { learned: false }),
 ];
 
 /** Void until every contender has run: a job that dies or is ended leaves this on the disk. */
