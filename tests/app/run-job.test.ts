@@ -22,12 +22,12 @@ import {
   endRuns,
   FAKE_DIGEST,
   inAct,
-  MACHINE,
   NO_PLACE_BESIDE,
   NO_STRAIN,
   newJob,
   ORIGIN,
   readingAt,
+  SENSED,
   shownAs,
   simulatedProcess,
   spanOf,
@@ -312,7 +312,7 @@ describe("a whole run", () => {
         };
         return { running: { ...running, stop }, pid };
       }),
-      spyOn(machine, "readMachine").mockImplementation(() => MACHINE),
+      spyOn(machine, "readMachine").mockImplementation(() => SENSED),
     ];
     const said: string[] = [];
     try {

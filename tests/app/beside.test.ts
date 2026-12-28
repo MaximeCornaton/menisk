@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readCapacity } from "../../src/adapters/machine.ts";
+import { readLimits } from "../../src/adapters/machine.ts";
 import { Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { orBeside } from "../../src/app/beside.ts";
@@ -11,7 +11,7 @@ import { boundedStop, GONE_RUN } from "../support.ts";
 const LOST = new Unusable("the queue cannot be used (SQLITE_NOTADB)");
 const UNREADABLE = new Unsupported("this system cannot be read");
 const NONE = markOf({});
-const BESIDE = { outcome: "beside", capacity: readCapacity() } as const;
+const BESIDE = { outcome: "beside", capacity: readLimits() } as const;
 
 /** A wait whose place answers one after the other, the last for ever, and which keeps what it was asked and said. */
 function waiting(answers: ReturnType<PlaceBeside["take"]>[], stopped = boundedStop().stopped) {
@@ -80,7 +80,7 @@ describe("what needs the queue", () => {
   test("of a job inside a job that runs starts without asking for the place", async () => {
     const wait = waiting(["held"]);
     const asked = await orBeside({ ...NONE, run: thisProcess() }, queue(LOST).ask, wait);
-    expect(asked).toEqual({ outcome: "inside", capacity: readCapacity() });
+    expect(asked).toEqual({ outcome: "inside", capacity: readLimits() });
     expect(wait.taken()).toBe(0);
   });
 

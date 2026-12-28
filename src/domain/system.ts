@@ -40,6 +40,11 @@ export interface System {
   ceiling(): number;
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
+  /**
+   * Whether memory the machine does not have is lent (compressed, swapped), where another system would kill a
+   * process to get it back.
+   */
+  lendsMemory: boolean;
   containers: Containers;
   /** The place beside the queue, held on a folder that is there (see `PlaceBeside`). */
   placeBeside(folder: string): PlaceBeside;

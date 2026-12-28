@@ -18,12 +18,12 @@ import {
   GONE_RUN,
   inAct,
   leftJob,
-  MACHINE,
   OVER_ITS_LIMIT_AGO,
   PAST_LAST_WAIT_AGO,
   readingAgo,
   readingSlept,
   runOfItsOwn,
+  SENSED,
   shownAs,
   simulatedProcess,
   storedJobs,
@@ -311,9 +311,9 @@ test("a status says who holds a lane, and begins no patience", async () => {
 test("the pressure a status shows is the one it judged with", async () => {
   // The first reading gives the capacity of the look, the second judges: none is made for the screen.
   const reading = spyOn(machine, "readMachine")
-    .mockReturnValueOnce(MACHINE)
-    .mockReturnValueOnce({ ...MACHINE, pressure: "warning" })
-    .mockReturnValue({ ...MACHINE, pressure: "critical" });
+    .mockReturnValueOnce(SENSED)
+    .mockReturnValueOnce({ ...SENSED, pressure: "warning" })
+    .mockReturnValue({ ...SENSED, pressure: "critical" });
   const view = await testActs().run("status", (act) => settledView(store, act));
   reading.mockRestore();
   expect(view.status.pressure).toBe("warning");

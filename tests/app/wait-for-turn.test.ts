@@ -18,7 +18,6 @@ import type { Reading } from "../../src/domain/awake.ts";
 import type { Place } from "../../src/domain/decide.ts";
 import { markOf } from "../../src/domain/job-mark.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import { capacityOf } from "../../src/domain/machine.ts";
 import type { PlaceBeside } from "../../src/domain/place-beside.ts";
 import {
   HEAD_PATIENCE,
@@ -37,10 +36,12 @@ import {
   identity,
   inAct,
   newJob as job,
+  MACHINE,
   NO_PLACE_BESIDE,
   readingAgo,
   readingAt,
   refusedSince,
+  SENSED,
   simulatedProcess,
   spanOf,
   storedJobs,
@@ -399,10 +400,7 @@ describe("the pause of a waiting job before it asks again", () => {
 });
 
 describe("a job that arrives behind others that have not asked yet", () => {
-  const machine = (pressure: Pressure): Machine => ({
-    capacity: capacityOf({ memory: 16, cores: 10 }),
-    pressure,
-  });
+  const machine = (pressure: Pressure): Machine => ({ ...MACHINE, pressure });
 
   /** The place of the waiting job of each session on the live screen, read from the queue as it stands. */
   function placesOnScreen(store: QueueStore): Map<number, number> {
@@ -451,7 +449,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost }),
       { store, stopped: first.promise, say, describe: words, placeBeside: NO_PLACE_BESIDE, acts },
-      () => machine(pressure),
+      () => ({ ...SENSED, pressure }),
     );
     const started = inAct(store, () => store.running()).map((one) => one.cost);
     const screen = placesOnScreen(store);
@@ -554,7 +552,6 @@ describe("a job that arrives behind others that have not asked yet", () => {
 });
 
 describe("the patience of a head", () => {
-  const SIXTEEN = { capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" } as const;
   const HEAD_SESSION = 9;
 
   /** A large lane of 10 GB of which a running job holds 4, so that 11 GB is refused and 3 GB fits. */
@@ -578,7 +575,7 @@ describe("the patience of a head", () => {
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost, session }),
       { store, stopped: first.promise, say, describe: words, placeBeside: NO_PLACE_BESIDE, acts },
-      () => SIXTEEN,
+      () => SENSED,
     );
     return { turn, said: said.map((text) => parseJson(text)) };
   }
@@ -652,7 +649,7 @@ test("a job that starts before an older one of its session leaves it the turn", 
         placeBeside: NO_PLACE_BESIDE,
         acts,
       },
-      () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
+      () => SENSED,
     );
   expect(await ask()).toMatchObject({ outcome: "started" });
   expect(inAct(store, () => store.servedAt("small", 1))).toBe(5);
@@ -881,7 +878,7 @@ describe("a pass answers for the files as they are when it answers", () => {
         placeBeside: NO_PLACE_BESIDE,
         acts,
       },
-      () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
+      () => SENSED,
     );
     const kept = inAct(store, () => store.finishedSince(0)).filter((one) => one.outcome === "kept");
     store.close();
@@ -933,7 +930,7 @@ describe("a pass answers for the files as they are when it answers", () => {
         placeBeside: NO_PLACE_BESIDE,
         acts,
       },
-      () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
+      () => SENSED,
     );
     await until(() => said.length === 1);
     expect(said[0]).toContain("already in the queue for this content");
@@ -1056,10 +1053,6 @@ describe("a pass answers for the files as they are when it answers", () => {
 });
 
 describe("the weight of a job", () => {
-  const SIXTEEN_GB: Machine = {
-    capacity: capacityOf({ memory: 16, cores: 10 }),
-    pressure: "normal",
-  };
   const MEASURED = 2;
   const PASSES = 3;
   const BELOW_BY = 0.25;
@@ -1096,7 +1089,7 @@ describe("the weight of a job", () => {
     const turn = waitForTurn(
       arrived,
       { ...waiting, say: (text) => lines.push(text) },
-      () => SIXTEEN_GB,
+      () => SENSED,
     );
     await until(() => lines.some((line) => line.includes('"lane"')));
     return {
@@ -1115,7 +1108,7 @@ describe("the weight of a job", () => {
     expect(entered.weights()).toEqual([MEASURED]);
     inAct(store, () => store.saveRun(taskNamed("task"), { peak: MEASURED * 4, showsNeed: true }));
     expect(
-      inAct(store, () => queueState(store, SIXTEEN_GB.capacity, clock.now())).waiting,
+      inAct(store, () => queueState(store, MACHINE.capacity, clock.now())).waiting,
     ).toMatchObject([{ cost: MEASURED }]);
     await entered.stop();
     store.close();

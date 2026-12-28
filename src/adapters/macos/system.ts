@@ -30,6 +30,7 @@ export const macos: System = {
   appOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   leaveCrashHandler,
+  lendsMemory: true,
   containers: posixContainers({
     pids,
     startOf: born,

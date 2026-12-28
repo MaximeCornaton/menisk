@@ -1,12 +1,11 @@
 import { clock } from "../adapters/clock.ts";
-import { readMachine } from "../adapters/machine.ts";
+import { readMachine, type Sensed } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { Place } from "../domain/decide.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
-import type { Machine } from "../domain/queue.ts";
 import type { Arrival } from "./arrival.ts";
 import { type Beside, type Inside, orBeside, type Stopped } from "./beside.ts";
 import type { Content } from "./content-reader.ts";
@@ -58,7 +57,7 @@ type Step =
 export async function waitForTurn(
   arrival: Arrival,
   waiting: Waiting,
-  read: () => Machine = readMachine,
+  read: () => Sensed = readMachine,
 ): Promise<Turn> {
   const { store, acts, stopped, say, describe } = waiting;
   const pauses = pausesUntil(stopped);

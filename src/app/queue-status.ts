@@ -1,4 +1,4 @@
-import { readHardware, readMachine } from "../adapters/machine.ts";
+import { type ModedMachine, machineOf, readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import {
   membersOf,
@@ -17,14 +17,14 @@ import type {
 import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
-import type { Capacity, Hardware } from "../domain/machine.ts";
+import { type Capacity, type Hardware, limitsOf } from "../domain/machine.ts";
 import { type JobMemory, tells, together } from "../domain/memory.ts";
+import { type AgedFull, aged } from "../domain/mode.ts";
 import type { Process } from "../domain/processes.ts";
 import {
   inLane,
   LANES,
   type Lane,
-  type Machine,
   type Pressure,
   placesIn,
   type Refused,
@@ -83,6 +83,8 @@ export interface LaneStatus {
 export interface QueueStatus {
   capacity: Capacity;
   pressure: Pressure;
+  /** `full` when it is the mode, absent in balanced. */
+  mode?: AgedFull | undefined;
   lanes: LaneStatus[];
 }
 
@@ -157,13 +159,14 @@ export function seenView(
   members: typeof membersOf = membersOf,
 ): SeenView {
   const hardware = readHardware();
-  const machine = readMachine(hardware);
+  const sensed = readMachine(hardware);
   const state = blocking(act, (attempt) =>
     reading.readAct(attempt, () => {
-      const { now, state: all, stops } = lookAtQueue(reading, machine.capacity);
+      const { now, state: all, stops, choice } = lookAtQueue(reading, limitsOf(hardware));
       const { ended, alive, stranded } = placesSeen(jobsOf(all), stops, members, now);
       return {
         now,
+        choice,
         ...all,
         waiting: stillPlaced(all.waiting, ended),
         running: stillPlaced(all.running, ended),
@@ -174,6 +177,7 @@ export function seenView(
     }),
   );
   const { now, finished, stranded } = state;
+  const machine = machineOf(sensed, state.choice);
   // What each job holds is read once, for the lanes and for the list of what lives.
   const measure = measuredBy();
   const held = new Map([...state.running, ...state.uncounted].map((job) => [job.id, measure(job)]));
@@ -199,7 +203,7 @@ export function seenView(
  */
 export function viewOf(
   state: QueueJobs & { now: Reading },
-  { capacity, pressure }: Machine,
+  { capacity, pressure, mode }: ModedMachine,
   hardware: Hardware,
   used: (job: StoredRunningJob) => Used,
 ): QueueView {
@@ -223,7 +227,8 @@ export function viewOf(
       return said.has(job.id) && standing?.kind === "refused" ? [[job.pid, standing] as const] : [];
     }),
   );
-  return { hardware, status: { capacity, pressure, lanes }, heads };
+  const status = { capacity, pressure, ...(mode ? { mode: aged(mode, now.wall) } : {}), lanes };
+  return { hardware, status, heads };
 }
 
 /** A running job at `now`, with what it holds. */

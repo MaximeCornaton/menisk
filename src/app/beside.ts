@@ -1,7 +1,7 @@
-import { readCapacity } from "../adapters/machine.ts";
+import { readLimits } from "../adapters/machine.ts";
 import { NoAnswer, Unsupported, Unusable } from "../adapters/no-answer.ts";
 import type { JobMark } from "../domain/job-mark.ts";
-import type { Capacity } from "../domain/machine.ts";
+import type { Limits } from "../domain/machine.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
 import { runLives } from "./job-mark.ts";
 import type { Pauses } from "./next-poll.ts";
@@ -10,14 +10,14 @@ import type { Pauses } from "./next-poll.ts";
 export interface Inside {
   outcome: "inside";
   /** What the machine allows its workers, undefined where the machine cannot be read. */
-  capacity: Capacity | undefined;
+  capacity: Limits | undefined;
 }
 
 /** The command runs beside the queue; `reason` says why. */
 export interface Beside {
   outcome: "beside";
   reason: string;
-  capacity: Capacity | undefined;
+  capacity: Limits | undefined;
 }
 
 /** This process was asked to stop while it waited. */
@@ -57,9 +57,9 @@ export async function orBeside<Answer>(
     } catch (error) {
       if (!(error instanceof Unsupported)) throw error;
       // What the queue runs cannot be asked of it now.
-      if (runLives(mark)) return { outcome: "inside", capacity: toldCapacity() };
+      if (runLives(mark)) return { outcome: "inside", capacity: toldLimits() };
       if (!(error instanceof Unusable && placeBeside.take() === "held"))
-        return { outcome: "beside", reason: error.message, capacity: toldCapacity() };
+        return { outcome: "beside", reason: error.message, capacity: toldLimits() };
       if (!waited) say(`${error.message}, so it waits for the command beside the queue`);
       waited = true;
       if (await pauses.poll()) return { outcome: "stopped" };
@@ -68,9 +68,9 @@ export async function orBeside<Answer>(
 }
 
 /** What the machine allows without the queue, undefined where it does not tell. */
-function toldCapacity(): Capacity | undefined {
+function toldLimits(): Limits | undefined {
   try {
-    return readCapacity();
+    return readLimits();
   } catch (error) {
     if (!(error instanceof NoAnswer || error instanceof Unsupported)) throw error;
     return undefined;

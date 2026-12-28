@@ -62,6 +62,8 @@ export const ACT_WAITS = {
   status: { executor: "blocking", wait: 10_000, recorded: true },
   /** One look of `menisk status --live`. */
   live: { executor: "blocking", wait: ASKED_AGAIN, recorded: true },
+  /** `menisk mode`, which a person asks once: it reads the choice or writes it. */
+  mode: { executor: "blocking", wait: 10_000, recorded: true },
   /** What `menisk tokens` indexes of one transcript. */
   usage: { executor: "blocking", wait: 10_000, recorded: true },
   /** What `menisk tokens` reports. */

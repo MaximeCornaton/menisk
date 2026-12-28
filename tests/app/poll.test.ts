@@ -3,15 +3,16 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
+import type { Sensed } from "../../src/adapters/machine.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { type Polled, poll } from "../../src/app/poll.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
+import type { Mode } from "../../src/domain/mode.ts";
 import { present } from "../../src/domain/present.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
-import type { Machine } from "../../src/domain/queue.ts";
 import { holdRead } from "../adapters/holder.ts";
 import {
   arrivalOf,
@@ -22,9 +23,9 @@ import {
   GONE_RUN,
   HEAVY,
   inAct,
-  MACHINE,
   newJob,
   readingAt,
+  SENSED,
   simulatedProcess,
   storedJobs,
   testActs,
@@ -84,7 +85,7 @@ async function readyPoll(
   store: QueueStore,
   run: ProcessIdentity | undefined,
   coming: Coming = {},
-  read: () => Machine = () => MACHINE,
+  read: () => Sensed = () => SENSED,
 ): Promise<() => Polled> {
   const arrival = await arrivalOf({ ...coming, run });
   const key = arrival.content?.key ?? null;
@@ -160,7 +161,7 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   const later = await pollOf(other, second, {}, () => {
     reads += 1;
     if (reads === 2) between.push(firstPolls());
-    return MACHINE;
+    return SENSED;
   });
   expect([one.writes, other.writes]).toEqual([1, 1]);
   expect([...between, later].map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
@@ -227,9 +228,9 @@ test("a poll judges by the machine as it is once the sweep is done", async () =>
   const store = aProcess();
   let readings = 0;
   // The first reading sizes the look; the one that judges comes after the sweep.
-  const read = (): Machine => {
+  const read = (): Sensed => {
     readings += 1;
-    return readings === 1 ? MACHINE : { ...MACHINE, pressure: "critical" };
+    return readings === 1 ? SENSED : { ...SENSED, pressure: "critical" };
   };
   expect(await pollOf(store, waiting, {}, read)).toMatchObject({ outcome: "queued" });
 });
@@ -325,4 +326,64 @@ describe("on a queue that did not move, the look asks for the act exactly when t
       both: true,
     });
   });
+});
+
+/** Keeps a mode in the queue, as another process would, without counting as an act of a poll. */
+function choose(mode: Mode): void {
+  const store = new QueueStore(path, simulatedProcess());
+  inAct(store, () => store.chooseMode(mode, clock.now().wall));
+  store.close();
+}
+
+/** Beside a heavy job, one that only the memory of `full` holds on the 16 GB of these tests. */
+const beside = () => {
+  queued({ defaultCost: HEAVY }, true);
+  return queued({ defaultCost: 3 });
+};
+
+test.each([
+  ["balanced", "full", "started"],
+  ["full", "balanced", "queued"],
+] as const)(
+  "a mode that turns from %s to %s after the first look is the one judged",
+  async (before, after, outcome) => {
+    const waiting = beside();
+    choose(before);
+    let readings = 0;
+    // The machine is read a second time between the first look and the act.
+    const read = () => {
+      if (++readings === 2) choose(after);
+      return SENSED;
+    };
+    expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome });
+    expect(readings).toBe(2);
+  },
+);
+
+test("a job that waits takes the mode chosen since, at its next poll", async () => {
+  const waiting = beside();
+  const store = aProcess();
+  expect(await pollOf(store, waiting)).toMatchObject({ outcome: "queued" });
+  choose("full");
+  expect(await pollOf(store, waiting)).toMatchObject({ outcome: "started" });
+});
+
+test("jobs booked above what balanced gives keep running: only new starts are refused", async () => {
+  choose("full");
+  const running = [queued({ defaultCost: 6 }, true), queued({ defaultCost: 6 }, true)];
+  const waiting = queued({ defaultCost: 3 });
+  choose("balanced");
+  const store = aProcess();
+  expect(await pollOf(store, waiting)).toMatchObject({ outcome: "queued" });
+  expect(rows(store).map(({ id, startedAt }) => [id, startedAt === null])).toEqual([
+    ...running.map(({ id }) => [id, false]),
+    [waiting.id, true],
+  ]);
+});
+
+test("a system that kills starts nothing on the memory of a stored full", async () => {
+  const waiting = beside();
+  choose("full");
+  const read = () => ({ ...SENSED, lendsMemory: false });
+  expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome: "queued" });
 });

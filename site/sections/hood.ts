@@ -246,7 +246,7 @@ function drawPlaces(svg: Element, { hood, gigabytes }: Words): void {
   // The system: the bar of the memory section, the command and another one in the share of the large.
   card(svg, 942, 92, 216, 120);
   write(svg, 1050, 128, hood.system, "system-name", "ink");
-  const share = capacityOf(VISITOR).large.memory;
+  const share = capacityOf(VISITOR, "balanced").large.memory;
   const bar = { x: 966, y: 150, width: 168, height: 22 };
   draw("rect", { ...bar, rx: 6, fill: ink("glass") }, svg);
   let x = bar.x;

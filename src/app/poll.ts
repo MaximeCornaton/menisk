@@ -1,3 +1,4 @@
+import type { Sensed } from "../adapters/machine.ts";
 import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
@@ -9,10 +10,10 @@ import {
   type Place,
   type Verdict,
 } from "../domain/decide.ts";
-import type { Capacity } from "../domain/machine.ts";
+import type { Limits } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
 import { rowOf } from "../domain/processes.ts";
-import { laneOf, type Machine, type Pressure } from "../domain/queue.ts";
+import { laneOf, type Pressure } from "../domain/queue.ts";
 import type { Arrival } from "./arrival.ts";
 import type { Inside } from "./beside.ts";
 import { freePlaces } from "./end-places.ts";
@@ -27,7 +28,7 @@ export interface Asking {
   arrival: Arrival;
   /** The key of the files it is about. */
   key: string | null;
-  read: () => Machine;
+  read: () => Sensed;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
 }
@@ -35,7 +36,7 @@ export interface Asking {
 export interface Started {
   outcome: "started";
   id: number;
-  capacity: Capacity;
+  capacity: Limits;
   lane: Place["lane"];
   cost: number;
   started: Reading;
@@ -157,7 +158,7 @@ function keptPass(
   { arrival: { job } }: Asking,
   look: QueueLook,
   { keptWeight }: Taken,
-  capacity: Capacity,
+  capacity: Limits,
 ): Remembered {
   const weight = present(keptWeight, "weight of a passed job");
   const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, look.now);

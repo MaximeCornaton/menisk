@@ -3,7 +3,7 @@ import { NormalLine } from "../../src/domain/command-line.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { limitedCommand, limitedEnvironment } from "../../src/domain/workers.ts";
 
-const CAPACITY = { ...capacityOf({ memory: 16, cores: 10 }), workers: 4 };
+const CAPACITY = { ...capacityOf({ memory: 16, cores: 10 }, "balanced"), workers: 4 };
 
 describe("limitedEnvironment", () => {
   test("limits what the caller left open, keeps what the caller said", () => {

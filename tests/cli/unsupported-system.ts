@@ -8,7 +8,10 @@ const cannot = () => {
 };
 mock.module(join(import.meta.dir, "..", "..", "src", "adapters", "machine.ts"), () => ({
   readMachine: cannot,
-  readCapacity: cannot,
+  readLimits: cannot,
+  readFacts: cannot,
+  machineOf: cannot,
+  budgetOf: cannot,
   readCeiling: cannot,
   readPressure: cannot,
 }));

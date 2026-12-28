@@ -1,10 +1,10 @@
 import { currentFolder } from "../adapters/folder.ts";
-import { readCapacity } from "../adapters/machine.ts";
+import { readLimits } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
 import { lineOf } from "../app/line-of.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Estimate, Past } from "../domain/estimate.ts";
-import type { Capacity } from "../domain/machine.ts";
+import type { Limits } from "../domain/machine.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
@@ -29,7 +29,7 @@ export async function explain(args: string[]): Promise<Report> {
     explainReport(command, {
       path: currentFolder(),
       pastOf: pastRuns(act),
-      capacity: readCapacity(),
+      capacity: readLimits(),
       digest: machineReadingDigest((damaged) => {
         throw damaged;
       }),
@@ -49,7 +49,7 @@ export async function explainReport(
   }: {
     path: string;
     pastOf: (task: string) => Past;
-    capacity: Capacity;
+    capacity: Limits;
     digest: Digest;
     file?: string;
   },

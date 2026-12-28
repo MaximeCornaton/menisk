@@ -16,6 +16,7 @@ import {
   USUAL_RUNS,
 } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
+import type { Choice, Mode } from "../domain/mode.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
@@ -39,6 +40,7 @@ import {
   hasShape,
   JOB_LATE,
   type LateColumns,
+  MODE,
   QUEUE_SCHEMA,
   SESSION,
   START,
@@ -229,6 +231,8 @@ export interface QueueReads {
   running(): StoredRunningJob[];
   containers(): ContainerRow[];
   stops(): Map<number, StopState>;
+  /** The mode chosen, undefined where none ever was. */
+  chosenMode(): Choice | undefined;
   past(task: string): Past;
   servedAt(lane: Lane, session: number): number | null;
   refusals(): HeldRefusal[];
@@ -364,6 +368,13 @@ class QueueReader implements QueueReading {
         .query<StopRow, []>(this.#selectStops())
         .all()
         .map((row) => [row.id, stopOf(row)]),
+    );
+  }
+
+  chosenMode(): Choice | undefined {
+    if (!isMade(this.db, "mode")) return undefined;
+    return (
+      this.db.query<Choice, []>("select mode, chosen_at as chosenAt from mode").get() ?? undefined
     );
   }
 
@@ -675,6 +686,14 @@ export class QueueStore extends QueueReader {
 
   #rememberStrain(id: number | bigint, { above, pressureAtPeak }: Strain): void {
     STRAIN.write(this.db, id, { above, pressure: pressureAtPeak ?? null });
+  }
+
+  /** Inside a transaction. */
+  chooseMode(mode: Mode, chosenAt: number): void {
+    runEach(this.db, MODE);
+    this.db
+      .query("insert or replace into mode (id, mode, chosen_at) values (1, ?, ?)")
+      .run(mode, chosenAt);
   }
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */

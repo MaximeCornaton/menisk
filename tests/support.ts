@@ -13,6 +13,7 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
+import { machineOf, type Sensed } from "../src/adapters/machine.ts";
 import {
   identityOf,
   rootOf,
@@ -42,7 +43,6 @@ import type { Container } from "../src/domain/container.ts";
 import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
-import { capacityOf } from "../src/domain/machine.ts";
 import { memoryWatch, type Strain } from "../src/domain/memory-watch.ts";
 import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
@@ -473,10 +473,13 @@ export function stopTree(root: ProcessIdentity, grace: number): Promise<StopStat
 }
 
 /** A large lane of 10 GB. */
-export const MACHINE: Machine = {
-  capacity: capacityOf({ memory: 16, cores: 10 }),
+/** What a system tells of a 16 GB Mac at rest: with no mode chosen, it makes `MACHINE`. */
+export const SENSED: Sensed = {
+  hardware: { memory: 16, cores: 10 },
   pressure: "normal",
+  lendsMemory: true,
 };
+export const MACHINE: Machine = machineOf(SENSED, undefined);
 /** Two of these never run together on `MACHINE`. */
 export const HEAVY = 9.5;
 

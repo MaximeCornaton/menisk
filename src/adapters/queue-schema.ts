@@ -224,6 +224,16 @@ export const UPDATE_CHECK: Statements = [
   ) strict`,
 ];
 
+/**
+ * The mode the person chose: one row, in a table of its own that an older menisk does not know. Created by the first
+ * choice, in the same transaction.
+ */
+export const MODE: Statements = [
+  `create table if not exists mode (
+    id integer primary key check (id = 1), mode text not null, chosen_at integer not null
+  ) strict`,
+];
+
 /** Whether the queue knows the kind of a run: one made by an older menisk, read before any writer upgraded it, does not. */
 export function hasShape(db: Handle): boolean {
   return db.query("select 1 from pragma_table_info('run') where name = 'shape'").get() !== null;

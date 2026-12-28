@@ -204,6 +204,8 @@ export function linuxAt(
     keepAwake() {},
     // A crash is a signal here: no program above is asked anything.
     leaveCrashHandler() {},
+    // It kills what it cannot give, in a container as outside one.
+    lendsMemory: false,
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));
