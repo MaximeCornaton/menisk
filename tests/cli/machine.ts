@@ -25,7 +25,6 @@ import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
-import { SECOND } from "../../src/domain/units.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
@@ -43,6 +42,7 @@ import {
 import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
+import { WAITS_TOLD, type Wait } from "./told-waits-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /**
@@ -58,6 +58,7 @@ export const UNTIL_ENDED = untilThere("$LOG.end");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SHORTEST_PAUSE;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
+const TOLD_WAITS = join(import.meta.dir, "told-waits.ts");
 /** Minutes, short: a program looks at its clock again each time a limit of this length is over. */
 export const HELD_LIMIT_MINUTES = 0.01;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
@@ -110,9 +111,6 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 if (existsSync(log + ".arm")) writeFileSync(log + ".blind", "");
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
-
-/** Milliseconds that a question of status takes while $LOG.slow exists. */
-export const SLOW_GIT = 1000;
 
 /** Milliseconds on top of the grace of a stop that a wrapper has to finish its ladder (TERM, look, KILL, last look). */
 const STOP_MARGIN = 5000;
@@ -192,6 +190,8 @@ interface Given {
 
 /** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
 interface ScreenOptions {
+  /** Arguments of `bun` before the program, such as those that load a file before it. */
+  preload?: string[];
   rows?: number;
   columns?: number;
   env?: Record<string, string>;
@@ -264,6 +264,23 @@ export class TestMachine {
    */
   start(program: string[], given: Given & { input?: string } = {}) {
     return this.#spawn(program, given, new Blob([given.input ?? ""]));
+  }
+
+  /**
+   * How a program tells what it asks to wait (`told-waits.ts`): the arguments of `bun` that load it, the variable it
+   * needs, and the milliseconds of each wait of one kind that it asked for.
+   */
+  toldWaits() {
+    const file = join(this.home, "waits");
+    return {
+      preload: ["--preload", TOLD_WAITS],
+      env: { [WAITS_TOLD]: file },
+      asked: (kind: Wait) =>
+        readFileSync(file, "utf8")
+          .split("\n")
+          .filter((line) => line.startsWith(`${kind} `))
+          .map((line) => Number(line.slice(kind.length + 1))),
+    };
   }
 
   /** As `start`, with a standard input that stays open for the test to write to. */
@@ -344,8 +361,8 @@ export class TestMachine {
   }
 
   /**
-   * The environment of a program whose git answers a question of status late while $LOG.slow exists, and nothing
-   * once $LOG.blind exists: the ways to make `contentOf` slow, or give no answer, in a real repository.
+   * The environment of a program whose git answers nothing to a question of status once $LOG.blind exists: the way
+   * to make `contentOf` give no answer in a real repository.
    */
   shimmedGit(): NonNullable<Given["env"]> {
     const bin = join(this.home, "blind-bin");
@@ -353,7 +370,7 @@ export class TestMachine {
     const git = join(bin, "git");
     writeFileSync(
       git,
-      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / SECOND}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
+      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
       { mode: 0o755 },
     );
     return { PATH: `${bin}:${process.env.PATH}` };
@@ -381,8 +398,8 @@ export class TestMachine {
    * does not hide them. With `stall`, the terminal takes no output for that many seconds, for ever if it is 0.
    * `program` is the file that runs, `menisk` by default. `CLAUDE_PID` is cleared: the tests may run under that agent.
    */
-  onScreen(args: string[], { program = MAIN, ...options }: ScreenOptions = {}) {
-    return this.#onScreen(["bun", program, ...args], options);
+  onScreen(args: string[], { program = MAIN, preload = [], ...options }: ScreenOptions = {}) {
+    return this.#onScreen(["bun", ...preload, program, ...args], options);
   }
 
   /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */
@@ -404,7 +421,13 @@ export class TestMachine {
 
   #onScreen(
     command: string[],
-    { rows = 30, columns = 100, env = {}, hangup = false, stall }: Omit<ScreenOptions, "program">,
+    {
+      rows = 30,
+      columns = 100,
+      env = {},
+      hangup = false,
+      stall,
+    }: Omit<ScreenOptions, "program" | "preload">,
   ) {
     const size = [String(rows), String(columns)];
     return this.startTyped(

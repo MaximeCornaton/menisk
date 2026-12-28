@@ -51,14 +51,20 @@ const refuseHistory = () =>
 
 describe("what a finished job leaves", () => {
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
+    const before = Date.now();
     await machine.run("--cost", "0.2", ...sh(HOLDS));
+    const after = Date.now();
     const row = at(table("select * from history"), 0);
     expect(row).toMatchObject({ class: "plain", lane: "small", outcome: "passed", estimate: 0.2 });
     expect(jsonAt(row, "ran")).toBeGreaterThanOrEqual(1000);
-    expect(jsonAt(row, "ran")).toBeLessThan(5000);
     expect(jsonAt(row, "peak")).toBeGreaterThan(0.05);
-    expect(jsonAt(row, "waited")).toBeLessThan(5000);
-    expect(jsonAt(row, "at")).toBeGreaterThan(Date.now() - 20_000);
+    // Its wait and its run are two parts of the one call, and it ended within it.
+    const { waited, ran, at: ended } = row;
+    if (typeof waited !== "number" || typeof ran !== "number" || typeof ended !== "number")
+      throw new Error("the history holds no times for the job");
+    expect(waited + ran).toBeLessThanOrEqual(after - before);
+    expect(ended).toBeGreaterThanOrEqual(before);
+    expect(ended).toBeLessThanOrEqual(after);
     expect(Object.keys(row)).not.toContain("queued_at");
   });
 
@@ -79,11 +85,14 @@ describe("what a finished job leaves", () => {
   test("how long it waited behind another, which is not how long it ran", async () => {
     const holder = machine.menisk("run", "--cost", "1000", ...sh(UNTIL_ENDED));
     await until(async () => (await machine.status()).lanes[1]?.running.length === 1);
+    const before = Date.now();
     const behind = machine.run("--cost", "1000", ...sh("sleep 0.5"));
     await until(async () => (await machine.status()).lanes[1]?.waiting.length === 1);
     await Bun.sleep(HELD_BEHIND);
+    const released = Date.now();
     machine.endJob();
     await behind;
+    const after = Date.now();
     await holder.exited;
     const waiter = at(table("select waited, ran from history order by id desc limit 1"), 0);
     const { waited, ran } = waiter;
@@ -91,8 +100,9 @@ describe("what a finished job leaves", () => {
       throw new Error("the history holds no times for the job");
     expect(waited).toBeGreaterThan(800);
     expect(ran).toBeGreaterThanOrEqual(500);
-    expect(ran).toBeLessThan(waited + 500);
-    expect(ran).toBeLessThan(2500);
+    // It ran only once the job ahead was let go, so no part of its wait is in its run.
+    expect(ran).toBeLessThanOrEqual(after - released);
+    expect(waited + ran).toBeLessThanOrEqual(after - before);
   });
 
   test("a stop on request is remembered as a stop", async () => {

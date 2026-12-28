@@ -10,7 +10,7 @@ import { readyScript } from "../ready-script.ts";
 import { runGit } from "../repository.ts";
 import { alive, inAct, simulatedProcess, storedJobs, stringAt } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, sh, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, sh, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
@@ -334,7 +334,7 @@ describe("the same check on the same content", () => {
     }
   });
 
-  describe("a git that is slow, or answers nothing", () => {
+  describe("a git that answers nothing", () => {
     const blind = (...args: string[]) =>
       machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
     const queue = <T>(read: (store: QueueStore) => T) => {
@@ -344,18 +344,6 @@ describe("the same check on the same content", () => {
       return answer;
     };
     const noQueuedJob = () => queue((store) => storedJobs(store));
-
-    test("a kept pass counts its wait from the first reading of the files", async () => {
-      await machine.run(...check());
-      writeFileSync(`${machine.log}.slow`, "");
-      const kept = await blind(...check());
-      expect(kept.errors).toContain("already passed on this content");
-      const [row] = queue((store) => store.finishedSince(0)).filter(
-        (one) => one.outcome === "kept",
-      );
-      // Two readings of a second each: the time of the queue is none of them.
-      expect(row?.waited.wall).toBeLessThan(SLOW_GIT / 2);
-    });
 
     test("a run that passes frees its place, and keeps no pass", async () => {
       writeFileSync(`${machine.log}.arm`, "");

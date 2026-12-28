@@ -28,7 +28,7 @@ import {
   POLL_PER_PLACE,
   type Pressure,
 } from "../../src/domain/queue.ts";
-import { MINUTE } from "../../src/domain/units.ts";
+import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import {
   awakeOf,
   boundedStop,
@@ -46,6 +46,7 @@ import {
   storedJobs,
   taskNamed,
   testActs,
+  testClock,
 } from "../support.ts";
 import { until } from "../until.ts";
 
@@ -914,6 +915,21 @@ describe("a pass answers for the files as they are when it answers", () => {
     expect(read.calls()).toBe(2);
   });
 
+  test("the wait of a kept pass is its time in the queue, and no reading of the files", async () => {
+    const onTest = testClock(clock.now());
+    const time = spyOn(clock, "now").mockImplementation(() => onTest.now());
+    const slow: ContentReader = async () => {
+      onTest.run(SECOND);
+      return A;
+    };
+    try {
+      const { kept } = await arriveWith(["A"], slow);
+      expect(kept).toMatchObject([{ waited: spanOf(0) }]);
+    } finally {
+      time.mockRestore();
+    }
+  });
+
   test("a follower whose leader passes while the files changed runs, and keeps no pass", async () => {
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => store.add(job({ content: "A", defaultCost: 1000 })));
@@ -1000,16 +1016,14 @@ describe("a pass answers for the files as they are when it answers", () => {
     for (const key of ["A", "B", "C"]) inAct(store, () => store.savePass(key, Date.now()));
     const said: string[] = [];
     const read = reads(A, B, C);
-    /** The time from each read to the one before. */
-    const gaps: number[] = [];
-    let previous: number | undefined;
-    const timed: ContentReader = async () => {
-      const at = clock.now().local;
-      if (previous !== undefined) gaps.push(at - previous);
-      previous = at;
+    const within = spyOn(timing, "within");
+    /** How many pauses the job had made at each read of the files. */
+    const pausedBefore: number[] = [];
+    const counted: ContentReader = async () => {
+      pausedBefore.push(within.mock.calls.length);
       return read();
     };
-    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, timed), {
+    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, counted), {
       store,
       stopped: new Promise(() => {}),
       say: (text) => said.push(text),
@@ -1017,14 +1031,14 @@ describe("a pass answers for the files as they are when it answers", () => {
       placeBeside: NO_PLACE_BESIDE,
       acts,
     });
+    const pauses = within.mock.calls.map(([milliseconds]) => milliseconds);
+    within.mockRestore();
     expect(turn).toEqual({ outcome: "passed", content: C });
     expect(said).toEqual([CHANGED]);
     // The arrival read, then one read for each pass found: the first follows the arrival at once, and each change
     // after it waits a poll before the next arrival.
-    expect(gaps).toHaveLength(3);
-    const [first = Number.NaN, ...after] = gaps;
-    expect(first).toBeLessThan(POLL);
-    for (const gap of after) expect(gap).toBeGreaterThanOrEqual(POLL);
+    expect(pausedBefore).toEqual([0, 0, 1, 2]);
+    expect(pauses).toEqual([POLL, POLL]);
     store.close();
   });
 

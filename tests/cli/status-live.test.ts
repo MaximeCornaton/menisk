@@ -339,9 +339,12 @@ function keepsQueue() {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
   /** A screen on a terminal that never takes output again, and its process. */
-  async function stalled(stall: 0 | "from the start" = 0) {
+  async function stalled(
+    stall: 0 | "from the start" = 0,
+    loaded: { preload?: string[]; env?: Record<string, string> } = {},
+  ) {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"], { stall }));
+    const screen = watch(machine.onScreen(["status", "--live"], { ...loaded, stall }));
     return { screen, program: await programOf(screen) };
   }
 
@@ -390,14 +393,14 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
   );
 
   test("ends on q with the code of a person who left, within the one wait, and writes no picture to it", async () => {
-    const { screen, program } = await stalled();
-    const typed = Date.now();
+    const waits = machine.toldWaits();
+    const { screen, program } = await stalled(0, waits);
     // What is typed reaches the process even when its output does not go out.
     screen.type(QUIT);
     await endsWith(screen, program);
     expect(screen.exit()).toBe(0);
-    // The last picture is not offered to a terminal that took nothing: a second wait would be as long as the first.
-    expect(Date.now() - typed).toBeLessThan(2 * GIVE_BACK_WAIT);
+    // The last picture is not offered to a terminal that took nothing: it would be a second wait as long.
+    expect(waits.asked("within").filter((wait) => wait === GIVE_BACK_WAIT)).toHaveLength(1);
   });
 
   test.each([

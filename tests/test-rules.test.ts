@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
 // The rules on how the tests are written (biome/no-own-limit.grit, biome/no-own-terminal.grit,
-// biome/no-raced-limit.grit), read by Biome over tests/ (biome.json).
+// biome/no-raced-limit.grit, biome/no-timed-limit.grit), read by Biome over tests/ (biome.json).
 
 const LIMIT_FIXTURES: Fixtures = {
   "tests/number.ts": [FLAGGED, 'test("x", () => {\n  run();\n}, 20_000);'],
@@ -101,5 +101,31 @@ const RACED_FIXTURES: Fixtures = {
 test("no test waits for what a command logs while a time limit of its own runs on that command", () => {
   expect(flaggedBy("no-raced-limit.grit", RACED_FIXTURES)).toEqual(
     namedAs(RACED_FIXTURES, FLAGGED),
+  );
+});
+
+const TIMED_FIXTURES: Fixtures = {
+  "tests/elapsed.ts": [FLAGGED, "expect(Date.now() - started).toBeLessThan(4_000);"],
+  "tests/elapsed-at-most.ts": [
+    FLAGGED,
+    "expect(performance.now() - began).toBeLessThanOrEqual(25);",
+  ],
+  "tests/clock.ts": [FLAGGED, "expect(clock.now().local - began).toBeLessThan(POLL);"],
+  "tests/each-round.ts": [FLAGGED, "expect((performance.now() - began) / rounds).toBeLessThan(1);"],
+  "tests/processor.ts": [FLAGGED, "const before = process.cpuUsage();"],
+  "tests/two-clocks.ts": [
+    FINE,
+    "expect(Math.abs(Date.now() / SECOND - uptime())).toBeLessThan(5);",
+  ],
+  "tests/at-least.ts": [FINE, "expect(Date.now() - started).toBeGreaterThanOrEqual(150);"],
+  "tests/count.ts": [FINE, "expect(looks).toBeLessThan(MOST_LOOKS);"],
+  "tests/ratio.ts": [FINE, "expect(costRatio(short, long, AT_MOST)).toBeLessThan(AT_MOST);"],
+  "tests/cost.ts": [FINE, "const before = process.cpuUsage();"],
+  "src/elsewhere.ts": [FINE, "const before = process.cpuUsage();"],
+};
+
+test("no test puts a limit on a time it measured, and one tool reads the processor", () => {
+  expect(flaggedBy("no-timed-limit.grit", TIMED_FIXTURES)).toEqual(
+    namedAs(TIMED_FIXTURES, FLAGGED),
   );
 });

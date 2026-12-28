@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import {
   tagOfRedirect,
   type Web,
 } from "../../src/adapters/release.ts";
+import * as timing from "../../src/adapters/within.ts";
 
 const HTTP = ["http:"];
 let server: ReturnType<typeof Bun.serve>;
@@ -20,6 +21,8 @@ const at = (path: string) => `http://127.0.0.1:${server.port}${path}`;
 beforeAll(() => {
   server = Bun.serve({
     port: 0,
+    // Bun would close a silent request by itself after seconds, and its asker would seem to have given up.
+    idleTimeout: 0,
     async fetch(request) {
       seen.push(request);
       const { pathname } = new URL(request.url);
@@ -33,10 +36,8 @@ beforeAll(() => {
         return new Response(null, { status: 302, headers: { location: "/login" } });
       }
       if (pathname === "/no-redirect") return new Response("a page");
-      if (pathname === "/slow") {
-        await Bun.sleep(1200);
-        return new Response("late");
-      }
+      // Never answers: a request of it ends only if its asker gives up.
+      if (pathname === "/silent") return new Promise<Response>(() => {});
       if (pathname === "/file") return new Response("the file");
       if (pathname === "/to-file")
         return new Response(null, { status: 302, headers: { location: "/file" } });
@@ -53,6 +54,27 @@ beforeAll(() => {
   });
 });
 afterAll(() => server.stop(true));
+
+/**
+ * What a request failed with, awaited outside of `expect`: the limit of a test ends none that waits inside `rejects`,
+ * so a request that is never given up would hold the whole run.
+ */
+const failureOf = (request: Promise<unknown>) =>
+  request.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
+/** The limits, in milliseconds, that these requests were given. */
+async function limitsOf(requests: () => Promise<void>): Promise<number[]> {
+  const within = spyOn(timing, "within");
+  try {
+    await requests();
+    return within.mock.calls.map(([milliseconds]) => milliseconds);
+  } finally {
+    within.mockRestore();
+  }
+}
 
 describe("the tag of the latest release page", () => {
   test("is read from its redirect, which is not followed", async () => {
@@ -104,11 +126,11 @@ describe("the tag of the latest release page", () => {
   });
 
   test("does not wait longer than its timeout", async () => {
-    const started = Date.now();
-    await expect(tagOfRedirect(at("/slow"), { timeout: 300, allowed: HTTP })).rejects.toThrow(
-      ReleaseError,
-    );
-    expect(Date.now() - started).toBeLessThan(1500);
+    const limits = await limitsOf(async () => {
+      const request = tagOfRedirect(at("/silent"), { timeout: 300, allowed: HTTP });
+      expect(await failureOf(request)).toBeInstanceOf(ReleaseError);
+    });
+    expect(limits).toEqual([300]);
   });
 
   test("a closed port is an error, not a crash", async () => {
@@ -140,16 +162,15 @@ describe("a file of a release", () => {
     expect(seen).toHaveLength(1);
   });
 
-  test("an answer that is not a success, a loop and a slow answer are errors", async () => {
+  test("an answer that is not a success, a loop and no answer are errors", async () => {
     await expect(fetchText(at("/nothing"), { timeout: 2000, allowed: HTTP })).rejects.toThrow(
       "404",
     );
     await expect(fetchText(at("/loop"), { timeout: 2000, allowed: HTTP })).rejects.toThrow(
       "too many",
     );
-    await expect(fetchText(at("/slow"), { timeout: 300, allowed: HTTP })).rejects.toThrow(
-      ReleaseError,
-    );
+    const silent = fetchText(at("/silent"), { timeout: 300, allowed: HTTP });
+    expect(await failureOf(silent)).toBeInstanceOf(ReleaseError);
   });
 });
 
@@ -212,9 +233,13 @@ describe("the release of GitHub, as it runs in production", () => {
         init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
       });
     const started = Date.now();
-    await expect(githubRelease(waiting).latestVersion(200)).rejects.toThrow(ReleaseError);
+    const limits = await limitsOf(async () => {
+      const request = githubRelease(waiting).latestVersion(200);
+      expect(await failureOf(request)).toBeInstanceOf(ReleaseError);
+    });
+    // A lower bound, which a busy machine only helps.
     expect(Date.now() - started).toBeGreaterThanOrEqual(150);
-    expect(Date.now() - started).toBeLessThan(1500);
+    expect(limits).toEqual([200]);
   });
 
   test("a file follows the redirects of GitHub to its asset hosts, all https, each asked by hand", async () => {
@@ -267,6 +292,7 @@ describe("a body that stops, from a real server", () => {
   test("is a ReleaseError at the timeout, not a TimeoutError", async () => {
     const stalled = Bun.serve({
       port: 0,
+      idleTimeout: 0,
       fetch: () =>
         new Response(
           new ReadableStream({
@@ -277,11 +303,12 @@ describe("a body that stops, from a real server", () => {
         ),
     });
     try {
-      const started = Date.now();
-      await expect(
-        fetchText(`http://127.0.0.1:${stalled.port}/`, { timeout: 300, allowed: HTTP }),
-      ).rejects.toThrow(ReleaseError);
-      expect(Date.now() - started).toBeLessThan(1500);
+      const limits = await limitsOf(async () => {
+        const url = `http://127.0.0.1:${stalled.port}/`;
+        const request = fetchText(url, { timeout: 300, allowed: HTTP });
+        expect(await failureOf(request)).toBeInstanceOf(ReleaseError);
+      });
+      expect(limits).toEqual([300]);
     } finally {
       stalled.stop(true);
     }

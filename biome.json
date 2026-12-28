@@ -46,6 +46,7 @@
         "./biome/no-own-terminal.grit",
         "./biome/no-raced-limit.grit"
       ]
-    }
+    },
+    { "includes": ["tests/**", "!tests/cost.ts"], "plugins": ["./biome/no-timed-limit.grit"] }
   ]
 }

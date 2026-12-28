@@ -20,7 +20,7 @@ import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
-import { SECOND } from "../../src/domain/units.ts";
+import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { lateStarter } from "../late-starter.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
 import { alive, stopTree, unguarded } from "../support.ts";
@@ -490,9 +490,8 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
   });
 
   test("does not wait for the grace once all of it ended, and forces nothing", async () => {
-    const before = Date.now();
-    const given = await onMachine(new Set(["SIGTERM"]), 10_000);
-    expect(Date.now() - before).toBeLessThan(2_000);
+    // A stop that waited out such a grace would never end in the time of the test.
+    const given = await onMachine(new Set(["SIGTERM"]), HOUR);
     expect(given.filter(([, name]) => name === "SIGKILL")).toEqual([]);
   });
 });

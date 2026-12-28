@@ -1,0 +1,24 @@
+language js(typescript)
+
+// A time that a test measures grows with whatever else the machine does, so a limit on it fails for nothing on a busy
+// one. Such a test proves its fact by what was asked or in what order, by a clock that it moves itself, or, when the
+// fact is a cost, by comparing two costs of the same run (`costRatio`, tests/cost.ts, which alone reads the time of the
+// processor). A lower limit is free: what else runs only helps it.
+// Matched: `toBeLessThan` and `toBeLessThanOrEqual` on a value that takes a time since another where it stands
+// (`Date.now() - since`, and the same from `performance.now()`, `.now().wall`, `.now().local`), and `process.cpuUsage`
+// anywhere. Not seen: a time kept in a name before it is compared, and a clock read by another name.
+// The spellings it is tried on: tests/test-rules.test.ts.
+or {
+  `expect($value).$matcher($limit)` as $timed where {
+    $matcher <: r"toBeLessThan(?:OrEqual)?",
+    $value <: contains or {
+      `Date.now() - $since`,
+      `performance.now() - $since`,
+      `$clock.now().wall - $since`,
+      `$clock.now().local - $since`
+    }
+  },
+  `process.cpuUsage` as $timed
+} where {
+  register_diagnostic(span=$timed, message="A limit on a measured time fails on a busy machine: prove the fact without it, or compare two costs (tests/cost.ts).", severity="error")
+}

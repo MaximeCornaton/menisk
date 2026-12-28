@@ -1,8 +1,9 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 
@@ -11,10 +12,11 @@ import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { MAIN } from "../cli/machine.ts";
 import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
-import { alive } from "../support.ts";
+import { alive, readingAt } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -303,9 +305,8 @@ describe("a container stopped after a forwarded signal", () => {
       const one = await run(script(out));
       await until(() => writtenLines(out).includes("ready"));
       one.forward(signal);
-      const before = Date.now();
-      await one.stop(5_000, () => {}, NO_RECORD);
-      expect(Date.now() - before).toBeLessThan(1_000);
+      // A grace no test outlasts: the stop ends here only because the member had its TERM and left.
+      await one.stop(HOUR, () => {}, NO_RECORD);
       expect(writtenLines(out)).toContain("term");
     },
   );
@@ -363,9 +364,10 @@ describe("a guard whose stop fails", () => {
 describe("a container whose processes cannot be listed", () => {
   /** Longer than what a stop adds for its KILL, so that a second grace shows. */
   const GRACE = 2 * FORCE_LANDS_WITHIN;
-  const SLACK = 300;
   /** The failure comes late in the first grace, at about three quarters of it: a second grace would show. */
   const LATE_LOOK = Math.round(((3 / 4) * GRACE) / LOOK_EVERY);
+  /** The most looks of a stop given one grace: its first, one for each pause of the grace and of the KILL, its last. */
+  const MOST_LOOKS = (GRACE + FORCE_LANDS_WITHIN) / LOOK_EVERY + 2;
   /** Reads that list the guard alone, and fail from the look number `failFrom` on. */
   async function unlistable(script: string, failFrom: number) {
     let leader = 0;
@@ -390,7 +392,7 @@ describe("a container whose processes cannot be listed", () => {
     leader = one.container.id;
     started.push(one);
     one.release();
-    return one;
+    return Object.assign(one, { looks: () => looks });
   }
 
   test("ends the group of its command and says so once", async () => {
@@ -429,11 +431,19 @@ describe("a container whose processes cannot be listed", () => {
     });
     const one = await unlistable(script, LATE_LOOK);
     await until(() => writtenLines(out).includes("ready"));
-    const before = Date.now();
-    await one.stop(GRACE, () => {}, NO_RECORD);
+    // The time of the stop is its looks, each a pause after the one before: a slow look takes none of the grace.
+    const looked = one.looks();
+    const time = spyOn(clock, "now").mockImplementation(() =>
+      readingAt((one.looks() - looked) * LOOK_EVERY),
+    );
+    try {
+      await one.stop(GRACE, () => {}, NO_RECORD);
+    } finally {
+      time.mockRestore();
+    }
     // The failure comes in the first grace, and the KILL at its end. In a container whose first process reaps
     // nothing, the group then answers for ever: the stop waits for it as long as a KILL may take, never longer.
-    expect(Date.now() - before).toBeLessThan(GRACE + FORCE_LANDS_WITHIN + SLACK);
+    expect(one.looks() - looked).toBeLessThanOrEqual(MOST_LOOKS);
     expect(writtenLines(out)).toEqual(["ready", "term"]);
   });
 });
