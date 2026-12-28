@@ -150,6 +150,10 @@ describe("what any repository has", () => {
     ["pnpm install --frozen-lockfile", "install", 4, false],
     ["corepack pnpm@10.12.4 install", "install", 4, false],
     ["npm ci", "install", 4, false],
+    // A manager named as the value of an option does not hide the verb, whatever follows it.
+    ["npm --prefix npm -y ci", "install", 4, false],
+    ["pnpm --dir ./x.pnpm --silent add a", "install", 4, false],
+    ["yarn -npm -s add a", "install", 4, false],
     ["pnpm --filter app build", "build", 4, false],
     ["node scripts/generate.ts", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
@@ -163,10 +167,11 @@ describe("a light command", () => {
   const IN_A_SHELL = ["npx tsc --version", "npx biome check src", "bun test tests/a.test.ts"];
   /** What a shell starts is never one of these: its line is not read so far. */
   const OUT_OF_A_SHELL = ["menisk status", "npx vitest run src/a.test.ts"];
+  const EVERY_LIGHT = [...IN_A_SHELL, ...OUT_OF_A_SHELL];
   const costOf = (words: string[]) => ruleFor(NormalLine.of(words), [], place()).rule.cost;
 
   test("every light rule is tried here", () => {
-    const tried = [...IN_A_SHELL, ...OUT_OF_A_SHELL].map((line) => classOf(line, [], place()));
+    const tried = EVERY_LIGHT.map((line) => classOf(line, [], place()));
     const light = DEFAULT_RULES.filter(({ cost }) => cost === LIGHT).map((one) => one.class);
     expect(new Set(tried)).toEqual(new Set(light));
   });
@@ -174,18 +179,36 @@ describe("a light command", () => {
   test.each(OUT_OF_A_SHELL)("is not known behind a shell: %s", (line) => {
     expect(costOf(line.split(" "))).toBe(LIGHT);
     expect(costOf(["sh", "-c", line])).toBe(ANY_COMMAND.cost);
+    // A word after the line is an argument of the shell, not a file that the command names.
+    expect(costOf(["sh", "-c", line, "sh", "src/a.test.ts"])).toBe(ANY_COMMAND.cost);
   });
 
-  test.each(IN_A_SHELL)("beside a command no rule knows, is priced as that: %s", (line) => {
+  test.each(IN_A_SHELL)("is still known in a shell that only redirects or pipes: %s", (line) => {
     for (const alone of [line, `${line} 2>&1 | tail`, `${line} |& tail`, `${line} &> out.txt`]) {
       expect([alone, costOf(["sh", "-c", alone])]).toEqual([alone, LIGHT]);
     }
+  });
+
+  test.each(EVERY_LIGHT)("beside a command no rule knows, is priced as that: %s", (line) => {
     for (const beside of ["&&", "||", ";", "&", "\n"]) {
       for (const both of [`${line} ${beside} npx vue-tsc`, `npx vue-tsc ${beside} ${line}`]) {
         expect([both, costOf(["sh", "-c", both])]).toEqual([both, ANY_COMMAND.cost]);
       }
     }
   });
+});
+
+describe("a very long line of a package manager", () => {
+  /** Enough words for the engine of the expressions to give up on a rule that reads them again from each manager. */
+  const REPEATS = 16_000;
+
+  // An engine that gives up answers no match: the line would be an install, and no clock is needed to see it.
+  test.each(["npm -a ", "npm -a x.npm -a ", "-npm "])(
+    "is read to its end: `%s` over and over",
+    (words) => {
+      expect(classOf(`npm ci ${words.repeat(REPEATS)}--dry-run`, [], place())).toBe("question");
+    },
+  );
 });
 
 describe("the rules of the machine", () => {
