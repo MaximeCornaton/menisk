@@ -13,22 +13,27 @@ import { UsageError } from "./usage-error.ts";
 export const MODE_HELP: HelpEntry = {
   name: "mode",
   about:
-    "How much memory the large jobs may book together. full starts more at once; only a person at a terminal sets it.",
+    "How much memory the large jobs may book together. full starts more at once; it is set at a terminal.",
   options: MODES.join("  "),
 };
 
-/** The one sentence of a mode, for `menisk mode` and the head of `menisk status`. */
-function modeLine({ large, mode }: ModeStatus): Inline {
-  const name = mode ? ["full (chosen ", v.duration(mode.age), " ago)"] : ["balanced"];
-  return [...name, ": large jobs may book ", v.size(large)];
+/** The one sentence of a mode, with its age when it is told later than it was set. */
+function modeLine(name: Mode, large: number, age?: number): Inline {
+  const since = age === undefined ? [] : [" (chosen ", v.duration(age), " ago)"];
+  return [name, ...since, ": large jobs may book ", v.size(large)];
 }
 
-/** What `menisk mode` answers. */
-export const modeDoc = (status: ModeStatus): Block[] => [b.summary(modeLine(status))];
+/** What `menisk mode` answers when it tells the mode. */
+const toldDoc = ({ large, mode }: ModeStatus): Block[] => [
+  b.summary(modeLine(mode ? "full" : "balanced", large, mode?.age)),
+];
+
+/** What it answers when it has set one. */
+export const chosenDoc = (mode: Mode, large: number): Block[] => [b.summary(modeLine(mode, large))];
 
 /** What the head of a status says of the mode: nothing in balanced. */
 export const modeHead = ({ capacity, mode }: Pick<QueueStatus, "capacity" | "mode">): Block[] =>
-  mode ? [b.note(modeLine({ large: capacity.large.memory, mode }))] : [];
+  mode ? [b.note(modeLine("full", capacity.large.memory, mode.age))] : [];
 
 /** The mode named on the command line, undefined when none is: the mode is then only told. */
 function asked([word, ...more]: string[]): Mode | undefined {
@@ -39,15 +44,17 @@ function asked([word, ...more]: string[]): Mode | undefined {
   return mode;
 }
 
-/** `person`: a person at a terminal, who alone sets a mode, so that no agent does. */
+/**
+ * `person`: the command has a terminal. Without one a mode is not set, which is how agents usually run a command;
+ * an agent that is given a terminal can set it.
+ */
 export async function mode(args: string[], person: boolean): Promise<Report> {
   const wanted = asked(args);
-  if (wanted && !person) throw new UsageError("the mode is set by a person at a terminal");
-  const status = wanted ? await choose(wanted) : await told();
-  return { doc: modeDoc(status) };
+  if (wanted && !person) throw new UsageError("the mode is set at a terminal");
+  return { doc: wanted ? chosenDoc(wanted, await choose(wanted)) : toldDoc(await told()) };
 }
 
-async function choose(wanted: Mode): Promise<ModeStatus> {
+async function choose(wanted: Mode): Promise<number> {
   const acts = await processActs("mode");
   const store = new QueueStore(meniskFile("queue.db"), processConnections);
   try {

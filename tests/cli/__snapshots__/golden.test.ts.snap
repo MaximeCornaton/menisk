@@ -421,7 +421,7 @@ run: Runs a command when the machine has room for it. Its input, output and exit
   --cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>
 Set up
 install: Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex, Gemini CLI, GitHub Copilot CLI), after saving a copy of the file. Run twice, it changes nothing.
-mode: How much memory the large jobs may book together. full starts more at once; only a person at a terminal sets it.
+mode: How much memory the large jobs may book together. full starts more at once; it is set at a terminal.
   balanced  full
 update: Brings this machine to the latest release, as the install line does, or says it is there already.
 uninstall: Takes the hook of Menisk back out of the hooks of each coding agent, after saving a copy. Deletes no program and no data.
@@ -460,7 +460,7 @@ exports[`what each command says, in every way it is shown help, 76 columns 1`] =
              finds (Claude Code, Codex, Gemini CLI, GitHub Copilot CLI),
              after saving a copy of the file. Run twice, it changes nothing.
   \x1B[1mmode\x1B[22m       How much memory the large jobs may book together. full starts
-             more at once; only a person at a terminal sets it.
+             more at once; it is set at a terminal.
              \x1B[2mbalanced  full\x1B[22m
   \x1B[1mupdate\x1B[22m     Brings this machine to the latest release, as the install line
              does, or says it is there already.
@@ -501,8 +501,8 @@ exports[`what each command says, in every way it is shown help, 100 columns 1`] 
   \x1B[1minstall\x1B[22m    Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex,
              Gemini CLI, GitHub Copilot CLI), after saving a copy of the file. Run twice, it changes
              nothing.
-  \x1B[1mmode\x1B[22m       How much memory the large jobs may book together. full starts more at once; only a
-             person at a terminal sets it.
+  \x1B[1mmode\x1B[22m       How much memory the large jobs may book together. full starts more at once; it is set
+             at a terminal.
              \x1B[2mbalanced  full\x1B[22m
   \x1B[1mupdate\x1B[22m     Brings this machine to the latest release, as the install line does, or says it is
              there already.
@@ -541,8 +541,8 @@ Set up
   install    Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex,
              Gemini CLI, GitHub Copilot CLI), after saving a copy of the file. Run twice, it changes
              nothing.
-  mode       How much memory the large jobs may book together. full starts more at once; only a
-             person at a terminal sets it.
+  mode       How much memory the large jobs may book together. full starts more at once; it is set
+             at a terminal.
              balanced  full
   update     Brings this machine to the latest release, as the install line does, or says it is
              there already.

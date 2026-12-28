@@ -225,7 +225,7 @@ export const UPDATE_CHECK: Statements = [
 ];
 
 /**
- * The mode the person chose: one row, in a table of its own that an older menisk does not know. Created by the first
+ * The mode chosen: one row, in a table of its own that an older menisk does not know. Created by the first
  * choice, in the same transaction.
  */
 export const MODE: Statements = [

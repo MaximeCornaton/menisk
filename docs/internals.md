@@ -86,7 +86,8 @@ on average, 48 s for one in ten, while two thirds of their share stayed unused; 
 of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
 `tests/domain/machine.test.ts` those of real Macs.
 
-The mode is one row of `queue.db` (`mode`), set only by a person at a terminal (`menisk mode`). It is read in the
+The mode is one row of `queue.db` (`mode`), set at a terminal (`menisk mode`): without one it is refused,
+which is how agents usually run a command, though an agent that is given a terminal can set it. It is read in the
 act of each look, under the shared lock and again under the exclusive one, so that the choice that is judged is the
 one the file holds then: `machineOf` (`src/adapters/machine.ts`) is the one maker of a machine, from what the
 system tells and that choice. `full` counts only where the system lends memory rather than kill a process
@@ -187,7 +188,7 @@ What the lane refuses whatever the pressure is said first (`bookingRefusal`), an
 
 The reasons are: out of memory, short of memory, alone (a job larger than its lane, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the lane takes, and a lane short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules written again in the test, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
 
-A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, and for one its lane now waits for, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that does not fit, with `smaller jobs may pass it for up to 10m00s` for the first; a job behind one the lane waits for is told its place (`behind place 2, which cannot start yet`), and what that job waits for.
+A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that cannot start, and for one its lane now waits for, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that cannot start, with `smaller jobs may pass it for up to 10m00s` for the first; a job behind one the lane waits for is told its place (`behind place 2, which cannot start yet`), and what that job waits for.
 
 ## The live screen and the plain output
 
@@ -705,7 +706,7 @@ also compares the file at its path with the one it opened.
 
 ### Who makes the queue
 
-No command but `menisk run` makes `queue.db`, and `menisk mode` when a person sets one, so that no choice is lost. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`; `mode` only tells there, and `tests/cli/mode.test.ts` holds what setting makes), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection.
+No command but `menisk run` makes `queue.db`, and `menisk mode` when one is set, so that no choice is lost. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`; `mode` only tells there, and `tests/cli/mode.test.ts` holds what setting makes), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection.
 
 A folder that cannot be written is a queue that cannot be used (`Unusable`; no folder is no queue), checked first, and so is any other refusal of that check (links that go round, a file on the way). So is a folder that cannot be made, whatever refuses it: no list of codes.
 

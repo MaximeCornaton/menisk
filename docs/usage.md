@@ -164,12 +164,12 @@ How much memory the large jobs may book together. There are two modes, on a Mac:
 
 ```console
 $ menisk mode full
-full (chosen 0s ago): large jobs may book 13.0 GB
+full: large jobs may book 13.0 GB
 ```
 
-`menisk mode` alone tells the mode. `menisk mode full` and `menisk mode balanced` set it, and only a person at a terminal can: an agent cannot. It holds for every agent of the machine until you change it, and `menisk status` says so while it is `full`. It applies to the next starts, of the commands already waiting too: nothing that runs is stopped.
+`menisk mode` alone tells the mode. `menisk mode full` and `menisk mode balanced` set it, at a terminal. Without one they are refused, which is how agents usually run a command; an agent that is given a terminal can set it. It holds for every agent of the machine until you change it, and `menisk status` says so while it is `full`. It applies to the next starts, of the commands already waiting too: nothing that runs is stopped.
 
-`full` starts more commands at once, so that they wait less for one another. When the Mac is already short of memory it can bring nothing: large jobs then run one at a time, whatever the mode. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
+`full` starts more commands at once, so that they may wait less for one another. When the Mac is already short of memory it may bring nothing, or even cost a little: large jobs then run one at a time, whatever the mode. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
 
 ### `menisk explain`
 

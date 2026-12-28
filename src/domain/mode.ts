@@ -1,4 +1,4 @@
-// How far the large jobs may go: the choice of the person, which the queue keeps.
+// How far the large jobs may go: a choice made at a terminal, which the queue keeps.
 
 export const MODES = ["balanced", "full"] as const;
 

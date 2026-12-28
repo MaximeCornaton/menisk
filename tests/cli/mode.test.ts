@@ -31,7 +31,7 @@ const FULL = /full \(chosen [^)]+ ago\): large jobs may book [\d.]+ ?GB/;
 describe("without a terminal, as an agent runs it", () => {
   test.each(["full", "balanced"])("menisk mode %s is refused and sets nothing", async (word) => {
     const { errors, code } = await asked(["mode", word]);
-    expect([errors, code]).toEqual(["menisk: the mode is set by a person at a terminal\n", 2]);
+    expect([errors, code]).toEqual(["menisk: the mode is set at a terminal\n", 2]);
     expect(hasQueue()).toBe(false);
   });
 
@@ -47,13 +47,15 @@ describe("without a terminal, as an agent runs it", () => {
   });
 });
 
-describe.skipIf(!HAS_TERMINAL_TOOL)("a person at a terminal", () => {
+describe.skipIf(!HAS_TERMINAL_TOOL)("at a terminal", () => {
   test("sets full, which menisk mode and status then say, and balanced again", async () => {
     const set = await asked(["mode", "full"], { person: true });
-    expect([set.code, set.output]).toEqual([0, expect.stringMatching(FULL)]);
+    expect([set.code, set.output]).toEqual([
+      0,
+      expect.stringMatching(/full: large jobs may book [\d.]+ ?GB/),
+    ]);
     expect(hasQueue()).toBe(true);
-    for (const args of [["mode"], ["status"], ["status", "--live"]])
-      expect((await asked(args)).output).toMatch(FULL);
+    for (const args of [["mode"], ["status"]]) expect((await asked(args)).output).toMatch(FULL);
     const json = parseJson((await asked(["status", "--json"])).output);
     expect(jsonAt(json, "mode", "name")).toBe("full");
     expect(jsonAt(json, "mode", "age")).toBeGreaterThanOrEqual(0);

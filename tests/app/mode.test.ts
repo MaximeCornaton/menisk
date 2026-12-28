@@ -32,14 +32,21 @@ const choose = (mode: Mode, now = 0, facts = LENDS) =>
 
 test("balanced until a mode is chosen, then the last choice, with its age", () => {
   expect(told()).toEqual({ large: 10, mode: undefined });
-  expect(choose("full", 1_000)).toEqual({
+  expect(choose("full", 1_000)).toBe(13);
+  expect(told(LENDS, 5_000)).toEqual({
     large: 13,
-    mode: { name: "full", since: 1_000, age: 0 },
+    mode: { name: "full", since: 1_000, age: 4_000 },
   });
-  expect(told(LENDS, 5_000).mode?.age).toBe(4_000);
-  expect(choose("full", 7_000)).toMatchObject({ mode: { since: 7_000 } });
-  expect(choose("balanced", 8_000)).toEqual({ large: 10, mode: undefined });
+  expect(choose("balanced", 8_000)).toBe(10);
   expect(told()).toEqual({ large: 10, mode: undefined });
+  choose("full", 9_000);
+  expect(told(LENDS, 9_000).mode?.since).toBe(9_000);
+});
+
+test("the mode already in force keeps the date it was chosen at", () => {
+  choose("full", 1_000);
+  choose("full", 7_000);
+  expect(told(LENDS, 7_000).mode).toEqual({ name: "full", since: 1_000, age: 6_000 });
 });
 
 test("a system that kills never gets the full budget, even with full stored", () => {

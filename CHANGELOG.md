@@ -6,7 +6,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 - A command refused on its own account names the pressure of the machine only when it would fit, but for that pressure, beside what runs and what starts before it. One that does not fit says what stops it. One behind another says `behind place 2, which cannot start yet`, no longer `which does not fit`, and still repeats what that other waits for. Which commands wait is unchanged.
 - The history keeps when each command came near its highest memory. Nothing shows it yet.
-- `menisk mode full`, on a Mac, lets the large jobs book all the memory that the small jobs leave (13 GB on 16, against 10 in `balanced`, the mode Menisk starts in): more commands start at once, so that they wait less for one another. When the Mac is already short of memory it can bring nothing, as large jobs then run one at a time. Only a person at a terminal sets it; `menisk mode` tells the mode, and `menisk status` says it while it is `full`.
+- `menisk mode full`, on a Mac, lets the large jobs book all the memory that the small jobs leave (13 GB on 16, against 10 in `balanced`, the mode Menisk starts in): more commands start at once, so that they may wait less for one another. When the Mac is already short of memory it may bring nothing, or even cost a little, as large jobs then run one at a time. It is set at a terminal: without one it is refused, which is how agents usually run a command, and an agent that is given a terminal can set it. `menisk mode` tells the mode, and `menisk status` says it while it is `full`.
 
 ## v0.13.2
 

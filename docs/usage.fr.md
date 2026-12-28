@@ -164,12 +164,12 @@ La mémoire que les grosses commandes peuvent réserver ensemble. Il y a deux mo
 
 ```console
 $ menisk mode full
-full (chosen 0s ago): large jobs may book 13.0 GB
+full: large jobs may book 13.0 GB
 ```
 
-`menisk mode` seul dit le mode. `menisk mode full` et `menisk mode balanced` le choisissent, et seule une personne à un terminal le peut : un agent ne le peut pas. Il vaut pour tous les agents de la machine jusqu’à ce que vous le changiez, et `menisk status` le dit tant qu’il est `full`. Il s’applique aux prochains démarrages, aussi pour les commandes qui attendent déjà : rien de ce qui tourne n’est arrêté.
+`menisk mode` seul dit le mode. `menisk mode full` et `menisk mode balanced` le choisissent, à un terminal. Sans terminal elles sont refusées, et c’est ainsi que les agents lancent d’ordinaire une commande ; un agent à qui l’on donne un terminal peut le choisir. Il vaut pour tous les agents de la machine jusqu’à ce que vous le changiez, et `menisk status` le dit tant qu’il est `full`. Il s’applique aux prochains démarrages, aussi pour les commandes qui attendent déjà : rien de ce qui tourne n’est arrêté.
 
-`full` démarre plus de commandes à la fois, pour qu’elles s’attendent moins. Quand le Mac manque déjà de mémoire, il peut ne rien apporter : les grosses commandes tournent alors une par une, quel que soit le mode. Il laisse moins de mémoire à votre éditeur, à votre navigateur et à vos agents. Sous Linux et dans WSL2, qui tuent un processus quand la mémoire vient à manquer, il n’y a pas de `full`.
+`full` démarre plus de commandes à la fois, si bien qu’elles peuvent s’attendre moins. Quand le Mac manque déjà de mémoire, il peut ne rien apporter, ou même coûter un peu : les grosses commandes tournent alors une par une, quel que soit le mode. Il laisse moins de mémoire à votre éditeur, à votre navigateur et à vos agents. Sous Linux et dans WSL2, qui tuent un processus quand la mémoire vient à manquer, il n’y a pas de `full`.
 
 ### `menisk explain`
 
@@ -627,4 +627,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, d4f1b180c2a3 -->
+<!-- From docs/usage.md, d0c4d69cddc8 -->

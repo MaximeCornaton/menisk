@@ -480,10 +480,11 @@ export function openReading(
 /** The state of the queue, written: what decides and ends the jobs, in acts that are exclusive. */
 export class QueueStore extends QueueReader {
   /**
-   * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
+   * `create` is for the life of the store: a store that writes makes the queue only when it is that of `menisk run`, or of a
+   * `menisk mode` that sets one.
    * Any other command opens the queue that is there, and where there is none it works on an empty one that is
    * never written to disk, so that what it writes (the memory of the update check, a sweep that has nothing to
-   * sweep) is lost with the process, and the queue is still made by the first `menisk run` only.
+   * sweep) is lost with the process, and no other command makes the queue.
    */
   constructor(path: string, connections: Connections, { create = true } = {}) {
     super(
@@ -692,7 +693,11 @@ export class QueueStore extends QueueReader {
   chooseMode(mode: Mode, chosenAt: number): void {
     runEach(this.db, MODE);
     this.db
-      .query("insert or replace into mode (id, mode, chosen_at) values (1, ?, ?)")
+      .query(
+        `insert into mode (id, mode, chosen_at) values (1, ?, ?)
+         on conflict (id) do update set mode = excluded.mode, chosen_at = excluded.chosen_at
+         where mode.mode <> excluded.mode`,
+      )
       .run(mode, chosenAt);
   }
 

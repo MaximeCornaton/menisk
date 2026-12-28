@@ -9,7 +9,7 @@ import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
-import { modeDoc } from "../src/cli/mode.ts";
+import { chosenDoc } from "../src/cli/mode.ts";
 import { statusPages } from "../src/cli/status.ts";
 import { stuckNotice } from "../src/cli/stuck-notice.ts";
 import type { Doc } from "../src/cli/terminal/blocks.ts";
@@ -206,8 +206,6 @@ const stuck = drawn([
 /** The lines a person must read, whatever else a sample leaves out. */
 const notices = [...drawn(pages.rules ? [pages.rules] : []), ...newer];
 const idleStatus = drawn(pages.printed(idle, new Map()));
-/** What a Mac of 16 GB answers as `full` is chosen. */
-const chosen = { large: 13, mode: { name: "full", since: 0, age: 0 } } as const;
 
 const INSTALL_LINE =
   "curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh";
@@ -235,7 +233,7 @@ const GUIDE: Expected = [
   ...PERMISSIONS,
   ["menisk run -- pnpm type-check", typed],
   ["menisk status", printed(drawn(pages.printed(busy, names)))],
-  ["menisk mode full", printed(drawn(modeDoc(chosen)))],
+  ["menisk mode full", printed(drawn(chosenDoc("full", 13)))],
   ["menisk explain -- pnpm type-check", printed(explanation)],
   ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
   ["menisk tokens", printed(drawn(tokensDoc(consumed, TOKENS_DEFAULTS)))],
