@@ -4,7 +4,7 @@ import type { Capacity } from "./machine.ts";
 /**
  * Test runners start one worker per core by default, each with the whole program in memory: nine jest workers once
  * took 16 GB. The caller's own values win. The threads of one program share its memory, so nothing limits them: a
- * type-check held to one thread needed as much, for 2.6 times as long.
+ * type-check held to one thread needs as much, for longer.
  */
 const workerLimits = ({ workers }: Capacity): Record<string, string> => ({
   VITEST_MAX_FORKS: String(workers),

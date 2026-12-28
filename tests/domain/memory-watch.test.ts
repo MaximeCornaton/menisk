@@ -45,9 +45,24 @@ test.each([
   ["what a small program costs", 2, SHORTEST_PAUSE],
   ["what 2 GB cost on a machine of GitHub", 30, 1_500],
   ["more than the longest pause allows for", 200, LONGEST_PAUSE],
-])("after a look that took %s, the next one waits in proportion", (_, took, pause) => {
-  expect(pauseAfterLook(took)).toBeCloseTo(pause);
-});
+])(
+  "after a look that took %s, a long command waits in proportion for the next",
+  (_, took, pause) => {
+    expect(pauseAfterLook(took, HOUR)).toBeCloseTo(pause);
+  },
+);
+
+test.each([
+  ["has just started", 0, SHORTEST_PAUSE],
+  ["has run for 2 seconds", 2 * SECOND, SHORTEST_PAUSE],
+  ["has run for 8 seconds", 8 * SECOND, 1_000],
+  ["has run for an hour", HOUR, LONGEST_PAUSE],
+])(
+  "a command that %s has an eighth of that time unseen at most, whatever a look costs",
+  (_, ran, pause) => {
+    expect(pauseAfterLook(HOUR, ran)).toBeCloseTo(pause);
+  },
+);
 
 test.each([
   ["a sum that is not complete", 1, false],

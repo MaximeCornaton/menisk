@@ -42,7 +42,7 @@ export const SMALL_AT_MOST = 1.5;
 export const LIGHT = 0.5;
 /**
  * About how many cores one large job keeps busy, however many threads it may use: it also reads files, starts
- * programs and waits for them. Measured: 1.6 for a type check with three threads.
+ * programs and waits for them. Measured: 1.6 for a type check held to three threads.
  */
 const KEPT_BUSY = 2;
 /** From two cores on, a long job never keeps every other one waiting by itself, the memory allowing it. */

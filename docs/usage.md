@@ -543,23 +543,23 @@ What it does not do:
 
 Menisk is worth having when the commands of your agents need more memory together than the machine has. When there is room for all of them, it makes nothing faster, and the large commands take longer to come back.
 
-Measured in December 2026 on a Linux machine of GitHub, with 4 processor threads and 13.6 GB for the commands. Each agent worked in its own copy of a public project (excalidraw, outline or mantine) and asked for a type-check, the tests of one package, a build, the lint of one file and one test file. Medians of 10 rounds, with Menisk once it had measured each command 3 times:
+Measured in December 2026 on Linux machines of GitHub with 4 processor threads. Five agents worked at once, each in its own copy of a public project (excalidraw, outline or mantine), and asked for a type-check, the tests of one package, a build, the lint of one file and one test file. The same work was done with all the memory of the machine, 13.6 GB, and held to 8 GB: that shortage was chosen, to see what happens then. Medians of 10 rounds, with Menisk once it had measured each command 3 times:
 
-|                                     | 5 agents, no queue | 5 agents, Menisk | 2 agents, no queue | 2 agents, Menisk |
-| ----------------------------------- | ------------------ | ---------------- | ------------------ | ---------------- |
-| All the work done                   | 378 s              | 400 s            | 259 s              | 263 s            |
-| A small command, from asked to done | 3.7 s              | 4.2 s            | 2.3 s              | 2.6 s            |
-| A large command, from asked to done | 71 s               | 87 s             | 45 s               | 51 s             |
-| Most memory held                    | 11.7 GB            | 6.9 GB           | 6.0 GB             | 6.2 GB           |
-| Commands killed for lack of memory  | 0                  | 0                | 0                  | 0                |
+|                                     | 8 GB, no queue | 8 GB, 2 at once | 8 GB, Menisk | 13.6 GB, no queue | 13.6 GB, 2 at once | 13.6 GB, Menisk |
+| ----------------------------------- | -------------- | --------------- | ------------ | ----------------- | ------------------ | --------------- |
+| All the work done                   | 535 s          | 415 s           | 429 s        | 386 s             | 365 s              | 378 s           |
+| A small command, from asked to done | 4.1 s          | 17.6 s          | 3.5 s        | 3.3 s             | 21.0 s             | 4.1 s           |
+| A large command, from asked to done | 83 s           | 83 s            | 86 s         | 73 s              | 72 s               | 83 s            |
+| Most memory held                    | 9.1 GB         | 6.3 GB          | 5.3 GB       | 11.3 GB           | 6.4 GB             | 6.8 GB          |
+| Commands killed, in all 10 rounds   | 6              | 0               | 0            | 0                 | 0                  | 0               |
 
-- **Memory never ran short.** Five agents did not fill this machine, so there was no command to save. Menisk held less memory with 5 agents, and no less with 2.
-- **The cost is not the same each time.** With 2 agents, the work took 15% and 24% longer in 2 of the 10 rounds.
-- **Against a fixed number of commands at once.** With 5 agents, small commands came back sooner with Menisk than with 2 or 3 at once (4.2 s against 23.0 and 6.8), in each of the 10 rounds. Against 4 at once there was no clear difference. All the work was done sooner with each of the three (372, 376 and 381 s), large commands came back sooner too (66, 70 and 74 s), and 2 at once held a little less memory (6.4 GB).
-- **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In a second measure of 10 rounds with 5 agents, on commands never run before, half of the small commands took more than 22.7 s, against 3.8 s with no queue, and the slowest of a round 113 s, against 16. When you know that a command is small, [a rule of your own](#your-own-rules) says so from its first run.
-- **Not measured on real projects.** A machine whose memory does run short, a Mac, and a computer where an editor and a browser are open.
+- **When memory runs short, nothing is killed.** Held to 8 GB with no queue, commands were killed in 3 of the 10 rounds, and the longest round took 954 s, against 614 with Menisk. In the other 7, Menisk was done sooner in 3 and later in 4.
+- **When there is room, the work takes as long.** With 13.6 GB, Menisk was done sooner than no queue in 5 rounds of 10 and later in 5, and held 4.5 GB less.
+- **Against a fixed number of commands at once.** With 2 at once, all the work was done a little sooner than with Menisk, by 2 to 3%, in 19 of the 20 rounds, but small commands waited behind large ones: half of them took more than 17 s. With 3 at once, 408 and 373 s, and 7.8 and 8.0 s for a small command. If the agents never wait for a small command, a fixed number does as well.
+- **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In an earlier measure of 10 rounds with 5 agents and 13.6 GB, on commands never run before, half of the small commands took more than 22.7 s, against 3.8 s with no queue, and the slowest of a round 113 s, against 16. When you know that a command is small, [a rule of your own](#your-own-rules) says so from its first run.
+- **Not measured on real projects.** A computer where an editor and a browser are open, and several agents on a Mac. Two agents were measured with an earlier version only: the work took 263 s against 259 with no queue, for the same memory.
 
-The code is public, for the [first measure](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench) and for the [second](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench).
+The code is public, for [this measure](https://github.com/MaximeCornaton/menisk/tree/9693cef/bench), for that of the [first runs](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) and for that of [two agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
 
 ## Limits
 

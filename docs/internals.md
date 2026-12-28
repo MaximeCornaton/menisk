@@ -382,7 +382,7 @@ Where the system has `nice`, an interpreter that is missing or cannot be run is 
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
 test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
-and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.6 times as long (28 Dec 2026). The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
+and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
 `package.json` (the release workflow runs the same one); see [Install, updates and releases](#install-updates-and-releases).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
@@ -511,9 +511,9 @@ seconds instead of 150 when every waiter asked after 2 seconds, and the lock hel
 ### Memory, and the guard
 
 Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
-again after a pause that follows what the look took (`pauseAfterLook` in `src/domain/memory-watch.ts`): 50 times as long, 250 ms at least
-and 2 seconds at most. A small program is looked at often, since it may be over soon; a large one less, since a look slows it (see
-[the cost of one reading](#two-systems)). It counts what was compressed or swapped; the resident size does not, and
+again after a pause (`pauseAfterLook` in `src/domain/memory-watch.ts`) of 250 ms at least and 2 seconds at most: in between, 50 times what the look
+took, since a look slows a large program (see [the cost of one reading](#two-systems)), but no more than an eighth of the time the command has
+run, since one that has just started may be over soon, and what is not seen of it is booked too low the next time. It counts what was compressed or swapped; the resident size does not, and
 showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS the sum counts shared anonymous memory
 once for each process that maps it (a page shared by copy-on-write counts once): a job whose processes share
 such memory reads larger than it is.
@@ -1192,8 +1192,8 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. Read every 250 ms, that made long commands 3 to 5% longer when alone, so the pause between two looks follows
-  their cost (`pauseAfterLook`). With 2 seconds between looks whatever they cost, a command of 1.7 s was often not measured at all, and the peaks
-  of the large ones were 2 to 3% lower. `status` is no way out: it counts shared pages twice.
+  their cost and the age of the command (`pauseAfterLook`). With 2 seconds between looks whatever they cost, a command of 1.7 s was often not
+  measured at all; with a pause that followed their cost alone, its measured peak was a tenth lower, and those of the large ones up to 4%. `status` is no way out: it counts shared pages twice.
 
 Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
 costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only

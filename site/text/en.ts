@@ -117,8 +117,8 @@ export const en = {
         "is there room?",
         "It reads the memory, the cores and the pressure. Short of memory, big ones go one at a time.",
       ],
-      ["start", "The command starts as usual, with a fair number of threads."],
-      ["how much it takes", "While it runs, its memory is measured four times a second."],
+      ["start", "The command starts as usual. A test runner gets a few workers, not one per core."],
+      ["how much it takes", "While it runs, its memory is measured up to four times a second."],
       ["output and result", "The agent gets what the command printed and how it ended."],
       [
         "for next time",
