@@ -150,6 +150,10 @@ describe("what any repository has", () => {
     ["pnpm install --frozen-lockfile", "install", 4, false],
     ["corepack pnpm@10.12.4 install", "install", 4, false],
     ["npm ci", "install", 4, false],
+    // A manager named as the value of an option does not hide the verb, whatever follows it.
+    ["npm --prefix npm -y ci", "install", 4, false],
+    ["pnpm --dir ./x.pnpm --silent add a", "install", 4, false],
+    ["yarn -npm -s add a", "install", 4, false],
     ["pnpm --filter app build", "build", 4, false],
     ["node scripts/generate.ts", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
@@ -192,6 +196,35 @@ describe("a light command", () => {
       }
     }
   });
+});
+
+describe("the time of the rules that read the options of a package manager", () => {
+  /** Times each size is read: the shortest reading is the one the rest of the machine disturbed least. */
+  const READINGS = 3;
+  /** Repeats of the shorter line: under some thousands the engine of the expressions is in a faster gear. */
+  const SHORT = 2000;
+  const TIMES_LONGER = 4;
+  /** Linear is the factor itself and quadratic its square: this is halfway between, as powers. */
+  const MOST_SLOWER = TIMES_LONGER ** 1.5;
+  const readers = DEFAULT_RULES.filter(({ class: name }) => ["question", "install"].includes(name));
+  /** The time of the processor, not of the clock: what else runs on the machine adds nothing to it. */
+  const shortest = (line: string) =>
+    Math.min(
+      ...Array.from({ length: READINGS }, () => {
+        const start = process.cpuUsage();
+        for (const { match } of readers) match.exec(line);
+        const { user, system } = process.cpuUsage(start);
+        return user + system;
+      }),
+    );
+
+  test.each(["npm -a ", "npm -a x.npm -a ", "npm -npm -a "])(
+    "grows as the line does: `%s` over and over",
+    (words) => {
+      const long = shortest(words.repeat(SHORT * TIMES_LONGER));
+      expect(long / shortest(words.repeat(SHORT))).toBeLessThan(MOST_SLOWER);
+    },
+  );
 });
 
 describe("the rules of the machine", () => {
