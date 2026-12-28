@@ -249,6 +249,12 @@ export const newJob = (given: Partial<NewJob> = {}): NewJob => ({
 export const at = <T>(list: readonly T[], index: number): T =>
   present(list[index], `item ${index} in a list of ${list.length}`);
 
+/**
+ * Bytes a test's process takes to be told from the rest of its job: a shell or a waiting perl weighs some MB. No more,
+ * since a machine that has none free takes seconds to find hundreds of MB.
+ */
+export const TOLD_BY_WEIGHT = 50_000_000;
+
 /** The version `count` minors after the one of this program, whatever it is. */
 export function minorsAfterThisOne(count: number): string {
   const [major, minor] = version.split(".").map(Number);

@@ -44,9 +44,19 @@ const MENISK = new RegExp(
   String.raw`${ALONE}(?=[^|]*$)${MOVE}(?:\S*/)?menisk(?: (?!run(?: |$))|$)`,
 );
 
+/** A package manager as the word that options follow, with the version it may be given. */
+const MANAGER = String.raw`\b(?:npm|pnpm|yarn|bun)(?:@\S+)? `;
+/**
+ * No options of a manager start in this word: what follows such a word is read from there, and only from there, so a
+ * line is read once however many of its words are managers.
+ */
+const READ_HERE = String.raw`(?!\S*${MANAGER}-)`;
+/** An option, then what may be its value. */
+const OPTION = String.raw`${READ_HERE}-\S+ (?:${READ_HERE}[^-\s]\S* )?`;
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
-const CHANGES_DEPENDENCIES =
-  /\b(npm|pnpm|yarn|bun)(@\S+)? (-\S+ ([^-\s]\S* )?)*(install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)/;
+const CHANGES_DEPENDENCIES = new RegExp(
+  `${MANAGER}(?:${OPTION})*(?:install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)`,
+);
 
 /** Loads no program of the repository and runs no test. */
 const QUESTIONS = [
