@@ -91,7 +91,7 @@ const explain = async (command: string[], file: string) =>
       await explainReport(command, {
         path: join(import.meta.dir, ".."),
         pastOf: () => NO_PAST,
-        capacity,
+        limits: capacity,
         digest: FAKE_DIGEST,
         file,
       })

@@ -312,7 +312,7 @@ describe("a whole run", () => {
         };
         return { running: { ...running, stop }, pid };
       }),
-      spyOn(machine, "readMachine").mockImplementation(() => SENSED),
+      spyOn(machine, "readSensed").mockImplementation(() => SENSED),
     ];
     const said: string[] = [];
     try {

@@ -36,7 +36,7 @@ export interface Asking {
 export interface Started {
   outcome: "started";
   id: number;
-  capacity: Limits;
+  limits: Limits;
   lane: Place["lane"];
   cost: number;
   started: Reading;
@@ -131,17 +131,17 @@ function enter(asking: Asking): void {
 }
 
 function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polled {
-  const { capacity, pressure } = machine;
+  const { capacity: limits, pressure } = machine;
   const { told } = verdict;
   switch (told.outcome) {
     case "started": {
       const { id, lane, cost } = told.start;
-      return { outcome: "started", id, capacity, lane, cost, started: look.now, pressure };
+      return { outcome: "started", id, limits, lane, cost, started: look.now, pressure };
     }
     case "inside":
-      return { outcome: "inside", capacity };
+      return { outcome: "inside", limits };
     case "passed":
-      return { outcome: "passed", kept: keptPass(asking, look, taken, capacity) };
+      return { outcome: "passed", kept: keptPass(asking, look, taken, limits) };
     case "queued":
       return { outcome: "queued", reason: asking.describe(told.place), place: told.place.place };
     case "follows": {
@@ -158,7 +158,7 @@ function keptPass(
   { arrival: { job } }: Asking,
   look: QueueLook,
   { keptWeight }: Taken,
-  capacity: Limits,
+  limits: Limits,
 ): Remembered {
   const weight = present(keptWeight, "weight of a passed job");
   const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, look.now);
@@ -166,7 +166,7 @@ function keptPass(
     task: job.task,
     session: job.session,
     class: job.class,
-    lane: laneOf(weight, capacity),
+    lane: laneOf(weight, limits),
     outcome: "kept",
     waited,
     ran: null,

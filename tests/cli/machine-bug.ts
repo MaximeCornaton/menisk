@@ -6,7 +6,7 @@ const breaks = () => {
   throw new Error("a bug in the program");
 };
 mock.module(join(import.meta.dir, "..", "..", "src", "adapters", "machine.ts"), () => ({
-  readMachine: breaks,
+  readSensed: breaks,
   readLimits: breaks,
   readFacts: breaks,
   machineOf: breaks,

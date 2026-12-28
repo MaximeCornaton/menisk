@@ -19,8 +19,8 @@ const SAYS_ITS_WORKERS = /runInBand|maxWorkers| -[iw]( |$)/;
 
 export type Environment = Record<string, string | undefined>;
 
-export function limitedEnvironment(env: Environment, capacity: Limits): Environment {
-  const missing = Object.entries(workerLimits(capacity)).filter(([name]) => !env[name]);
+export function limitedEnvironment(env: Environment, limits: Limits): Environment {
+  const missing = Object.entries(workerLimits(limits)).filter(([name]) => !env[name]);
   return { ...env, ...Object.fromEntries(missing) };
 }
 

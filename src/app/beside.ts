@@ -10,14 +10,14 @@ import type { Pauses } from "./next-poll.ts";
 export interface Inside {
   outcome: "inside";
   /** What the machine allows its workers, undefined where the machine cannot be read. */
-  capacity: Limits | undefined;
+  limits: Limits | undefined;
 }
 
 /** The command runs beside the queue; `reason` says why. */
 export interface Beside {
   outcome: "beside";
   reason: string;
-  capacity: Limits | undefined;
+  limits: Limits | undefined;
 }
 
 /** This process was asked to stop while it waited. */
@@ -57,9 +57,9 @@ export async function orBeside<Answer>(
     } catch (error) {
       if (!(error instanceof Unsupported)) throw error;
       // What the queue runs cannot be asked of it now.
-      if (runLives(mark)) return { outcome: "inside", capacity: toldLimits() };
+      if (runLives(mark)) return { outcome: "inside", limits: toldLimits() };
       if (!(error instanceof Unusable && placeBeside.take() === "held"))
-        return { outcome: "beside", reason: error.message, capacity: toldLimits() };
+        return { outcome: "beside", reason: error.message, limits: toldLimits() };
       if (!waited) say(`${error.message}, so it waits for the command beside the queue`);
       waited = true;
       if (await pauses.poll()) return { outcome: "stopped" };

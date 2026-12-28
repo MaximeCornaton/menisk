@@ -387,3 +387,10 @@ test("a system that kills starts nothing on the memory of a stored full", async 
   const read = () => ({ ...SENSED, lendsMemory: false });
   expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome: "queued" });
 });
+
+test("short of memory, full starts no second large job", async () => {
+  const waiting = beside();
+  choose("full");
+  const read = () => ({ ...SENSED, pressure: "warning" }) as const;
+  expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome: "queued" });
+});

@@ -7,7 +7,7 @@ const cannot = () => {
   throw new Unsupported("this Linux has no cgroup v2, so the limits of a container are unknown");
 };
 mock.module(join(import.meta.dir, "..", "..", "src", "adapters", "machine.ts"), () => ({
-  readMachine: cannot,
+  readSensed: cannot,
   readLimits: cannot,
   readFacts: cannot,
   machineOf: cannot,

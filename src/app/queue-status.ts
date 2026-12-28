@@ -1,4 +1,4 @@
-import { type ModedMachine, machineOf, readHardware, readMachine } from "../adapters/machine.ts";
+import { type ModedMachine, machineOf, readHardware, readSensed } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import {
   membersOf,
@@ -124,7 +124,7 @@ export const STEPS = { within: HOUR, most: 30 };
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
 export function settledView(store: QueueStore, act: Act): QueueView {
   const hardware = readHardware();
-  const read = () => readMachine(hardware);
+  const read = () => readSensed(hardware);
   const { state, machine } = lookThenAct(act, store, read, {
     take: () => undefined,
     judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
@@ -159,7 +159,7 @@ export function seenView(
   members: typeof membersOf = membersOf,
 ): SeenView {
   const hardware = readHardware();
-  const sensed = readMachine(hardware);
+  const sensed = readSensed(hardware);
   const state = blocking(act, (attempt) =>
     reading.readAct(attempt, () => {
       const { now, state: all, stops, choice } = lookAtQueue(reading, limitsOf(hardware));

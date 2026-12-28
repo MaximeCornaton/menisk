@@ -478,13 +478,13 @@ export function stopTree(root: ProcessIdentity, grace: number): Promise<StopStat
   );
 }
 
-/** A large lane of 10 GB. */
 /** What a system tells of a 16 GB Mac at rest: with no mode chosen, it makes `MACHINE`. */
 export const SENSED: Sensed = {
   hardware: { memory: 16, cores: 10 },
   pressure: "normal",
   lendsMemory: true,
 };
+/** A large lane of 10 GB. */
 export const MACHINE: Machine = machineOf(SENSED, undefined);
 /** Two of these never run together on `MACHINE`. */
 export const HEAVY = 9.5;

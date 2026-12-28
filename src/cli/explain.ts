@@ -29,7 +29,7 @@ export async function explain(args: string[]): Promise<Report> {
     explainReport(command, {
       path: currentFolder(),
       pastOf: pastRuns(act),
-      capacity: readLimits(),
+      limits: readLimits(),
       digest: machineReadingDigest((damaged) => {
         throw damaged;
       }),
@@ -43,13 +43,13 @@ export async function explainReport(
   {
     path,
     pastOf,
-    capacity,
+    limits,
     digest,
     file = rulesFile(),
   }: {
     path: string;
     pastOf: (task: string) => Past;
-    capacity: Limits;
+    limits: Limits;
     digest: Digest;
     file?: string;
   },
@@ -60,7 +60,7 @@ export async function explainReport(
     path,
     machine.rules,
     pastOf,
-    capacity,
+    limits,
     digest,
   );
   const notice = noRuleNotice(machine, file);

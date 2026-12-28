@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
-import { budgetOf, machineOf, readFacts, readMachine } from "../../src/adapters/machine.ts";
+import { budgetOf, machineOf, readFacts, readSensed } from "../../src/adapters/machine.ts";
 import { processes, startTimes } from "../../src/adapters/processes.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
@@ -49,7 +49,7 @@ test.if(process.platform === "linux")(
 
 test("the machine answers every time it is asked", () => {
   for (let poll = 0; poll < 200; poll++) {
-    const { capacity, pressure } = machineOf(readMachine(), undefined);
+    const { capacity, pressure } = machineOf(readSensed(), undefined);
     expect(capacity.large.memory).toBeGreaterThan(1);
     expect(capacity.workers).toBeGreaterThanOrEqual(1);
     expect(["normal", "warning", "critical"]).toContain(pressure);

@@ -33,7 +33,7 @@ export const readFacts = (hardware: Hardware = readHardware()): Facts => ({
   lendsMemory: system.lendsMemory,
 });
 
-export function readMachine(hardware?: Hardware): Sensed {
+export function readSensed(hardware?: Hardware): Sensed {
   return { ...readFacts(hardware), pressure: system.pressure() };
 }
 

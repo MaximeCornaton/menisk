@@ -22,7 +22,7 @@ export async function explainCommand(
   path: string,
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
-  capacity: Limits,
+  limits: Limits,
   digest: Digest,
 ): Promise<Explanation> {
   const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules);
@@ -32,7 +32,7 @@ export async function explainCommand(
     rule,
     location,
     estimate: expected,
-    lane: laneOf(expected.cost, capacity),
+    lane: laneOf(expected.cost, limits),
     keepsPass: checks !== undefined,
   };
 }

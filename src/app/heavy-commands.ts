@@ -24,12 +24,12 @@ export async function heavyCommands(
   commands: readonly Started[],
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
-  capacity: Limits,
+  limits: Limits,
   digest: Digest,
 ): Promise<HeavyCommand[]> {
   const explained = await Promise.all(
     commands.map(async ({ line, folder = NOWHERE }) => ({
-      ...(await explainCommand(line, folder, rules, pastOf, capacity, digest)),
+      ...(await explainCommand(line, folder, rules, pastOf, limits, digest)),
       line,
     })),
   );
