@@ -1,5 +1,5 @@
 // One round: every contender on the same agents, on one machine, one after the other.
-//   bun bench/run.ts --round 1 --seed 1 --root <root> --menisk <program> --out <file>
+//   bun bench/run.ts --round 1 --seed 1 --root <root> --out <file>
 // The odd rounds take the contenders in the order the seed fixes, the even ones in the reverse of it.
 import { execFileSync } from "node:child_process";
 import { readdirSync, rmSync } from "node:fs";
@@ -10,7 +10,7 @@ import { agentsOf } from "./agents.ts";
 import { alone, requirePassing } from "./alone.ts";
 import { type Contender, menisk, slots } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
-import { FIRST_RUN, MENISK, NOTHING, SLOTS, slotsName } from "./names.ts";
+import { MENISK, NOTHING } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
@@ -26,17 +26,16 @@ if (!process.env.CI) throw new Error("the benchmark runs in CI only");
 
 const { values } = parseArgs({
   options: {
-    case: { type: "string", default: "tight" },
+    case: { type: "string", default: "limits" },
     round: { type: "string", default: "1" },
     seed: { type: "string", default: "1" },
     agents: { type: "string", default: "5" },
     projects: { type: "string", default: PROJECTS.map(({ name }) => name).join(",") },
     root: { type: "string", default: "" },
-    menisk: { type: "string", default: "" },
     out: { type: "string", default: "outcomes.json" },
   },
 });
-const { root, menisk: program, out } = values;
+const { root, out } = values;
 const round = Number(values.round);
 const seed = Number(values.seed);
 const projects = values.projects.split(",").map(projectNamed);
@@ -75,9 +74,9 @@ const distinct = [
 ];
 const contenders: Contender[] = [
   slots(NOTHING, Number.POSITIVE_INFINITY),
-  ...SLOTS.map((count) => slots(slotsName(count), count)),
-  menisk(MENISK, program, { learned: true }),
-  menisk(FIRST_RUN, program, { learned: false }),
+  menisk(MENISK, join(root, "menisk"), { learned: true }),
+  menisk("free threads", join(root, "menisk-threads"), { learned: true }),
+  menisk("no limit", join(root, "menisk-free"), { learned: true }),
 ];
 
 /** Void until every contender has run: a job that dies or is ended leaves this on the disk. */

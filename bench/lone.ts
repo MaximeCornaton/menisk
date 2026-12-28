@@ -24,13 +24,14 @@ const { values } = parseArgs({
 const { root, out } = values;
 const round = Number(values.round);
 
-/** `lone.sh` builds one program for each: the release, all the cores, a look at the memory 8 times rarer. */
+/** `variants.sh` builds one program for each. */
 const through = (program: string): Prefix => [join(root, program), "run", "--fresh", "--"];
 const WAYS: readonly { name: string; prefix: Prefix }[] = [
   { name: "without", prefix: [] },
   { name: "Menisk", prefix: through("menisk") },
-  { name: "all cores", prefix: through("menisk-cores") },
-  { name: "rare looks", prefix: through("menisk-looks") },
+  { name: "free threads", prefix: through("menisk-threads") },
+  { name: "no limit", prefix: through("menisk-free") },
+  { name: "no limit, rare looks", prefix: through("menisk-free-looks") },
 ];
 
 async function rest(): Promise<void> {
@@ -43,7 +44,7 @@ const measures: (Measure & { way: string; round: number })[] = [];
 /** Not counted: it fills the caches that every way then finds. */
 requirePassing(await alone(root, PROJECTS));
 for (let n = 0; n < WAYS.length; n++) {
-  // Each way takes each place in the order once in four rounds.
+  // Each way takes each place in the order once in five rounds.
   const way = WAYS[(n + round) % WAYS.length];
   if (!way) continue;
   await rest();

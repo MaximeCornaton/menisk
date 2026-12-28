@@ -19,9 +19,9 @@ stage() {
     return 1
   }
 }
-stage "the build" sh bench/setup.sh "$folder" &&
+stage "the build" sh bench/variants.sh "$folder" &&
   stage "the install" bun bench/prepare.ts "$folder" &&
   sh bench/limited.sh bun bench/run.ts --case "$name" --round "$round" --seed "$round" --agents "$agents" \
-    --root "$folder" --menisk "$folder/menisk" --out "$out"
+    --root "$folder" --out "$out"
 bun bench/report.ts "$out" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 exit 0
