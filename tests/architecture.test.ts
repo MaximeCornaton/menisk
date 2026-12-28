@@ -212,6 +212,12 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
+  // A thread that is held answers nothing: no signal, no timer, no key. A sweep waits for no second step, it makes it
+  // at a later sweep.
+  test.each(files)("$name never holds its thread to wait", ({ source }) => {
+    expect(source).not.toMatch(/\bsleepSync\b|\bAtomics\.wait\b/);
+  });
+
   // The current folder can be lost under a running program, and reading it then throws: one reader says it.
   test("only adapters/folder.ts reads the current folder", () => {
     // `resolve(".")` reads it too. `resolve()` is left out: it also ends a promise.

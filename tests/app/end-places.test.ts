@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -342,11 +342,7 @@ describe("a job with a container", () => {
     const id = withContainer(120_000);
     const given: StopStep[] = [];
     const ports = { step: noting(given) };
-    // A sweep answers at once: the only wait it could make is one that holds its thread.
-    const slept = spyOn(Bun, "sleepSync");
     let held = watch(store, ports);
-    expect(slept).not.toHaveBeenCalled();
-    slept.mockRestore();
     expect(given).toEqual(["term"]);
     // Its place waits for the force: freeing it now would lose the second step.
     free(store, held);
