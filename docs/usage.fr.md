@@ -541,9 +541,9 @@ Ce qu’il ne fait pas :
 
 ## Quand il aide, et quand il n’aide pas
 
-Menisk vaut la peine quand les commandes de vos agents demandent ensemble plus de mémoire que la machine n’en a. Quand il y a de la place pour toutes, il n’accélère rien : il occupe moins de mémoire, et les grosses commandes reviennent plus tard.
+Menisk vaut la peine quand les commandes de vos agents demandent ensemble plus de mémoire que la machine n’en a. Quand il y a de la place pour toutes, il n’accélère rien, et les grosses commandes reviennent plus tard.
 
-Mesuré en décembre 2026 sur une machine Linux de GitHub, avec 4 fils de processeur et 13,6 Go pour les commandes. Chaque agent travaillait dans sa propre copie d’un projet public (excalidraw, outline ou mantine) et demandait une vérification des types, des tests, un build, le lint d’un fichier et un fichier de test. Médianes de 10 tours, avec Menisk une fois chaque commande mesurée 3 fois :
+Mesuré en décembre 2026 sur une machine Linux de GitHub, avec 4 fils de processeur et 13,6 Go pour les commandes. Chaque agent travaillait dans sa propre copie d’un projet public (excalidraw, outline ou mantine) et demandait une vérification des types, les tests d’un paquet, un build, le lint d’un fichier et un fichier de test. Médianes de 10 tours, avec Menisk une fois chaque commande mesurée 3 fois :
 
 |                                                | 5 agents, sans file | 5 agents, Menisk | 2 agents, sans file | 2 agents, Menisk |
 | ---------------------------------------------- | ------------------- | ---------------- | ------------------- | ---------------- |
@@ -553,9 +553,10 @@ Mesuré en décembre 2026 sur une machine Linux de GitHub, avec 4 fils de proces
 | Mémoire occupée au plus haut                   | 11,7 Go             | 6,9 Go           | 6,0 Go              | 6,2 Go           |
 | Commandes tuées faute de mémoire               | 0                   | 0                | 0                   | 0                |
 
-- **La mémoire n’a jamais manqué.** Cinq agents n’ont pas rempli cette machine : il n’y avait aucune commande à sauver.
-- **Face à un nombre fixe de commandes à la fois.** Avec 5 agents, les petites commandes sont revenues plus tôt avec Menisk qu’avec 2 ou 3 à la fois (4,2 s contre 23,0 et 6,8), à chacun des 10 tours. Face à 4 à la fois, pas de différence nette. Tout le travail a été fini plus tôt avec chacun des trois (372, 376 et 381 s).
-- **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une seconde mesure de 10 tours avec 5 agents, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 4,5 s, contre 3,8 s sans file. C’était 22,7 s tant que Menisk ne savait pas que `oxlint` est petit : tout ce gain vient de `oxlint`, revenu en 2 s au lieu de 21 à 29. `eslint` sur un fichier et un test désigné par une partie de son nom de fichier attendent comme avant : la plus lente des petites commandes d’un tour a pris 115 s, contre 16 s sans file.
+- **La mémoire n’a jamais manqué.** Cinq agents n’ont pas rempli cette machine : il n’y avait aucune commande à sauver. Menisk a occupé moins de mémoire avec 5 agents, et pas moins avec 2.
+- **Le coût n’est pas le même à chaque fois.** Avec 2 agents, le travail a pris 15 % et 24 % de temps en plus dans 2 des 10 tours.
+- **Face à un nombre fixe de commandes à la fois.** Avec 5 agents, les petites commandes sont revenues plus tôt avec Menisk qu’avec 2 ou 3 à la fois (4,2 s contre 23,0 et 6,8), à chacun des 10 tours. Face à 4 à la fois, pas de différence nette. Tout le travail a été fini plus tôt avec chacun des trois (372, 376 et 381 s), les grosses commandes sont aussi revenues plus tôt (66, 70 et 74 s), et 2 à la fois ont occupé un peu moins de mémoire (6,4 Go).
+- **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une seconde mesure de 10 tours avec 5 agents, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 4,5 s, contre 3,8 s sans file. C’était 22,7 s tant que Menisk ne savait pas que `oxlint` est petit : tout ce gain vient de `oxlint`, qui était 2 des 6 petites commandes et revient en 2 s au lieu de 21 à 29. `eslint` sur un fichier et un test désigné par une partie de son nom de fichier ne reviennent pas plus tôt : la plus lente des petites commandes d’un tour a pris 115 s, contre 16 s sans file.
 - **Pas mesuré sur de vrais projets.** Une machine dont la mémoire manque vraiment, un Mac, et un ordinateur où un éditeur et un navigateur sont ouverts.
 
 Le code est public, pour la [première mesure](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench) et pour la [seconde](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench).
@@ -609,4 +610,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, c755588d279b -->
+<!-- From docs/usage.md, 737f1b0cd270 -->

@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
 import { hash } from "./hash.ts";
@@ -38,6 +38,7 @@ export async function readFolder(path: string): Promise<Folder> {
     place: {
       isFolder: (name) => isFolder(resolve(path, name)),
       repositoryHas: (name) => top !== undefined && existsSync(join(top, name)),
+      nearestText: (name) => nearestText(top === undefined ? path : join(top, inside), top, name),
     },
   };
 }
@@ -158,6 +159,23 @@ function fileAt(path: string): (string | Buffer)[] | undefined {
     if (!file) return ["gone"];
     if (file.isSymbolicLink()) return ["link", readlinkSync(path)];
     return [file.mode.toString(8), file.isFile() ? readFileSync(path) : ""];
+  } catch {
+    return undefined;
+  }
+}
+
+/** `from` is spelled as `top` is, by git, so that the walk ends there. Outside of a repository it goes up to the root. */
+function nearestText(from: string, top: string | undefined, name: string): string | undefined {
+  for (let folder = resolve(from); ; folder = dirname(folder)) {
+    const text = textAt(resolve(folder, name));
+    if (text !== undefined || folder === top || folder === dirname(folder)) return text;
+  }
+}
+
+/** Undefined for what is no plain file, which could hold its reader for ever (a pipe), and for one that cannot be read. */
+function textAt(path: string): string | undefined {
+  try {
+    return statSync(path).isFile() ? readFileSync(path, "utf8") : undefined;
   } catch {
     return undefined;
   }

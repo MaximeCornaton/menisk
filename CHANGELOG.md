@@ -6,9 +6,10 @@ Each version has its section; the release of a tag takes its notes from here.
 
 `oxlint` no longer waits behind large jobs before Menisk has measured it, and the guide says when Menisk helps and when it does not.
 
-- `oxlint` no longer waits behind large jobs until Menisk has measured it: on commands never run before, with 5 agents, it came back in 2 s where it took 21 to 29. The hook no longer sends it to the queue. It needs 0.2 GB at most on a repository of 6,000 files, and was expected to need 3 or 4. With `--type-aware` or `--type-check` it still counts as large. The class of `biome` and `oxlint` is now `quick lint`.
-- A shell line that starts `biome` and something heavier, as `menisk run -- sh -c "biome check && tsc"`, is expected to need what the heavier one needs.
-- A test run on named `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts` files goes to the small jobs, as one on `.ts` and `.tsx` files did.
+- `oxlint` no longer waits behind large jobs until Menisk has measured it: on commands never run before, with 5 agents, it came back in 2 s where it took 21 to 29. The hook no longer sends it to the queue. It needs 0.2 GB at most on a repository of 6,000 files, and was expected to need 3 or 4. It still counts as large when its line, its configuration or the script `oxlint` of the repository asks for types. What a configuration takes from another file is not read. The class of `biome` and `oxlint` is now `quick lint`.
+- A light command (`biome`, `oxlint`, `bun test` or a question such as `--version`) that shares a shell line with another command no longer makes the line light: `menisk run -- sh -c "biome check && cargo test"` is expected to need what a command that no rule knows needs, and has 30 minutes instead of 10.
+- A test run on named `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts` files goes to the small jobs, as one on `.ts` and `.tsx` files did. A name with a `*` or a `{` is not a named file: it may stand for many.
+- `eslint -c strict.mjs` without a file is a lint of the folder: the file after `-c` or `--config` is no longer taken for the one to check.
 - The guide says when Menisk helps and when it does not, with what it cost and brought on three public projects.
 
 ## v0.13.0

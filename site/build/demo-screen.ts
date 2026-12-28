@@ -21,7 +21,7 @@ const EPOCH = 1_800_000_000_000;
 const NOWHERE = {
   repository: undefined,
   folder: "",
-  place: { isFolder: () => false, repositoryHas: () => false },
+  place: { isFolder: () => false, repositoryHas: () => false, nearestText: () => undefined },
 };
 
 /** The class the program gives a command of the page. */

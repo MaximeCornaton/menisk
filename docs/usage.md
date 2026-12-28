@@ -541,9 +541,9 @@ What it does not do:
 
 ## When it helps, and when it does not
 
-Menisk is worth having when the commands of your agents need more memory together than the machine has. When there is room for all of them, it makes nothing faster: it holds less memory, and the large commands take longer to come back.
+Menisk is worth having when the commands of your agents need more memory together than the machine has. When there is room for all of them, it makes nothing faster, and the large commands take longer to come back.
 
-Measured in December 2026 on a Linux machine of GitHub, with 4 processor threads and 13.6 GB for the commands. Each agent worked in its own copy of a public project (excalidraw, outline or mantine) and asked for a type-check, tests, a build, the lint of one file and one test file. Medians of 10 rounds, with Menisk once it had measured each command 3 times:
+Measured in December 2026 on a Linux machine of GitHub, with 4 processor threads and 13.6 GB for the commands. Each agent worked in its own copy of a public project (excalidraw, outline or mantine) and asked for a type-check, the tests of one package, a build, the lint of one file and one test file. Medians of 10 rounds, with Menisk once it had measured each command 3 times:
 
 |                                     | 5 agents, no queue | 5 agents, Menisk | 2 agents, no queue | 2 agents, Menisk |
 | ----------------------------------- | ------------------ | ---------------- | ------------------ | ---------------- |
@@ -553,9 +553,10 @@ Measured in December 2026 on a Linux machine of GitHub, with 4 processor threads
 | Most memory held                    | 11.7 GB            | 6.9 GB           | 6.0 GB             | 6.2 GB           |
 | Commands killed for lack of memory  | 0                  | 0                | 0                  | 0                |
 
-- **Memory never ran short.** Five agents did not fill this machine, so there was no command to save.
-- **Against a fixed number of commands at once.** With 5 agents, small commands came back sooner with Menisk than with 2 or 3 at once (4.2 s against 23.0 and 6.8), in each of the 10 rounds. Against 4 at once there was no clear difference. All the work was done sooner with each of the three (372, 376 and 381 s).
-- **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In a second measure of 10 rounds with 5 agents, on commands never run before, half of the small commands took more than 4.5 s, against 3.8 s with no queue. It was 22.7 s until Menisk knew that `oxlint` is small: all of that gain is `oxlint`, back in 2 s where it took 21 to 29. `eslint` on one file and a test named by a part of its file name wait as before: the slowest small command of a round took 115 s, against 16 s with no queue.
+- **Memory never ran short.** Five agents did not fill this machine, so there was no command to save. Menisk held less memory with 5 agents, and no less with 2.
+- **The cost is not the same each time.** With 2 agents, the work took 15% and 24% longer in 2 of the 10 rounds.
+- **Against a fixed number of commands at once.** With 5 agents, small commands came back sooner with Menisk than with 2 or 3 at once (4.2 s against 23.0 and 6.8), in each of the 10 rounds. Against 4 at once there was no clear difference. All the work was done sooner with each of the three (372, 376 and 381 s), large commands came back sooner too (66, 70 and 74 s), and 2 at once held a little less memory (6.4 GB).
+- **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In a second measure of 10 rounds with 5 agents, on commands never run before, half of the small commands took more than 4.5 s, against 3.8 s with no queue. It was 22.7 s until Menisk knew that `oxlint` is small: all of that gain is `oxlint`, which was 2 of the 6 small commands and is back in 2 s where it took 21 to 29. `eslint` on one file and a test named by a part of its file name come back no sooner: the slowest small command of a round took 115 s, against 16 s with no queue.
 - **Not measured on real projects.** A machine whose memory does run short, a Mac, and a computer where an editor and a browser are open.
 
 The code is public, for the [first measure](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench) and for the [second](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench).

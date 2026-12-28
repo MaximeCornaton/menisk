@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
-import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
+import { ANY_COMMAND, DEFAULT_RULES } from "../../src/domain/default-rules.ts";
+import { LIGHT } from "../../src/domain/machine.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
 import { isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
@@ -15,6 +16,7 @@ const place = (
     holds?: string[];
     folder?: string;
     repository?: string | undefined;
+    texts?: Record<string, string>;
   } = {},
 ): Where => ({
   repository: "repository" in given ? given.repository : REPOSITORY,
@@ -22,6 +24,7 @@ const place = (
   place: {
     isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
     repositoryHas: (path) => (given.holds ?? []).includes(path),
+    nearestText: (name) => given.texts?.[name],
   },
 });
 
@@ -76,6 +79,8 @@ describe("what any repository has", () => {
     ["npx oxlint src/a.ts --type-aware", "lint of named files", 3, false],
     ["npx oxlint src --type-check", "lint", 4, false],
     ["npx eslint src", "lint", 4, false],
+    ["npx eslint -c eslint.strict.mjs", "lint", 4, false],
+    ["npx eslint --config eslint.strict.mjs src/a.js", "lint of named files", 3, false],
     ["npx eslint src --ext .ts,.tsx", "lint", 4, false],
     ["pnpm lint", "lint", 4, false],
     ["bash -c npx eslint src/a.ts | tail", "lint", 4, false],
@@ -95,6 +100,10 @@ describe("what any repository has", () => {
     ["npx jest -c jest.config.ts src/a.spec.tsx", "tests of named files", 0.5, false],
     ["pnpm test src/a.test.ts", "tests of named files", 0.5, false],
     ["npx vitest run src/a.test.mjs", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.cjs src/b.test.cts", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.cts", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.mts", "tests of named files", 0.5, false],
+    ["npx vitest run src/**/*.test.js", "tests", 4, false],
     ["npx jest src/a.spec.jsx", "tests of named files", 0.5, false],
     ["npm run test:unit -- src/a.test.ts", "tests of named files", 0.5, false],
     ["pnpm test src", "tests", 4, false],
@@ -104,6 +113,13 @@ describe("what any repository has", () => {
     ["npx jest src/a.ts", "tests", 4, false],
     ["node_modules/.bin/playwright test", "tests", 4, false],
     ["npx biome check src", "quick lint", 0.5, false],
+    ["bash -c npx biome check src 2>&1 | tail", "quick lint", 0.5, false],
+    ["bash -c cd app && npx biome check src", "quick lint", 0.5, false],
+    ["bash -c npx oxlint src &> out.txt", "quick lint", 0.5, false],
+    // The folder it is taken to may hold a configuration that asks for types.
+    ["bash -c cd app && npx oxlint src", "lint", 4, false],
+    ["pnpm --filter app exec oxlint src", "lint", 4, false],
+    ["pnpm --dir=app oxlint src", "lint", 4, false],
     // A quick lint beside a heavy command does not make it light.
     ["bash -c npx biome check src && npx tsc --noEmit", "type-check", 4, false],
     ["bash -c npx oxlint src && npx jest", "tests", 4, false],
@@ -144,6 +160,102 @@ describe("what any repository has", () => {
     const normal = NormalLine.of(line.split(" "));
     const { rule: found } = ruleFor(normal, [], place());
     expect([found.class, found.cost, keepsPass(found, normal)]).toEqual([className, cost, kept]);
+  });
+});
+
+describe("a light command", () => {
+  const LIGHT_LINES = [
+    "npx tsc --version",
+    "npx biome check src",
+    "npx oxlint src",
+    "bun test tests/a.test.ts",
+    "menisk status",
+    "npx vitest run src/a.test.ts",
+  ];
+  const costOf = (words: string[]) => ruleFor(NormalLine.of(words), [], place()).rule.cost;
+
+  test("every light rule is tried here", () => {
+    const tried = LIGHT_LINES.map((line) => classOf(line, [], place()));
+    const light = DEFAULT_RULES.filter(({ cost }) => cost === LIGHT).map((one) => one.class);
+    expect(new Set(tried)).toEqual(new Set(light));
+  });
+
+  test.each(LIGHT_LINES)("beside a command no rule knows, is priced as that: %s", (line) => {
+    expect(costOf(line.split(" "))).toBe(LIGHT);
+    for (const beside of ["&&", "||", ";", "&", "\n"]) {
+      for (const both of [`${line} ${beside} npx vue-tsc`, `npx vue-tsc ${beside} ${line}`]) {
+        expect([both, costOf(["sh", "-c", both])]).toEqual([both, ANY_COMMAND.cost]);
+      }
+    }
+  });
+});
+
+describe("oxlint, which reads types only when it is asked to", () => {
+  const ofLine = (line: string, texts: Record<string, string>) =>
+    classOf(line, [], place({ texts }));
+  const scripts = (named: Record<string, string>) => JSON.stringify({ scripts: named });
+  /** What is said, the line, and the files around it. */
+  type Said = [string, string, Record<string, string>];
+  const typed = '{ "options": { "typeAware": true } }';
+
+  const quick: Said[] = [
+    ["nothing is said", "npx oxlint src", {}],
+    ["its configuration asks for none", "npx oxlint src", { ".oxlintrc.json": '{ "rules": {} }' }],
+    [
+      "another script does",
+      "yarn oxlint src",
+      { "package.json": scripts({ lint: "oxlint --type-aware" }) },
+    ],
+    [
+      "its script asks for none",
+      "npm run oxlint",
+      { "package.json": scripts({ oxlint: "npx oxlint -c a.mjs src" }) },
+    ],
+    [
+      "the configuration it names asks for none",
+      "npx oxlint -c a.json",
+      { "a.json": "{}", ".oxlintrc.json": typed },
+    ],
+    ["no script can be read", "npx oxlint src", { "package.json": "{" }],
+    ["biome is what runs", "npx biome check src", { ".oxlintrc.json": typed }],
+  ];
+  test.each(quick)("is quick when %s", (_, line, texts) => {
+    expect(ofLine(line, texts)).toBe("quick lint");
+  });
+
+  const typing: Said[] = [
+    ["its configuration asks", "npx oxlint src", { ".oxlintrc.json": typed }],
+    ["it checks a folder named as the other", "npx oxlint biome", { ".oxlintrc.json": typed }],
+    [
+      "its configuration asks to check them",
+      "npx oxlint src",
+      { "oxlint.config.ts": "options: { typeCheck: true }" },
+    ],
+    ["the configuration it names asks", "npx oxlint -c a.json", { "a.json": typed }],
+    ["it is named in one word", "npx oxlint --config=a.json", { "a.json": typed }],
+    [
+      "its script asks",
+      "npm run oxlint",
+      { "package.json": scripts({ oxlint: "oxlint --type-aware" }) },
+    ],
+    [
+      "the configuration of its script asks",
+      "npm run oxlint",
+      { "package.json": scripts({ oxlint: "oxlint -c a.json" }), "a.json": typed },
+    ],
+    [
+      "its script starts something else too",
+      "npm run oxlint",
+      { "package.json": scripts({ oxlint: "oxlint && vue-tsc" }) },
+    ],
+  ];
+  test.each(typing)("is a lint when %s", (_, line, texts) => {
+    expect(ofLine(line, texts)).toBe("lint");
+  });
+
+  test("a script named as biome is what it says", () => {
+    const texts = { "package.json": scripts({ biome: "node scripts/check.js" }) };
+    expect(ofLine("npm run biome", texts)).toBe("other");
   });
 });
 

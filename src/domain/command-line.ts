@@ -9,10 +9,15 @@ const DIRECT = new Set([
   ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
   ...["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"],
 ]);
-const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
+/** The options that take a command to another folder. */
+export const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
 /** An absolute path, one of a home, or one that goes up: alone, after `=`, or glued to `-p`. */
 const LEADS_OUTSIDE = /(^(-\w)?|=)[/~]|(^|[/=])\.\.(\/|$)/;
 const CONFIG_FILE = /\.config(\.|$)/;
+/** The option of a checker or a test runner whose value is its configuration, whatever the name of the file. */
+export const CONFIG_OPTION = /^(?:-c|--config)$/;
+/** What the shell has yet to spread over many files, or none: it names no file. */
+const SPREADS = /[*{]/;
 
 /**
  * The one reading of a command line, built once at each entry (the hook, run, explain): the command behind the wrappers
@@ -92,12 +97,16 @@ export function namesOnlyFiles(
 ): boolean {
   if (throughShell(command) || command.some((word) => word.startsWith("--ext"))) return false;
   let end = 0;
-  const targets = command.filter((word) => {
+  const targets = command.filter((word, place) => {
     const start = end;
     end += word.length + 1;
-    return start >= after && !word.startsWith("-") && !CONFIG_FILE.test(word);
+    const isConfig = CONFIG_FILE.test(word) || CONFIG_OPTION.test(command[place - 1] ?? "");
+    return start >= after && !word.startsWith("-") && !isConfig;
   });
-  return targets.some((target) => file.test(target)) && !targets.some(isFolder);
+  return (
+    targets.some((target) => file.test(target)) &&
+    !targets.some((target) => SPREADS.test(target) || isFolder(target))
+  );
 }
 
 /** A shell reads its arguments as a program of its own, which the words do not show. */

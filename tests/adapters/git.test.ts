@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -246,6 +247,27 @@ describe("readFolder", () => {
     expect(place.repositoryHas("apps/large")).toBe(true);
     expect(place.repositoryHas("apps/small")).toBe(false);
     expect((await readFolder(tmpdir())).place.repositoryHas("apps/large")).toBe(false);
+  });
+
+  test("a text is that of the nearest file of this name, up to the top", async () => {
+    const { place } = await readFolder(join(root, "apps", "large"));
+    writeFileSync(join(root, "near.json"), "top");
+    expect(place.nearestText("near.json")).toBe("top");
+    writeFileSync(join(root, "apps", "near.json"), "apps");
+    expect(place.nearestText("near.json")).toBe("apps");
+    writeFileSync(join(root, "..", "above.json"), "above");
+    expect(["above.json", "none.json", "b.txt/none"].map(place.nearestText)).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    rmSync(join(root, "..", "above.json"));
+  });
+
+  test("a pipe is never read, as it could hold its reader for ever", async () => {
+    execFileSync("mkfifo", [join(root, "pipe.json")]);
+    expect((await readFolder(root)).place.nearestText("pipe.json")).toBeUndefined();
+    rmSync(join(root, "pipe.json"));
   });
 
   test("a folder is read from where the command runs", async () => {

@@ -59,6 +59,13 @@ export interface ChosenRule {
 export interface Place {
   isFolder(path: string): boolean;
   repositoryHas(path: string): boolean;
+  /** What the file of this name holds, the one nearest to the folder, from it up to the top; undefined without one. */
+  nearestText(name: string): string | undefined;
+}
+
+/** A rule of the program itself, which may read the line and the files around it more finely than a pattern. */
+export interface BuiltInRule extends Rule {
+  onlyWhen?: (line: string, place: Place) => boolean;
 }
 
 /** The folder a command runs in: where it is, and what it holds. */

@@ -776,6 +776,17 @@ What a command is comes from rules, the first that applies: those of `~/.menisk/
 general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
 every job with a message that names the rule. `status` and `explain` say when there is none.
 
+A general rule that expects little (`LIGHT`) asks for a command alone on its line: `ALONE`, in
+`src/domain/command-pattern.ts`, the one home of how these rules find a command in a line. Beside a command that no rule
+knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
+
+oxlint reads the text of the files, in 0.2 GB at most, or their types too, in 1.7 GB and more: only a flag, its
+configuration or a script says which. `readsTextOnly` (`src/domain/quick-lint.ts`, a pure function) decides it from the
+line and from what the port `Place` reads for it (`nearestText`: the nearest file of a name, up to the top of the
+repository). A command taken to another folder, whose configuration is not the one read, counts as one that asks. A command that
+the hook lets through is never measured, so a wrong "small" would never be corrected. Two limits stay: what a configuration takes
+from another file is not followed, and after a `cd` that only the shell can tell, no configuration is seen.
+
 ### Wrappers, and the two readings of a line
 
 The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,
