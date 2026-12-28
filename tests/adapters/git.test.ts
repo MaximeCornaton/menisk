@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -249,25 +248,17 @@ describe("readFolder", () => {
     expect((await readFolder(tmpdir())).place.repositoryHas("apps/large")).toBe(false);
   });
 
-  test("a text is that of the nearest file of this name, up to the top", async () => {
-    const { place } = await readFolder(join(root, "apps", "large"));
-    writeFileSync(join(root, "near.json"), "top");
-    expect(place.nearestText("near.json")).toBe("top");
-    writeFileSync(join(root, "apps", "near.json"), "apps");
-    expect(place.nearestText("near.json")).toBe("apps");
-    writeFileSync(join(root, "..", "above.json"), "above");
-    expect(["above.json", "none.json", "b.txt/none"].map(place.nearestText)).toEqual([
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    rmSync(join(root, "..", "above.json"));
-  });
-
-  test("a pipe is never read, as it could hold its reader for ever", async () => {
-    execFileSync("mkfifo", [join(root, "pipe.json")]);
-    expect((await readFolder(root)).place.nearestText("pipe.json")).toBeUndefined();
-    rmSync(join(root, "pipe.json"));
+  test("a program is found where packages install it, in the folder or above, and in the path", async () => {
+    const { place } = await readFolder(join(root, "apps"));
+    const install = (folder: string, name: string) => {
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, name), "", { mode: 0o755 });
+    };
+    expect(["here", "above", "sh"].map(place.finds)).toEqual([false, false, true]);
+    install(join(root, "apps", "node_modules", ".bin"), "here");
+    install(join(root, "node_modules", ".bin"), "above");
+    install(join(root, "apps", "large", "node_modules", ".bin"), "below");
+    expect(["here", "above", "below"].map(place.finds)).toEqual([true, true, false]);
   });
 
   test("a folder is read from where the command runs", async () => {

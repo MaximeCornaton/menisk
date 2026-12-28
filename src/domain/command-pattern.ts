@@ -12,24 +12,31 @@ const BEFORE = [
   String.raw`${TAKES_A_VALUE}\S+ `,
   String.raw`(?!${TAKES_A_VALUE})-\S+ `,
 ];
-/** The name is the whole word: `lint` is neither `lint-prod-db` nor a file of that name. */
-const COMMAND = `${START}(?:${BEFORE.join("|")})*`;
+const RUNNERS = `(?:${BEFORE.join("|")})*`;
 export const END = "(?=[ ;&|)]|$)";
 
-/** One of these programs, wherever it is installed, is what runs. */
-export const program = (names: string) =>
-  String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:@\S+)?${END}`;
-/** One of these scripts of the repository is what runs. */
-export const script = (names: string) => `${COMMAND}(?:${names})${END}`;
-
-/** What may lead to the folder of the one command of a line. */
-export const MOVE = String.raw`(?:cd \S+ (?:&& |; ))?`;
-/** What a line holds when no other command follows: a redirection (`2>&1`) starts none. */
-const NO_OTHER = String.raw`(?:[^;&|\n]|[<>]&|&>|\|(?!\|))*$`;
+/** The first command of what is read, when it is one of these programs, wherever it is installed. */
+export const first = (names: string) => String.raw`${RUNNERS}(?:\S*/)?(?:${names})(?:@\S+)?${END}`;
+/** One of these programs is what runs. */
+export const program = (names: string) => `${START}${first(names)}`;
 /**
- * One command holds the line, in a shell or not, after at most a `cd`; what it writes may go through a pipe. A rule that
- * expects little asks for it: beside a command that no rule knows, the line needs what that one needs.
+ * One of these scripts of the repository is what runs. The name is the whole word: `lint` is neither `lint-prod-db` nor
+ * a file of that name.
  */
-export const ALONE = String.raw`^(?=(?:\S*sh -\w*c )?${MOVE}${NO_OTHER})`;
-/** One of these commands is what the line runs, and all it runs. */
-export const alone = (commands: string) => `${ALONE}(?:.*?(?:${commands}))`;
+export const script = (names: string) => `${START}${RUNNERS}(?:${names})${END}`;
+
+const SHELL = String.raw`^(?:\S*sh -\w*c )?`;
+/** What may lead to the folder of the one command of a line. */
+export const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
+/** No other command follows: a redirection (`2>&1`, `&>`) starts none, and a pipe only takes what is written. */
+const NO_OTHER = String.raw`(?=(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$)`;
+/**
+ * This command holds the line, in a shell or not, after at most a `cd`. A rule that expects little asks for it: beside a
+ * command that no rule knows, the line needs what that one needs.
+ */
+export const alone = (command: string) => `${SHELL}${MOVE}${NO_OTHER}(?:${command})`;
+
+/** What starts a program from the folder of the line, and never a script of that name. */
+const FROM_HERE = String.raw`(?:(?:npx|bunx|bun x|(?:yarn|pnpm) exec) |(?:\./)?node_modules/\.bin/)?`;
+/** The same for a program whose price depends on what lies around it: only a line that starts it here is read. */
+export const aloneHere = (name: string) => `${SHELL}${NO_OTHER}${FROM_HERE}${name}${END}`;

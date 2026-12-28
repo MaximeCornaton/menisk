@@ -9,13 +9,12 @@ const DIRECT = new Set([
   ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
   ...["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"],
 ]);
-/** The options that take a command to another folder. */
-export const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
+const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
 /** An absolute path, one of a home, or one that goes up: alone, after `=`, or glued to `-p`. */
 const LEADS_OUTSIDE = /(^(-\w)?|=)[/~]|(^|[/=])\.\.(\/|$)/;
 const CONFIG_FILE = /\.config(\.|$)/;
 /** The option of a checker or a test runner whose value is its configuration, whatever the name of the file. */
-export const CONFIG_OPTION = /^(?:-c|--config)$/;
+const CONFIG_OPTION = /^(?:-c|--config)$/;
 /** What the shell has yet to spread over many files, or none: it names no file. */
 const SPREADS = /[*{]/;
 

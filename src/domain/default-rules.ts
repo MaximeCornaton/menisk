@@ -1,6 +1,5 @@
-import { ALONE, alone, END, MOVE, program, script } from "./command-pattern.ts";
+import { alone, aloneHere, END, first, MOVE, program, script } from "./command-pattern.ts";
 import { LIGHT } from "./machine.ts";
-import { QUICK_LINTERS, readsTextOnly } from "./quick-lint.ts";
 import type { BuiltInRule, Rule } from "./rule.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
@@ -11,8 +10,15 @@ const LONG = { cost: 4, timeout: 30 } as const;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 /** The linters that may load the types of the program. */
 const TYPED_LINTER = program("eslint|oxlint");
-/** `biome`, and `oxlint` when nothing asks it for types. */
-const QUICK_LINT = new RegExp(alone(program(QUICK_LINTERS.join("|"))));
+const QUICK_LINT = {
+  class: "quick lint",
+  why: "it reads the text of the files and not their types, in seconds and little memory",
+  cost: LIGHT,
+  ...QUICK,
+  cached: false,
+} as const;
+/** What oxlint starts to read types, whatever asks for them: without one of these it reads none, and says so. */
+const OXLINT_TYPE_READERS = ["tsgolint", "tsrs-lint"] as const;
 /** How the name of a file of JavaScript or TypeScript ends. */
 const CODE = String.raw`\.[cm]?[jt]sx?$`;
 
@@ -28,16 +34,16 @@ const CHANGES_DEPENDENCIES =
 /** Loads no program of the repository and runs no test. */
 const QUESTIONS = [
   `.* --(?:version|help|listTests|showConfig|print-config|clearCache)${END}`,
-  `${program("tsc|tsgo")} (?:-v|--init)${END}`,
-  `${program("vitest")} list${END}`,
-  `${program("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
+  `${first("tsc|tsgo")} (?:-v|--init)${END}`,
+  `${first("vitest")} list${END}`,
+  `${first("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
   String.raw`(?:corepack )?(?:npm|pnpm|yarn)(?:@\S+)? (?:-\S+ )*(?:ls|list)${END}`,
   `(?=.*${CHANGES_DEPENDENCIES.source}).* --dry-run${END}`,
 ];
 
 /**
  * What any repository has. What writes files and the tests come before the checks: `pnpm add eslint`
- * is not a lint, and is never skipped because it passed before. A light one holds its line alone (`ALONE`).
+ * is not a lint, and is never skipped because it passed before. A light one holds its line (`alone`).
  * None keeps a pass: the key of a pass is what git holds, and only the person knows what else their check
  * reads (generated files, installed packages, tool versions), so only their own rules turn it on.
  */
@@ -53,20 +59,13 @@ export const DEFAULT_RULES: readonly BuiltInRule[] = [
   {
     class: "question",
     why: "it loads no program of the repository and runs no test",
-    match: new RegExp(`${ALONE}(?:${QUESTIONS.join("|")})`),
+    match: new RegExp(alone(QUESTIONS.join("|"))),
     cost: LIGHT,
     ...QUICK,
     cached: false,
   },
-  {
-    class: "quick lint",
-    why: "it reads the text of the files and not their types, in seconds and little memory",
-    match: QUICK_LINT,
-    onlyWhen: (line, place) => readsTextOnly(line, place, QUICK_LINT),
-    cost: LIGHT,
-    ...QUICK,
-    cached: false,
-  },
+  { ...QUICK_LINT, match: new RegExp(alone(first("biome"))) },
+  { ...QUICK_LINT, match: new RegExp(aloneHere("oxlint")), without: OXLINT_TYPE_READERS },
   {
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
@@ -86,7 +85,7 @@ export const DEFAULT_RULES: readonly BuiltInRule[] = [
   {
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
-    match: new RegExp(alone(String.raw`bun (?:-\S+ )*test `)),
+    match: new RegExp(alone(String.raw`${first("bun")}(?: -\S+)* test `)),
     cost: LIGHT,
     ...QUICK,
     cached: false,

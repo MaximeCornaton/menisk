@@ -776,16 +776,17 @@ What a command is comes from rules, the first that applies: those of `~/.menisk/
 general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
 every job with a message that names the rule. `status` and `explain` say when there is none.
 
-A general rule that expects little (`LIGHT`) asks for a command alone on its line: `ALONE`, in
+A general rule that expects little (`LIGHT`) asks for a command that holds its line: `alone`, in
 `src/domain/command-pattern.ts`, the one home of how these rules find a command in a line. Beside a command that no rule
 knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
 
-oxlint reads the text of the files, in 0.2 GB at most, or their types too, in 1.7 GB and more: only a flag, its
-configuration or a script says which. `readsTextOnly` (`src/domain/quick-lint.ts`, a pure function) decides it from the
-line and from what the port `Place` reads for it (`nearestText`: the nearest file of a name, up to the top of the
-repository). A command taken to another folder, whose configuration is not the one read, counts as one that asks. A command that
-the hook lets through is never measured, so a wrong "small" would never be corrected. Two limits stay: what a configuration takes
-from another file is not followed, and after a `cd` that only the shell can tell, no configuration is seen.
+oxlint reads the text of the files, in 0.2 GB at most, or their types too, in 1.7 GB and more. A flag, one of its configuration
+files or a script can ask for types, and that list is never whole. So the rule does not look for who asks, but for what makes it
+possible: oxlint reads types through another program, `tsgolint` or `tsrs-lint`, and stops with an error without one. It is light where
+neither is found (`Place.finds`: in the `node_modules/.bin` of the folder and of those above, then in the path, as oxlint looks), and
+only on a line that starts it from here and through no script (`aloneHere`): what is read here says nothing of another
+folder. This matters more than for another rule, as a command that the hook lets through is never measured, so a wrong "small" is never
+corrected. Two limits stay: a path given in `OXLINT_TSGOLINT_PATH`, and a `cd` that only the shell can tell.
 
 ### Wrappers, and the two readings of a line
 

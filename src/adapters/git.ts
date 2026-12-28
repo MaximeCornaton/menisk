@@ -1,9 +1,10 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
 import { hash } from "./hash.ts";
 import { NoAnswer } from "./no-answer.ts";
+import { findsProgramToRun, SYSTEM_PATH } from "./start-program.ts";
 
 /** Above this, reading the files costs more than it saves. */
 const MOST_FILES = 200;
@@ -38,7 +39,7 @@ export async function readFolder(path: string): Promise<Folder> {
     place: {
       isFolder: (name) => isFolder(resolve(path, name)),
       repositoryHas: (name) => top !== undefined && existsSync(join(top, name)),
-      nearestText: (name) => nearestText(top === undefined ? path : join(top, inside), top, name),
+      finds: (program) => findsProgramToRun(program, path, { PATH: pathAt(path) }),
     },
   };
 }
@@ -164,21 +165,14 @@ function fileAt(path: string): (string | Buffer)[] | undefined {
   }
 }
 
-/** `from` is spelled as `top` is, by git, so that the walk ends there. Outside of a repository it goes up to the root. */
-function nearestText(from: string, top: string | undefined, name: string): string | undefined {
-  for (let folder = resolve(from); ; folder = dirname(folder)) {
-    const text = textAt(resolve(folder, name));
-    if (text !== undefined || folder === top || folder === dirname(folder)) return text;
+/** Where a package manager looks for a program: what the packages of the folder and of those above installed, then the path. */
+function pathAt(folder: string): string {
+  const folders = [resolve(folder)];
+  for (let last = folders[0]; last !== undefined && last !== dirname(last); last = folders.at(-1)) {
+    folders.push(dirname(last));
   }
-}
-
-/** Undefined for what is no plain file, which could hold its reader for ever (a pipe), and for one that cannot be read. */
-function textAt(path: string): string | undefined {
-  try {
-    return statSync(path).isFile() ? readFileSync(path, "utf8") : undefined;
-  } catch {
-    return undefined;
-  }
+  const installed = folders.map((one) => join(one, "node_modules", ".bin"));
+  return [...installed, process.env.PATH ?? SYSTEM_PATH].join(delimiter);
 }
 
 /** Any word of a command may be asked about, even one that cannot be a path. */

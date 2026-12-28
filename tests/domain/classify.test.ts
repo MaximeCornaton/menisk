@@ -16,7 +16,7 @@ const place = (
     holds?: string[];
     folder?: string;
     repository?: string | undefined;
-    texts?: Record<string, string>;
+    programs?: string[];
   } = {},
 ): Where => ({
   repository: "repository" in given ? given.repository : REPOSITORY,
@@ -24,7 +24,7 @@ const place = (
   place: {
     isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
     repositoryHas: (path) => (given.holds ?? []).includes(path),
-    nearestText: (name) => given.texts?.[name],
+    finds: (program) => (given.programs ?? []).includes(program),
   },
 });
 
@@ -75,9 +75,6 @@ describe("what any repository has", () => {
     ["npx eslint src/a.js", "lint of named files", 3, false],
     ["npx oxlint src/a.ts", "quick lint", 0.5, false],
     ["npx oxlint -c oxlint.config.mjs src", "quick lint", 0.5, false],
-    ["npx oxlint --type-aware src/a.ts", "lint of named files", 3, false],
-    ["npx oxlint src/a.ts --type-aware", "lint of named files", 3, false],
-    ["npx oxlint src --type-check", "lint", 4, false],
     ["npx eslint src", "lint", 4, false],
     ["npx eslint -c eslint.strict.mjs", "lint", 4, false],
     ["npx eslint --config eslint.strict.mjs src/a.js", "lint of named files", 3, false],
@@ -115,11 +112,9 @@ describe("what any repository has", () => {
     ["npx biome check src", "quick lint", 0.5, false],
     ["bash -c npx biome check src 2>&1 | tail", "quick lint", 0.5, false],
     ["bash -c cd app && npx biome check src", "quick lint", 0.5, false],
+    ["bash -c cd app; npx biome check src |& tail", "quick lint", 0.5, false],
+    ["/anywhere/.bun/bin/bun test a.test.ts", "bun test", 0.5, false],
     ["bash -c npx oxlint src &> out.txt", "quick lint", 0.5, false],
-    // The folder it is taken to may hold a configuration that asks for types.
-    ["bash -c cd app && npx oxlint src", "lint", 4, false],
-    ["pnpm --filter app exec oxlint src", "lint", 4, false],
-    ["pnpm --dir=app oxlint src", "lint", 4, false],
     // A quick lint beside a heavy command does not make it light.
     ["bash -c npx biome check src && npx tsc --noEmit", "type-check", 4, false],
     ["bash -c npx oxlint src && npx jest", "tests", 4, false],
@@ -190,72 +185,40 @@ describe("a light command", () => {
   });
 });
 
-describe("oxlint, which reads types only when it is asked to", () => {
-  const ofLine = (line: string, texts: Record<string, string>) =>
-    classOf(line, [], place({ texts }));
-  const scripts = (named: Record<string, string>) => JSON.stringify({ scripts: named });
-  /** What is said, the line, and the files around it. */
-  type Said = [string, string, Record<string, string>];
-  const typed = '{ "options": { "typeAware": true } }';
-
-  const quick: Said[] = [
-    ["nothing is said", "npx oxlint src", {}],
-    ["its configuration asks for none", "npx oxlint src", { ".oxlintrc.json": '{ "rules": {} }' }],
-    [
-      "another script does",
-      "yarn oxlint src",
-      { "package.json": scripts({ lint: "oxlint --type-aware" }) },
-    ],
-    [
-      "its script asks for none",
-      "npm run oxlint",
-      { "package.json": scripts({ oxlint: "npx oxlint -c a.mjs src" }) },
-    ],
-    [
-      "the configuration it names asks for none",
-      "npx oxlint -c a.json",
-      { "a.json": "{}", ".oxlintrc.json": typed },
-    ],
-    ["no script can be read", "npx oxlint src", { "package.json": "{" }],
-    ["biome is what runs", "npx biome check src", { ".oxlintrc.json": typed }],
-  ];
-  test.each(quick)("is quick when %s", (_, line, texts) => {
-    expect(ofLine(line, texts)).toBe("quick lint");
+describe("oxlint, which starts another program to read types", () => {
+  test.each([
+    "npx oxlint src",
+    "npx oxlint --type-aware src",
+    "npx oxlint -c a.json src",
+    "bunx oxlint",
+    "bun x oxlint src",
+    "yarn exec oxlint src",
+    "pnpm exec oxlint src",
+    "node_modules/.bin/oxlint src",
+    "oxlint src",
+    "bash -c npx oxlint src 2>&1 | tail",
+  ])("is quick where there is none, and a lint where there is one: %s", (line) => {
+    expect(classOf(line, [], place())).toBe("quick lint");
+    for (const program of ["tsgolint", "tsrs-lint"]) {
+      expect(classOf(line, [], place({ programs: [program] }))).toBe("lint");
+    }
   });
 
-  const typing: Said[] = [
-    ["its configuration asks", "npx oxlint src", { ".oxlintrc.json": typed }],
-    ["it checks a folder named as the other", "npx oxlint biome", { ".oxlintrc.json": typed }],
-    [
-      "its configuration asks to check them",
-      "npx oxlint src",
-      { "oxlint.config.ts": "options: { typeCheck: true }" },
-    ],
-    ["the configuration it names asks", "npx oxlint -c a.json", { "a.json": typed }],
-    ["it is named in one word", "npx oxlint --config=a.json", { "a.json": typed }],
-    [
-      "its script asks",
-      "npm run oxlint",
-      { "package.json": scripts({ oxlint: "oxlint --type-aware" }) },
-    ],
-    [
-      "the configuration of its script asks",
-      "npm run oxlint",
-      { "package.json": scripts({ oxlint: "oxlint -c a.json" }), "a.json": typed },
-    ],
-    [
-      "its script starts something else too",
-      "npm run oxlint",
-      { "package.json": scripts({ oxlint: "oxlint && vue-tsc" }) },
-    ],
-  ];
-  test.each(typing)("is a lint when %s", (_, line, texts) => {
-    expect(ofLine(line, texts)).toBe("lint");
-  });
-
-  test("a script named as biome is what it says", () => {
-    const texts = { "package.json": scripts({ biome: "node scripts/check.js" }) };
-    expect(ofLine("npm run biome", texts)).toBe("other");
+  // What is read around the line says nothing of another folder, nor of what a script starts.
+  test.each([
+    "npm run oxlint",
+    "npm run oxlint -w web",
+    "npm exec -w web oxlint",
+    "yarn oxlint",
+    "pnpm oxlint",
+    "pnpm -r exec oxlint",
+    "pnpm --filter web exec oxlint src",
+    "npx -p oxlint -p oxlint-tsgolint oxlint src",
+    "bash -c cd web && npx oxlint src",
+    "web/node_modules/.bin/oxlint src",
+  ])("keeps its price when it may run elsewhere, or through a script: %s", (line) => {
+    const { rule: found } = ruleFor(NormalLine.of(line.split(" ")), [], place());
+    expect(found.cost).toBe(ANY_COMMAND.cost);
   });
 });
 

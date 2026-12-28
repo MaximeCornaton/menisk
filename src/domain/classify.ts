@@ -28,8 +28,7 @@ function applies(
   command: readonly string[],
   { place, repository, folder }: Where,
 ): boolean {
-  const line = command.join(" ");
-  const found = rule.match.exec(line);
+  const found = rule.match.exec(command.join(" "));
   if (!found) return false;
   const { onlyFiles } = rule;
   const after = found.index + found[0].length;
@@ -37,6 +36,6 @@ function applies(
     (!onlyFiles || namesOnlyFiles(command, after, onlyFiles, (path) => place.isFolder(path))) &&
     (!rule.repositoryHas || place.repositoryHas(rule.repositoryHas)) &&
     (!rule.folder || (repository !== undefined && rule.folder.test(folder))) &&
-    (!rule.onlyWhen || rule.onlyWhen(line, place))
+    !rule.without?.some((program) => place.finds(program))
   );
 }

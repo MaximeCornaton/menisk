@@ -59,13 +59,14 @@ export interface ChosenRule {
 export interface Place {
   isFolder(path: string): boolean;
   repositoryHas(path: string): boolean;
-  /** What the file of this name holds, the one nearest to the folder, from it up to the top; undefined without one. */
-  nearestText(name: string): string | undefined;
+  /** Whether a program of this name can be started: installed by the packages here or above, or in the path. */
+  finds(program: string): boolean;
 }
 
-/** A rule of the program itself, which may read the line and the files around it more finely than a pattern. */
+/** A rule of Menisk itself. */
 export interface BuiltInRule extends Rule {
-  onlyWhen?: (line: string, place: Place) => boolean;
+  /** Applies only where none of these programs is found. */
+  without?: readonly string[];
 }
 
 /** The folder a command runs in: where it is, and what it holds. */
