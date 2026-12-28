@@ -93,6 +93,11 @@ export interface Remembered extends Finished {
   session: number;
   /** What its memory did; null for a command that did not run (`kept`). */
   strain: Strain | null;
+  /**
+   * Awake milliseconds from the start of the command to `MemoryWatch.peakedAt`; null when no look saw any memory, or
+   * the awake clock was not read. A rule that uses the room measured cannot be judged without it.
+   */
+  peakedAwake: number | null;
   /** The pressure of the machine when it started; null for a command that did not run. */
   pressureAtStart: Pressure | null;
 }
@@ -647,8 +652,10 @@ export class QueueStore extends QueueReader {
     const ran = job.outcome === "kept" ? this.#usualRun(task.text) : lived;
     const { lastInsertRowid } = this.db
       .query(
-        `insert into history (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, estimate)
-         values ($now, $task, $class, $lane, $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $estimate)`,
+        `insert into history
+           (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, peaked_awake, estimate)
+         values
+           ($now, $task, $class, $lane, $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $peakedAwake, $estimate)`,
       )
       .run({
         ...finished,

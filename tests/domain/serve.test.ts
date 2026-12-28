@@ -106,6 +106,16 @@ describe("why a job waits", () => {
     });
   });
 
+  test("under pressure a job that does not fit anyway says why, and one the pressure alone holds says the pressure", () => {
+    const said = (cost: number, running: Job[], pressure: Pressure) =>
+      refusal(job(9, cost), running, machine(pressure));
+    expect(said(18, [job(1, 4)], "warning")).toEqual({ why: "memory", gb: 2 });
+    expect(said(4, [job(1, 4)], "warning")).toEqual({ why: "short of memory" });
+    expect(said(25, [job(1, 4)], "warning")).toEqual({ why: "alone", big: "itself" });
+    expect(said(18, [job(1, 4)], "critical")).toEqual({ why: "memory", gb: 2 });
+    expect(said(4, [job(1, 0.2)], "critical")).toEqual({ why: "out of memory" });
+  });
+
   test("out of memory with nothing running: the second lane waits for the job that starts", () => {
     const waiting = [job(1, 4), job(2, 0.2)];
     const { starting, standings } = serve(waiting, [], machine("critical"));
@@ -310,14 +320,13 @@ function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }
       const beside = taken.filter((other) => other.lane === lane);
       const { memory, jobs } = capacity[lane];
       let reason: WaitReason | undefined;
-      if (critical) reason = starting.has(one.id) ? undefined : { why: "out of memory" };
-      else if (beside.length === 0) reason = undefined;
-      else if (lane === "large" && pressure !== "normal") reason = { why: "short of memory" };
-      else if (beside.length >= jobs) reason = { why: "at once", jobs };
-      else {
-        const together = beside.reduce((sum, other) => sum + other.cost, one.cost);
-        reason = together > memory ? { why: "memory", gb: together - memory } : undefined;
-      }
+      const together = beside.reduce((sum, other) => sum + other.cost, one.cost);
+      if (beside.length >= jobs) reason = { why: "at once", jobs };
+      else if (beside.length > 0 && together > memory)
+        reason = { why: "memory", gb: together - memory };
+      else if (critical) reason = starting.has(one.id) ? undefined : { why: "out of memory" };
+      else if (beside.length > 0 && lane === "large" && pressure !== "normal")
+        reason = { why: "short of memory" };
       if (!reason) {
         taken.push(one);
         starting.add(one.id);
@@ -427,19 +436,20 @@ describe("serve against the rules written again", () => {
         const job = waiting.find((one) => one.id === id);
         if (!job) throw new Error(`job ${id} has a standing and does not wait`);
         const reason = standing.reason;
-        const main = expected.why.get(job.id);
-        if (!main) throw new Error(`job ${job.id} waits, and the rules as they were let it start`);
-        // "alone" says in words what the rule as it was says with a figure: a job beside others that needs more
+        const plain = expected.why.get(job.id);
+        if (!plain)
+          throw new Error(`job ${job.id} waits, and the rules written again let it start`);
+        // "alone" says in words what the rules written again say with a figure: a job beside others that needs more
         // than its lane holds, or beside one that does, lacks memory or a place in it, and says so only then.
         // Every other reason is the same.
-        if (main.why === "memory" || main.why === "at once") {
+        if (plain.why === "memory" || plain.why === "at once") {
           const { memory } = capacity[job.lane];
           const beside = expected.besides.get(job.id) ?? [];
           if (job.cost > memory) expect(reason).toEqual({ why: "alone", big: "itself" });
           else if (beside.some((other) => other.cost > memory))
             expect(reason).toEqual({ why: "alone", big: "another" });
-          else expect(reason).toEqual(main);
-        } else expect(reason).toEqual(main);
+          else expect(reason).toEqual(plain);
+        } else expect(reason).toEqual(plain);
       }
     }
   });

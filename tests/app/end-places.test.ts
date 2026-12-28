@@ -898,7 +898,14 @@ describe("a run whose stop left something", () => {
       {
         run: KILLED,
         task: taskNamed("task"),
-        result: { end: "too long", peak: 1.5, complete: true, strain: NO_STRAIN, left },
+        result: {
+          end: "too long",
+          peak: 1.5,
+          peakedAt: undefined,
+          complete: true,
+          strain: NO_STRAIN,
+          left,
+        },
         content: undefined,
         readContent: () => Promise.resolve(undefined),
         history: {
@@ -912,6 +919,7 @@ describe("a run whose stop left something", () => {
           peak: 1.5,
           estimate: 1,
           strain: NO_STRAIN,
+          peakedAwake: null,
           pressureAtStart: "normal",
         },
       },

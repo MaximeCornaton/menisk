@@ -1,6 +1,6 @@
 import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
-import { elapsedHere } from "../domain/awake.ts";
+import { elapsedHere, type Reading } from "../domain/awake.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
@@ -12,6 +12,8 @@ import { MINUTE } from "../domain/units.ts";
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
+  /** When it came near that peak (`MemoryWatch.peakedAt`). */
+  peakedAt: Reading | undefined;
   /** Whether every measure of its memory was read, and complete (`MemoryWatch.complete`). */
   complete: boolean;
   /** What its memory did beyond the peak, for the days that remember it. */
@@ -90,8 +92,8 @@ export async function supervise(
     }
     const why = command.said?.();
     if (why) say(why);
-    const { peak, complete } = watch;
-    return { ...end, left, peak, complete, strain: watch.strain() };
+    const { peak, peakedAt, complete } = watch;
+    return { ...end, left, peak, peakedAt, complete, strain: watch.strain() };
   } finally {
     clearTimeout(next);
     command.detach();

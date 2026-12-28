@@ -184,12 +184,14 @@ describe("a runaway", () => {
 });
 
 describe("what it asks", () => {
-  test("never asks the pressure of a command at or under the memory, and never reads the clock", () => {
+  test("never asks the pressure at or under the memory, and reads the clock only to date the peak", () => {
     const { sample, asked } = watched();
-    sample(0, CEILING);
-    sample(1, 3);
-    sample(2, undefined);
-    expect(asked).toEqual({ pressure: 0, now: 0 });
+    sample(0, 3);
+    sample(1, CEILING);
+    sample(2, 3);
+    sample(3, CEILING);
+    sample(4, undefined);
+    expect(asked).toEqual({ pressure: 0, now: 2 });
   });
 
   test("asks the pressure once per sample above the memory, and the clock once", () => {
@@ -199,14 +201,31 @@ describe("what it asks", () => {
     expect(asked).toEqual({ pressure: 2, now: 2 });
   });
 
-  test("does not read the clock when the pressure is normal", () => {
+  test("reads the clock to date the peak alone when the pressure is normal", () => {
     const { sample, asked } = watched(() => "normal");
     sample(0, FOOTPRINT);
-    expect(asked).toEqual({ pressure: 1, now: 0 });
+    sample(1, FOOTPRINT);
+    expect(asked).toEqual({ pressure: 2, now: 1 });
   });
 });
 
 describe("the peak and the strain", () => {
+  test("the peak is dated by a look near it, which a little more does not move, and by none before a look saw memory", () => {
+    const { watch, sample } = watched();
+    sample(0, undefined);
+    sample(1, 0);
+    expect(watch.peakedAt).toBeUndefined();
+    sample(2, 3);
+    sample(3, 5);
+    sample(4, 5);
+    sample(5, 5.4);
+    sample(6, 4);
+    sample(7, undefined);
+    expect([watch.peak, watch.peakedAt]).toEqual([5.4, readingAt(3 * SECOND)]);
+    sample(8, 6);
+    expect([watch.peak, watch.peakedAt]).toEqual([6, readingAt(8 * SECOND)]);
+  });
+
   test("the peak is the most any measure showed, and 0 before one was read", () => {
     const { watch, sample } = watched();
     expect(watch.peak).toBe(0);
@@ -259,12 +278,12 @@ describe("the peak and the strain", () => {
 });
 
 test("where the machine does not tell the memory at which it kills, the watch keeps the peak and judges nothing", () => {
-  const watch = memoryWatch({ ceiling: () => undefined, pressure: () => "warning" });
   const never = () => {
-    throw new Error("nothing is read where nothing is judged");
+    throw new Error("nothing is asked where nothing is judged");
   };
-  expect(watch.sample(told(500), never)).toBeUndefined();
-  expect(watch.peak).toBe(500);
+  const watch = memoryWatch({ ceiling: () => undefined, pressure: never });
+  expect(watch.sample(told(500), () => readingAt(0))).toBeUndefined();
+  expect([watch.peak, watch.peakedAt]).toEqual([500, readingAt(0)]);
   expect(watch.strain()).toEqual({ above: 0, pressureAtPeak: undefined });
 });
 

@@ -298,22 +298,38 @@ export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
 }
 
 /**
- * Whether a job may start beside `taken`, what runs and what starts before it: why not, or undefined. Alone in
- * its lane a job always starts, so one that needs more than the budget would not wait for ever.
+ * Why the capacity of a lane refuses a job beside `beside`, the jobs of that lane, whatever the pressure. Alone in
+ * its lane a job always starts, so one that needs more than the lane holds would not wait for ever.
  */
-export function refusal(job: Job, taken: readonly Job[], machine: Machine): WaitReason | undefined {
-  // Out of memory, no lane has a place beside a job of the other.
-  const beside = machine.pressure === "critical" ? taken : inLane(taken, job.lane);
+function bookingRefusal(
+  job: Job,
+  beside: readonly Job[],
+  { memory, jobs }: Capacity[Lane],
+): WaitReason | undefined {
   if (beside.length === 0) return undefined;
-  const held = holdOf(job.lane, machine.pressure);
-  if (held) return held;
-  const { memory } = machine.capacity[job.lane];
-  const jobs = jobsAtOnce(job.lane, machine);
-  // Alone in its lane a job always fits, whatever it needs: so one that needs more than the lane holds is not
-  // short of a figure, it is waiting for the lane to be empty (or for the job that needs it to end).
+  // One that needs more than the lane holds is not short of a figure: it is waiting for the lane to be empty (or for
+  // the job that needs it to end).
   if (job.cost > memory) return { why: "alone", big: "itself" };
   if (beside.some((other) => other.cost > memory)) return { why: "alone", big: "another" };
   if (beside.length >= jobs) return { why: "at once", jobs };
   const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
   return together > memory ? { why: "memory", gb: together - memory } : undefined;
+}
+
+/**
+ * Whether a job may start beside `taken`, what runs and what starts before it: why not, or undefined. What the
+ * machine would refuse when its pressure is normal is said first: the pressure is named only when it alone holds
+ * the job.
+ */
+export function refusal(
+  job: Job,
+  taken: readonly Job[],
+  { capacity, pressure }: Machine,
+): WaitReason | undefined {
+  const lane = inLane(taken, job.lane);
+  const booked = bookingRefusal(job, lane, capacity[job.lane]);
+  if (booked) return booked;
+  // Out of memory, no lane has a place beside a job of the other.
+  const beside = pressure === "critical" ? taken : lane;
+  return beside.length === 0 ? undefined : holdOf(job.lane, pressure);
 }

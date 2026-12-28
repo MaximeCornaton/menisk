@@ -61,6 +61,7 @@ const ended = (task: string) => ({
   peak: 0.4,
   estimate: 0.5,
   strain: null,
+  peakedAwake: null,
   pressureAtStart: null,
 });
 
@@ -425,6 +426,28 @@ test("a stop that v0.9.0 or an older version began has nothing it found: a look 
   );
   fresh.close();
   older.close();
+});
+
+/** The insert of a row of history as v0.13.1 runs it, frozen: it knows no `peaked_awake`. */
+const HISTORY_0131 = `insert into history (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, estimate)
+  values (3, 't', 'c', 'small', 'passed', 1, 1, 2, 2, 1, 1)`;
+
+test("the instant of the peak is a column an older menisk neither knows nor needs, on a file both write", () => {
+  const older = new Database(path);
+  older.run(`create table history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null,
+    waited_awake integer, ran_awake integer) strict`);
+  const fresh = new QueueStore(path, simulatedProcess());
+  inAct(fresh, () => fresh.remember({ ...ended("new task"), peakedAwake: 40 }, 2));
+  older.run(HISTORY_0131);
+  expect(older.query("select peaked_awake as peaked from history order by at").all()).toEqual([
+    { peaked: 40 },
+    { peaked: null },
+  ]);
+  older.close();
+  fresh.close();
 });
 
 test("a history of an older menisk has no awake time: it is read as unknown, and a write completes it", () => {
