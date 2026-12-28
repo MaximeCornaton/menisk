@@ -78,7 +78,7 @@ const contenders: Contender[] = [
   slots(slotsName(3), 3),
   menisk("0.13.1", join(root, "menisk-release"), { learned: true }),
   menisk(MENISK, join(root, "menisk"), { learned: true }),
-  menisk("all workers", join(root, "menisk-workers"), { learned: true }),
+  menisk("first correction", join(root, "menisk-first"), { learned: true }),
 ];
 /** What Menisk wrote of a run: when each command started, and the pressure it saw then. */
 function keepQueue(contender: string): void {
