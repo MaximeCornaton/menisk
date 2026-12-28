@@ -9,6 +9,7 @@ set -eu
 RUNNER_RESERVE_KIB=$((2 * 1024 * 1024))
 total=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 limit=$((total - RUNNER_RESERVE_KIB))
+[ "${LIMIT_GIB:-none}" = none ] || limit=$((LIMIT_GIB * 1024 * 1024))
 # The commands keep the environment of the job, the one they pass alone in. sudo drops it, whatever it is asked.
 kept=$(mktemp)
 export -p >"$kept"

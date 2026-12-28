@@ -25,9 +25,17 @@ no_limit() {
     change src/app/run-job.ts "capacity ? limitedCommand(normal, capacity) : [...normal.raw]" "[...normal.raw]"
 }
 rare_looks() { change src/app/supervise.ts "SAMPLE = 250" "SAMPLE = 2000"; }
+# What the kernel gives back before it kills: all the pages of files and the freed part of its own tables, as in the
+# memory "available" of the whole machine.
+whole_room() {
+  change src/adapters/linux/parse.ts "  const found = text.match(/^inactive_file (\\d+)\$/m)?.[1];
+  return found === undefined ? undefined : Number(found);" \
+    "  return [...text.matchAll(/^(?:inactive_file|active_file|slab_reclaimable) (\\d+)\$/gm)].reduce((sum, [, bytes]) => sum + Number(bytes), 0);"
+}
 build() { bun run build --outfile "$folder/$1"; }
 
 sh bench/setup.sh "$folder"
 (copy && free_threads && build menisk-threads)
 (copy && no_limit && build menisk-free)
 (copy && no_limit && rare_looks && build menisk-free-looks)
+(copy && no_limit && rare_looks && whole_room && build menisk-free-looks-room)

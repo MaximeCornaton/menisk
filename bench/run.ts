@@ -2,15 +2,15 @@
 //   bun bench/run.ts --round 1 --seed 1 --root <root> --out <file>
 // The odd rounds take the contenders in the order the seed fixes, the even ones in the reverse of it.
 import { execFileSync } from "node:child_process";
-import { readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { agentsOf } from "./agents.ts";
 import { alone, requirePassing } from "./alone.ts";
 import { type Contender, menisk, slots } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
-import { MENISK, NOTHING } from "./names.ts";
+import { MENISK, slotsName } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
@@ -73,11 +73,16 @@ const distinct = [
   ).values(),
 ];
 const contenders: Contender[] = [
-  slots(NOTHING, Number.POSITIVE_INFINITY),
+  slots(slotsName(2), 2),
   menisk(MENISK, join(root, "menisk"), { learned: true }),
-  menisk("free threads", join(root, "menisk-threads"), { learned: true }),
-  menisk("no limit", join(root, "menisk-free"), { learned: true }),
+  menisk("fast", join(root, "menisk-free-looks"), { learned: true }),
+  menisk("fast, whole room", join(root, "menisk-free-looks-room"), { learned: true }),
 ];
+/** What Menisk wrote of a run: when each command started, and the pressure it saw then. */
+function keepQueue(contender: string): void {
+  const queue = join(homedir(), ".menisk", "queue.db");
+  if (existsSync(queue)) copyFileSync(queue, `${out}.${contender.replaceAll(/\W+/g, "-")}.db`);
+}
 
 /** Void until every contender has run: a job that dies or is ended leaves this on the disk. */
 const cell: Cell = {
@@ -104,6 +109,7 @@ async function measure(): Promise<void> {
     const which = { os: cell.os, case: cell.case, round };
     const outcome = { contender: contender.name, ...which, ...measured };
     console.log(JSON.stringify({ ...outcome, commands: undefined }));
+    keepQueue(contender.name);
     cell.outcomes.push(outcome);
     writeCell(out, cell);
   }
