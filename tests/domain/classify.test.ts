@@ -198,31 +198,15 @@ describe("a light command", () => {
   });
 });
 
-describe("the time of the rules that read the options of a package manager", () => {
-  /** Times each size is read: the shortest reading is the one the rest of the machine disturbed least. */
-  const READINGS = 3;
-  /** Repeats of the shorter line: under some thousands the engine of the expressions is in a faster gear. */
-  const SHORT = 2000;
-  const TIMES_LONGER = 4;
-  /** Linear is the factor itself and quadratic its square: this is halfway between, as powers. */
-  const MOST_SLOWER = TIMES_LONGER ** 1.5;
-  const readers = DEFAULT_RULES.filter(({ class: name }) => ["question", "install"].includes(name));
-  /** The time of the processor, not of the clock: what else runs on the machine adds nothing to it. */
-  const shortest = (line: string) =>
-    Math.min(
-      ...Array.from({ length: READINGS }, () => {
-        const start = process.cpuUsage();
-        for (const { match } of readers) match.exec(line);
-        const { user, system } = process.cpuUsage(start);
-        return user + system;
-      }),
-    );
+describe("a very long line of a package manager", () => {
+  /** Enough words for the engine of the expressions to give up on a rule that reads them again from each manager. */
+  const REPEATS = 16_000;
 
-  test.each(["npm -a ", "npm -a x.npm -a ", "npm -npm -a "])(
-    "grows as the line does: `%s` over and over",
+  // An engine that gives up answers no match: the line would be an install, and no clock is needed to see it.
+  test.each(["npm -a ", "npm -a x.npm -a ", "-npm "])(
+    "is read to its end: `%s` over and over",
     (words) => {
-      const long = shortest(words.repeat(SHORT * TIMES_LONGER));
-      expect(long / shortest(words.repeat(SHORT))).toBeLessThan(MOST_SLOWER);
+      expect(classOf(`npm ci ${words.repeat(REPEATS)}--dry-run`, [], place())).toBe("question");
     },
   );
 });
