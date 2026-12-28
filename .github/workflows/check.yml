@@ -1,12 +1,7 @@
 name: check
-# This branch only, never to merge: the dispatch of `check` runs the benchmark of bench/. Every job ends green: read
-# the result file and the summary, not the colour.
+# This branch only, never to merge: the dispatch of `check` runs bench/lone.ts. Every job ends green: read the files.
 on:
   workflow_dispatch:
-    inputs:
-      rounds:
-        description: The rounds to run, as a list
-        default: "[1]"
 permissions:
   contents: read
 env:
@@ -14,40 +9,13 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
-  smoke:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    continue-on-error: true
-    outputs:
-      ok: ${{ steps.smoke.outputs.ok }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 24
-      - run: corepack enable
-      - id: smoke
-        continue-on-error: true
-        timeout-minutes: 20
-        run: sh bench/smoke.sh "$RUNNER_TEMP/bench"
-
-  bench:
-    needs: smoke
-    if: needs.smoke.outputs.ok == 'true'
+  lone:
     strategy:
       fail-fast: false
-      max-parallel: 6
       matrix:
-        # One job is one round: every contender on the same agents, on one machine.
-        os: [ubuntu-latest]
-        case:
-          - { name: tight, agents: 5 }
-        round: ${{ fromJSON(inputs.rounds) }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 350
+        round: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,34 +26,11 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
-      # Ended before the job is, so that what it wrote is still uploaded.
       - continue-on-error: true
-        timeout-minutes: 335
-        run: >
-          sh bench/cell.sh "$RUNNER_TEMP/bench"
-          "$RUNNER_TEMP/cell-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}.json"
-          ${{ matrix.case.name }} ${{ matrix.case.agents }} ${{ matrix.round }}
+        timeout-minutes: 110
+        run: sh bench/lone.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/lone-${{ matrix.round }}.json" ${{ matrix.round }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: cell-${{ matrix.os }}-${{ matrix.case.name }}-${{ matrix.round }}
-          path: ${{ runner.temp }}/cell-*.json
-
-  # Every cell that was written, in one place.
-  report:
-    needs: bench
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: ${{ runner.temp }}/cells
-          merge-multiple: true
-      - continue-on-error: true
-        run: bun bench/report.ts "$RUNNER_TEMP"/cells/*.json | tee -a "$GITHUB_STEP_SUMMARY"
+          name: lone-${{ matrix.round }}
+          path: ${{ runner.temp }}/lone-*.json

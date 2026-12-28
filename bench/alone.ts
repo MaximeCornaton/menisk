@@ -20,24 +20,37 @@ export interface Measure {
   peakGib: number;
 }
 
-export async function alone(root: string, projects: readonly Project[]): Promise<Measure[]> {
+/** What stands in front of each command: nothing, or Menisk. */
+export type Prefix = readonly string[];
+
+export async function alone(
+  root: string,
+  projects: readonly Project[],
+  prefix: Prefix = [],
+): Promise<Measure[]> {
   mkdirSync(join(root, "logs"), { recursive: true });
   const measures: Measure[] = [];
   for (const project of projects) {
     const folder = copyOf(root, project, 0);
     for (const command of project.commands)
-      measures.push(await one(root, project, command, folder));
+      measures.push(await one(root, project, command, folder, prefix));
   }
   removeCopies(root, projects);
   return measures;
 }
 
-async function one(root: string, project: Project, command: Command, folder: string) {
+async function one(
+  root: string,
+  project: Project,
+  command: Command,
+  folder: string,
+  prefix: Prefix,
+) {
   const log = join(root, "logs", "alone.log");
   const stopWatching = watch();
   const began = performance.now();
   const ok = await launch(
-    { command: command.argv, folder, env: { ...process.env, ...project.env }, log },
+    { command: [...prefix, ...command.argv], folder, env: { ...process.env, ...project.env }, log },
     AbortSignal.timeout(COMMAND_LIMIT),
   );
   const seconds = (performance.now() - began) / 1000;
