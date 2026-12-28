@@ -1018,10 +1018,12 @@ describe("a pass answers for the files as they are when it answers", () => {
     const said: string[] = [];
     const read = reads(A, B, C);
     const within = spyOn(timing, "within");
-    /** How many pauses the job had made at each read of the files. */
+    /** How many pauses the job had asked for at each read of the files, and when each was made. */
     const pausedBefore: number[] = [];
+    const readAt: number[] = [];
     const counted: ContentReader = async () => {
       pausedBefore.push(within.mock.calls.length);
+      readAt.push(clock.now().local);
       return read();
     };
     const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, counted), {
@@ -1040,6 +1042,10 @@ describe("a pass answers for the files as they are when it answers", () => {
     // after it waits a poll before the next arrival.
     expect(pausedBefore).toEqual([0, 0, 1, 2]);
     expect(pauses).toEqual([POLL, POLL]);
+    // A pause asked is not a pause ended. A lower bound, which a busy machine only helps.
+    const [, second = 0, third = 0, fourth = 0] = readAt;
+    expect(third - second).toBeGreaterThanOrEqual(POLL);
+    expect(fourth - third).toBeGreaterThanOrEqual(POLL);
     store.close();
   });
 
