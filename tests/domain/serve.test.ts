@@ -436,19 +436,20 @@ describe("serve against the rules written again", () => {
         const job = waiting.find((one) => one.id === id);
         if (!job) throw new Error(`job ${id} has a standing and does not wait`);
         const reason = standing.reason;
-        const main = expected.why.get(job.id);
-        if (!main) throw new Error(`job ${job.id} waits, and the rules as they were let it start`);
-        // "alone" says in words what the rule as it was says with a figure: a job beside others that needs more
+        const plain = expected.why.get(job.id);
+        if (!plain)
+          throw new Error(`job ${job.id} waits, and the rules written again let it start`);
+        // "alone" says in words what the rules written again say with a figure: a job beside others that needs more
         // than its lane holds, or beside one that does, lacks memory or a place in it, and says so only then.
         // Every other reason is the same.
-        if (main.why === "memory" || main.why === "at once") {
+        if (plain.why === "memory" || plain.why === "at once") {
           const { memory } = capacity[job.lane];
           const beside = expected.besides.get(job.id) ?? [];
           if (job.cost > memory) expect(reason).toEqual({ why: "alone", big: "itself" });
           else if (beside.some((other) => other.cost > memory))
             expect(reason).toEqual({ why: "alone", big: "another" });
-          else expect(reason).toEqual(main);
-        } else expect(reason).toEqual(main);
+          else expect(reason).toEqual(plain);
+        } else expect(reason).toEqual(plain);
       }
     }
   });

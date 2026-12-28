@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- A command refused on its own account names the pressure of the machine only when it would fit, but for that pressure, beside what runs and what starts before it. One that does not fit says what stops it. One behind another still repeats what that other waits for. Which commands wait is unchanged.
+- A command refused on its own account names the pressure of the machine only when it would fit, but for that pressure, beside what runs and what starts before it. One that does not fit says what stops it. One behind another says `behind place 2, which cannot start yet`, no longer `which does not fit`, and still repeats what that other waits for. Which commands wait is unchanged.
 - The history keeps when each command came near its highest memory. Nothing shows it yet.
 
 ## v0.13.2

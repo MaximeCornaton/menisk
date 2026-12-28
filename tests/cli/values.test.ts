@@ -77,7 +77,7 @@ describe("the line an agent reads while its command waits", () => {
     } as const;
     const line = waitLine({ place: 2, of: 2, lane: "large", cost: 4, station });
     expect(line).toBe(
-      "waiting, place 2 of 2 in the large jobs, needs about 4.0GB, behind place 1, which does not fit: that job needs more than the lane holds and waits for it to be empty",
+      "waiting, place 2 of 2 in the large jobs, needs about 4.0GB, behind place 1, which cannot start yet: that job needs more than the lane holds and waits for it to be empty",
     );
   });
 });
