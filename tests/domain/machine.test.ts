@@ -76,7 +76,7 @@ describe("the lightest commands", () => {
       "question",
       "bun test",
       "tests of named files",
-      "biome",
+      "quick lint",
     ]);
   });
 

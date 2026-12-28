@@ -3,6 +3,7 @@ import type { Rule } from "./rule.ts";
 import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
+// On 28 Dec 2026: oxlint without types 0.1 to 0.2 on a repository of 6,230 files; biome 0.2 at most in 1,086 runs.
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
@@ -25,6 +26,10 @@ const program = (names: string) => String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:
 /** One of these scripts of the repository is what runs. */
 const script = (names: string) => `${COMMAND}(?:${names})${END}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
+/** A linter that may load the types of the program: oxlint loads them only when it is asked to. */
+const TYPED_LINTER = `${program("eslint")}|${program("oxlint")}(?=.* --type-(?:aware|check)${END})`;
+/** How the name of a file of JavaScript or TypeScript ends. */
+const CODE = String.raw`\.[cm]?[jt]sx?$`;
 
 /**
  * Alone on its line, after at most a `cd`. `run` starts a command of its own, which keeps its own rule.
@@ -47,9 +52,10 @@ const QUESTIONS = [
 
 /**
  * What any repository has. What writes files and the tests come before the checks: `pnpm add eslint`
- * is not a lint, and is never skipped because it passed before. None keeps a pass: the key of a pass is
- * what git holds, and only the person knows what else their check reads (generated files, installed
- * packages, tool versions), so only their own rules turn it on.
+ * is not a lint, and is never skipped because it passed before. The quick lint comes last: a line that
+ * also starts something heavy is priced as that. None keeps a pass: the key of a pass is what git holds,
+ * and only the person knows what else their check reads (generated files, installed packages, tool
+ * versions), so only their own rules turn it on.
  */
 export const DEFAULT_RULES: readonly Rule[] = [
   {
@@ -71,8 +77,8 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
-    match: new RegExp(program("eslint|oxlint")),
-    onlyFiles: /\.tsx?$/,
+    match: new RegExp(TYPED_LINTER),
+    onlyFiles: new RegExp(CODE),
     cost: 3,
     ...QUICK,
     cached: false,
@@ -96,7 +102,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "tests of named files",
     why: "a test run on named files takes seconds and little memory",
     match: new RegExp(`${program("vitest|jest")}|${TEST_SCRIPT}`),
-    onlyFiles: /\.(test|spec)\.tsx?$/,
+    onlyFiles: new RegExp(String.raw`\.(?:test|spec)${CODE}`),
     cost: LIGHT,
     ...QUICK,
     cached: false,
@@ -106,14 +112,6 @@ export const DEFAULT_RULES: readonly Rule[] = [
     why: "a build loads a whole program in memory",
     match: /(^|[ :])build($|[ :-])/,
     ...LONG,
-    cached: false,
-  },
-  {
-    class: "biome",
-    why: "biome takes seconds and little memory",
-    match: new RegExp(program("biome")),
-    cost: LIGHT,
-    ...QUICK,
     cached: false,
   },
   {
@@ -140,8 +138,16 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "lint",
     why: "a lint of a whole folder may load the whole program",
-    match: new RegExp(`${program("eslint|oxlint")}|${script("lint")}`),
+    match: new RegExp(`${TYPED_LINTER}|${script("lint")}`),
     ...LONG,
+    cached: false,
+  },
+  {
+    class: "quick lint",
+    why: "biome and oxlint read the text of the files, in seconds and little memory",
+    match: new RegExp(program("biome|oxlint")),
+    cost: LIGHT,
+    ...QUICK,
     cached: false,
   },
 ];
