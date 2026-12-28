@@ -144,6 +144,24 @@ test("a command of which a measure was not read is not said complete", async () 
   expect(result).toMatchObject({ end: "exited", peak: 0, complete: false });
 });
 
+test("gives the instant its memory was at its peak, as the clock it was given reads it", async () => {
+  const machine = testClock();
+  const command = {
+    ...endless(),
+    exited: Promise.resolve(PassedThrough.exited(0)),
+    measure: () => ({ gb: 1, complete: true }),
+  };
+  machine.run(MINUTE);
+  const result = await supervise(command, {
+    watch: unguarded(),
+    limit: 1,
+    stopped: new Promise(() => {}),
+    record: NO_RECORD,
+    at: machine,
+  });
+  expect(result.peakedAt).toMatchObject({ awake: ORIGIN.awake + MINUTE });
+});
+
 test("the time limit counts the time the machine runs: a sleep does not end the job, awake time does", async () => {
   const LIMIT = 0.001;
   const limitMs = LIMIT * MINUTE;

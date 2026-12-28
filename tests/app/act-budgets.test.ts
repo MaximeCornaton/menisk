@@ -44,12 +44,14 @@ const ended: Remembered = {
   peak: 1,
   estimate: 1,
   strain: null,
+  peakedAwake: null,
   pressureAtStart: null,
 };
 const result = {
   end: "exited",
   status: PassedThrough.exited(0),
   peak: 1,
+  peakedAt: undefined,
   complete: true,
   strain: NO_STRAIN,
   left: undefined,

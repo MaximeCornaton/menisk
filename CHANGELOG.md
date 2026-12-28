@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A command that waits names the pressure of the machine only when the pressure alone holds it: one that does not fit anyway says what it lacks. Which commands wait is unchanged.
+- The history keeps when each command reached its highest memory. Nothing shows it yet.
+
 ## v0.13.1
 
 The guide says when Menisk helps and when it does not, with figures. A light command no longer hides a heavy one on the same shell line.

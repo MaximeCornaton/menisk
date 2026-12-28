@@ -9,6 +9,7 @@ import {
   laneOf,
   type Machine,
   type Pressure,
+  pressureReason,
   refusal,
   type Standing,
   serve,
@@ -105,6 +106,50 @@ describe("why a job waits", () => {
     expect(refusals([job(3, 4)], [job(1, 4), job(2, 4)], "warning").get(3)).toEqual({
       why: "short of memory",
     });
+  });
+
+  test("under pressure a job that does not fit anyway says why, and one the pressure alone holds says the pressure", () => {
+    const said = (cost: number, running: Job[], pressure: Pressure) =>
+      refusal(job(9, cost), running, machine(pressure));
+    expect(said(18, [job(1, 4)], "warning")).toEqual({ why: "memory", gb: 2 });
+    expect(said(4, [job(1, 4)], "warning")).toEqual({ why: "short of memory" });
+    expect(said(25, [job(1, 4)], "warning")).toEqual({ why: "alone", big: "itself" });
+    expect(said(18, [job(1, 4)], "critical")).toEqual({ why: "memory", gb: 2 });
+    expect(said(4, [job(1, 0.2)], "critical")).toEqual({ why: "out of memory" });
+  });
+
+  test("refuses the very jobs it refused when the pressure was read first, and says it only of those the lane takes", () => {
+    const COSTS = [0.1, 0.5, 1.5, 4, 12, 25];
+    const PRESSURES: Pressure[] = ["normal", "warning", "critical"];
+    const NARROW: Capacity = {
+      ...CAPACITY,
+      large: { memory: 10, jobs: 1 },
+      small: { memory: 0.6, jobs: 1, each: 0.5 },
+    };
+    // Every set of up to three jobs beside which a job may ask.
+    let sets: number[][] = [[]];
+    for (let size = 0; size < 3; size++) {
+      sets = [[], ...sets.flatMap((set) => COSTS.map((cost) => [...set, cost]))];
+    }
+    let renamed = 0;
+    for (const capacity of [CAPACITY, NARROW]) {
+      const of = (cost: number, id: number): Job => ({ id, cost, lane: laneOf(cost, capacity) });
+      for (const costs of sets) {
+        const taken = costs.map((cost, id) => of(cost, id));
+        for (const cost of COSTS) {
+          const asking = of(cost, taken.length);
+          const booked = refusal(asking, taken, { capacity, pressure: "normal" });
+          for (const pressure of PRESSURES) {
+            const reason = refusal(asking, taken, { capacity, pressure });
+            const refused = refusedPressureFirst(asking, taken, { capacity, pressure });
+            expect(reason !== undefined).toBe(refused);
+            expect(reason).toEqual(booked ?? (refused ? pressureReason(pressure) : undefined));
+            if (booked && pressure !== "normal") renamed += 1;
+          }
+        }
+      }
+    }
+    expect(renamed).toBeGreaterThan(0);
   });
 
   test("out of memory with nothing running: the second lane waits for the job that starts", () => {
@@ -282,6 +327,19 @@ describe("why a job waits", () => {
 });
 
 /**
+ * Who is refused as `refusal` had it while it read the pressure before the booking, written again and not imported:
+ * the order in which the two are said changes, and who starts must not.
+ */
+function refusedPressureFirst(job: Job, taken: Job[], { capacity, pressure }: Machine): boolean {
+  const beside = pressure === "critical" ? taken : inLane(taken, job.lane);
+  if (beside.length === 0) return false;
+  if (pressure === "critical" || (pressure === "warning" && job.lane === "large")) return true;
+  const { memory, jobs } = capacity[job.lane];
+  if (job.cost > memory || beside.length >= jobs) return true;
+  return beside.reduce((sum, other) => sum + other.cost, job.cost) > memory;
+}
+
+/**
  * The rules of the queue written again here and not imported, so that a change to `serve` is judged by
  * something that does not change with it: what starts, which jobs are refused and why, which is the first refused
  * of each lane, and which closes it. Only the order of a lane (`inOrder`, tested on its own) is shared.
@@ -311,14 +369,13 @@ function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }
       const beside = taken.filter((other) => other.lane === lane);
       const { memory, jobs } = capacity[lane];
       let reason: WaitReason | undefined;
-      if (critical) reason = starting.has(one.id) ? undefined : { why: "out of memory" };
-      else if (beside.length === 0) reason = undefined;
-      else if (lane === "large" && pressure !== "normal") reason = { why: "short of memory" };
-      else if (beside.length >= jobs) reason = { why: "at once", jobs };
-      else {
-        const together = beside.reduce((sum, other) => sum + other.cost, one.cost);
-        reason = together > memory ? { why: "memory", gb: together - memory } : undefined;
-      }
+      const together = beside.reduce((sum, other) => sum + other.cost, one.cost);
+      if (beside.length >= jobs) reason = { why: "at once", jobs };
+      else if (beside.length > 0 && together > memory)
+        reason = { why: "memory", gb: together - memory };
+      else if (critical) reason = starting.has(one.id) ? undefined : { why: "out of memory" };
+      else if (beside.length > 0 && lane === "large" && pressure !== "normal")
+        reason = { why: "short of memory" };
       if (!reason) {
         taken.push(one);
         starting.add(one.id);

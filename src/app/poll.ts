@@ -172,6 +172,7 @@ function keptPass(
     peak: null,
     estimate: weight,
     strain: null,
+    peakedAwake: null,
     pressureAtStart: null,
   };
 }

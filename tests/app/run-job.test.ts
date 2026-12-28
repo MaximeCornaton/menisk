@@ -39,7 +39,7 @@ import {
 afterEach(endRuns);
 
 /** What every result holds beside its end. */
-const GIVEN = { complete: true, strain: NO_STRAIN, left: undefined };
+const GIVEN = { peakedAt: undefined, complete: true, strain: NO_STRAIN, left: undefined };
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -77,6 +77,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     waited: spanOf(3000, 300),
     ran: spanOf(5000, 500),
     peak: 1.5,
+    peakedAwake: null,
     estimate: 2,
     strain: NO_STRAIN,
     pressureAtStart: "warning",
@@ -124,6 +125,20 @@ test("a job that ended before its first measure has no peak, not a peak of 0", (
     ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, readingAt(9000)).peak).toBeNull();
+});
+
+test("the instant of the peak is counted on the awake clock from the start of the command, as its run time is", () => {
+  const result = {
+    end: "exited",
+    status: PassedThrough.exited(0),
+    ...GIVEN,
+    peak: 1.5,
+    peakedAt: { ...endedAfter(8000, 600), local: ORIGIN.local },
+  } as const;
+  const row = (awake: number | null) =>
+    remembered(job, { ...turn, started: { ...turn.started, awake } }, result, endedAfter(9000, 900))
+      .peakedAwake;
+  expect([row(turn.started.awake), row(null)]).toEqual([200, null]);
 });
 
 /** One result of every kind of end: a kind that is not listed here does not compile. */

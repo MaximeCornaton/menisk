@@ -45,6 +45,8 @@ export interface WatchOptions {
 export interface MemoryWatch {
   /** The greatest `gb` of the sums read, 0 until one is: what is seen is there, whatever is not told. */
   readonly peak: number;
+  /** The reading of the clock at the first look that saw `peak`, undefined while no look saw any memory. */
+  readonly peakedAt: Reading | undefined;
   /**
    * Whether every measure was read and its sum complete, not only that of the peak: what was not told may have
    * needed more at another moment than the one the peak was seen at.
@@ -53,7 +55,8 @@ export interface MemoryWatch {
   /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
   readonly guarded: boolean;
   /**
-   * One sum of its memory, undefined when it could not be read. `now` is called only when it strains the machine.
+   * One sum of its memory, undefined when it could not be read. `now` is called once at most, and only for a sum above
+   * the peak or one that strains the machine.
    * The facts of the stop once the command is a runaway.
    */
   sample(memory: JobMemory | undefined, now: () => Reading): Runaway | undefined;
@@ -85,11 +88,15 @@ export function memoryWatch({
   const strained = streak();
   const sustainedAbove = streak();
   let peak = 0;
+  let peakedAt: Reading | undefined;
   let complete = true;
   let pressureAtPeak: Pressure | undefined;
   return {
     get peak() {
       return peak;
+    },
+    get peakedAt() {
+      return peakedAt;
     },
     get complete() {
       return complete;
@@ -100,11 +107,16 @@ export function memoryWatch({
       const gb = memory?.gb ?? 0;
       if (!memory?.complete) complete = false;
       const felt = gb > ceilingGb ? unreadWhenItFails(pressure) : undefined;
-      if (gb > peak) {
+      const rose = gb > peak;
+      const strains = felt !== undefined && felt !== "normal";
+      // One reading for both facts, so that they speak of the same instant.
+      const read = rose || strains ? now() : undefined;
+      if (rose) {
         peak = gb;
+        peakedAt = read;
         pressureAtPeak = felt;
       }
-      const at = felt !== undefined && felt !== "normal" ? now() : undefined;
+      const at = strains ? read : undefined;
       strained.observe(at);
       const held = sustainedAbove.observe(gb > threshold ? at : undefined);
       return held >= sustained ? { threshold, span: held } : undefined;
