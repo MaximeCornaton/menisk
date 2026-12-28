@@ -14,13 +14,14 @@ import {
   startTimes,
   stopHeld,
 } from "../../src/adapters/processes.ts";
+import { LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
-import { HOUR, SECOND } from "../../src/domain/units.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { lateStarter } from "../late-starter.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
 import { alive, stopTree, unguarded } from "../support.ts";
@@ -446,17 +447,21 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
 
 describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
-  /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */
+  /**
+   * Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it, and how many
+   * times the stop looked at them.
+   */
   async function onMachine(
     ends: ReadonlySet<NodeJS.Signals>,
     grace: number,
-  ): Promise<Array<[number, string]>> {
+  ): Promise<{ given: Array<[number, string]>; looks: number }> {
     const table = new Map([
       [100, 1],
       [101, 100],
       [102, 101],
     ]);
     const given: Array<[number, string]> = [];
+    let looks = 0;
     await withSystem(
       {
         pids: () => [...table.keys()],
@@ -465,7 +470,10 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
       },
       () =>
         stopHeld(
-          () => (table.has(100) ? [100] : []),
+          () => {
+            looks += 1;
+            return table.has(100) ? [100] : [];
+          },
           (pid, name) => {
             given.push([pid, name]);
             if (ends.has(name)) table.delete(pid);
@@ -475,11 +483,11 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
           NO_RECORD,
         ),
     );
-    return given;
+    return { given, looks };
   }
 
   test("gives each signal to the children before their parent", async () => {
-    expect(await onMachine(new Set(["SIGKILL"]), 0)).toEqual([
+    expect((await onMachine(new Set(["SIGKILL"]), 0)).given).toEqual([
       [102, "SIGTERM"],
       [101, "SIGTERM"],
       [100, "SIGTERM"],
@@ -490,8 +498,11 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
   });
 
   test("does not wait for the grace once all of it ended, and forces nothing", async () => {
-    // A stop that waited out such a grace would never end in the time of the test.
-    const given = await onMachine(new Set(["SIGTERM"]), HOUR);
+    // A stop that waits out this grace looks many times. The grace ends, so that such a stop ends too and puts the
+    // system back.
+    const { given, looks } = await onMachine(new Set(["SIGTERM"]), 10 * LOOK_EVERY);
+    // The look of the TERM, and the one that finds nothing left.
+    expect(looks).toBe(2);
     expect(given.filter(([, name]) => name === "SIGKILL")).toEqual([]);
   });
 });

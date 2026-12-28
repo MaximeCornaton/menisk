@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -65,15 +65,17 @@ const failureOf = (request: Promise<unknown>) =>
     (error: unknown) => error,
   );
 
+// A request that is never given up holds its test to the limit of a test, before anything the test would do after it:
+// the spies are taken back from outside, so that the tests that follow count their own calls.
+afterEach(() => {
+  mock.restore();
+});
+
 /** The limits, in milliseconds, that these requests were given. */
 async function limitsOf(requests: () => Promise<void>): Promise<number[]> {
   const within = spyOn(timing, "within");
-  try {
-    await requests();
-    return within.mock.calls.map(([milliseconds]) => milliseconds);
-  } finally {
-    within.mockRestore();
-  }
+  await requests();
+  return within.mock.calls.map(([milliseconds]) => milliseconds);
 }
 
 describe("the tag of the latest release page", () => {
