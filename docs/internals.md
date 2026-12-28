@@ -382,7 +382,7 @@ Where the system has `nice`, an interpreter that is missing or cannot be run is 
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
 test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
-and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.6 times as long (28 Dec 2026). The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
+and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.6 times as long (28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
 `package.json` (the release workflow runs the same one); see [Install, updates and releases](#install-updates-and-releases).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
