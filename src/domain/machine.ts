@@ -58,8 +58,11 @@ const KEPT_BUSY = 2;
 /** From two cores on, a long job never keeps every other one waiting by itself, the memory allowing it. */
 const LARGE_AT_ONCE = 2;
 
+/** GB the large jobs may book in `balanced`. */
+const balancedForLarge = (memory: number): number => memory * SHARE_OF_LARGE_JOBS;
+
 export function limitsOf({ memory, cores }: Hardware): Limits {
-  const forSmall = (memory - memory * SHARE_OF_LARGE_JOBS) * SHARE_OF_SMALL_JOBS;
+  const forSmall = (memory - balancedForLarge(memory)) * SHARE_OF_SMALL_JOBS;
   return {
     // As many jobs as fill the cores about once. What they weigh together is what holds most of them back.
     large: {
@@ -80,6 +83,7 @@ export function limitsOf({ memory, cores }: Hardware): Limits {
 export function capacityOf(hardware: Hardware, mode: Mode): Capacity {
   const limits = limitsOf(hardware);
   const memory =
-    mode === "full" ? hardware.memory - limits.small.memory : hardware.memory * SHARE_OF_LARGE_JOBS;
-  return { ...limits, large: { ...limits.large, memory } };
+    mode === "full" ? hardware.memory - limits.small.memory : balancedForLarge(hardware.memory);
+  // The order of the keys is what `status --json` prints.
+  return { ...limits, large: { memory, ...limits.large } };
 }

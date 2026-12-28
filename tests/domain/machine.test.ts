@@ -117,6 +117,13 @@ test.each(MODES)("in %s the lanes never promise more than the machine has, at an
   }
 });
 
+// `status --json` prints it as it is: its text in `balanced` is that of the versions with no mode.
+test("in balanced, a capacity is written as it was before there were modes", () => {
+  expect(JSON.stringify(capacityOf({ memory: 16, cores: 10 }, "balanced"))).toBe(
+    '{"large":{"memory":10,"jobs":5},"small":{"memory":3,"jobs":10,"each":1.5},"workers":2}',
+  );
+});
+
 test("a mode changes nothing but the memory of the large jobs", () => {
   for (let memory = 1; memory <= 512; memory += 0.125) {
     for (const cores of [1, 2, 8, 32]) {
