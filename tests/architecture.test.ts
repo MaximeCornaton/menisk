@@ -103,10 +103,7 @@ function reached(start: string, follows: (taken: Import) => boolean = () => true
 
 /** The names of the files whose code, comments left out, holds what `pattern` says. */
 const holding = (pattern: RegExp) =>
-  files
-    .filter(({ source }) => pattern.test(withoutComments(source)))
-    .map(({ name }) => name)
-    .sort();
+  files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -299,12 +296,7 @@ describe("architecture", () => {
   const RAW_TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval)\(/;
   // Both ways: a raw timer outside the list fails, and so does an entry that says raw where no raw timer is left.
   test("a timer is raw in exactly the files of the list of waits that say so", () => {
-    expect(
-      files
-        .filter(({ source }) => RAW_TIMER.test(source))
-        .map(({ name }) => name)
-        .sort(),
-    ).toEqual(
+    expect(files.filter(({ source }) => RAW_TIMER.test(source)).map(({ name }) => name)).toEqual(
       Object.entries(WAITS)
         .filter(([, wait]) => wait.raw)
         .map(([name]) => name)
@@ -315,10 +307,7 @@ describe("architecture", () => {
     ).toEqual(["adapters/open-database.ts"]);
     // The door says the pragma, on the word of the connection alone.
     expect(
-      files
-        .filter(({ source }) => /\bwaitUpTo\(/.test(source))
-        .map(({ name }) => name)
-        .sort(),
+      files.filter(({ source }) => /\bwaitUpTo\(/.test(source)).map(({ name }) => name),
     ).toEqual(["adapters/connections.ts", "adapters/open-database.ts"]);
   });
 
@@ -336,10 +325,7 @@ describe("architecture", () => {
   // share them (`libsystem` is the one load of libSystem for the sysctl and the awake clock).
   test("a library is loaded at the top of a file only in these files", () => {
     expect(
-      files
-        .filter(({ source }) => /^\S[^\n]*\bdlopen\(/m.test(source))
-        .map(({ name }) => name)
-        .sort(),
+      files.filter(({ source }) => /^\S[^\n]*\bdlopen\(/m.test(source)).map(({ name }) => name),
     ).toEqual([
       "adapters/macos/libproc.ts",
       "adapters/macos/libsystem.ts",
@@ -354,11 +340,8 @@ describe("architecture", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
     // Nobody else times a pause by `POLL`, or by the rule of the place.
-    expect(naming(/\b(?:POLL|pauseBeforeAsk)\b/).sort()).toEqual([
-      "app/next-poll.ts",
-      "domain/queue.ts",
-    ]);
-    expect(naming(/\bstopped\.then\(/).sort()).toEqual([
+    expect(naming(/\b(?:POLL|pauseBeforeAsk)\b/)).toEqual(["app/next-poll.ts", "domain/queue.ts"]);
+    expect(naming(/\bstopped\.then\(/)).toEqual([
       "app/next-poll.ts",
       "app/supervise.ts",
       "cli/run.ts",
@@ -385,11 +368,11 @@ describe("architecture", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
     expect(naming(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/queue.ts"]);
-    expect(naming(/(?<!function )\blivingAmong\(/).sort()).toEqual([
+    expect(naming(/(?<!function )\blivingAmong\(/)).toEqual([
       "app/end-places.ts",
       "app/job-mark.ts",
     ]);
-    expect(naming(/(?<!function )\brunLives\(/).sort()).toEqual(["app/beside.ts", "app/poll.ts"]);
+    expect(naming(/(?<!function )\brunLives\(/)).toEqual(["app/beside.ts", "app/poll.ts"]);
   });
 
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
@@ -409,9 +392,9 @@ describe("architecture", () => {
     });
     expect(calls(/\bplaceBeside\.take\(/g)).toEqual({ "app/beside.ts": 1 });
     expect(
-      Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g))
-        .filter((name) => name.startsWith("app/"))
-        .sort(),
+      Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g)).filter((name) =>
+        name.startsWith("app/"),
+      ),
     ).toEqual(["app/beside.ts", "app/leave-queue.ts"]);
     // What says that a file of Menisk cannot be used is made by `unusable` alone: the rest cannot mistake it.
     expect(calls(/\bnew Unusable\(/g)).toEqual({ "adapters/database.ts": 1 });
@@ -421,8 +404,7 @@ describe("architecture", () => {
     expect(
       files
         .filter(({ source }) => /\bFLOCK\b|\bflock\(/.test(withoutComments(source)))
-        .map(({ name }) => name)
-        .sort(),
+        .map(({ name }) => name),
     ).toEqual([
       "adapters/linux/place-beside.ts",
       "adapters/macos/place-beside.ts",
@@ -462,10 +444,7 @@ describe("architecture", () => {
   // answer for files it read some other way.
   test("only the reader of the files of a job calls contentOf", () => {
     expect(
-      files
-        .filter(({ source }) => /\bcontentOf\b/.test(source))
-        .map(({ name }) => name)
-        .sort(),
+      files.filter(({ source }) => /\bcontentOf\b/.test(source)).map(({ name }) => name),
     ).toEqual(["adapters/git.ts", "app/content-reader.ts"]);
   });
 
@@ -487,8 +466,7 @@ describe("architecture", () => {
   test("only the update and the notice of status use the adapter of the releases", () => {
     const users = files
       .filter(({ name }) => importsOf(name).some(({ path }) => path === "adapters/release.ts"))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(users).toEqual([
       "adapters/installer.ts",
       "app/latest-release.ts",
@@ -539,8 +517,7 @@ describe("architecture", () => {
     expect(
       files
         .filter(({ name }) => importsOf(name).some(({ path }) => path === "cli/end-with.ts"))
-        .map(({ name }) => name)
-        .sort(),
+        .map(({ name }) => name),
     ).toEqual(["cli/guard.ts", "cli/main.ts", "cli/run.ts"]);
   });
 
@@ -550,8 +527,7 @@ describe("architecture", () => {
         .filter(({ name }) =>
           importsOf(name).some(({ path }) => path === "adapters/whole-write.ts"),
         )
-        .map(({ name }) => name)
-        .sort(),
+        .map(({ name }) => name),
     ).toEqual(["cli/answer.ts", "cli/messages.ts"]);
   });
 
@@ -583,8 +559,7 @@ describe("architecture", () => {
             (taken) => taken.path === "domain/exits.ts" && takesPassedThrough(taken),
           ),
         )
-        .map(({ name }) => name)
-        .sort(),
+        .map(({ name }) => name),
     ).toEqual(Object.keys(READERS_OF_AN_END).sort());
   });
 
@@ -657,7 +632,7 @@ describe("architecture", () => {
     const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
     // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
     const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
-    expect(timers.sort()).toEqual(Object.keys(WAITS).sort());
+    expect(timers).toEqual(Object.keys(WAITS).sort());
     // Of those, the one that starts a guard may only wait for its answer, never between two looks.
     expect(
       sourceOf("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],
@@ -757,10 +732,7 @@ describe("architecture", () => {
   // idle sleep (never `-s`), and no power setting is changed.
   test("idle sleep is held in one place, by one caller, and no power setting is written", () => {
     const naming = (word: RegExp) =>
-      files
-        .filter(({ source }) => word.test(source))
-        .map(({ name }) => name)
-        .sort();
+      files.filter(({ source }) => word.test(source)).map(({ name }) => name);
     expect(naming(/pmset|disablesleep/i)).toEqual([]);
     // The other file only knows `caffeinate` as a word to see through in front of a command (the wrappers table).
     expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts", "domain/wrappers.ts"]);
@@ -797,8 +769,7 @@ describe("architecture", () => {
     const renderers = ["cli/terminal/person.ts", "cli/terminal/pipe.ts"];
     const users = files
       .filter(({ name }) => importsOf(name).some(({ path }) => renderers.includes(path ?? "")))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
@@ -822,8 +793,7 @@ describe("architecture", () => {
   test("the digest is built in one place, and no rule of app or domain reaches the hash", () => {
     const importsHash = files
       .filter(({ name }) => importsOf(name).some(({ path }) => path === "adapters/hash.ts"))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(importsHash).toEqual([
       "adapters/git.ts",
       "adapters/queue-store.ts",
@@ -831,19 +801,16 @@ describe("architecture", () => {
     ]);
     const buildsDigest = files
       .filter(({ source }) => /\b(digestAt|readingDigestAt)\(/.test(source))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(buildsDigest).toEqual(["adapters/hash.ts", "cli/machine-digest.ts"]);
     const machineDigest = files
       .filter(({ source }) => /\bmachineDigest\(/.test(source))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(machineDigest).toEqual(["cli/run.ts"]);
     // Only `run` makes the key: what looks in the history reads it.
     const reads = files
       .filter(({ source }) => /\bmachineReadingDigest\(/.test(source))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(reads).toEqual(["cli/explain.ts", "cli/refusal.ts"]);
   });
 
@@ -892,7 +859,7 @@ describe("architecture", () => {
     const reads = files
       .filter(({ source }) => /\bASSIGNMENT\b/.test(source))
       .map(({ name }) => name);
-    expect(reads.sort()).toEqual(["domain/shell-line.ts", "domain/words.ts"]);
+    expect(reads).toEqual(["domain/shell-line.ts", "domain/words.ts"]);
   });
 
   // A private file and the folder that holds it have their modes in one file.
@@ -960,8 +927,7 @@ describe("architecture", () => {
   test("a code of SQLite is read by the connection and its helpers, nowhere above", () => {
     const readers = files
       .filter(({ source }) => /SQLITE_|\bcodeOf\b|\bisBusy\b|\bisDeleted\b/.test(source))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     expect(readers).toEqual(["adapters/connections.ts", "adapters/database.ts"]);
   });
 
@@ -971,21 +937,14 @@ describe("architecture", () => {
     const waiting = files
       .filter(({ source }) => /\bwait\??: number/.test(source))
       .map(({ name }) => name);
-    expect(waiting.sort()).toEqual([
-      "adapters/connections.ts",
-      "adapters/within.ts",
-      "domain/acts.ts",
-    ]);
+    expect(waiting).toEqual(["adapters/connections.ts", "adapters/within.ts", "domain/acts.ts"]);
     expect(
       files
         .filter(({ source }) => /\bwait\s*=\s*\d|\bwait\?:/.test(source))
         .map(({ name }) => name),
     ).toEqual([]);
     expect(
-      files
-        .filter(({ source }) => /export const \w*WAIT\b/.test(source))
-        .map(({ name }) => name)
-        .sort(),
+      files.filter(({ source }) => /export const \w*WAIT\b/.test(source)).map(({ name }) => name),
     ).toEqual(["cli/terminal/screen.ts", "domain/acts.ts"]);
   });
 
@@ -1003,8 +962,7 @@ describe("architecture", () => {
       from
         .filter(({ name }) => name !== "architecture.test.ts")
         .filter(({ source }) => pattern.test(source))
-        .map(({ name }) => name)
-        .sort();
+        .map(({ name }) => name);
     expect(makers(/\bnew Acts\b/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Connections\(/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Acts\b/, testFiles)).toEqual(["support.ts"]);
@@ -1014,8 +972,7 @@ describe("architecture", () => {
   test("the command of a job is started in one place", () => {
     const starts = files
       .filter(({ source }) => /\bBun\.spawn(?:Sync)?\(/.test(source))
-      .map(({ name }) => name)
-      .sort();
+      .map(({ name }) => name);
     // Every other start is of a program that Menisk chose itself: `ps`, the installer, git, the holder, the guard.
     expect(starts).toEqual([
       "adapters/agents/claude.ts",
