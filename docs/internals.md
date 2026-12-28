@@ -776,7 +776,7 @@ What a command is comes from rules, the first that applies: those of `~/.menisk/
 general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
 every job with a message that names the rule. `status` and `explain` say when there is none.
 
-A general rule that expects little (`LIGHT`) asks for a line that holds one command (`ALONE`): beside a command that no rule
+A general rule that expects little (`LIGHT`) asks for a line that holds one command (`ALONE`), or, for tests of named files, for no shell at all (`onlyFiles`): beside a command that no rule
 knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
 
 oxlint keeps the price of eslint, though it reads the text of 6,000 files in 0.2 GB: when it reads their types too it needs 1.7 GB
