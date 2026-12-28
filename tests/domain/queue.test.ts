@@ -31,7 +31,6 @@ import { MINUTE } from "../../src/domain/units.ts";
 const CAPACITY: Capacity = {
   large: { memory: 20, jobs: 4 },
   small: { memory: 1.2, jobs: 3, each: 0.5 },
-  threads: 1,
   workers: 1,
 };
 

@@ -128,10 +128,13 @@ export const fr: Text = {
         "y a-t-il la place\u00a0?",
         "Il lit la mémoire, les cœurs et la pression. Si la mémoire manque, les grosses passent une par une.",
       ],
-      ["départ", "La commande démarre comme d’habitude, avec un nombre raisonnable de fils."],
+      [
+        "départ",
+        "La commande démarre comme d’habitude. Un lanceur de tests reçoit quelques workers, pas un par cœur.",
+      ],
       [
         "ce qu’elle prend",
-        "Pendant qu’elle tourne, sa mémoire est mesurée quatre fois par seconde.",
+        "Pendant qu’elle tourne, sa mémoire est mesurée jusqu’à quatre fois par seconde.",
       ],
       ["sortie et résultat", "L’agent reçoit ce que la commande a affiché et comment elle a fini."],
       [

@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { Reading } from "../../src/domain/awake.ts";
-import { memoryWatch, RUNAWAY_SHARE, SUSTAINED_FOR } from "../../src/domain/memory-watch.ts";
+import {
+  LONGEST_PAUSE,
+  memoryWatch,
+  pauseAfterLook,
+  RUNAWAY_SHARE,
+  SHORTEST_PAUSE,
+  SUSTAINED_FOR,
+} from "../../src/domain/memory-watch.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { readingAt } from "../support.ts";
@@ -32,6 +39,30 @@ function watched(pressure: () => Pressure | undefined = () => "warning") {
       }),
   };
 }
+
+test.each([
+  ["nothing", 0, SHORTEST_PAUSE],
+  ["what a small program costs", 2, SHORTEST_PAUSE],
+  ["what 2 GB cost on a machine of GitHub", 30, 1_500],
+  ["more than the longest pause allows for", 200, LONGEST_PAUSE],
+])(
+  "after a look that took %s, a long command waits in proportion for the next",
+  (_, took, pause) => {
+    expect(pauseAfterLook(took, HOUR)).toBeCloseTo(pause);
+  },
+);
+
+test.each([
+  ["has just started", 0, SHORTEST_PAUSE],
+  ["has run for 2 seconds", 2 * SECOND, SHORTEST_PAUSE],
+  ["has run for 8 seconds", 8 * SECOND, 1_000],
+  ["has run for an hour", HOUR, LONGEST_PAUSE],
+])(
+  "a command that %s has an eighth of that time unseen at most, whatever a look costs",
+  (_, ran, pause) => {
+    expect(pauseAfterLook(HOUR, ran)).toBeCloseTo(pause);
+  },
+);
 
 test.each([
   ["a sum that is not complete", 1, false],

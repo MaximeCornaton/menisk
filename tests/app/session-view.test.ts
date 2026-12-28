@@ -35,7 +35,6 @@ const status = (large: QueueStatus["lanes"][number]): QueueStatus => ({
   capacity: {
     large: { memory: 10, jobs: 2 },
     small: { memory: 2, jobs: 2, each: 1 },
-    threads: 1,
     workers: 1,
   },
   pressure: "normal",

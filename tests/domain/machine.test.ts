@@ -5,28 +5,26 @@ import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { capacityOf, LIGHT } from "../../src/domain/machine.ts";
 import { laneOf, serve } from "../../src/domain/queue.ts";
 
-/** Memory, cores; then GB for large jobs, how many, GB for small ones, GB of one at most, threads, workers. */
+/** Memory, cores; then GB for large jobs, how many, GB for small ones, GB of one at most, workers. */
 const MACS = [
-  [8, 2, 5, 2, 1.5, 0.75, 1, 1],
-  [8, 4, 5, 2, 1.5, 0.75, 2, 1],
-  [16, 6, 10, 3, 3, 1.5, 2, 1],
-  [8, 8, 5, 4, 1.5, 0.75, 3, 2],
-  [16, 8, 10, 4, 3, 1.5, 3, 2],
-  [16, 10, 10, 5, 3, 1.5, 3, 2],
-  [24, 12, 15, 6, 4.5, 1.5, 3, 2],
-  [36, 14, 22.5, 7, 6.75, 1.5, 4, 3],
-  [64, 16, 40, 8, 12, 1.5, 4, 3],
-  [128, 16, 80, 8, 24, 1.5, 4, 3],
-  [512, 32, 320, 16, 96, 1.5, 6, 5],
+  [8, 2, 5, 2, 1.5, 0.75, 1],
+  [8, 4, 5, 2, 1.5, 0.75, 1],
+  [16, 6, 10, 3, 3, 1.5, 1],
+  [8, 8, 5, 4, 1.5, 0.75, 2],
+  [16, 8, 10, 4, 3, 1.5, 2],
+  [16, 10, 10, 5, 3, 1.5, 2],
+  [24, 12, 15, 6, 4.5, 1.5, 2],
+  [36, 14, 22.5, 7, 6.75, 1.5, 3],
+  [64, 16, 40, 8, 12, 1.5, 3],
+  [128, 16, 80, 8, 24, 1.5, 3],
+  [512, 32, 320, 16, 96, 1.5, 5],
 ] as const;
 
 describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) => {
-  const { large, small, threads, workers } = capacityOf({ memory, cores });
+  const { large, small, workers } = capacityOf({ memory, cores });
 
   test("takes what its size allows", () => {
-    expect([large.memory, large.jobs, small.memory, small.each, threads, workers]).toEqual([
-      ...expected,
-    ]);
+    expect([large.memory, large.jobs, small.memory, small.each, workers]).toEqual([...expected]);
   });
 
   test("leaves the system half of what large jobs do not take", () => {
@@ -40,8 +38,8 @@ describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) 
 });
 
 test("the smallest machine has one large place and counts two small ones", () => {
-  const { large, small, threads, workers } = capacityOf({ memory: 4, cores: 1 });
-  expect([large.jobs, small.jobs, threads, workers]).toEqual([1, 2, 1, 1]);
+  const { large, small, workers } = capacityOf({ memory: 4, cores: 1 });
+  expect([large.jobs, small.jobs, workers]).toEqual([1, 2, 1]);
 });
 
 test.each([

@@ -63,9 +63,9 @@ chose the rule, and weighs it then (`weigh`); only a row of an older menisk, wei
 ## What a machine takes
 
 What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
-and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
-threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
-about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts). Replayed on 24 hours of
+and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. There are as
+many at once as fill the cores about once, a job keeping
+about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts; measured on a type-check held to three threads, not since they are free), and two at least from two cores on. Replayed on 24 hours of
 work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
 to 382 s, and more than five changes nothing: what they weigh together holds them.
 
@@ -78,8 +78,8 @@ biome are not queued behind large work); on a machine whose lane is narrower tha
 command is large, as the machine can hold no more. A job small only by this floor may start beside a large one
 under warning pressure, as any small job does.
 
-A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB, with 3 threads
-each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
+A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB,
+beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
 on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
 of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
 `tests/domain/machine.test.ts` those of real Macs.
@@ -380,8 +380,9 @@ lost folder, and `cli/main.ts` ends with its code.
 
 Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
 
-A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the threads and the workers of
-test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
+A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
+test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
+and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
 `package.json` (the release workflow runs the same one); see [Install, updates and releases](#install-updates-and-releases).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
@@ -510,7 +511,9 @@ seconds instead of 150 when every waiter asked after 2 seconds, and the lock hel
 ### Memory, and the guard
 
 Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
-every 250 ms. It counts what was compressed or swapped; the resident size does not, and
+again after a pause (`pauseAfterLook` in `src/domain/memory-watch.ts`) of 250 ms at least and 2 seconds at most: in between, 50 times what the look
+took, since a look slows a large program (see [the cost of one reading](#two-systems)), but no more than an eighth of the time the command has
+run, since one that has just started may be over soon, and what is not seen of it is booked too low the next time. It counts what was compressed or swapped; the resident size does not, and
 showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS the sum counts shared anonymous memory
 once for each process that maps it (a page shared by copy-on-write counts once): a job whose processes share
 such memory reads larger than it is.
@@ -1188,9 +1191,9 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
     then `KILL`) are the same on both: they need no port.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
-  page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
-  the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
-  which counts shared pages twice.
+  page tables. Read every 250 ms, that made long commands 3 to 5% longer when alone, so the pause between two looks follows
+  their cost and the age of the command (`pauseAfterLook`). With 2 seconds between looks whatever they cost, a command of 1.7 s was often not
+  measured at all; with a pause that followed their cost alone, its measured peak was a tenth lower. What is kept reads short commands as before (3% lower at most), and large ones up to 4% lower. `status` is no way out: it counts shared pages twice.
 
 Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
 costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
