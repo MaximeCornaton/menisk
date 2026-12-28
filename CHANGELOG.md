@@ -2,6 +2,13 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `oxlint` no longer waits behind large jobs until Menisk has measured it: on commands never run before, with 5 agents, it came back in 2 s where it took 21 to 29. The hook no longer sends it to the queue. It needs 0.2 GB at most on a repository of 6,000 files, and was expected to need 3 or 4. With `--type-aware` or `--type-check` it still counts as large. The class of `biome` and `oxlint` is now `quick lint`.
+- A shell line that starts `biome` and something heavier, as `menisk run -- sh -c "biome check && tsc"`, is expected to need what the heavier one needs.
+- A test run on named `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts` files goes to the small jobs, as one on `.ts` and `.tsx` files did.
+- The guide says when Menisk helps and when it does not, with what it cost and brought on three public projects.
+
 ## v0.13.0
 
 On a Mac, `menisk status` tells which programs ended and still hold memory, and which application to quit to free them. Menisk works on Windows inside WSL2.

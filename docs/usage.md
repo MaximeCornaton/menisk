@@ -539,6 +539,27 @@ What it does not do:
 
 [The rare cases](internals.md#a-queue-that-cannot-be-used) are listed apart.
 
+## When it helps, and when it does not
+
+Menisk is worth having when the commands of your agents need more memory together than the machine has. When there is room for all of them, it makes nothing faster: it holds less memory, and the large commands take longer to come back.
+
+Measured in December 2026 on a Linux machine of GitHub, with 4 processor threads and 13.6 GB for the commands. Each agent worked in its own copy of a public project (excalidraw, outline or mantine) and asked for a type-check, tests, a build, the lint of one file and one test file. Medians of 10 rounds, with Menisk 0.13.0 once it had measured each command 3 times:
+
+|                                     | 5 agents, no queue | 5 agents, Menisk | 2 agents, no queue | 2 agents, Menisk |
+| ----------------------------------- | ------------------ | ---------------- | ------------------ | ---------------- |
+| All the work done                   | 378 s              | 400 s            | 259 s              | 263 s            |
+| A small command, from asked to done | 3.7 s              | 4.2 s            | 2.3 s              | 2.6 s            |
+| A large command, from asked to done | 71 s               | 87 s             | 45 s               | 51 s             |
+| Most memory held                    | 11.7 GB            | 6.9 GB           | 6.0 GB             | 6.2 GB           |
+| Commands killed for lack of memory  | 0                  | 0                | 0                  | 0                |
+
+- **Memory never ran short.** Five agents did not fill this machine, so there was no command to save.
+- **Against a fixed number of commands at once.** With 5 agents, small commands came back sooner with Menisk than with 2 or 3 at once (4.2 s against 23.0 and 6.8), in each of the 10 rounds. Against 4 at once there was no clear difference. All the work was done sooner with each of the three (372, 376 and 381 s).
+- **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In a second measure of 10 rounds with 5 agents, on commands never run before, half of the small commands took more than 22.7 s with Menisk 0.13.0 and 4.5 s with 0.13.1, against 3.8 s with no queue. All of that gain is `oxlint`, back in 2 s where it took 21 to 29. `eslint` on one file and a test named by a part of its file name wait as before: the slowest small command of a round took 115 s, against 16 s with no queue.
+- **Not measured on real projects.** A machine whose memory does run short, a Mac, and a computer where an editor and a browser are open.
+
+The code is public, for the [first measure](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench) and for the [second](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench).
+
 ## Limits
 
 Menisk is young. Here is what it does not do.
@@ -578,7 +599,7 @@ The stored line ends `|| exit 0` for every agent. A failure of Menisk (a missing
 
 The short answers.
 
-- **Does it slow my agent down?** The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.
+- **Does it slow my agent down?** The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits until Menisk expects it to fit, which can cost time on a machine that would have held everything ([what was measured](#when-it-helps-and-when-it-does-not)).
 - **What if Menisk guesses wrong?** Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether runs were seen above their estimates. Then write a rule with the right `cost` and `timeout`.
 - **Does it send anything over the network?** Only to [update](#updating-and-removing). The hook and `menisk run` never touch the network.
 - **Does it work in VS Code?** Yes with Claude Code: the extension reads the same settings files as the terminal, so the hook applies there too. On Windows, VS Code has to be connected to WSL.
