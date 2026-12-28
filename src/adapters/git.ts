@@ -1,10 +1,9 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
 import { hash } from "./hash.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { findsProgramToRun, SYSTEM_PATH } from "./start-program.ts";
 
 /** Above this, reading the files costs more than it saves. */
 const MOST_FILES = 200;
@@ -39,7 +38,6 @@ export async function readFolder(path: string): Promise<Folder> {
     place: {
       isFolder: (name) => isFolder(resolve(path, name)),
       repositoryHas: (name) => top !== undefined && existsSync(join(top, name)),
-      finds: (program) => findsProgramToRun(program, path, { PATH: pathAt(path) }),
     },
   };
 }
@@ -163,16 +161,6 @@ function fileAt(path: string): (string | Buffer)[] | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** Where a package manager looks for a program: what the packages of the folder and of those above installed, then the path. */
-function pathAt(folder: string): string {
-  const folders = [resolve(folder)];
-  for (let last = folders[0]; last !== undefined && last !== dirname(last); last = folders.at(-1)) {
-    folders.push(dirname(last));
-  }
-  const installed = folders.map((one) => join(one, "node_modules", ".bin"));
-  return [...installed, process.env.PATH ?? SYSTEM_PATH].join(delimiter);
 }
 
 /** Any word of a command may be asked about, even one that cannot be a path. */

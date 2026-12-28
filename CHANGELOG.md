@@ -4,11 +4,10 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## v0.13.1
 
-Where `oxlint` cannot read types, it no longer waits behind large jobs before Menisk has measured it. The guide says when Menisk helps and when it does not.
+The guide says when Menisk helps and when it does not, with figures. A light command no longer hides a heavy one on the same shell line.
 
-- `oxlint` no longer waits behind large jobs until Menisk has measured it, and the hook no longer sends it to the queue, where neither `oxlint-tsgolint` nor `tsrs` is installed: it then reads no types and needs 0.2 GB at most on a repository of 6,000 files, and was expected to need 3 or 4. On one public project, with 5 agents and commands never run before, it came back in 2 s where it took 21. Where one of them is installed, or when a script or another folder is asked for (`npm run oxlint`, `pnpm -r`), nothing changes. The class of `biome` and `oxlint` is now `quick lint`.
-- A light command (`biome`, `oxlint`, `bun test` or a question such as `--version`) that shares a shell line with another command no longer makes the line light: `menisk run -- sh -c "biome check && cargo test"` is expected to need what a command that no rule knows needs, and has 30 minutes instead of 10.
-- A test run on named `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts` files goes to the small jobs, as one on `.ts` and `.tsx` files did. A name with a `*` or a `{` is not a named file: it may stand for many.
+- A light command (`biome`, `bun test` or a question such as `--version`) that shares a shell line with another command (`&&`, `||`, `;`, `&`) no longer makes the line light: `menisk run -- sh -c "biome check && cargo test"` is expected to need what a command that no rule knows needs, and has 30 minutes instead of 10.
+- A test run on named `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts` files goes to the small jobs, as one on `.ts` and `.tsx` files did, and an `eslint` or `oxlint` of such files is expected to need 3 GB, no longer 4. A name with a `*` or a `{` is not a named file: it may stand for many.
 - `eslint -c strict.mjs` without a file is a lint of the folder: the file after `-c` or `--config` is no longer taken for the one to check.
 - The guide says when Menisk helps and when it does not, with what it cost and brought on three public projects.
 

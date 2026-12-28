@@ -56,7 +56,7 @@ test.each([
   const where = {
     repository: undefined,
     folder: "",
-    place: { isFolder: () => false, repositoryHas: () => false, finds: () => false },
+    place: { isFolder: () => false, repositoryHas: () => false },
   };
   const {
     rule: { cost },
@@ -74,10 +74,9 @@ describe("the lightest commands", () => {
     expect(light.map(({ class: name }) => name)).toEqual([
       "menisk",
       "question",
-      "quick lint",
-      "quick lint",
       "bun test",
       "tests of named files",
+      "biome",
     ]);
   });
 

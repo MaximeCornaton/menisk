@@ -1,30 +1,45 @@
-import { alone, aloneHere, END, first, MOVE, program, script } from "./command-pattern.ts";
 import { LIGHT } from "./machine.ts";
-import type { BuiltInRule, Rule } from "./rule.ts";
+import type { Rule } from "./rule.ts";
+import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
-// On 28 Dec 2026: oxlint without types 0.1 to 0.2 on a repository of 6,230 files; biome 0.2 at most in 1,086 runs.
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
+/** Where a command starts: the line, or what a shell runs next. */
+const START = String.raw`(?:^|[;&|] |sh -\w*c )`;
+const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
+/** What may stand before the name of a command: variables, runners and their options. */
+const BEFORE = [
+  String.raw`${ASSIGNS}\S* `,
+  String.raw`(?:corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@\S+)? `,
+  String.raw`${TAKES_A_VALUE}\S+ `,
+  String.raw`(?!${TAKES_A_VALUE})-\S+ `,
+];
+/** The name is the whole word: `lint` is neither `lint-prod-db` nor a file of that name. */
+const COMMAND = `${START}(?:${BEFORE.join("|")})*`;
+const END = "(?=[ ;&|)]|$)";
+
+/** One of these programs, wherever it is installed, is what runs. */
+const program = (names: string) => String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:@\S+)?${END}`;
+/** One of these scripts of the repository is what runs. */
+const script = (names: string) => `${COMMAND}(?:${names})${END}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
-/** The linters that may load the types of the program. */
-const TYPED_LINTER = program("eslint|oxlint");
-const QUICK_LINT = {
-  class: "quick lint",
-  why: "it reads the text of the files and not their types, in seconds and little memory",
-  cost: LIGHT,
-  ...QUICK,
-  cached: false,
-} as const;
-/** What oxlint starts to read types, whatever asks for them: without one of these it reads none, and says so. */
-const OXLINT_TYPE_READERS = ["tsgolint", "tsrs-lint"] as const;
+
 /** How the name of a file of JavaScript or TypeScript ends. */
 const CODE = String.raw`\.[cm]?[jt]sx?$`;
 
+/** What may lead to the folder of the one command of a line. */
+const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
+/** No command follows: a redirection (`2>&1`, `&>`) starts none. What reads a pipe is let be, as it is most often `tail`. */
+const NO_OTHER = String.raw`(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
 /**
- * Alone on its line, after at most a `cd`. `run` starts a command of its own, which keeps its own rule.
+ * The line holds one command, in a shell or not, after at most a `cd`. Each rule that expects little begins with it:
+ * beside a command that no rule knows, the line needs what that one needs.
  */
+const ALONE = String.raw`^(?=(?:\S*sh -\w*c )?${MOVE}${NO_OTHER})`;
+
+/** With no pipe either. `run` starts a command of its own, which keeps its own rule. */
 const MENISK = new RegExp(String.raw`^${MOVE}(?=[^;&|]*$)(?:\S*/)?menisk(?: (?!run(?: |$))|$)`);
 
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
@@ -34,20 +49,20 @@ const CHANGES_DEPENDENCIES =
 /** Loads no program of the repository and runs no test. */
 const QUESTIONS = [
   `.* --(?:version|help|listTests|showConfig|print-config|clearCache)${END}`,
-  `${first("tsc|tsgo")} (?:-v|--init)${END}`,
-  `${first("vitest")} list${END}`,
-  `${first("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
+  `${program("tsc|tsgo")} (?:-v|--init)${END}`,
+  `${program("vitest")} list${END}`,
+  `${program("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
   String.raw`(?:corepack )?(?:npm|pnpm|yarn)(?:@\S+)? (?:-\S+ )*(?:ls|list)${END}`,
   `(?=.*${CHANGES_DEPENDENCIES.source}).* --dry-run${END}`,
 ];
 
 /**
  * What any repository has. What writes files and the tests come before the checks: `pnpm add eslint`
- * is not a lint, and is never skipped because it passed before. A light one holds its line (`alone`).
- * None keeps a pass: the key of a pass is what git holds, and only the person knows what else their check
- * reads (generated files, installed packages, tool versions), so only their own rules turn it on.
+ * is not a lint, and is never skipped because it passed before. None keeps a pass: the key of a pass is
+ * what git holds, and only the person knows what else their check reads (generated files, installed
+ * packages, tool versions), so only their own rules turn it on.
  */
-export const DEFAULT_RULES: readonly BuiltInRule[] = [
+export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "menisk",
     why: "a command of Menisk reads its own files and starts no other command",
@@ -59,17 +74,15 @@ export const DEFAULT_RULES: readonly BuiltInRule[] = [
   {
     class: "question",
     why: "it loads no program of the repository and runs no test",
-    match: new RegExp(alone(QUESTIONS.join("|"))),
+    match: new RegExp(`${ALONE}(?:${QUESTIONS.join("|")})`),
     cost: LIGHT,
     ...QUICK,
     cached: false,
   },
-  { ...QUICK_LINT, match: new RegExp(alone(first("biome"))) },
-  { ...QUICK_LINT, match: new RegExp(aloneHere("oxlint")), without: OXLINT_TYPE_READERS },
   {
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
-    match: new RegExp(TYPED_LINTER),
+    match: new RegExp(program("eslint|oxlint")),
     onlyFiles: new RegExp(CODE),
     cost: 3,
     ...QUICK,
@@ -85,7 +98,7 @@ export const DEFAULT_RULES: readonly BuiltInRule[] = [
   {
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
-    match: new RegExp(alone(String.raw`${first("bun")}(?: -\S+)* test `)),
+    match: new RegExp(String.raw`${ALONE}.*bun (?:-\S+ )*test `),
     cost: LIGHT,
     ...QUICK,
     cached: false,
@@ -104,6 +117,14 @@ export const DEFAULT_RULES: readonly BuiltInRule[] = [
     why: "a build loads a whole program in memory",
     match: /(^|[ :])build($|[ :-])/,
     ...LONG,
+    cached: false,
+  },
+  {
+    class: "biome",
+    why: "biome takes seconds and little memory",
+    match: new RegExp(`${ALONE}.*?${program("biome")}`),
+    cost: LIGHT,
+    ...QUICK,
     cached: false,
   },
   {
@@ -130,7 +151,7 @@ export const DEFAULT_RULES: readonly BuiltInRule[] = [
   {
     class: "lint",
     why: "a lint of a whole folder may load the whole program",
-    match: new RegExp(`${TYPED_LINTER}|${script("lint")}`),
+    match: new RegExp(`${program("eslint|oxlint")}|${script("lint")}`),
     ...LONG,
     cached: false,
   },

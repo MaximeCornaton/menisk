@@ -1,6 +1,6 @@
 import { type NormalLine, namesOnlyFiles } from "./command-line.ts";
 import { ANY_COMMAND, DEFAULT_RULES } from "./default-rules.ts";
-import { type BuiltInRule, type ChosenRule, type Rule, refusesMore, type Where } from "./rule.ts";
+import { type ChosenRule, type Rule, refusesMore, type Where } from "./rule.ts";
 
 /**
  * The rule of a line, which has two readings: as written, and the command behind its wrappers. The rule of the command
@@ -13,7 +13,7 @@ export function ruleFor(
   machineRules: readonly Rule[],
   where: Where,
 ): ChosenRule {
-  const rules: readonly BuiltInRule[] = [...machineRules, ...DEFAULT_RULES];
+  const rules = [...machineRules, ...DEFAULT_RULES];
   const ofCommand = rules.find((rule) => applies(rule, words, where)) ?? ANY_COMMAND;
   const ofWrapper = machineRules.find(
     (rule) => applies(rule, raw, where) && !applies(rule, words, where),
@@ -24,7 +24,7 @@ export function ruleFor(
 }
 
 function applies(
-  rule: BuiltInRule,
+  rule: Rule,
   command: readonly string[],
   { place, repository, folder }: Where,
 ): boolean {
@@ -35,7 +35,6 @@ function applies(
   return (
     (!onlyFiles || namesOnlyFiles(command, after, onlyFiles, (path) => place.isFolder(path))) &&
     (!rule.repositoryHas || place.repositoryHas(rule.repositoryHas)) &&
-    (!rule.folder || (repository !== undefined && rule.folder.test(folder))) &&
-    !rule.without?.some((program) => place.finds(program))
+    (!rule.folder || (repository !== undefined && rule.folder.test(folder)))
   );
 }

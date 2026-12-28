@@ -248,19 +248,6 @@ describe("readFolder", () => {
     expect((await readFolder(tmpdir())).place.repositoryHas("apps/large")).toBe(false);
   });
 
-  test("a program is found where packages install it, in the folder or above, and in the path", async () => {
-    const { place } = await readFolder(join(root, "apps"));
-    const install = (folder: string, name: string) => {
-      mkdirSync(folder, { recursive: true });
-      writeFileSync(join(folder, name), "", { mode: 0o755 });
-    };
-    expect(["here", "above", "sh"].map(place.finds)).toEqual([false, false, true]);
-    install(join(root, "apps", "node_modules", ".bin"), "here");
-    install(join(root, "node_modules", ".bin"), "above");
-    install(join(root, "apps", "large", "node_modules", ".bin"), "below");
-    expect(["here", "above", "below"].map(place.finds)).toEqual([true, true, false]);
-  });
-
   test("a folder is read from where the command runs", async () => {
     const { place } = await readFolder(join(root, "apps"));
     mkdirSync(join(root, "top"));

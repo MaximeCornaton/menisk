@@ -776,17 +776,13 @@ What a command is comes from rules, the first that applies: those of `~/.menisk/
 general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
 every job with a message that names the rule. `status` and `explain` say when there is none.
 
-A general rule that expects little (`LIGHT`) asks for a command that holds its line: `alone`, in
-`src/domain/command-pattern.ts`, the one home of how these rules find a command in a line. Beside a command that no rule
+A general rule that expects little (`LIGHT`) asks for a line that holds one command (`ALONE`): beside a command that no rule
 knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
 
-oxlint reads the text of the files, in 0.2 GB at most, or their types too, in 1.7 GB and more. A flag, one of its configuration
-files or a script can ask for types, and that list is never whole. So the rule does not look for who asks, but for what makes it
-possible: oxlint reads types through another program, `tsgolint` or `tsrs-lint`, and stops with an error without one. It is light where
-neither is found (`Place.finds`: in the `node_modules/.bin` of the folder and of those above, then in the path, as oxlint looks), and
-only on a line that starts it from here and through no script (`aloneHere`): what is read here says nothing of another
-folder. This matters more than for another rule, as a command that the hook lets through is never measured, so a wrong "small" is never
-corrected. Two limits stay: a path given in `OXLINT_TSGOLINT_PATH`, and a `cd` that only the shell can tell.
+oxlint keeps the price of eslint, though it reads the text of 6,000 files in 0.2 GB: when it reads their types too it needs 1.7 GB
+and more, and neither its words nor the files around it say it for sure (a flag, a configuration, a script, a workspace, a package
+manager that installs nothing in the folder). A command that the hook lets through is never measured, so a wrong "small" is never
+corrected; a wrong "large" is, by its first measures.
 
 ### Wrappers, and the two readings of a line
 

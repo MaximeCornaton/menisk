@@ -59,14 +59,6 @@ export interface ChosenRule {
 export interface Place {
   isFolder(path: string): boolean;
   repositoryHas(path: string): boolean;
-  /** Whether a program of this name can be started: installed by the packages here or above, or in the path. */
-  finds(program: string): boolean;
-}
-
-/** A rule of Menisk itself. */
-export interface BuiltInRule extends Rule {
-  /** Applies only where none of these programs is found. */
-  without?: readonly string[];
 }
 
 /** The folder a command runs in: where it is, and what it holds. */

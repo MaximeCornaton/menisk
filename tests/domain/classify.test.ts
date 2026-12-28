@@ -16,7 +16,6 @@ const place = (
     holds?: string[];
     folder?: string;
     repository?: string | undefined;
-    programs?: string[];
   } = {},
 ): Where => ({
   repository: "repository" in given ? given.repository : REPOSITORY,
@@ -24,7 +23,6 @@ const place = (
   place: {
     isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
     repositoryHas: (path) => (given.holds ?? []).includes(path),
-    finds: (program) => (given.programs ?? []).includes(program),
   },
 });
 
@@ -73,10 +71,10 @@ describe("what any repository has", () => {
     ["npx tsc --noEmit --versions", "type-check", 4, false],
     ["node_modules/.bin/eslint src/a.tsx --max-warnings 0", "lint of named files", 3, false],
     ["npx eslint src/a.js", "lint of named files", 3, false],
-    ["npx oxlint src/a.ts", "quick lint", 0.5, false],
-    ["npx oxlint -c oxlint.config.mjs src", "quick lint", 0.5, false],
+    ["npx oxlint src/a.ts", "lint of named files", 3, false],
     ["npx eslint src", "lint", 4, false],
     ["npx eslint -c eslint.strict.mjs", "lint", 4, false],
+    ["npx eslint --config eslint.strict.mjs", "lint", 4, false],
     ["npx eslint --config eslint.strict.mjs src/a.js", "lint of named files", 3, false],
     ["npx eslint src --ext .ts,.tsx", "lint", 4, false],
     ["pnpm lint", "lint", 4, false],
@@ -101,6 +99,7 @@ describe("what any repository has", () => {
     ["npx vitest run src/a.test.cts", "tests of named files", 0.5, false],
     ["npx vitest run src/a.test.mts", "tests of named files", 0.5, false],
     ["npx vitest run src/**/*.test.js", "tests", 4, false],
+    ["npx vitest run src/{a,b}.test.js", "tests", 4, false],
     ["npx jest src/a.spec.jsx", "tests of named files", 0.5, false],
     ["npm run test:unit -- src/a.test.ts", "tests of named files", 0.5, false],
     ["pnpm test src", "tests", 4, false],
@@ -109,18 +108,17 @@ describe("what any repository has", () => {
     ["npx vitest run src", "tests", 4, false],
     ["npx jest src/a.ts", "tests", 4, false],
     ["node_modules/.bin/playwright test", "tests", 4, false],
-    ["npx biome check src", "quick lint", 0.5, false],
-    ["bash -c npx biome check src 2>&1 | tail", "quick lint", 0.5, false],
-    ["bash -c cd app && npx biome check src", "quick lint", 0.5, false],
-    ["bash -c cd app; npx biome check src |& tail", "quick lint", 0.5, false],
+    ["npx biome check src", "biome", 0.5, false],
+    ["bash -c npx biome check src 2>&1 | tail", "biome", 0.5, false],
+    ["bash -c cd app && npx biome check src", "biome", 0.5, false],
+    ["bash -c cd app; npx biome check src |& tail", "biome", 0.5, false],
     ["/anywhere/.bun/bin/bun test a.test.ts", "bun test", 0.5, false],
-    ["bash -c npx oxlint src &> out.txt", "quick lint", 0.5, false],
-    // A quick lint beside a heavy command does not make it light.
+    // Biome beside a heavy command does not make it light.
     ["bash -c npx biome check src && npx tsc --noEmit", "type-check", 4, false],
-    ["bash -c npx oxlint src && npx jest", "tests", 4, false],
     ["bun test tests/a.test.ts", "bun test", 0.5, false],
     ["bun --no-env-file test tests/a.test.ts", "bun test", 0.5, false],
     ["bun test tests/typecheck.test.ts", "bun test", 0.5, false],
+    ["dotenv -- bun test tests/a.test.ts", "bun test", 0.5, false],
     ["npm run typecheck", "type-check", 4, false],
     ["pnpm type-check", "type-check", 4, false],
     ["npx tsc --noEmit", "type-check", 4, false],
@@ -162,7 +160,6 @@ describe("a light command", () => {
   const LIGHT_LINES = [
     "npx tsc --version",
     "npx biome check src",
-    "npx oxlint src",
     "bun test tests/a.test.ts",
     "menisk status",
     "npx vitest run src/a.test.ts",
@@ -182,43 +179,6 @@ describe("a light command", () => {
         expect([both, costOf(["sh", "-c", both])]).toEqual([both, ANY_COMMAND.cost]);
       }
     }
-  });
-});
-
-describe("oxlint, which starts another program to read types", () => {
-  test.each([
-    "npx oxlint src",
-    "npx oxlint --type-aware src",
-    "npx oxlint -c a.json src",
-    "bunx oxlint",
-    "bun x oxlint src",
-    "yarn exec oxlint src",
-    "pnpm exec oxlint src",
-    "node_modules/.bin/oxlint src",
-    "oxlint src",
-    "bash -c npx oxlint src 2>&1 | tail",
-  ])("is quick where there is none, and a lint where there is one: %s", (line) => {
-    expect(classOf(line, [], place())).toBe("quick lint");
-    for (const program of ["tsgolint", "tsrs-lint"]) {
-      expect(classOf(line, [], place({ programs: [program] }))).toBe("lint");
-    }
-  });
-
-  // What is read around the line says nothing of another folder, nor of what a script starts.
-  test.each([
-    "npm run oxlint",
-    "npm run oxlint -w web",
-    "npm exec -w web oxlint",
-    "yarn oxlint",
-    "pnpm oxlint",
-    "pnpm -r exec oxlint",
-    "pnpm --filter web exec oxlint src",
-    "npx -p oxlint -p oxlint-tsgolint oxlint src",
-    "bash -c cd web && npx oxlint src",
-    "web/node_modules/.bin/oxlint src",
-  ])("keeps its price when it may run elsewhere, or through a script: %s", (line) => {
-    const { rule: found } = ruleFor(NormalLine.of(line.split(" ")), [], place());
-    expect(found.cost).toBe(ANY_COMMAND.cost);
   });
 });
 
@@ -314,7 +274,7 @@ describe("a line has two readings: as written, and the command behind its wrappe
   const words = (line: string) => line.split(" ");
 
   test("a built in rule reads only the command: what find runs is its own, whatever find is given", () => {
-    expect(classFor(words("find build -exec npx biome check {} +"))).toBe("quick lint");
+    expect(classFor(words("find build -exec npx biome check {} +"))).toBe("biome");
     expect(classFor(["env", "A=x --help", "npx", "tsc"])).toBe("compile");
   });
 
