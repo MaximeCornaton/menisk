@@ -11,7 +11,7 @@ env:
 
 jobs:
   smoke:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     continue-on-error: true
     outputs:
@@ -35,13 +35,14 @@ jobs:
     if: needs.smoke.outputs.ok == 'true'
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 6
       matrix:
         # One job is one round: every contender on the same agents, on one machine.
-        os: [macos-latest]
+        os: [ubuntu-latest]
         case:
           - { name: short, agents: 5 }
-        round: [1]
+        # The rounds cut by the time limit of the run before.
+        round: [1, 2, 3, 4, 5, 8, 9, 10]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 200
     continue-on-error: true
