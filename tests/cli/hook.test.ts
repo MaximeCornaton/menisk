@@ -93,16 +93,16 @@ describe("the hook writes nothing", () => {
     },
   );
 
-  /** A hook whose waits are told: what it answers, and how long it was ready to wait for each lock. */
+  /** A hook whose waits are told: what it answers, and each lock it asked for, by how long it was ready to wait. */
   const toldHook = async (input: string) => {
     const waits = machine.toldWaits();
     const program = [globalThis.process.execPath, ...waits.preload, MAIN, "hook"];
     const env = { PATH: withMenisk(), ...waits.env };
     const told = await machine.result(machine.start(program, { input, env }));
-    return { told, locks: new Set(waits.asked("lock")) };
+    return { told, locks: waits.asked("lock") };
   };
-  // A hook that waits for a lock holds its agent: it gives the queue the wait of its act and no other.
-  const ONLY_THE_WAIT_OF_THE_HOOK = new Set([ACT_WAITS.hook.wait]);
+  // A hook that waits for a lock holds its agent: it asks the queue once, with the wait of its act.
+  const ONLY_THE_WAIT_OF_THE_HOOK = [ACT_WAITS.hook.wait];
 
   test("so a queue that another process holds for writing still answers, at once", async () => {
     const db = new Database(queue);
