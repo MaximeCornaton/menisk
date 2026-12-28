@@ -34,13 +34,15 @@ const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
 /** No command follows: a redirection (`2>&1`, `&>`) starts none. What reads a pipe is let be, as it is most often `tail`. */
 const NO_OTHER = String.raw`(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
 /**
- * The line holds one command, in a shell or not, after at most a `cd`. Each rule that expects little begins with it:
- * beside a command that no rule knows, the line needs what that one needs.
+ * The line holds one command, in a shell or not, after at most a `cd`. Each rule that expects little asks for it, or for
+ * no shell at all (`onlyFiles`): beside a command that no rule knows, the line needs what that one needs.
  */
 const ALONE = String.raw`^(?=(?:\S*sh -\w*c )?${MOVE}${NO_OTHER})`;
 
 /** With no pipe either. `run` starts a command of its own, which keeps its own rule. */
-const MENISK = new RegExp(String.raw`^${MOVE}(?=[^;&|]*$)(?:\S*/)?menisk(?: (?!run(?: |$))|$)`);
+const MENISK = new RegExp(
+  String.raw`${ALONE}(?=[^|]*$)${MOVE}(?:\S*/)?menisk(?: (?!run(?: |$))|$)`,
+);
 
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
 const CHANGES_DEPENDENCIES =

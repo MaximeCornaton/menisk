@@ -102,10 +102,8 @@ export function namesOnlyFiles(
     const isConfig = CONFIG_FILE.test(word) || CONFIG_OPTION.test(command[place - 1] ?? "");
     return start >= after && !word.startsWith("-") && !isConfig;
   });
-  return (
-    targets.some((target) => file.test(target)) &&
-    !targets.some((target) => SPREADS.test(target) || isFolder(target))
-  );
+  const files = targets.filter((target) => file.test(target));
+  return files.length > 0 && !files.some((one) => SPREADS.test(one)) && !targets.some(isFolder);
 }
 
 /** A shell reads its arguments as a program of its own, which the words do not show. */

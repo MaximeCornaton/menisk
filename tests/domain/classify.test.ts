@@ -54,6 +54,8 @@ describe("what any repository has", () => {
     ["menisk status && npx tsc --noEmit", "type-check", 4, false],
     ["menisk status; npx jest", "tests", 4, false],
     ["menisk status | npx jest", "tests", 4, false],
+    ["menisk status | npx vue-tsc", "other", 4, false],
+    ["menisk status && npx vue-tsc", "other", 4, false],
     ["notmenisk status", "other", 4, false],
     ["npx tsc --version", "question", 0.5, false],
     ["npx jest --listTests a|b", "question", 0.5, false],
@@ -100,6 +102,7 @@ describe("what any repository has", () => {
     ["npx vitest run src/a.test.mts", "tests of named files", 0.5, false],
     ["npx vitest run src/**/*.test.js", "tests", 4, false],
     ["npx vitest run src/{a,b}.test.js", "tests", 4, false],
+    ["npx vitest run src/a.test.ts --coverage.include src/**", "tests of named files", 0.5, false],
     ["npx jest src/a.spec.jsx", "tests of named files", 0.5, false],
     ["npm run test:unit -- src/a.test.ts", "tests of named files", 0.5, false],
     ["pnpm test src", "tests", 4, false],
@@ -157,23 +160,26 @@ describe("what any repository has", () => {
 });
 
 describe("a light command", () => {
-  const LIGHT_LINES = [
-    "npx tsc --version",
-    "npx biome check src",
-    "bun test tests/a.test.ts",
-    "menisk status",
-    "npx vitest run src/a.test.ts",
-  ];
+  const IN_A_SHELL = ["npx tsc --version", "npx biome check src", "bun test tests/a.test.ts"];
+  /** What a shell starts is never one of these: its line is not read so far. */
+  const OUT_OF_A_SHELL = ["menisk status", "npx vitest run src/a.test.ts"];
   const costOf = (words: string[]) => ruleFor(NormalLine.of(words), [], place()).rule.cost;
 
   test("every light rule is tried here", () => {
-    const tried = LIGHT_LINES.map((line) => classOf(line, [], place()));
+    const tried = [...IN_A_SHELL, ...OUT_OF_A_SHELL].map((line) => classOf(line, [], place()));
     const light = DEFAULT_RULES.filter(({ cost }) => cost === LIGHT).map((one) => one.class);
     expect(new Set(tried)).toEqual(new Set(light));
   });
 
-  test.each(LIGHT_LINES)("beside a command no rule knows, is priced as that: %s", (line) => {
+  test.each(OUT_OF_A_SHELL)("is not known behind a shell: %s", (line) => {
     expect(costOf(line.split(" "))).toBe(LIGHT);
+    expect(costOf(["sh", "-c", line])).toBe(ANY_COMMAND.cost);
+  });
+
+  test.each(IN_A_SHELL)("beside a command no rule knows, is priced as that: %s", (line) => {
+    for (const alone of [line, `${line} 2>&1 | tail`, `${line} |& tail`, `${line} &> out.txt`]) {
+      expect([alone, costOf(["sh", "-c", alone])]).toEqual([alone, LIGHT]);
+    }
     for (const beside of ["&&", "||", ";", "&", "\n"]) {
       for (const both of [`${line} ${beside} npx vue-tsc`, `npx vue-tsc ${beside} ${line}`]) {
         expect([both, costOf(["sh", "-c", both])]).toEqual([both, ANY_COMMAND.cost]);
