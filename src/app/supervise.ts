@@ -15,7 +15,7 @@ export const SAMPLE = 250;
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
-  /** When it was first seen at its peak (`MemoryWatch.peakedAt`). */
+  /** When it came near that peak (`MemoryWatch.peakedAt`). */
   peakedAt: Reading | undefined;
   /** Whether every measure of its memory was read, and complete (`MemoryWatch.complete`). */
   complete: boolean;

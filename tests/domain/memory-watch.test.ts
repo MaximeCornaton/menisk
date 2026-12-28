@@ -153,7 +153,7 @@ describe("a runaway", () => {
 });
 
 describe("what it asks", () => {
-  test("never asks the pressure at or under the memory, and reads the clock only for a new peak", () => {
+  test("never asks the pressure at or under the memory, and reads the clock only to date the peak", () => {
     const { sample, asked } = watched();
     sample(0, 3);
     sample(1, CEILING);
@@ -170,7 +170,7 @@ describe("what it asks", () => {
     expect(asked).toEqual({ pressure: 2, now: 2 });
   });
 
-  test("reads the clock for a new peak alone when the pressure is normal", () => {
+  test("reads the clock to date the peak alone when the pressure is normal", () => {
     const { sample, asked } = watched(() => "normal");
     sample(0, FOOTPRINT);
     sample(1, FOOTPRINT);
@@ -179,7 +179,7 @@ describe("what it asks", () => {
 });
 
 describe("the peak and the strain", () => {
-  test("the instant of the peak is that of the first look that saw it, and none before a look saw memory", () => {
+  test("the peak is dated by a look near it, which a little more does not move, and by none before a look saw memory", () => {
     const { watch, sample } = watched();
     sample(0, undefined);
     sample(1, 0);
@@ -187,11 +187,12 @@ describe("the peak and the strain", () => {
     sample(2, 3);
     sample(3, 5);
     sample(4, 5);
-    sample(5, 4);
-    sample(6, undefined);
-    expect(watch.peakedAt).toEqual(readingAt(3 * SECOND));
-    sample(7, 6);
-    expect(watch.peakedAt).toEqual(readingAt(7 * SECOND));
+    sample(5, 5.4);
+    sample(6, 4);
+    sample(7, undefined);
+    expect([watch.peak, watch.peakedAt]).toEqual([5.4, readingAt(3 * SECOND)]);
+    sample(8, 6);
+    expect([watch.peak, watch.peakedAt]).toEqual([6, readingAt(8 * SECOND)]);
   });
 
   test("the peak is the most any measure showed, and 0 before one was read", () => {

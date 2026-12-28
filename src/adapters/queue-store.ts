@@ -94,8 +94,8 @@ export interface Remembered extends Finished {
   /** What its memory did; null for a command that did not run (`kept`). */
   strain: Strain | null;
   /**
-   * Awake milliseconds from the start of the command to the look that saw its peak first; null when no look saw any
-   * memory, or the awake clock was not read. A rule that uses the room measured cannot be judged without it.
+   * Awake milliseconds from the start of the command to `MemoryWatch.peakedAt`; null when no look saw any memory, or
+   * the awake clock was not read. A rule that uses the room measured cannot be judged without it.
    */
   peakedAwake: number | null;
   /** The pressure of the machine when it started; null for a command that did not run. */

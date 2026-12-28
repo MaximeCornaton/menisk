@@ -174,7 +174,7 @@ Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve`
 
 A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs of a lane in the order it serves them and is read by `decide` and by `viewOf`, so the place the line names for a head is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `bannerOf` (every banner): a refused job says its own reason, a job behind says `behind place N, which does not fit` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (smaller jobs may pass it for up to ten minutes); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `bannerOf` only.
 
-What the lane would refuse under normal pressure is said first (`bookingRefusal`), and the pressure only when it alone holds the job: a job that does not fit anyway says why it does not, so the time a wait names for pressure is time the pressure alone cost. Which jobs are refused does not depend on that order (`tests/domain/serve.test.ts` holds it against the order that read pressure first). The banner of the machine says the pressure whatever any job says.
+What the lane refuses whatever the pressure is said first (`bookingRefusal`), and the pressure only of a job that would fit, but for it, beside what runs and what starts before it: a job that does not fit says why it does not. It does not follow that the job would start under normal pressure, since another could then start before it and take the room. Which jobs are refused does not depend on that order (`tests/domain/serve.test.ts` holds it against the order that read pressure first). The banner of the machine says the pressure whatever any job says.
 
 The reasons are: out of memory, short of memory, alone (a job larger than its lane, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the lane takes, and a lane short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules as they were written before, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
 
@@ -722,8 +722,9 @@ the agent) is in `history_session`, a table of its own, so that the waits
 and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
 in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
 passes a refused job in their lane, so without it nobody can tell how often passing could act. `peaked_awake` says
-when the peak was: awake milliseconds from the start of the command to the look at its memory that saw the peak first,
-empty when no look saw any memory or the awake clock could not be read. Nothing shows it or decides by it yet: it is
+when its memory came near its peak: awake milliseconds from the start of the command to a look that saw it within a
+tenth of the peak, empty when no look saw any memory or the awake clock could not be read. The highest look itself
+would say little: on a level stretch one page more moves it from one end to the other. Nothing shows it or decides by it yet: it is
 kept because a rule that uses the room measured cannot be judged without knowing when each job held its most.
 
 The history is written in a transaction of its own, after the one that decides or ends a job, and its table is
@@ -769,7 +770,7 @@ there is none the time this process has run, never the calendar, which can be se
 for what is left, so it holds whatever clock the runtime timer counts.
 
 `queue.db` gains the nullable columns
-`job.queued_awake`, `job.started_awake`, `job_stop.term_awake`, `job_stop.kill_awake`, `history.waited_awake` and `history.ran_awake`,
+`job.queued_awake`, `job.started_awake`, `job_stop.term_awake`, `job_stop.kill_awake`, `history.waited_awake`, `history.ran_awake` and `history.peaked_awake`,
 added by `QUEUE_SCHEMA` and, for the history (an older menisk can create its table after the upgrade), by every
 write of a history. A reader reads a missing awake column as null. A null is an unknown, never the calendar under
 another name. `tests/architecture.test.ts` keeps every read of time in `clock.ts`, every read of the system in
