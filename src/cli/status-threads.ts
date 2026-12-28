@@ -14,6 +14,7 @@ import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
+import { modeHead } from "./mode.ts";
 import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
 import { bannerOf, passingStep, stationWords } from "./wait-reason-text.ts";
 
@@ -204,6 +205,7 @@ export function threadsDoc(
       v.size(hardware.memory),
       `, ${hardware.cores} cores`,
     ]),
+    ...modeHead(status),
     ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
     ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, heads, now.wall)),
