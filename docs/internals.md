@@ -65,7 +65,7 @@ chose the rule, and weighs it then (`weigh`); only a row of an older menisk, wei
 What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
 and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. There are as
 many at once as fill the cores about once, a job keeping
-about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts), and two at least from two cores on. Replayed on 24 hours of
+about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts; measured on a type-check held to three threads, not since they are free), and two at least from two cores on. Replayed on 24 hours of
 work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
 to 382 s, and more than five changes nothing: what they weigh together holds them.
 
@@ -1193,7 +1193,7 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. Read every 250 ms, that made long commands 3 to 5% longer when alone, so the pause between two looks follows
   their cost and the age of the command (`pauseAfterLook`). With 2 seconds between looks whatever they cost, a command of 1.7 s was often not
-  measured at all; with a pause that followed their cost alone, its measured peak was a tenth lower, and those of the large ones up to 4%. `status` is no way out: it counts shared pages twice.
+  measured at all; with a pause that followed their cost alone, its measured peak was a tenth lower. What is kept reads short commands as before (3% lower at most), and large ones up to 4% lower. `status` is no way out: it counts shared pages twice.
 
 Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
 costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only

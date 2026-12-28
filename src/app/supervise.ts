@@ -1,5 +1,6 @@
 import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
+import { elapsedHere } from "../domain/awake.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
@@ -53,9 +54,9 @@ export async function supervise(
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
   let next: Timer | undefined;
-  const started = at.now().local;
+  const started = at.now();
   const look = () => {
-    const began = at.now().local;
+    const began = at.now();
     let memory: JobMemory | undefined;
     try {
       memory = command.measure();
@@ -64,8 +65,8 @@ export async function supervise(
     }
     const runaway = watch.sample(memory, () => at.now());
     if (runaway) ran.resolve({ end: "runaway", ...runaway });
-    const ended = at.now().local;
-    next = setTimeout(look, pauseAfterLook(ended - began, ended - started));
+    const ended = at.now();
+    next = setTimeout(look, pauseAfterLook(elapsedHere(began, ended), elapsedHere(started, ended)));
   };
   look();
   try {
