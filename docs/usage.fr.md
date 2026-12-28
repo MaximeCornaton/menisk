@@ -555,7 +555,7 @@ Mesuré en décembre 2026 sur une machine Linux de GitHub, avec 4 fils de proces
 
 - **La mémoire n’a jamais manqué.** Cinq agents n’ont pas rempli cette machine : il n’y avait aucune commande à sauver.
 - **Face à un nombre fixe de commandes à la fois.** Avec 5 agents, les petites commandes sont revenues plus tôt avec Menisk qu’avec 2 ou 3 à la fois (4,2 s contre 23,0 et 6,8), à chacun des 10 tours. Face à 4 à la fois, pas de différence nette. Tout le travail a été fini plus tôt avec chacun des trois (372, 376 et 381 s).
-- **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une seconde mesure de 10 tours avec 5 agents, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 22,7 s avec Menisk 0.13.0 et 4,5 s avec la 0.13.1, contre 3,8 s sans file. Tout ce gain vient de `oxlint`, revenu en 2 s au lieu de 21 à 29. `eslint` sur un fichier et un test désigné par une partie de son nom de fichier attendent comme avant : la plus lente des petites commandes d’un tour a pris 115 s, contre 16 s sans file.
+- **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une seconde mesure de 10 tours avec 5 agents, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 22,7 s avec Menisk 0.13.0 et 4,5 s avec la version suivante, contre 3,8 s sans file. Tout ce gain vient de `oxlint`, revenu en 2 s au lieu de 21 à 29. `eslint` sur un fichier et un test désigné par une partie de son nom de fichier attendent comme avant : la plus lente des petites commandes d’un tour a pris 115 s, contre 16 s sans file.
 - **Pas mesuré sur de vrais projets.** Une machine dont la mémoire manque vraiment, un Mac, et un ordinateur où un éditeur et un navigateur sont ouverts.
 
 Le code est public, pour la [première mesure](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench) et pour la [seconde](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench).
@@ -609,4 +609,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, cd63cc7a78a8 -->
+<!-- From docs/usage.md, 787b9dab3708 -->
