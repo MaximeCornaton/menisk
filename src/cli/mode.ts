@@ -25,7 +25,7 @@ function modeLine(name: Mode, large: number, age?: number): Inline {
 
 /** What `menisk mode` answers when it tells the mode. */
 const toldDoc = ({ large, mode }: ModeStatus): Block[] => [
-  b.summary(modeLine(mode ? "full" : "balanced", large, mode?.age)),
+  b.summary(modeLine(mode?.name ?? "balanced", large, mode?.age)),
 ];
 
 /** What it answers when it has set one. */
@@ -33,7 +33,7 @@ export const chosenDoc = (mode: Mode, large: number): Block[] => [b.summary(mode
 
 /** What the head of a status says of the mode: nothing in balanced. */
 export const modeHead = ({ capacity, mode }: Pick<QueueStatus, "capacity" | "mode">): Block[] =>
-  mode ? [b.note(modeLine("full", capacity.large.memory, mode.age))] : [];
+  mode ? [b.note(modeLine(mode.name, capacity.large.memory, mode.age))] : [];
 
 /** The mode named on the command line, undefined when none is: the mode is then only told. */
 function asked([word, ...more]: string[]): Mode | undefined {

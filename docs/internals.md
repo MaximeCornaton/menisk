@@ -245,7 +245,7 @@ Measured on a temporary home, on a Mac under load (load average 18 to 21): one l
 
 The screen keeps nothing awake. It writes nothing in the queue, but, outside it, the counts of its own waits. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
-A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it picks the queue up when a `menisk run` makes it: no command but `menisk run` makes the queue, and `status` tidies one that exists. Before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended. A queue is one user's: a process of another user reads as ended on macOS.
+A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it picks the queue up once one is made (see [Who makes the queue](#who-makes-the-queue)), and `status` tidies one that exists. Before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended. A queue is one user's: a process of another user reads as ended on macOS.
 
 The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does. A place is freed when the last wait passed after the KILL of its stop.
 
