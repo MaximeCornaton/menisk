@@ -63,7 +63,9 @@ chose the rule, and weighs it then (`weigh`); only a row of an older menisk, wei
 ## What a machine takes
 
 What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
-and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. There are as
+and its physical cores, and of one choice, the mode. In `balanced` large jobs use five eighths of the memory; in
+`full`, all that the small lane leaves (13 GB of 16). Nothing else changes with the mode, so who reads no queue
+asks `limitsOf`, whose type holds no memory of the large lane. There are as
 many at once as fill the cores about once, a job keeping
 about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts; measured on a type-check held to three threads, not since they are free), and two at least from two cores on. Replayed on 24 hours of
 work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
@@ -84,8 +86,15 @@ on average, 48 s for one in ten, while two thirds of their share stayed unused; 
 of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
 `tests/domain/machine.test.ts` those of real Macs.
 
-The system has the last word. Short of memory, large jobs run one at a time. Out of memory, a job starts
-only when none runs.
+The mode is one row of `queue.db` (`mode`), set only by a person at a terminal (`menisk mode`). It is read in the
+act of each look, under the shared lock and again under the exclusive one, so that the choice that is judged is the
+one the file holds then: `machineOf` (`src/adapters/machine.ts`) is the one maker of a machine, from what the
+system tells and that choice. `full` counts only where the system lends memory rather than kill a process
+(`System.lendsMemory`: macOS); elsewhere, and for a word this menisk does not know, the mode is `balanced`. A
+change applies to the next starts: what runs is neither stopped nor booked anew, even above the new figure.
+
+The system has the last word, after the mode. Short of memory, large jobs run one at a time. Out of memory, a job
+starts only when none runs.
 
 ## Who starts, and who passes
 
@@ -695,7 +704,7 @@ also compares the file at its path with the one it opened.
 
 ### Who makes the queue
 
-No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection.
+No command but `menisk run` makes `queue.db`, and `menisk mode` when a person sets one, so that no choice is lost. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`; `mode` only tells there, and `tests/cli/mode.test.ts` holds what setting makes), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection.
 
 A folder that cannot be written is a queue that cannot be used (`Unusable`; no folder is no queue), checked first, and so is any other refusal of that check (links that go round, a file on the way). So is a folder that cannot be made, whatever refuses it: no list of codes.
 
@@ -747,7 +756,7 @@ of schema only adds: a table the old one does not know, or a nullable column tha
 names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
 it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
 with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
-statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
+statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions. The row of the mode is a table of its own, made by the first choice: a queue that has none, or a word this menisk does not know, is `balanced`, and an older menisk books what `balanced` gives.
 
 ## Time
 
@@ -1138,7 +1147,7 @@ It can be wrong when one type is defined in two projects, since their calls are 
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program, its working folder, its memory and the application it was started from; which programs are on their way out (`leaving`);
-for the machine its memory, its physical cores and its memory pressure; for a run, to
+for the machine its memory, its physical cores and its memory pressure, and whether it lends memory rather than kill a process (`lendsMemory`); for a run, to
 keep the machine awake (`keepAwake`), to leave the crash reporter of the program above (`leaveCrashHandler`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 

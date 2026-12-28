@@ -155,6 +155,22 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
+### `menisk mode`
+
+How much memory the large jobs may book together. There are two modes, on a Mac:
+
+- **`balanced`.** The one Menisk starts in: the large jobs book five eighths of the memory, 10 GB on a 16 GB Mac.
+- **`full`.** The large jobs book all that the small jobs leave, 13 GB on a 16 GB Mac.
+
+```console
+$ menisk mode full
+full (chosen 0s ago): large jobs may book 13.0 GB
+```
+
+`menisk mode` alone tells the mode. `menisk mode full` and `menisk mode balanced` set it, and only a person at a terminal can: an agent cannot. It holds for every agent of the machine until you change it, and `menisk status` says so while it is `full`. It applies to the next starts, of the commands already waiting too: nothing that runs is stopped.
+
+`full` starts more commands at once, so that they wait less for one another. When the Mac is already short of memory it can bring nothing: large jobs then run one at a time, whatever the mode. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
+
 ### `menisk explain`
 
 The class of a command and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
