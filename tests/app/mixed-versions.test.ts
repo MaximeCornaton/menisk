@@ -34,7 +34,6 @@ const DESCRIBED = { unknown: false, ofWrapper: false };
 const NEW: Capacity = {
   large: { memory: 10, jobs: 5 },
   small: { memory: 3, jobs: 4, each: 1.5 },
-  threads: 3,
   workers: 1,
 };
 

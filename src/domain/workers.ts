@@ -2,12 +2,11 @@ import type { NormalLine } from "./command-line.ts";
 import type { Capacity } from "./machine.ts";
 
 /**
- * Test runners, biome and the Go type-checker start one worker per core by default: one of them
- * loads the whole machine, and nine jest workers once took 16 GB. The caller's own values win.
+ * Test runners start one worker per core by default, each with the whole program in memory: nine jest workers once
+ * took 16 GB. The caller's own values win. The threads of one program share its memory, so nothing limits them: a
+ * type-check held to one thread needed as much, for 2.6 times as long.
  */
-const workerLimits = ({ threads, workers }: Capacity): Record<string, string> => ({
-  RAYON_NUM_THREADS: String(threads),
-  GOMAXPROCS: String(threads),
+const workerLimits = ({ workers }: Capacity): Record<string, string> => ({
   VITEST_MAX_FORKS: String(workers),
   VITEST_MAX_THREADS: String(workers),
   // vitest takes its minimum from the number of cores, and refuses one above the maximum.

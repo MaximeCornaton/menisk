@@ -2,6 +2,13 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+Menisk no longer slows the commands it runs.
+
+- A command keeps the processor threads it asks for. A type-check or a linter was held to a few of them, one on a machine of 2 cores, which saved no memory: on such a machine a type-check of 15 s took 38. Test runners are still held to a few workers, each of which holds the whole program.
+- On Linux, Menisk looks less often at the memory of a command that holds much of it: a look slows the command, and four a second made long commands 3 to 5% longer.
+
 ## v0.13.1
 
 The guide says when Menisk helps and when it does not, with figures. A light command no longer hides a heavy one on the same shell line.

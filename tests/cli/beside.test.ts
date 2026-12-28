@@ -286,8 +286,8 @@ describe("a queue that is lost", () => {
   test("the command beside gets the worker limits", async () => {
     await makeQueue();
     machine.damageQueue();
-    const { output } = await machine.result(run(["/bin/sh", "-c", 'echo "$GOMAXPROCS"']));
-    expect(output).toBe(`${readCapacity().threads}\n`);
+    const { output } = await machine.result(run(["/bin/sh", "-c", 'echo "$VITEST_MAX_FORKS"']));
+    expect(output).toBe(`${readCapacity().workers}\n`);
   });
 
   test("the memory watch stops the command beside", async () => {

@@ -21,8 +21,6 @@ export interface Capacity {
     /** GB one small job needs at most: above, it is a large one. */
     each: number;
   };
-  /** Threads one job may use. */
-  threads: number;
   /** Processes a test run may start, each with the whole program in memory. */
   workers: number;
 }
@@ -47,22 +45,25 @@ export const LIGHT = 0.5;
  * programs and waits for them. Measured: 1.6 for a type check with three threads.
  */
 const KEPT_BUSY = 2;
+/** From two cores on, a long job never keeps every other one waiting by itself, the memory allowing it. */
+const LARGE_AT_ONCE = 2;
 
 export function capacityOf({ memory, cores }: Hardware): Capacity {
   const forLarge = memory * SHARE_OF_LARGE_JOBS;
   const forSmall = (memory - forLarge) * SHARE_OF_SMALL_JOBS;
-  const threads = Math.round(Math.sqrt(cores));
   return {
     // As many jobs as fill the cores about once. What they weigh together is what holds most of them back.
-    large: { memory: forLarge, jobs: Math.round(cores / Math.min(threads, KEPT_BUSY)) },
+    large: {
+      memory: forLarge,
+      jobs: Math.max(Math.min(cores, LARGE_AT_ONCE), Math.round(cores / KEPT_BUSY)),
+    },
     small: {
       memory: forSmall,
       jobs: Math.max(SMALL_AT_ONCE, cores),
       // Never more than the lane has: what it promises, the machine has.
       each: Math.min(forSmall, SMALL_AT_MOST, Math.max(LIGHT, forSmall / SMALL_AT_ONCE)),
     },
-    threads,
-    // The process that hands them the files takes a thread too.
-    workers: Math.max(1, threads - 1),
+    // The process that hands them the files takes a core too.
+    workers: Math.max(1, Math.round(Math.sqrt(cores)) - 1),
   };
 }

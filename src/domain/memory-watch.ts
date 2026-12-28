@@ -13,6 +13,20 @@ export const RUNAWAY_SHARE = 1.75;
 /** Milliseconds, on the awake clock, a command must stay above that share, under pressure, to be a runaway. */
 export const SUSTAINED_FOR = MINUTE;
 
+/** Milliseconds between two looks at the memory of a command, at least. */
+export const SHORTEST_PAUSE = 250;
+/** Milliseconds between two looks, at most: what a command needs is still seen, and so is a runaway. */
+export const LONGEST_PAUSE = 2_000;
+/** The part of the time that looks may take. */
+const SHARE_OF_LOOKS = 1 / 50;
+
+/**
+ * The pause after a look that took `took` milliseconds. On Linux a look walks the memory of each process and holds it
+ * meanwhile: the more a command holds, the more a look slows it, and the less its memory changes between two.
+ */
+export const pauseAfterLook = (took: number): number =>
+  Math.min(LONGEST_PAUSE, Math.max(SHORTEST_PAUSE, took / SHARE_OF_LOOKS));
+
 /** What a command's memory did, kept for the next decision on where the line is. */
 export interface Strain {
   /** The longest milliseconds (awake clock) the command was above the memory at which the machine kills, with the pressure not normal. */

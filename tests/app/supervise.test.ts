@@ -5,7 +5,12 @@ import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
+import {
+  LONGEST_PAUSE,
+  memoryWatch,
+  RUNAWAY_SHARE,
+  SHORTEST_PAUSE,
+} from "../../src/domain/memory-watch.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import { jsonAt, ORIGIN, testClock, unguarded } from "../support.ts";
@@ -125,6 +130,39 @@ const endless = () => ({
   forward() {},
   stop: async () => undefined,
   detach() {},
+});
+
+/** How many times the memory is looked at in the time of a few of the shortest pauses, each look taking `took` ms. */
+async function looksOf(took: number): Promise<number> {
+  const machine = testClock();
+  const stop = Promise.withResolvers<NodeJS.Signals>();
+  let looks = 0;
+  const command = {
+    ...endless(),
+    measure: () => {
+      looks += 1;
+      machine.run(took);
+      return { gb: 1, complete: true };
+    },
+  };
+  const watching = supervise(command, {
+    watch: unguarded(),
+    limit: 1,
+    stopped: stop.promise,
+    grace: 0,
+    record: NO_RECORD,
+    at: machine,
+  });
+  await Bun.sleep(4 * SHORTEST_PAUSE);
+  stop.resolve("SIGTERM");
+  await watching;
+  return looks;
+}
+
+test("a memory that costs much to look at is looked at less often", async () => {
+  const [cheap, dear] = await Promise.all([looksOf(0), looksOf(LONGEST_PAUSE)]);
+  expect(cheap).toBeGreaterThan(1);
+  expect(dear).toBe(1);
 });
 
 test("a command of which a measure was not read is not said complete", async () => {

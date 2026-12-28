@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { Reading } from "../../src/domain/awake.ts";
-import { memoryWatch, RUNAWAY_SHARE, SUSTAINED_FOR } from "../../src/domain/memory-watch.ts";
+import {
+  LONGEST_PAUSE,
+  memoryWatch,
+  pauseAfterLook,
+  RUNAWAY_SHARE,
+  SHORTEST_PAUSE,
+  SUSTAINED_FOR,
+} from "../../src/domain/memory-watch.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { readingAt } from "../support.ts";
@@ -32,6 +39,15 @@ function watched(pressure: () => Pressure | undefined = () => "warning") {
       }),
   };
 }
+
+test.each([
+  ["nothing", 0, SHORTEST_PAUSE],
+  ["what a small program costs", 2, SHORTEST_PAUSE],
+  ["what 2 GB cost on a machine of GitHub", 30, 1_500],
+  ["more than the longest pause allows for", 200, LONGEST_PAUSE],
+])("after a look that took %s, the next one waits in proportion", (_, took, pause) => {
+  expect(pauseAfterLook(took)).toBeCloseTo(pause);
+});
 
 test.each([
   ["a sum that is not complete", 1, false],

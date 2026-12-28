@@ -27,7 +27,7 @@ function limit(file: string): string[] {
 test.if(process.platform === "linux")(
   "the capacity follows the smaller of the hardware and the limits of a container",
   () => {
-    const { large, threads } = readCapacity();
+    const { large, small } = readCapacity();
     const [memory = ""] = limit("memory.max");
     const bound = Math.min(
       totalmem(),
@@ -36,9 +36,7 @@ test.if(process.platform === "linux")(
     expect(large.memory).toBeCloseTo((bound / BYTES_PER_GB) * (5 / 8));
     const [quota = "", period = ""] = limit("cpu.max");
     if (/^\d+$/.test(quota)) {
-      expect(threads).toBeLessThanOrEqual(
-        Math.max(1, Math.round(Math.sqrt(Number(quota) / Number(period)))),
-      );
+      expect(small.jobs).toBeLessThanOrEqual(Math.max(2, Number(quota) / Number(period)));
     }
   },
 );
@@ -47,7 +45,7 @@ test("the machine answers every time it is asked", () => {
   for (let poll = 0; poll < 200; poll++) {
     const { capacity, pressure } = readMachine();
     expect(capacity.large.memory).toBeGreaterThan(1);
-    expect(capacity.threads).toBeGreaterThanOrEqual(1);
+    expect(capacity.workers).toBeGreaterThanOrEqual(1);
     expect(["normal", "warning", "critical"]).toContain(pressure);
     expect(processes()).toContainEqual({ pid: process.pid, parent: process.ppid });
     expect(startTimes([process.pid]).size).toBe(1);
