@@ -26,16 +26,27 @@ const program = (names: string) => String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:
 const script = (names: string) => `${COMMAND}(?:${names})${END}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 
+/** How the name of a file of JavaScript or TypeScript ends. */
+const CODE = String.raw`\.[cm]?[jt]sx?$`;
+
+/** What may lead to the folder of the one command of a line. */
+const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
+/** No command follows: a redirection (`2>&1`, `&>`) starts none. What reads a pipe is let be, as it is most often `tail`. */
+const NO_OTHER = String.raw`(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
 /**
- * Alone on its line, after at most a `cd`. `run` starts a command of its own, which keeps its own rule.
+ * The line holds one command, in a shell or not, after at most a `cd`. Each rule that expects little begins with it:
+ * beside a command that no rule knows, the line needs what that one needs.
  */
-const MENISK = /^(?:cd \S+ (?:&& |; ))?(?=[^;&|]*$)(?:\S*\/)?menisk(?: (?!run(?: |$))|$)/;
+const ALONE = String.raw`^(?=(?:\S*sh -\w*c )?${MOVE}${NO_OTHER})`;
+
+/** With no pipe either. `run` starts a command of its own, which keeps its own rule. */
+const MENISK = new RegExp(String.raw`^${MOVE}(?=[^;&|]*$)(?:\S*/)?menisk(?: (?!run(?: |$))|$)`);
 
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
 const CHANGES_DEPENDENCIES =
   /\b(npm|pnpm|yarn|bun)(@\S+)? (-\S+ ([^-\s]\S* )?)*(install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)/;
 
-/** Loads no program of the repository and runs no test. Alone on its line: no `;`, no `&`. */
+/** Loads no program of the repository and runs no test. */
 const QUESTIONS = [
   `.* --(?:version|help|listTests|showConfig|print-config|clearCache)${END}`,
   `${program("tsc|tsgo")} (?:-v|--init)${END}`,
@@ -63,7 +74,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "question",
     why: "it loads no program of the repository and runs no test",
-    match: new RegExp(`^(?=[^;&]*$)(?:${QUESTIONS.join("|")})`),
+    match: new RegExp(`${ALONE}(?:${QUESTIONS.join("|")})`),
     cost: LIGHT,
     ...QUICK,
     cached: false,
@@ -72,7 +83,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
     match: new RegExp(program("eslint|oxlint")),
-    onlyFiles: /\.tsx?$/,
+    onlyFiles: new RegExp(CODE),
     cost: 3,
     ...QUICK,
     cached: false,
@@ -87,7 +98,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
-    match: /bun (-\S+ )*test /,
+    match: new RegExp(String.raw`${ALONE}.*bun (?:-\S+ )*test `),
     cost: LIGHT,
     ...QUICK,
     cached: false,
@@ -96,7 +107,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "tests of named files",
     why: "a test run on named files takes seconds and little memory",
     match: new RegExp(`${program("vitest|jest")}|${TEST_SCRIPT}`),
-    onlyFiles: /\.(test|spec)\.tsx?$/,
+    onlyFiles: new RegExp(String.raw`\.(?:test|spec)${CODE}`),
     cost: LIGHT,
     ...QUICK,
     cached: false,
@@ -111,7 +122,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "biome",
     why: "biome takes seconds and little memory",
-    match: new RegExp(program("biome")),
+    match: new RegExp(`${ALONE}.*?${program("biome")}`),
     cost: LIGHT,
     ...QUICK,
     cached: false,

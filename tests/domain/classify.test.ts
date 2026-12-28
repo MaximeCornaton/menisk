@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
-import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
+import { ANY_COMMAND, DEFAULT_RULES } from "../../src/domain/default-rules.ts";
+import { LIGHT } from "../../src/domain/machine.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
 import { isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
@@ -69,8 +70,12 @@ describe("what any repository has", () => {
     ["bash -c npx tsc --version; npx tsc --noEmit", "type-check", 4, false],
     ["npx tsc --noEmit --versions", "type-check", 4, false],
     ["node_modules/.bin/eslint src/a.tsx --max-warnings 0", "lint of named files", 3, false],
+    ["npx eslint src/a.js", "lint of named files", 3, false],
     ["npx oxlint src/a.ts", "lint of named files", 3, false],
     ["npx eslint src", "lint", 4, false],
+    ["npx eslint -c eslint.strict.mjs", "lint", 4, false],
+    ["npx eslint --config eslint.strict.mjs", "lint", 4, false],
+    ["npx eslint --config eslint.strict.mjs src/a.js", "lint of named files", 3, false],
     ["npx eslint src --ext .ts,.tsx", "lint", 4, false],
     ["pnpm lint", "lint", 4, false],
     ["bash -c npx eslint src/a.ts | tail", "lint", 4, false],
@@ -89,6 +94,13 @@ describe("what any repository has", () => {
     ["npx vitest run src/a.test.ts", "tests of named files", 0.5, false],
     ["npx jest -c jest.config.ts src/a.spec.tsx", "tests of named files", 0.5, false],
     ["pnpm test src/a.test.ts", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.mjs", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.cjs src/b.test.cts", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.cts", "tests of named files", 0.5, false],
+    ["npx vitest run src/a.test.mts", "tests of named files", 0.5, false],
+    ["npx vitest run src/**/*.test.js", "tests", 4, false],
+    ["npx vitest run src/{a,b}.test.js", "tests", 4, false],
+    ["npx jest src/a.spec.jsx", "tests of named files", 0.5, false],
     ["npm run test:unit -- src/a.test.ts", "tests of named files", 0.5, false],
     ["pnpm test src", "tests", 4, false],
     ["npx vitest run $f", "tests", 4, false],
@@ -97,9 +109,16 @@ describe("what any repository has", () => {
     ["npx jest src/a.ts", "tests", 4, false],
     ["node_modules/.bin/playwright test", "tests", 4, false],
     ["npx biome check src", "biome", 0.5, false],
+    ["bash -c npx biome check src 2>&1 | tail", "biome", 0.5, false],
+    ["bash -c cd app && npx biome check src", "biome", 0.5, false],
+    ["bash -c cd app; npx biome check src |& tail", "biome", 0.5, false],
+    ["/anywhere/.bun/bin/bun test a.test.ts", "bun test", 0.5, false],
+    // Biome beside a heavy command does not make it light.
+    ["bash -c npx biome check src && npx tsc --noEmit", "type-check", 4, false],
     ["bun test tests/a.test.ts", "bun test", 0.5, false],
     ["bun --no-env-file test tests/a.test.ts", "bun test", 0.5, false],
     ["bun test tests/typecheck.test.ts", "bun test", 0.5, false],
+    ["dotenv -- bun test tests/a.test.ts", "bun test", 0.5, false],
     ["npm run typecheck", "type-check", 4, false],
     ["pnpm type-check", "type-check", 4, false],
     ["npx tsc --noEmit", "type-check", 4, false],
@@ -134,6 +153,32 @@ describe("what any repository has", () => {
     const normal = NormalLine.of(line.split(" "));
     const { rule: found } = ruleFor(normal, [], place());
     expect([found.class, found.cost, keepsPass(found, normal)]).toEqual([className, cost, kept]);
+  });
+});
+
+describe("a light command", () => {
+  const LIGHT_LINES = [
+    "npx tsc --version",
+    "npx biome check src",
+    "bun test tests/a.test.ts",
+    "menisk status",
+    "npx vitest run src/a.test.ts",
+  ];
+  const costOf = (words: string[]) => ruleFor(NormalLine.of(words), [], place()).rule.cost;
+
+  test("every light rule is tried here", () => {
+    const tried = LIGHT_LINES.map((line) => classOf(line, [], place()));
+    const light = DEFAULT_RULES.filter(({ cost }) => cost === LIGHT).map((one) => one.class);
+    expect(new Set(tried)).toEqual(new Set(light));
+  });
+
+  test.each(LIGHT_LINES)("beside a command no rule knows, is priced as that: %s", (line) => {
+    expect(costOf(line.split(" "))).toBe(LIGHT);
+    for (const beside of ["&&", "||", ";", "&", "\n"]) {
+      for (const both of [`${line} ${beside} npx vue-tsc`, `npx vue-tsc ${beside} ${line}`]) {
+        expect([both, costOf(["sh", "-c", both])]).toEqual([both, ANY_COMMAND.cost]);
+      }
+    }
   });
 });
 

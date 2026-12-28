@@ -776,6 +776,14 @@ What a command is comes from rules, the first that applies: those of `~/.menisk/
 general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
 every job with a message that names the rule. `status` and `explain` say when there is none.
 
+A general rule that expects little (`LIGHT`) asks for a line that holds one command (`ALONE`): beside a command that no rule
+knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
+
+oxlint keeps the price of eslint, though it reads the text of 6,000 files in 0.2 GB: when it reads their types too it needs 1.7 GB
+and more, and neither its words nor the files around it say it for sure (a flag, a configuration, a script, a workspace, a package
+manager that installs nothing in the folder). A command that the hook lets through is never measured, so a wrong "small" is never
+corrected; a wrong "large" is, by its first measures.
+
 ### Wrappers, and the two readings of a line
 
 The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,

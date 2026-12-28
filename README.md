@@ -12,9 +12,12 @@ Menisk weighs your coding agents' heavy commands and starts each one when there 
 
 <p align="center"><img src="docs/demo.svg" width="830" alt="menisk status --live on a 16 GB machine: the commands of four coding agents start while there is memory, one waits and says what it lacks, and starts when another ends (made-up commands, the real screen, sped up)."></p>
 
-Type-checks, test suites and builds of several agents at once fill the memory of a machine and slow everything down.
+Type-checks, test suites and builds of several agents at once can fill the memory of a machine, and everything slows down.
 Menisk queues them by the memory each is expected to need, and shows where your Claude Code tokens go. One
 hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
+
+It is for machines whose memory runs short. When there is enough, it makes nothing faster: see
+[what was measured on three public projects](docs/usage.md#when-it-helps-and-when-it-does-not).
 
 ## Install
 
