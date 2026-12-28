@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { namedProcesses } from "../../src/adapters/processes.ts";
 import { present } from "../../src/domain/present.ts";
+import { BYTES_PER_GB } from "../../src/domain/units.ts";
 import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
 import { alive } from "../support.ts";
@@ -215,10 +216,15 @@ describe("a command in a container", () => {
   });
 
   /**
-   * Takes more memory than any shell of these tests, then says so by its pid. The size is a variable: perl computes a
-   * constant string while it reads the script, so before its first step.
+   * Bytes that tell a process from the rest of its job: the shells of these tests weigh some MB. No more, since a
+   * machine that has none free takes seconds to find hundreds of MB.
    */
-  const TAKES_MEMORY = `$size = 300_000_000; $x = "a" x $size; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60`;
+  const TAKEN = 50_000_000;
+  /**
+   * Takes that memory, then says so by its pid. The size is a variable: perl computes a constant string while it reads
+   * the script, so before its first step.
+   */
+  const TAKES_MEMORY = `$size = ${TAKEN}; $x = "a" x $size; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60`;
   // What a test runner does: a child that starts a session of its own while its parent is still there.
   const CHILD = `perl -MPOSIX -e 'POSIX::setsid(); ${TAKES_MEMORY}' >/dev/null 2>&1 </dev/null &`;
   // What a daemon does. It is the job's own as long as its parent lives, so it takes its memory only after that.
@@ -232,7 +238,7 @@ describe("a command in a container", () => {
     expect(code).not.toBe(0);
     await until(() => alive([child]).length === 0);
     const [{ peak = 0 } = {}] = machine.rows<{ peak: number }>("select peak from history");
-    expect(peak).toBeGreaterThan(0.25);
+    expect(peak).toBeGreaterThan(TAKEN / BYTES_PER_GB);
   });
 
   test.each(["SIGINT", "SIGTERM"] as const)(
@@ -269,7 +275,7 @@ describe("a command in a container", () => {
     expect(alive([daemon])).toEqual([daemon]);
     process.kill(daemon, "SIGKILL");
     const [{ peak = 1 } = {}] = machine.rows<{ peak: number }>("select peak from history");
-    expect(peak).toBeLessThan(0.25);
+    expect(peak).toBeLessThan(TAKEN / BYTES_PER_GB);
   });
 
   test("a job started inside it, when its run, its guard and its command are all killed, is still inside its place", async () => {
