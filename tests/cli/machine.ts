@@ -18,10 +18,10 @@ import { readCapacity } from "../../src/adapters/machine.ts";
 import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
-import { SAMPLE } from "../../src/app/supervise.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
@@ -56,7 +56,7 @@ export const PIPE_HOLDS = 65_536;
 /** The end of a command that stays until its test says, by `TestMachine.endJob`. */
 export const UNTIL_ENDED = untilThere("$LOG.end");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
-export const MEASURED = 4 * SAMPLE;
+export const MEASURED = 4 * SHORTEST_PAUSE;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
 /** Minutes, short: a program looks at its clock again each time a limit of this length is over. */
 export const HELD_LIMIT_MINUTES = 0.01;

@@ -21,7 +21,6 @@ import { at } from "../support.ts";
 const CAPACITY: Capacity = {
   large: { memory: 20, jobs: 3 },
   small: { memory: 1.2, jobs: 2, each: 0.5 },
-  threads: 1,
   workers: 1,
 };
 const job = (id: number, cost: number, given: Partial<WaitingJob> = {}): WaitingJob => ({
@@ -446,7 +445,6 @@ describe("serve against the rules written again", () => {
       const capacity: Capacity = {
         large: { memory: pick([4, 10, 20, 37.5]), jobs: pick([1, 2, 3, 4]) },
         small: { memory: pick([1, 2.4, 3, 6]), jobs: pick([1, 2, 4, 10]), each: 1.5 },
-        threads: 2,
         workers: 1,
       };
       const machine: Machine = { capacity, pressure: pick(["normal", "warning", "critical"]) };

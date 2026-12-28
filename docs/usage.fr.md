@@ -543,23 +543,24 @@ Ce qu’il ne fait pas :
 
 Menisk vaut la peine quand les commandes de vos agents demandent ensemble plus de mémoire que la machine n’en a. Quand il y a de la place pour toutes, il n’accélère rien, et les grosses commandes reviennent plus tard.
 
-Mesuré en décembre 2026 sur une machine Linux de GitHub, avec 4 fils de processeur et 13,6 Go pour les commandes. Chaque agent travaillait dans sa propre copie d’un projet public (excalidraw, outline ou mantine) et demandait une vérification des types, les tests d’un paquet, un build, le lint d’un fichier et un fichier de test. Médianes de 10 tours, avec Menisk une fois chaque commande mesurée 3 fois :
+Mesuré en décembre 2026 sur des machines Linux de GitHub à 4 fils de processeur. Cinq agents travaillaient en même temps, chacun dans sa propre copie d’un projet public (excalidraw, outline ou mantine), et demandaient une vérification des types, les tests d’un paquet, un build, le lint d’un fichier et un fichier de test. Le même travail a été fait avec 13,6 Go pour les commandes, tout sauf ce que la machine gardait pour elle, et avec 8 Go seulement : ce manque a été choisi, pour voir ce qui se passe alors. Médianes de 10 tours, avec Menisk une fois chaque commande mesurée 3 fois :
 
-|                                                | 5 agents, sans file | 5 agents, Menisk | 2 agents, sans file | 2 agents, Menisk |
-| ---------------------------------------------- | ------------------- | ---------------- | ------------------- | ---------------- |
-| Tout le travail fini                           | 378 s               | 400 s            | 259 s               | 263 s            |
-| Une petite commande, de la demande à la fin    | 3,7 s               | 4,2 s            | 2,3 s               | 2,6 s            |
-| Une grosse commande, de la demande à la fin    | 71 s                | 87 s             | 45 s                | 51 s             |
-| Mémoire occupée au plus haut                   | 11,7 Go             | 6,9 Go           | 6,0 Go              | 6,2 Go           |
-| Commandes tuées faute de mémoire               | 0                   | 0                | 0                   | 0                |
+|                                                          | 8 Go, sans file | 8 Go, 2 à la fois | 8 Go, Menisk | 13,6 Go, sans file | 13,6 Go, 2 à la fois | 13,6 Go, Menisk |
+| -------------------------------------------------------- | --------------- | ----------------- | ------------ | ------------------ | -------------------- | --------------- |
+| Tout le travail fini                                     | 594 s           | 474 s             | 474 s        | 415 s              | 396 s                | 404 s           |
+| Une petite commande, de la demande à la fin              | 4,2 s           | 27,5 s            | 3,6 s        | 3,5 s              | 19,5 s               | 4,0 s           |
+| Une grosse commande, de la demande à la fin              | 120 s           | 83 s              | 109 s        | 76 s               | 72 s                 | 96 s            |
+| Mémoire occupée au plus haut, par toute la machine       | 9,1 Go          | 6,6 Go            | 5,2 Go       | 11,6 Go            | 6,2 Go               | 7,2 Go          |
+| Déplacé sur le disque et ramené, faute de mémoire (swap) | 12,1 Go         | 0                 | 0            | 0                  | 0                    | 0               |
+| Processus tués, sur les 10 tours                         | 16              | 0                 | 0            | 0                  | 0                    | 0               |
 
-- **La mémoire n’a jamais manqué.** Cinq agents n’ont pas rempli cette machine : il n’y avait aucune commande à sauver. Menisk a occupé moins de mémoire avec 5 agents, et pas moins avec 2.
-- **Le coût n’est pas le même à chaque fois.** Avec 2 agents, le travail a pris 15 % et 24 % de temps en plus dans 2 des 10 tours.
-- **Face à un nombre fixe de commandes à la fois.** Avec 5 agents, les petites commandes sont revenues plus tôt avec Menisk qu’avec 2 ou 3 à la fois (4,2 s contre 23,0 et 6,8), à chacun des 10 tours. Face à 4 à la fois, pas de différence nette. Tout le travail a été fini plus tôt avec chacun des trois (372, 376 et 381 s), les grosses commandes sont aussi revenues plus tôt (66, 70 et 74 s), et 2 à la fois ont occupé un peu moins de mémoire (6,4 Go).
-- **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une seconde mesure de 10 tours avec 5 agents, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 22,7 s, contre 3,8 s sans file, et la plus lente d’un tour 113 s, contre 16. Quand vous savez qu’une commande est petite, [une règle à vous](#vos-propres-règles) le dit dès sa première fois.
-- **Pas mesuré sur de vrais projets.** Une machine dont la mémoire manque vraiment, un Mac, et un ordinateur où un éditeur et un navigateur sont ouverts.
+- **Quand la mémoire manque, rien n’est tué.** Avec 8 Go et sans file, des processus ont été tués dans 5 des 10 tours, leurs commandes ont été relancées, et 4 vérifications de types ont échoué trois fois sans jamais finir. Le tour le plus long a pris 1 299 s, contre 625 avec Menisk. Dans les 5 autres, Menisk a fini plus tôt 2 fois et plus tard 3 fois.
+- **Quand il y a de la place, le travail prend autant de temps.** Avec 13,6 Go, Menisk a fini plus tôt que sans file dans 5 tours sur 10, plus tard dans 5, et a occupé 4,4 Go de moins. Une grosse commande est revenue plus tard : elle a attendu son tour.
+- **Face à un nombre fixe de commandes à la fois.** Avec 2 à la fois, tout le travail a fini un peu plus tôt qu’avec Menisk, dans 17 des 20 tours, d’environ 2 % (la médiane des tours), et une grosse commande est revenue plus tôt. Mais une petite a attendu derrière les grosses : 27,5 et 19,5 s, contre 3,6 et 4,0. Avec 3 à la fois, le travail a fini environ 3 % plus tôt, dans 15 tours sur 20, une grosse commande a pris 80 et 76 s, et une petite 7,2 et 7,5. Si vos agents n’attendent jamais une petite commande, un nombre fixe adapté à votre machine et à vos commandes fait un peu mieux.
+- **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une mesure plus ancienne de 10 tours avec 5 agents et 13,6 Go, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 22,7 s, contre 3,8 s sans file, et la plus lente d’un tour 113 s, contre 16. Quand vous savez qu’une commande est petite, [une règle à vous](#vos-propres-règles) le dit dès sa première fois.
+- **Pas mesuré.** Un ordinateur où un éditeur et un navigateur sont ouverts, et plusieurs agents sur un Mac. Deux agents n’ont été mesurés qu’avec une version plus ancienne : le travail a pris 263 s contre 259 sans file, pour la même mémoire.
 
-Le code est public, pour la [première mesure](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench) et pour la [seconde](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench).
+Le code est public, pour [cette mesure](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), pour celle des [premières fois](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) et pour celle de [deux agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
 
 ## Limites
 
@@ -610,4 +611,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 1cab9b3d61b8 -->
+<!-- From docs/usage.md, 9b621ee3b461 -->

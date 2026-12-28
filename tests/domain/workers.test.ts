@@ -3,22 +3,26 @@ import { NormalLine } from "../../src/domain/command-line.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { limitedCommand, limitedEnvironment } from "../../src/domain/workers.ts";
 
-const CAPACITY = { ...capacityOf({ memory: 16, cores: 10 }), threads: 5, workers: 4 };
+const CAPACITY = { ...capacityOf({ memory: 16, cores: 10 }), workers: 4 };
 
 describe("limitedEnvironment", () => {
   test("limits what the caller left open, keeps what the caller said", () => {
     const env = limitedEnvironment(
-      { HOME: "/home", VITEST_MAX_FORKS: "6", GOMAXPROCS: "" },
+      { HOME: "/home", VITEST_MAX_FORKS: "6", VITEST_MAX_THREADS: "" },
       CAPACITY,
     );
     expect(env).toMatchObject({
       HOME: "/home",
       VITEST_MAX_FORKS: "6",
       VITEST_MIN_FORKS: "1",
-      GOMAXPROCS: "5",
-      RAYON_NUM_THREADS: "5",
       VITEST_MAX_THREADS: "4",
     });
+  });
+
+  // They share the memory of their program: a limit on them only makes it longer.
+  test("limits the threads of no program", () => {
+    const env = limitedEnvironment({}, CAPACITY);
+    expect(Object.keys(env).filter((name) => !name.startsWith("VITEST_"))).toEqual([]);
   });
 });
 

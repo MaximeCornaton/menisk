@@ -15,6 +15,26 @@ export const SUSTAINED_FOR = MINUTE;
 /** How many times the memory that dates the peak a look must see to date it anew: a page more on a level stretch does not. */
 const DATES_ANEW = 1.1;
 
+/** Milliseconds between two looks at the memory of a command, at least. */
+export const SHORTEST_PAUSE = 250;
+/** Milliseconds between two looks, at most: what a command needs is still seen, and so is a runaway. */
+export const LONGEST_PAUSE = 2_000;
+/** The part of the time that looks may take, once a command has run for long enough to be looked at less. */
+const SHARE_OF_LOOKS = 1 / 50;
+/** The part of the time it has run that may pass unseen: a command that ends early has shown most of what it needs. */
+const SHARE_UNSEEN = 1 / 8;
+
+/**
+ * The pause after a look that took `took` milliseconds, at a command that has run for `ran`. On Linux a look walks the
+ * memory of each process and holds it meanwhile: the more a command holds, the more a look slows it. But one that
+ * started a moment ago may end a moment later, and what is not seen of it is booked too low the next time.
+ */
+export const pauseAfterLook = (took: number, ran: number): number =>
+  Math.min(
+    LONGEST_PAUSE,
+    Math.max(SHORTEST_PAUSE, Math.min(took / SHARE_OF_LOOKS, ran * SHARE_UNSEEN)),
+  );
+
 /** What a command's memory did, kept for the next decision on where the line is. */
 export interface Strain {
   /** The longest milliseconds (awake clock) the command was above the memory at which the machine kills, with the pressure not normal. */

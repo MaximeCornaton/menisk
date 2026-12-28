@@ -227,8 +227,13 @@ const LONG = 400_000;
 const AT_MOST = 9;
 /** Milliseconds under which a time is noise, so that a ratio of two such times says nothing. */
 const NOISE = 2;
-/** The best of this many reads of each line: the machine is shared. */
+/** The best of this many reads of each line: the machine is shared, and the first ones wait for the compiler. */
 const READS = 9;
+/**
+ * A line that still seems too long is read up to this many times: what disturbs a read only adds to it, so the best of
+ * more comes nearer to the truth, which for a reader that goes back stays above the limit.
+ */
+const MOST_READS = 36;
 const MICROSECONDS_IN_A_MILLISECOND = 1000;
 // A cost is judged by its ratio of processor times, never by the clock.
 const VARIABLES = 10_000;
@@ -249,11 +254,13 @@ function readTime(command: readonly string[]): number {
 function costRatio(short: string[], long: string[]): number {
   let bestShort = Number.POSITIVE_INFINITY;
   let bestLong = Number.POSITIVE_INFINITY;
-  for (let read = 0; read < READS; read++) {
+  let ratio = Number.POSITIVE_INFINITY;
+  for (let read = 0; read < READS || (ratio >= AT_MOST && read < MOST_READS); read++) {
     bestShort = Math.min(bestShort, readTime(short));
     bestLong = Math.min(bestLong, readTime(long));
+    ratio = Math.max(bestLong, NOISE) / Math.max(bestShort, NOISE);
   }
-  return Math.max(bestLong, NOISE) / Math.max(bestShort, NOISE);
+  return ratio;
 }
 
 const filled = (piece: string, length: number) => piece.repeat(Math.ceil(length / piece.length));
