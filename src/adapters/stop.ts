@@ -7,9 +7,10 @@ import type { NoAnswer } from "./no-answer.ts";
 /** Milliseconds between two looks while a stop waits for what it asked to end. */
 export const LOOK_EVERY = 100;
 /**
- * Milliseconds a stop gives a KILL to be done, so that a place is given back after the memory it stood for: a killed
- * process lives on for about 14 ms for each GB it holds (Apple silicon, 24 Dec 2026). What a KILL cannot end (a
- * process of another user, one stuck in the system) is not waited for longer.
+ * Milliseconds a stop gives a KILL to be done: a killed process lives on for about 14 ms for each GB it holds (Apple
+ * silicon, 24 Dec 2026). macOS stops listing it some tens of ms before all of that memory is back (about 30 ms for
+ * 2 GB, 26 Dec 2026), so a place can be given back that much early. What a KILL cannot end (a process of another user,
+ * one stuck in the system) is not waited for longer: the stop says that something is left.
  */
 export const FORCE_LANDS_WITHIN = 1_000;
 
