@@ -398,8 +398,9 @@ Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
 
 A job is stopped by one ladder (`adapters/stop.ts`): TERM to what the job holds, a look every
 `LOOK_EVERY` (100 ms) until a listed look finds nothing left, which ends the stop with no KILL stamped, or `grace` is over, then KILL to what each look finds, until one finds
-nothing or `FORCE_LANDS_WITHIN` (1 s) is over: a killed process lives on for about 14 ms for each GB it holds, and
-its place is not given back before its memory. One act is all of it, private to that file: a look, what it found
+nothing or `FORCE_LANDS_WITHIN` (1 s) is over: a killed process lives on for about 14 ms for each GB it holds.
+macOS stops listing it before that memory is back, so a place can be given back that much early.
+One act is all of it, private to that file: a look, what it found
 written down, then the signal made from that very look. `climb` makes it over and over and is the only code that
 waits for a job to end; `stepOnce` makes it once, for a sweep, and gives back the signal to send. Nothing else asks
 or forces (a test keeps it).

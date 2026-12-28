@@ -11,10 +11,11 @@ import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
+import { BYTES_PER_GB } from "../../src/domain/units.ts";
 import { MAIN } from "../cli/machine.ts";
 import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
-import { alive } from "../support.ts";
+import { alive, TOLD_BY_WEIGHT } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -95,12 +96,14 @@ describe("a container", () => {
   test("keeps a child that started a session of its own while its parent is a member, counts it and stops it", async () => {
     const out = file("setsid-child");
     const one = await run(
-      `perl -MPOSIX -e 'POSIX::setsid(); $x = "a" x 300_000_000; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
+      `perl -MPOSIX -e 'POSIX::setsid(); $x = "a" x ${TOLD_BY_WEIGHT}; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
     );
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
-    // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
-    expect(containers.memory(one.container, one.command).gb).toBeGreaterThan(0.25);
+    // The child is heavy and is counted: a browser started by a test runner is what the job needs.
+    expect(containers.memory(one.container, one.command).gb).toBeGreaterThan(
+      TOLD_BY_WEIGHT / BYTES_PER_GB,
+    );
     await one.stop(1000, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([]);
   });
@@ -114,7 +117,9 @@ describe("a container", () => {
     bystanders.push(pid);
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
-    expect(containers.memory(one.container, one.command).gb).toBeLessThan(0.25);
+    expect(containers.memory(one.container, one.command).gb).toBeLessThan(
+      TOLD_BY_WEIGHT / BYTES_PER_GB,
+    );
     await one.stop(500, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([pid]);
   });

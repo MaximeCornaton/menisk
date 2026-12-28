@@ -29,17 +29,25 @@ def pass_on(signum, frame):
 
 signal.signal(signal.SIGTERM, pass_on)
 signal.pthread_sigmask(signal.SIG_UNBLOCK, STOP)
+
+
+def forward():
+    """Writes on the output a piece of what the terminal holds, and says whether there was one."""
+    try:
+        data = os.read(master, 4096)
+    except OSError:
+        return False
+    if data:
+        os.write(1, data)
+    return bool(data)
+
+
 typing = True
 status = None
 while status is None:
     ready, _, _ = select.select([master] + ([0] if typing else []), [], [], 0.2)
     if master in ready:
-        try:
-            data = os.read(master, 4096)
-        except OSError:
-            data = b""
-        if data:
-            os.write(1, data)
+        forward()
     if 0 in ready:
         data = os.read(0, 4096)
         if data:
@@ -51,4 +59,8 @@ while status is None:
     done, state = os.waitpid(pid, os.WNOHANG)
     if done:
         status = os.waitstatus_to_exitcode(state)
+# What was written just before the end may still be there. It is read until nothing waits, and no further: what holds
+# the terminal open in silence does not keep this program.
+while select.select([master], [], [], 0)[0] and forward():
+    pass
 sys.exit(status if status >= 0 else 128 - status)
