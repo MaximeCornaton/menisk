@@ -53,6 +53,7 @@ export async function supervise(
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
   let next: Timer | undefined;
+  const started = at.now().local;
   const look = () => {
     const began = at.now().local;
     let memory: JobMemory | undefined;
@@ -63,7 +64,8 @@ export async function supervise(
     }
     const runaway = watch.sample(memory, () => at.now());
     if (runaway) ran.resolve({ end: "runaway", ...runaway });
-    next = setTimeout(look, pauseAfterLook(at.now().local - began));
+    const ended = at.now().local;
+    next = setTimeout(look, pauseAfterLook(ended - began, ended - started));
   };
   look();
   try {
