@@ -12,6 +12,8 @@ import { MINUTE } from "./units.ts";
 export const RUNAWAY_SHARE = 1.75;
 /** Milliseconds, on the awake clock, a command must stay above that share, under pressure, to be a runaway. */
 export const SUSTAINED_FOR = MINUTE;
+/** How many times the memory that dates the peak a look must see to date it anew: a page more on a level stretch does not. */
+const DATES_ANEW = 1.1;
 
 /** Milliseconds between two looks at the memory of a command, at least. */
 export const SHORTEST_PAUSE = 250;
@@ -65,6 +67,8 @@ export interface WatchOptions {
 export interface MemoryWatch {
   /** The greatest `gb` of the sums read, 0 until one is: what is seen is there, whatever is not told. */
   readonly peak: number;
+  /** The clock at a look that saw at least `peak / DATES_ANEW`; undefined while no look saw any memory. */
+  readonly peakedAt: Reading | undefined;
   /**
    * Whether every measure was read and its sum complete, not only that of the peak: what was not told may have
    * needed more at another moment than the one the peak was seen at.
@@ -73,7 +77,8 @@ export interface MemoryWatch {
   /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
   readonly guarded: boolean;
   /**
-   * One sum of its memory, undefined when it could not be read. `now` is called only when it strains the machine.
+   * One sum of its memory, undefined when it could not be read. `now` is called once at most, and only for a sum
+   * that dates the peak or one that strains the machine.
    * The facts of the stop once the command is a runaway.
    */
   sample(memory: JobMemory | undefined, now: () => Reading): Runaway | undefined;
@@ -105,11 +110,17 @@ export function memoryWatch({
   const strained = streak();
   const sustainedAbove = streak();
   let peak = 0;
+  /** GB seen at `peakedAt`. */
+  let dated = 0;
+  let peakedAt: Reading | undefined;
   let complete = true;
   let pressureAtPeak: Pressure | undefined;
   return {
     get peak() {
       return peak;
+    },
+    get peakedAt() {
+      return peakedAt;
     },
     get complete() {
       return complete;
@@ -120,11 +131,19 @@ export function memoryWatch({
       const gb = memory?.gb ?? 0;
       if (!memory?.complete) complete = false;
       const felt = gb > ceilingGb ? unreadWhenItFails(pressure) : undefined;
+      const dates = gb > dated * DATES_ANEW;
+      const strains = felt !== undefined && felt !== "normal";
+      // One reading for both facts, so that they speak of the same instant.
+      const read = dates || strains ? now() : undefined;
+      if (dates) {
+        dated = gb;
+        peakedAt = read;
+      }
       if (gb > peak) {
         peak = gb;
         pressureAtPeak = felt;
       }
-      const at = felt !== undefined && felt !== "normal" ? now() : undefined;
+      const at = strains ? read : undefined;
       strained.observe(at);
       const held = sustainedAbove.observe(gb > threshold ? at : undefined);
       return held >= sustained ? { threshold, span: held } : undefined;

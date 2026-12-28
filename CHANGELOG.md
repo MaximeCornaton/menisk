@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A command refused on its own account names the pressure of the machine only when it would fit, but for that pressure, beside what runs and what starts before it. One that does not fit says what stops it. One behind another says `behind place 2, which cannot start yet`, no longer `which does not fit`, and still repeats what that other waits for. Which commands wait is unchanged.
+- The history keeps when each command came near its highest memory. Nothing shows it yet.
+
 ## v0.13.2
 
 Menisk slows the commands it runs less. With five agents at once on a machine of 4 processor threads, the work was done sooner than with 0.13.1 in 19 of 20 rounds, by 13% with 8 GB and 7% with 13.6 (medians of the rounds): see [the figures](docs/usage.md#when-it-helps-and-when-it-does-not).

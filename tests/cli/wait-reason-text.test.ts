@@ -69,7 +69,7 @@ describe("the words of a refusal", () => {
   test("a job behind a head is told of that head by its place, for every reason, and never what is true of itself", () => {
     for (const reason of everyReason()) {
       const line = behind(reason);
-      expect(line).toStartWith(`behind place ${PLACE_OF_HEAD}, which does not fit: `);
+      expect(line).toStartWith(`behind place ${PLACE_OF_HEAD}, which cannot start yet: `);
       expect(line).not.toContain("this job");
       expect(line).not.toContain("this one");
       expect(line).not.toBe(head(reason));
@@ -82,13 +82,13 @@ describe("the words of a refusal", () => {
       "this job needs more than its lane holds: it waits for the lane to be empty",
     );
     expect(behind(big)).toBe(
-      "behind place 2, which does not fit: that job needs more than the lane holds and waits for it to be empty",
+      "behind place 2, which cannot start yet: that job needs more than the lane holds and waits for it to be empty",
     );
     expect(behind({ why: "alone", big: "another" })).toBe(
-      "behind place 2, which does not fit: that job waits for a job larger than the lane to end",
+      "behind place 2, which cannot start yet: that job waits for a job larger than the lane to end",
     );
     expect(behind({ why: "memory", gb: 2 })).toBe(
-      "behind place 2, which does not fit: this lane lacks 2.0GB for that job",
+      "behind place 2, which cannot start yet: this lane lacks 2.0GB for that job",
     );
   });
 });

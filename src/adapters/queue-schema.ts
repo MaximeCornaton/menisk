@@ -51,6 +51,7 @@ export const HISTORY_LATE: LateColumns = {
   columns: [
     ["waited_awake", "integer"],
     ["ran_awake", "integer"],
+    ["peaked_awake", "integer"],
   ],
 };
 

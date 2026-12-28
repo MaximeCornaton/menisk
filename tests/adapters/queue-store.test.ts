@@ -531,6 +531,7 @@ describe("history", () => {
     peak: 0.4,
     estimate: 0.5,
     strain: null,
+    peakedAwake: null,
     pressureAtStart: null,
     ...given,
   });
@@ -929,6 +930,7 @@ describe("a store that only reads", () => {
           peak: 0.4,
           estimate: 0.5,
           strain: null,
+          peakedAwake: null,
           pressureAtStart: null,
         },
         1000,

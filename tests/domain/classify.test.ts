@@ -154,6 +154,7 @@ describe("what any repository has", () => {
     ["npm --prefix npm -y ci", "install", 4, false],
     ["pnpm --dir ./x.pnpm --silent add a", "install", 4, false],
     ["yarn -npm -s add a", "install", 4, false],
+    ["yarn --use-npm app add a", "install", 4, false],
     ["pnpm --filter app build", "build", 4, false],
     ["node scripts/generate.ts", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
@@ -200,7 +201,7 @@ describe("a light command", () => {
 
 describe("a very long line of a package manager", () => {
   /** Enough words for the engine of the expressions to give up on a rule that reads them again from each manager. */
-  const REPEATS = 16_000;
+  const REPEATS = 32_000;
 
   // An engine that gives up answers no match: the line would be an install, and no clock is needed to see it.
   test.each(["npm -a ", "npm -a x.npm -a ", "-npm "])(

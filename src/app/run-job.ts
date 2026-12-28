@@ -433,6 +433,8 @@ export function remembered(
     waited: spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, turn.started),
     ran: spanBetween(turn.started, ended),
     peak: measured(result.peak),
+    // From the same start as `ran`, so the two are read one against the other.
+    peakedAwake: result.peakedAt ? spanBetween(turn.started, result.peakedAt).awake : null,
     estimate: turn.cost,
     strain: result.strain,
     pressureAtStart: turn.pressure,

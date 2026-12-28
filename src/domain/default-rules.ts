@@ -48,7 +48,7 @@ const MENISK = new RegExp(
 const MANAGER = String.raw`\b(?:npm|pnpm|yarn|bun)(?:@\S+)? `;
 /**
  * No options of a manager start in this word: what follows such a word is read from there, and only from there, so a
- * line is read once however many managers it names.
+ * line is read once however many of its words are managers.
  */
 const READ_HERE = String.raw`(?!\S*${MANAGER}-)`;
 /** An option, then what may be its value. */

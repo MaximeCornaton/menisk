@@ -4,7 +4,7 @@ import { HEAD_PATIENCE, pressureReason } from "../domain/queue.ts";
 import { type Inline, type Step, v } from "./terminal/blocks.ts";
 
 /** What a job behind says before the refusal of the head it waits for, given the place of that head in the lane. */
-const behindWords = (place: number) => `behind place ${place}, which does not fit: `;
+const behindWords = (place: number) => `behind place ${place}, which cannot start yet: `;
 
 /** The clause of a lane that lacks memory, for the job it is said of: `who` is "this job" to a head, "that job" to a job behind. */
 const lacksFor = (gb: number, who: string): Inline => [
