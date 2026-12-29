@@ -1,8 +1,8 @@
 /**
  * The one reader of the words of a tool of `tools.ts`. It names no tool: what differs between two of them is their data
- * (`tests/domain/tools.test.ts`). Pure, and it reads a line a few times over at most, never once more for each word.
+ * (`tests/domain/tools.test.ts`). Pure, and it reads a line once, however many rules ask for it.
  */
-import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
+import { HEAVY_CLASSES, type HeavyClass, JS, lastPart, TOOLS, type Tool } from "./tools.ts";
 import { nameOf } from "./words.ts";
 
 export interface ToolReading {
@@ -182,16 +182,14 @@ class Walk {
     const { tool } = this;
     this.targets.push(word);
     if (!this.#open || NO_TASK.test(word)) return;
-    const found = classOfTask(tool, word);
+    // A task may name what it is of first, as `docs:build`.
+    const found = classOfTask(tool, word) ?? classOfTask(tool, lastPart(word));
     if (found) this.classes.add(found);
     this.hasTask = true;
     this.#open = tool.every === true || tool.grouping?.includes(word) === true;
     this.said.push({ verb: word });
   }
 }
-
-/** The last part of a task, as `watch` of `test:watch`. */
-const lastPart = (task: string) => task.slice(task.lastIndexOf(":") + 1);
 
 /** Whether a list of the table, options and tasks, holds what was said. */
 function names(tool: Tool, list: readonly string[], said: Said): boolean {
@@ -230,8 +228,16 @@ function whatOf(tool: Tool, walk: Walk): ToolReading["what"] {
   return bare ?? "quiet";
 }
 
+/** What was read of each line: every rule of the tools asks for the same one. */
+const READINGS = new WeakMap<readonly string[], ToolReading | undefined>();
+
 /** What a line of a tool of the table is; undefined when its program is none of them. */
 export function readTool(line: readonly string[]): ToolReading | undefined {
+  if (!READINGS.has(line)) READINGS.set(line, readingOf(line));
+  return READINGS.get(line);
+}
+
+function readingOf(line: readonly string[]): ToolReading | undefined {
   const program = programOf(line);
   const tool = toolNamed(line[program]);
   if (!tool) return undefined;

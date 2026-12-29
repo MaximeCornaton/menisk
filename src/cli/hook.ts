@@ -33,7 +33,7 @@ export async function hook(): Promise<HookEnding> {
     );
     // The rules of the person are read only when a command is not heard without them.
     const own = written.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
-    const commands = written.filter(({ line }) => hears(line, own?.rules ?? [], own?.caller));
+    const commands = written.filter(({ line }) => hears(line, own?.rules ?? []));
     if (commands.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");

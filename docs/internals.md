@@ -894,8 +894,8 @@ its own: `heavyCommands` asks the queue's rules and history. What it spares is t
 nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
 the person speaks of.
 
-- It refuses a command it hears (`hears`), which stays where it is started, and that the queue would run as a large job, or refuse. It
-  never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
+- It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
+  refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
 - The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it

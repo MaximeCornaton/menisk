@@ -93,6 +93,17 @@ test("a heavy command of another language is refused too, and any program that a
   );
 });
 
+test("a line that is already behind the caller is never judged, alone or after another command", async () => {
+  const e2e = { ...RULES[0], match: "\\be2e\\b", cost: 4, refused: undefined };
+  const path = join(machine.home, ".menisk", "rules.json");
+  writeFileSync(path, JSON.stringify({ caller: "npx menisk run --", rules: [e2e] }));
+  for (const line of ["npx menisk run -- pnpm e2e", "ls && npx menisk run -- pnpm e2e"])
+    expect([line, await hook(call(line))]).toEqual([line, PASSED]);
+  expect(await reasonFor("pnpm e2e")).toBe(
+    refusal("`pnpm e2e` needs 4.0GB: put npx menisk run -- before it"),
+  );
+});
+
 describe("the hook writes nothing", () => {
   const DENIED = refusal("`npx tsc` needs 4.0GB: put menisk run -- before it");
   test.skipIf(globalThis.process.getuid?.() === 0)(

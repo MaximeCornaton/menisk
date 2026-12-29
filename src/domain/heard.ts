@@ -8,13 +8,11 @@ import { nameOf } from "./words.ts";
  * costs nothing more. It is one a rule of theirs speaks of, or a line of a tool of the table that is heavy or left to the
  * expressions, and that ends by itself. What a runner of JavaScript starts is judged too when nothing of it is known to be
  * heavy, as its own runs may say. For a program outside the table, a rule speaks of it only from its first word: a word
- * of its arguments is no command. Never a command of Menisk, or one written behind the `caller` already.
+ * of its arguments is no command. Never a command of Menisk.
  */
-export function hears(line: NormalLine, own: readonly Rule[], caller?: string): boolean {
+export function hears(line: NormalLine, own: readonly Rule[]): boolean {
   const { raw, words } = line;
-  const written = raw.join(" ");
   if (!staysHere(line) || nameOf(words[0]) === "menisk") return false;
-  if (caller !== undefined && written.startsWith(`${caller} `)) return false;
   const known = isTool(words[0] ?? "");
   const speaks = ({ match }: Rule, command: readonly string[]) => {
     const found = match.exec(command.join(" "), command);

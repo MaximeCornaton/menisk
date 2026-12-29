@@ -25,12 +25,14 @@ const NOTHING_RAN = "Nothing of this call ran.";
  */
 export async function refusalOf(commands: readonly Started[]): Promise<string | undefined> {
   const { rules, caller } = machineRules();
+  // A line that is already behind the caller is never judged.
+  const unqueued = commands.filter(({ line }) => !line.raw.join(" ").startsWith(`${caller} `));
   const limits = readLimits();
   const damage: KeyError[] = [];
   const digest = machineReadingDigest((error) => damage.push(error));
   const acts = await processActs("hook");
   const heavy = await acts.run("hook", (act) =>
-    heavyCommands(commands, rules, pastRuns(act), limits, digest),
+    heavyCommands(unqueued, rules, pastRuns(act), limits, digest),
   );
   if (heavy.length === 0) return undefined;
   const reason = heavy.map((command) => render(command, caller));

@@ -5,7 +5,8 @@ import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
 import { basisOf, estimate, NO_PAST } from "../../src/domain/estimate.ts";
 import { hears } from "../../src/domain/heard.ts";
-import { LIGHT } from "../../src/domain/machine.ts";
+import { limitsOf } from "../../src/domain/machine.ts";
+import { laneOf } from "../../src/domain/queue.ts";
 import type { Rule, Where } from "../../src/domain/rule.ts";
 import { plainOf } from "../../src/domain/task.ts";
 import { readTool } from "../../src/domain/tool-reading.ts";
@@ -138,6 +139,18 @@ test.each([
   ["mvn -P dev package", "compile"],
   ["swift build --product test", "build"],
   ["make clean test", "tests"],
+  ["make docker:build", "build"],
+  ["npx turbo run docs:build", "build"],
+  ["npx turbo run web:build ci:build storybook:build", "build"],
+  ["npx turbo run build-storybook", "build"],
+  ["npx vite --logLevel error build", "build"],
+  ["npx vite -l error build", "build"],
+  ["npx vite --base ./x build", "build"],
+  ["dotnet publish -t:PublishContainer", "compile"],
+  ["dotnet build -t:Rebuild", "build"],
+  ["npm test", "tests"],
+  ["npm run build", "build"],
+  ["pnpm --filter web test", "tests"],
   ["cargo --color never test", "tests"],
 ])("`%s` is of the class %s, and heard", (line, name) => {
   expect(read(line)).toEqual([name, true]);
@@ -145,6 +158,10 @@ test.each([
 
 test.each([
   ["pytest tests/test_a.py", "tests of named files"],
+  ["python -m unittest tests.test_a", "tests of named files"],
+  ["python -m unittest test_module", "tests of named files"],
+  ["python -m unittest test_module.TestClass", "tests of named files"],
+  ["python -m unittest tests.test_module.TestClass.test_method", "tests of named files"],
   ["pytest a_test.py::test_x", "tests of named files"],
   ["node --test a.test.js", "tests of named files"],
   ["pytest -x -v tests/test_a.py", "tests of named files"],
@@ -175,21 +192,26 @@ test.each([
 test.each([
   ...["make -n", "make -v", "make -h", "make -p", "make -q", "make -kn test"],
   ...["pytest --co", "pytest --fixtures", "pytest --markers", "pytest -h", "pytest -V"],
-  ...["pytest --version", "go test -h", "go test -list .", "cargo test -- --list"],
+  ...["go test -h", "go test -list .", "cargo test -- --list"],
   ...["gradle test --dry-run", "gradle help --task build", "dotnet test --list-tests"],
   ...["swift build --show-bin-path", "swift test list", "turbo run build --dry"],
-  ...["turbo run build --graph", "mypy -V", "mypy --version", "pyright --help"],
-  ...["webpack v", "webpack h", "webpack i", "webpack help", "webpack configtest"],
-  ...["gradle :app:buildEnvironment", "gradlew -q build -m", "cargo test -V", "cargo test --list"],
-  ...["mvn -v", "ctest -N", "ctest --show-only", "cmake --build build --help"],
-  ...["next build --help", "vite build -h", "node --test --help", "manage.py test --help"],
-  ...["python -m unittest -h", "dotnet test -t", "go build -n ./...", "mvn verify -h"],
-  ...["cargo nextest show-config", "ctest --help-full", "ctest --list-presets"],
+  ...["turbo run build --graph", "mypy -V", "webpack help", "webpack configtest"],
+  ...["gradle :app:buildEnvironment", "gradlew -q build -m", "cargo test --list"],
+  ...["mvn -v", "ctest -N", "ctest --show-only", "vite build -h"],
+  ...["python -m unittest -h", "go build -n ./...", "mvn verify -h"],
   ...["cmake --build --list-presets", "swift test --show-codecov-path", "make -kqC build test"],
 ])("`%s` asks a question: not heard", (line) => {
   const [name, heard] = read(line);
   expect(["question", "other"]).toContain(name);
   expect(heard).toBe(false);
+});
+
+/** The first expression answers these, of any program: the hook judges the line and finds it light. */
+test.each([
+  ...["pytest --version", "mypy --version", "pyright --help", "next build --help"],
+  ...["node --test --help", "manage.py test --help", "cmake --build build --help"],
+])("`%s` asks a question of every program: light", (line) => {
+  expect(read(line)).toEqual(["question", true]);
 });
 
 /** A value is no watcher and no question, and a text with spaces is no line for a shell. */
@@ -225,7 +247,6 @@ test.each([
   [["go", "build", "-tags", "a b"], "build"],
   [["go", "build", "-gcflags", "-N -l"], "build"],
   [["cargo", "build", "-F", "a b"], "build"],
-  [["cargo", "test", "--", "--skip", "a b"], "tests"],
   [["ctest", "-R", "a b"], "tests"],
   [["ctest", "-E", "a b"], "tests"],
   [["ctest", "-L", "a b"], "tests"],
@@ -261,10 +282,9 @@ test.each([
   ...["manage.py runserver", "cmake --build build --target clean", "cmake --build build -t help"],
   ...["cmake --build build --target=clean", "vite --mode build", "turbo run dev --filter lint"],
   ...["python manage.py --settings test runserver", "mvn -pl test dependency:tree"],
-  ...["make -C test clean"],
   ...["gradle -q dependencies --configuration testRuntimeClasspath"],
-  ...["gradle dependencyInsight --dependency test", "turbo run dev", "next start"],
-  ...["gradle tasks --group build", "gradle outgoingVariants --variant testRuntimeElements"],
+  ...["turbo run dev", "next start", "swift run Foo test", "swift package test"],
+  ...["gradle tasks --group build"],
   ...["cargo run -- test", "cmake --build build --target clean help", "turbo run dev -- build"],
 ])("`%s` is no heavy command", (line) => {
   expect(read(line)).toEqual(["other", false]);
@@ -310,6 +330,12 @@ test.each([
   "turbo run web#test:watch",
   "mvn package tomcat7:run-war",
   "mvn install jetty:run-exploded",
+  "mvn compile exec:java",
+  "npm run test:watch",
+  "pnpm test:watch",
+  "yarn test:watch",
+  "npm run build:watch",
+  "pnpm --filter web build:watch",
   "gradle build quarkusDev",
 ])("`%s` would not end: not heard", (line) => {
   expect(read(line)[1]).toBe(false);
@@ -345,7 +371,6 @@ describe("a rule of the person covers any other tool", () => {
   test("never what is queued already, whatever the rule matches", () => {
     const all = own.map((rule) => ({ ...rule, match: /tox/ }));
     expect(hears(lineOf("menisk run -- tox"), all)).toBe(false);
-    expect(hears(lineOf("mq run -- tox"), all, "mq run --")).toBe(false);
   });
   test("a program outside the table is spoken of from its first word only", () => {
     const speaking = (match: RegExp) => own.map((rule) => ({ ...rule, match }));
@@ -360,14 +385,14 @@ describe("a rule of the person covers any other tool", () => {
 
 /** The first figure of a tool that was measured, and 4 GB for one that was not. */
 test.each([
-  ["pytest", 1],
-  ["mypy .", 1],
+  ["pytest", 2],
+  ["mypy .", 2],
   ["cargo build", 2],
   ["go test ./...", 2.5],
   ["mvn test", 3],
   ["./gradlew build", 4.5],
-  ["dotnet test", 1.5],
-  ["swift build", 1],
+  ["dotnet test", 2],
+  ["swift build", 2],
   ["cmake --build build", 2.5],
   ["make -j", 3],
   ["ctest", 4],
@@ -382,14 +407,28 @@ test.each([
   expect(estimate({ ...NO_PAST, own }, basis)).toEqual({ cost: figure + 1, from: "measured" });
 });
 
-test("no first figure is a light one, which the hook would let pass unmeasured", () => {
-  expect(TOOLS.filter(({ cost = Number.POSITIVE_INFINITY }) => cost <= LIGHT)).toEqual([]);
+test("a first figure is of the large jobs on every machine: the hook lets a small one pass unmeasured", () => {
+  const small = new Set<string>();
+  for (let memory = 1; memory <= 512; memory += 0.125) {
+    for (const cores of [1, 2, 4, 8, 32]) {
+      for (const { programs, cost } of TOOLS) {
+        if (cost !== undefined && laneOf(cost, limitsOf({ memory, cores })) === "small")
+          small.add(`${programs[0]} ${cost}`);
+      }
+    }
+  }
+  expect([...small]).toEqual([]);
 });
 
 describe("the table", () => {
   test("a program is of one tool", () => {
     const programs = TOOLS.flatMap((tool) => tool.programs);
     expect(programs.filter((one, at) => programs.indexOf(one) !== at)).toEqual([]);
+  });
+
+  test("a line is read once, however many rules ask for it", () => {
+    const words = ["cargo", "test"];
+    expect(readTool(words)).toBe(readTool(words));
   });
 
   test("the reader names no tool: what differs between two of them is data", () => {

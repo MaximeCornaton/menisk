@@ -141,9 +141,6 @@ const UNIT_RUNNERS = `${JS.vitest}|${JS.jest}`;
 const TEST_RUNNERS = `${UNIT_RUNNERS}|${JS.playwright}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 
-/** How the name of a file of JavaScript or TypeScript ends. */
-const CODE = String.raw`\.[cm]?[jt]sx?$`;
-
 /** What may lead to the folder of the one command of a line. */
 const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
 /** No command follows: a redirection (`2>&1`, `&>`) starts none. What reads a pipe is let be, as it is most often `tail`. */
@@ -213,7 +210,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
     match: new RegExp(program(LINTERS)),
-    onlyFiles: new RegExp(CODE),
+    onlyFiles: new RegExp(JS.code),
     cost: 3,
     ...QUICK,
     cached: false,
@@ -237,7 +234,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     ...NAMED_TESTS,
     match: new RegExp(`${program(UNIT_RUNNERS)}|${TEST_SCRIPT}`),
-    onlyFiles: new RegExp(String.raw`\.(?:test|spec)${CODE}`),
+    onlyFiles: JS.testFile,
   },
   { ...HEAVY.build, match: /(^|[ :])build($|[ :-])/ },
   {

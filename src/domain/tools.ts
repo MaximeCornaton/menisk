@@ -17,9 +17,9 @@ export interface Tool {
   general?: true;
   /**
    * GB of a heavy line before it is measured; a tool without it has the figure of its class. Measured on 29 Dec 2026 (4
-   * cores, Linux, three real projects per language): the clean peak of the middle project for the heaviest of the
-   * measured verbs, rounded up to a half, and never under 1, since the hook lets a light line pass, so none of its runs
-   * would be measured.
+   * cores, Linux, three real projects per language, `make` on one only): for the heaviest of the measured verbs, the
+   * clean peak of the middle one of the three by peak, rounded up to a half (`cargo`: 1.75, so 2). Never under the first
+   * half above `SMALL_AT_MOST` of `machine.ts`: the hook lets what fits a small job pass, so it would never be measured.
    */
   cost?: number;
   /** The words that are heavy, by class: verbs, tasks, or an option such as `--test`. */
@@ -60,6 +60,8 @@ export interface Tool {
   named?: RegExp;
 }
 
+const CODE = String.raw`\.[cm]?[jt]sx?$`;
+
 /** The programs of JavaScript that the expressions of `default-rules.ts` name too, written here once. */
 export const JS = {
   /** What starts a script or a program of `node_modules`. */
@@ -76,14 +78,19 @@ export const JS = {
   vitest: "vitest",
   jest: "jest",
   playwright: "playwright",
+  /** How the name of a file of JavaScript or TypeScript ends, and that of one of its tests. */
+  code: CODE,
+  testFile: new RegExp(String.raw`\.(?:test|spec)${CODE}`),
 } as const;
-const HELP = ["-h", "--help"];
-const HELP_AND_VERSION = [...HELP, "--version"];
-/** The last part of `:app:test` or `quarkus:dev`. */
-const lastPart = (word: string) => word.slice(word.lastIndexOf(":") + 1);
+/** `--help` and `--version` of any program are questions of the first expression of `default-rules.ts`. */
+const HELP = ["-h"];
+/** The last part of `:app:test`, `docs:build` or `quarkus:dev`. */
+export const lastPart = (word: string) => word.slice(word.lastIndexOf(":") + 1);
 /** The task of `web#build`. */
 const afterHash = (word: string) => word.slice(word.indexOf("#") + 1);
 
+/** A test module of `unittest` by its dotted name, as `tests.test_a.TestA`: each part is read once. */
+const PYTHON_TEST_MODULE = String.raw`^(?=(?:\w+\.)*?test_)[\w.]+$`;
 /** Up to a node id (`::test_x`), past which nothing is read: a try must not run to the end of a long word. */
 const PYTHON_TEST_FILE = /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py(?:$|::)/;
 const WATCH_SHORT = ["--watch", "-w"];
@@ -100,7 +107,7 @@ export const TOOLS: readonly Tool[] = [
     general: true,
     texts: TEST_NAME,
     valued: [
-      ...["-p", "--project", "-c", "--config", "-r", "--root", "--dir", "--reporter"],
+      ...["-p", "--project", "-c", "--config", "-r", "--root", "--reporter"],
       ...["--environment", "--pool", "--mode"],
     ],
     stays: [...WATCH_SHORT, "--ui", "watch", "dev"],
@@ -124,7 +131,9 @@ export const TOOLS: readonly Tool[] = [
     programs: JS.runners,
     language: "JavaScript",
     general: true,
-    stays: WATCH_ALL,
+    valued: JS.runnerValued,
+    grouping: ["run"],
+    stays: [...WATCH_ALL, "watch"],
   },
   {
     programs: ["node"],
@@ -133,61 +142,50 @@ export const TOOLS: readonly Tool[] = [
     texts: ["--test-name-pattern", "--test-skip-pattern"],
     valued: [
       ...["-r", "--require", "--import", "--loader", "--experimental-loader", "--env-file"],
-      ...["--env-file-if-exists", "-e", "--eval", "-p", "--test-reporter"],
+      ...["--env-file-if-exists", "--test-reporter"],
       ...["--test-reporter-destination", "--test-concurrency", "--test-timeout"],
     ],
-    questions: [...HELP_AND_VERSION, "-v"],
+    questions: HELP,
     stays: ["--watch", "--inspect-brk"],
-    named: /\.(?:test|spec)\.[cm]?[jt]sx?$/,
+    named: JS.testFile,
   },
   {
     programs: ["webpack"],
     language: "JavaScript",
     bare: "build",
     valued: ["-c", "--config", "--mode", "--env"],
-    questions: [
-      ...HELP_AND_VERSION,
-      "-v",
-      "help",
-      "h",
-      "version",
-      "v",
-      "info",
-      "i",
-      "configtest",
-      "t",
-    ],
+    questions: [...HELP, "-v", "help", "version", "info", "configtest"],
     stays: [...WATCH_SHORT, "serve", "server", "s", "watch", "w"],
   },
   {
     programs: ["vite"],
     language: "JavaScript",
     heavy: { build: ["build"] },
-    valued: ["-c", "--config", "--mode", "-m"],
-    questions: [...HELP_AND_VERSION, "-v"],
+    valued: ["-c", "--config", "--mode", "-m", "--logLevel", "-l", "--base"],
+    questions: HELP,
     stays: WATCH_SHORT,
   },
   {
     programs: ["next"],
     language: "JavaScript",
     heavy: { build: ["build"], lint: ["lint"] },
-    questions: [...HELP_AND_VERSION, "-v"],
+    questions: HELP,
   },
   {
     programs: ["turbo"],
     language: "JavaScript",
     heavy: { tests: ["test"], build: ["build"], "type-check": TYPE_CHECK_TASKS, lint: ["lint"] },
-    valued: ["--filter", "-F", "--concurrency", "--output-logs"],
-    questions: [...HELP_AND_VERSION, "--dry", "--dry-run", "--graph"],
+    valued: ["--filter", "-F"],
+    questions: [...HELP, "--dry", "--dry-run", "--graph"],
     stays: ["--watch", "watch"],
     every: true,
     task: afterHash,
-    variant: /^:/,
+    variant: /^[:-]/,
   },
   {
     programs: ["pytest"],
     language: "Python",
-    cost: 1,
+    cost: 2,
     bare: "tests",
     texts: ["-k", "-m", "-o"],
     valued: [
@@ -195,7 +193,7 @@ export const TOOLS: readonly Tool[] = [
       ...["--confcutdir", "--tb", "--maxfail", "--durations", "--junitxml", "--color"],
     ],
     questions: [
-      ...[...HELP_AND_VERSION, "-V", "--co", "--collect-only", "--collectonly"],
+      ...[...HELP, "-V", "--co", "--collect-only", "--collectonly"],
       ...["--fixtures", "--funcargs", "--fixtures-per-test", "--markers", "--setup-plan"],
     ],
     stays: ["-f", "--looponfail", "--pdb", "--trace"],
@@ -206,30 +204,30 @@ export const TOOLS: readonly Tool[] = [
     language: "Python",
     bare: "tests",
     texts: ["-k"],
-    valued: ["-s", "-p", "-t", "--durations"],
+    valued: ["--durations"],
     questions: HELP,
-    named: PYTHON_TEST_FILE,
+    named: new RegExp(`${PYTHON_TEST_MODULE}|${PYTHON_TEST_FILE.source}`),
   },
   {
     programs: ["manage.py"],
     language: "Python",
     heavy: { tests: ["test"] },
     texts: ["-k", "--tag"],
-    valued: ["--settings", "--exclude-tag"],
+    valued: ["--settings"],
     questions: HELP,
   },
   {
     programs: ["mypy"],
     language: "Python",
-    cost: 1,
+    cost: 2,
     bare: "type-check",
-    questions: [...HELP_AND_VERSION, "-V"],
+    questions: [...HELP, "-V"],
   },
   {
     programs: ["pyright"],
     language: "Python",
     bare: "type-check",
-    questions: HELP_AND_VERSION,
+    questions: HELP,
     stays: WATCH_SHORT,
   },
   {
@@ -243,9 +241,9 @@ export const TOOLS: readonly Tool[] = [
     },
     // Before the verb only: after it no word is a task.
     valued: ["--color", "--config", "-Z"],
-    texts: ["-F", "--features", "--skip"],
+    texts: ["-F", "--features"],
     grouping: ["nextest"],
-    questions: [...HELP_AND_VERSION, "-V", "--list", "show-config"],
+    questions: [...HELP, "--list"],
   },
   {
     programs: ["go"],
@@ -265,12 +263,9 @@ export const TOOLS: readonly Tool[] = [
       compile: ["compile", "test-compile", "package"],
     },
     texts: ["-D"],
-    valued: [
-      ...["-pl", "--projects", "-T", "--threads", "-P", "--activate-profiles"],
-      ...["-f", "--file", "-s", "--settings", "--define", "-l", "--log-file"],
-    ],
-    questions: [...HELP_AND_VERSION, "-v"],
-    stays: ["run", "dev", "run-war", "run-exploded"],
+    valued: [...["-pl", "--projects", "-P", "--activate-profiles"]],
+    questions: HELP,
+    stays: ["run", "dev", "run-war", "run-exploded", "java"],
     every: true,
     task: lastPart,
   },
@@ -285,10 +280,9 @@ export const TOOLS: readonly Tool[] = [
     },
     texts: ["--tests", "-D", "-P"],
     valued: [
-      ...["-p", "--project-dir", "-I", "--init-script", "-x", "--exclude-task", "--task"],
-      ...["--max-workers", "--console", "--configuration", "--dependency", "--group", "--variant"],
+      ...["-p", "--project-dir", "-x", "--exclude-task", "--task", "--configuration", "--group"],
     ],
-    questions: [...HELP_AND_VERSION, "-?", "-v", "-m", "--dry-run", "buildEnvironment"],
+    questions: [...HELP, "-?", "-m", "--dry-run", "buildEnvironment"],
     stays: ["-t", "--continuous", "--debug-jvm", "bootRun", "run", "quarkusDev"],
     every: true,
     task: lastPart,
@@ -297,24 +291,24 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["dotnet"],
     language: ".NET",
-    cost: 1.5,
+    cost: 2,
     heavy: { tests: ["test"], build: ["build"], compile: ["publish", "pack"] },
     texts: ["--filter", "--collect"],
-    questions: [...HELP_AND_VERSION, "-?", "--info", "--list-tests", "-t"],
+    questions: [...HELP, "-?", "--info", "--list-tests"],
     slashOption: /^\/(?:[A-Za-z]+:|(?:m|nologo)$)/,
   },
   {
     programs: ["swift"],
     language: "Swift",
-    cost: 1,
+    cost: 2,
     heavy: { tests: ["test"], build: ["build"] },
     texts: ["--filter", "--skip"],
     valued: ["-c", "--configuration", "--product", "--target"],
     questions: [
-      ...[...HELP_AND_VERSION, "-help", "--show-bin-path", "--show-codecov-path"],
+      ...[...HELP, "-help", "--show-bin-path", "--show-codecov-path"],
       ...["--list-tests", "-l", "list"],
     ],
-    every: true,
+    grouping: ["test"],
   },
   {
     programs: ["make"],
@@ -328,9 +322,9 @@ export const TOOLS: readonly Tool[] = [
       lint: ["lint"],
     },
     bare: "compile",
-    valued: ["-f", "--file", "--makefile", "-C", "--directory", "-I", "-o", "-W"],
+    valued: ["-f", "--directory", "-I"],
     questions: [
-      ...[...HELP_AND_VERSION, "-v", "-n", "--just-print", "--dry-run", "--recon"],
+      ...[...HELP, "-v", "-n", "--just-print", "--dry-run", "--recon"],
       ...["-q", "--question", "-p", "--print-data-base"],
     ],
     every: true,
@@ -343,16 +337,13 @@ export const TOOLS: readonly Tool[] = [
     heavy: { compile: ["--build"] },
     targetOptions: ["--target", "-t"],
     idle: ["clean", "help"],
-    questions: [...HELP_AND_VERSION, "--list-presets"],
+    questions: [...HELP, "--list-presets"],
   },
   {
     programs: ["ctest"],
     language: "C, C++",
     bare: "tests",
     texts: ["-R", "-E", "-L", "-LE"],
-    questions: [
-      ...[...HELP_AND_VERSION, "-N", "--show-only", "--print-labels"],
-      ...["--help-full", "--list-presets"],
-    ],
+    questions: [...HELP, "-N", "--show-only"],
   },
 ];

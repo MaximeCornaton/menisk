@@ -6,8 +6,8 @@
  * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
  */
 import { lineOf } from "../src/app/line-of.ts";
-import { isDirect } from "../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
+import { hears } from "../src/domain/heard.ts";
 import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
 import { readTool } from "../src/domain/tool-reading.ts";
@@ -70,9 +70,9 @@ const piecesFor = (rules: readonly Rule[]) => [
   ...[...new Set(rules.flatMap(namedBy))].flatMap(AROUND),
 ];
 
-/** What the hook does of a line before it loads anything: its commands, each read and judged direct or not. */
+/** What the hook does of a line before it loads anything: its commands, each read and heard or not. */
 const hookReading = (line: string) =>
-  simpleCommands(line, "/").filter(({ words }) => isDirect(lineOf(words)));
+  simpleCommands(line, "/").filter(({ words }) => hears(lineOf(words), []));
 
 const READERS: readonly Reader[] = [
   ...EXPRESSIONS.map((rule) => ({
