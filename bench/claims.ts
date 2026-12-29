@@ -124,9 +124,10 @@ function judge(claim: Claim, outcomes: readonly Outcome[]) {
   return { count, pairs: met.length, verdict };
 }
 
-/** The verdict of every claim, on the outcomes of one case. */
+/** The verdict of every claim whose contenders ran, on the outcomes of one case. */
 export function verdicts(outcomes: readonly Outcome[]): string[] {
-  return CLAIMS.map((claim) => {
+  const ran = new Set(outcomes.map(({ contender }) => contender));
+  return CLAIMS.filter((claim) => ran.has(claim.of) && ran.has(claim.against)).map((claim) => {
     const { count, pairs, verdict } = judge(claim, outcomes);
     const needed = claim.needs && judge(claim.needs, outcomes).verdict !== "holds";
     const said = needed ? `not claimed: ${claim.needs?.name} does not hold` : verdict;

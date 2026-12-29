@@ -35,6 +35,7 @@ const { values } = parseArgs({
     root: { type: "string", default: "" },
     taught: { type: "string", default: "" },
     teach: { type: "boolean", default: false },
+    contenders: { type: "string", default: "nothing" },
     out: { type: "string", default: "outcomes.json" },
   },
 });
@@ -47,11 +48,13 @@ const program = join(root, "menisk");
 
 /** The state every contender starts from: fresh copies, no cache of a run before, a rested machine. */
 async function reset(): Promise<void> {
+  const began = performance.now();
   removeCopies(root, projects);
   for (const agent of agents) copyOf(root, agent.project, agent.number);
   for (const entry of readdirSync(tmpdir())) {
     if (entry.startsWith("jest_")) rmSync(join(tmpdir(), entry), { recursive: true, force: true });
   }
+  console.log(`copies made in ${((performance.now() - began) / 1000).toFixed(0)} s`);
   forgetCaches();
   await Bun.sleep(REST);
   const until = performance.now() + SETTLE_LIMIT;
@@ -78,12 +81,18 @@ const distinct = [
     ),
   ).values(),
 ];
-const contenders: Contender[] = [
+const known: Contender[] = [
   slots(NOTHING, Number.POSITIVE_INFINITY),
   slots(TWO_AT_ONCE, 2),
   menisk(BALANCED, program, taught),
   menisk(FULL, program, taught),
 ];
+/** Those of this job: a claim is judged on contenders that ran on one machine. */
+const contenders = values.contenders.split(",").map((name) => {
+  const found = known.find((contender) => contender.name === name);
+  if (!found) throw new Error(`no contender ${name}`);
+  return found;
+});
 /** What Menisk wrote of a run: when each command started, and the pressure it saw then. */
 function keepQueue({ name, queue }: Contender): void {
   if (queue && existsSync(queue)) copyFileSync(queue, `${out}.${name}.db`);
@@ -92,7 +101,7 @@ function keepQueue({ name, queue }: Contender): void {
 /** Void until every contender has run: a job that dies or is ended leaves this on the disk. */
 const cell: Cell = {
   os: process.platform,
-  case: `agents-${values.agents}`,
+  case: `agents-${values.agents} ${values.contenders}`,
   round,
   void: "the round did not finish",
   outcomes: [],

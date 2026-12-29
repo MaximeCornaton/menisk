@@ -1,7 +1,7 @@
 name: check
 # This branch only, never to merge: the dispatch of `check` runs bench/ on a Mac. Every job ends green: read the files.
 # One run is one job, so that a run GitHub has no Mac for is cancelled and asked again without losing another.
-run-name: ${{ inputs.kind }} ${{ inputs.round }}, ${{ inputs.agents }} agents
+run-name: ${{ inputs.kind }} ${{ inputs.round }}, ${{ inputs.agents }} agents, ${{ inputs.contenders }}
 on:
   workflow_dispatch:
     inputs:
@@ -14,6 +14,9 @@ on:
         default: "5"
       projects:
         default: excalidraw,outline,mantine
+      contenders:
+        description: those of a round that run in this job, comma separated
+        default: nothing,balanced
       taught:
         description: the run of kind teach a round starts from
 permissions:
@@ -54,10 +57,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAUGHT_RUN: ${{ inputs.taught }}
           KIND: ${{ inputs.kind }}
+          CONTENDERS: ${{ inputs.contenders }}
           ROUND: ${{ inputs.round }}
           AGENTS: ${{ inputs.agents }}
           PROJECTS: ${{ inputs.projects }}
-        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-$AGENTS-$ROUND.json" "$KIND" "$AGENTS" "$ROUND" "$PROJECTS"
+        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-$AGENTS-$ROUND.json" "$KIND" "$AGENTS" "$ROUND" "$PROJECTS" "$CONTENDERS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

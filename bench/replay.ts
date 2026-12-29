@@ -37,24 +37,29 @@ export async function replay(
       let killed = 0;
       let ok = false;
       while (!ok && lost < ATTEMPTS && !stop.signal.aborted) {
-        const ended = await start(toLaunch(agent, step, log), stop.signal);
-        ok = ended.ok;
+        const end = await start(toLaunch(agent, step, log), stop.signal);
+        ok = end.ok;
         if (ok) break;
         lost++;
-        if (ended.killed) killed++;
+        if (end.killed) killed++;
         // Why it was lost, in the log of the run.
         console.log(
-          `lost: ${agent.project.name} ${step.command.name}${ended.killed ? ", killed" : ""}`,
+          `lost: ${agent.project.name} ${step.command.name}${end.killed ? ", killed" : ""}`,
         );
         console.log(readFileSync(log, "utf8").slice(-LOG_TAIL));
       }
+      const ended = seconds();
+      // Said as it happens: a job that is cut keeps what was done.
+      console.log(
+        `done: agent ${agent.number} ${agent.project.name} ${step.command.name}, ${(ended - asked).toFixed(0)} s`,
+      );
       commands.push({
         agent: agent.number,
         project: agent.project.name,
         command: step.command.name,
         small: step.command.small,
         asked,
-        ended: seconds(),
+        ended,
         lost,
         killed,
         ok,
