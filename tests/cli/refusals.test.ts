@@ -116,18 +116,9 @@ test("a rule of the folder the session started in holds after a cd, without git"
   mkdirSync(sub, { recursive: true });
   deny(project, "npm root");
   const env = { CLAUDE_PROJECT_DIR: project };
+  expect(await told("menisk run -- npm root", sub)).toBeUndefined();
   expect(await told("menisk run -- npm root", sub, env)).toContain(AROUND);
   expect(await told("cd sub && npm root", project, env)).toBeUndefined();
-});
-
-test("the start folder is read when the command stands in another one", async () => {
-  const project = join(machine.home, "project");
-  const elsewhere = join(machine.home, "elsewhere");
-  mkdirSync(elsewhere, { recursive: true });
-  deny(project, "npm root");
-  expect(await told("menisk run -- npm root", elsewhere)).toBeUndefined();
-  const env = { CLAUDE_PROJECT_DIR: project };
-  expect(await told("menisk run -- npm root", elsewhere, env)).toContain(AROUND);
 });
 
 /** A generator that gives the same draws at each run, so that a failure can be run again. */
