@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { findTranscripts, recordOf } from "../../src/adapters/claude-transcripts.ts";
 
 /** A line of a transcript, with the usage as it is written (JSON text, so that 1e999 can be said). */
@@ -86,6 +86,13 @@ describe("the transcripts found under a folder", () => {
       [OWN],
     ],
     [
+      "a folder keeps its own name whatever the names of the links to it",
+      (root) => {
+        for (const name of "abcmyz-0_") symlinkSync(join(root, "project"), join(root, name));
+      },
+      [OWN],
+    ],
+    [
       "a folder named as a transcript is a folder",
       (root) => mkdirSync(join(root, "folder.jsonl")),
       [OWN],
@@ -107,11 +114,27 @@ describe("the transcripts found under a folder", () => {
     try {
       writeFileSync(join(elsewhere, "moved.jsonl"), "");
       const linked = (root: string) => {
-        for (const name of ["first", "second"]) symlinkSync(elsewhere, join(root, name));
+        for (const name of ["second", "first"]) symlinkSync(elsewhere, join(root, name));
       };
-      expect(foundWith(linked).map((name) => basename(name))).toEqual(["moved.jsonl", "own.jsonl"]);
+      expect(foundWith(linked)).toEqual([join("first", "moved.jsonl"), OWN]);
     } finally {
       rmSync(elsewhere, { recursive: true });
+    }
+  });
+
+  test.skipIf(process.getuid?.() === 0)("a sealed folder is told once, by its own name", () => {
+    const root = mkdtempSync(join(tmpdir(), "menisk-"));
+    const sealed = join(root, "sealed");
+    const unread = new Set<string>();
+    try {
+      mkdirSync(sealed);
+      for (const name of ["a", "z"]) symlinkSync(sealed, join(root, name));
+      chmodSync(sealed, 0);
+      expect(findTranscripts(root, unread)).toEqual([]);
+      expect([...unread]).toEqual([`${sealed} cannot be read (EACCES)`]);
+    } finally {
+      chmodSync(sealed, 0o700);
+      rmSync(root, { recursive: true });
     }
   });
 
