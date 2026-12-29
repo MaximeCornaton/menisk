@@ -114,9 +114,10 @@ describe("the transcripts found under a folder", () => {
     try {
       writeFileSync(join(elsewhere, "moved.jsonl"), "");
       const linked = (root: string) => {
-        for (const name of ["second", "first"]) symlinkSync(elsewhere, join(root, name));
+        for (const name of ["second", join("project", "a")])
+          symlinkSync(elsewhere, join(root, name));
       };
-      expect(foundWith(linked)).toEqual([join("first", "moved.jsonl"), OWN]);
+      expect(foundWith(linked)).toEqual([join("project", "a", "moved.jsonl"), OWN]);
     } finally {
       rmSync(elsewhere, { recursive: true });
     }
