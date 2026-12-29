@@ -41,7 +41,7 @@ test("a hook that is switched off, or a file that cannot be read, is not said to
   claude("{}\n");
   await menisk("install");
   const hooked = readFileSync(settings, "utf8");
-  writeFileSync(settings, JSON.stringify({ ...JSON.parse(hooked), disableAllHooks: true }));
+  writeFileSync(settings, hooked.replace("{", '{ "disableAllHooks": true,'));
   expect(await lines()).toContain("Hooks are off in Claude Code (disableAllHooks).");
   writeFileSync(settings, "{ // a comment\n}\n");
   expect(await lines()).toContain("The hooks of Claude Code could not be read.");

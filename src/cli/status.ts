@@ -5,7 +5,7 @@ import { NoAnswer } from "../adapters/no-answer.ts";
 import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
-import { type AgentHook, hookStates } from "../app/hook-state.ts";
+import { hookStates } from "../app/hook-state.ts";
 import {
   type JobStatus,
   type LaneStatus,
