@@ -1,18 +1,20 @@
 /**
- * How the time of every reader of a line grows with the line, on lines made of one piece over and over: what a try that
- * reads on from every piece pays for with the square of the length. Run by `tests/domain/line-cost.test.ts` in a process
+ * How the time of the general rules and of the hook's reading of a line grows with the line, on lines made of one piece
+ * over and over: what a try that reads on from every piece pays for with the square of the length. The cost of the
+ * search for secrets is held by `tests/domain/redaction.test.ts`. Run by `tests/domain/line-cost.test.ts` in a process
  * of its own, whose expressions are not compiled (`BUN_JSC_useRegExpJIT=0`): the compiled engine hands a long line to
  * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
  */
 import { lineOf } from "../src/app/line-of.ts";
+import { isDirect } from "../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
-import { hideLine } from "../src/domain/redaction.ts";
+import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
 /** Characters of the short and of the long line. */
-const SHORT = 1_000;
-const LONG = 8_000;
+const SHORT = 500;
+const LONG = 4_000;
 /**
  * How many times longer the long line may take. Eight times the characters are eight times the work of a reader that
  * reads each once, and 64 times that of one that goes back.
@@ -25,17 +27,11 @@ const TAIL = "\t";
 
 const PIECES = [
   ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
-  ...["a=1 ", "a=1; ", "-a ", "-p x; ", "A=sh -c "],
+  ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
+  // Blanks to a text editor, characters of a word to a shell.
+  ...["a\u00a0", "a\r"],
 ];
 
-/** The words the rules name: a rule that names a new one is tried on it. */
-const NAMED = new Set(
-  DEFAULT_RULES.flatMap(({ match, onlyFiles }) =>
-    [match, onlyFiles].flatMap(
-      (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
-    ),
-  ),
-);
 const AROUND = (word: string) => [
   `${word} `,
   `${word}@`,
@@ -45,22 +41,37 @@ const AROUND = (word: string) => [
   `${word}@x; `,
 ];
 
+/** The words a rule names, so that a rule that names a new one is tried on it. */
+const namedBy = ({ match, onlyFiles }: Rule): readonly string[] =>
+  [match, onlyFiles].flatMap(
+    (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
+  );
+
 interface Reader {
   name: string;
   read: (line: string) => unknown;
+  pieces: readonly string[];
 }
 
+/** What the hook does of a line before it loads anything: its commands, each read and judged direct or not. */
+const hookReading = (line: string) =>
+  simpleCommands(line, "/").filter(({ words }) => isDirect(lineOf(words)));
+
 const READERS: readonly Reader[] = [
-  ...DEFAULT_RULES.map(({ class: name, match }) => ({
-    name: `the rule ${name}`,
-    read: (line: string) => match.exec(line),
+  ...DEFAULT_RULES.map((rule) => ({
+    name: `the rule ${rule.class}`,
+    read: (line: string) => rule.match.exec(line),
+    pieces: [...PIECES, ...new Set(namedBy(rule))].flatMap((piece) =>
+      PIECES.includes(piece) ? [piece] : AROUND(piece),
+    ),
   })),
-  { name: "the shell line", read: (line) => simpleCommands(line, "/") },
+  { name: "the reading of the hook", read: hookReading, pieces: PIECES },
+  // Only a command that names a known program is read to its end.
   {
-    name: "the secrets of one argument",
-    read: (line) => hideLine(lineOf(["c", line]), () => ""),
+    name: "the reading of the hook, after npx",
+    read: (line) => hookReading(`npx ${line}`),
+    pieces: PIECES,
   },
-  { name: "the secrets of words", read: (line) => hideLine(lineOf(line.split(" ")), () => "") },
 ];
 
 const lineOfPiece = (piece: string, length: number) =>
@@ -72,10 +83,10 @@ const lineOfPiece = (piece: string, length: number) =>
  */
 export function worstGrowth() {
   const looked = [];
-  for (const piece of [...PIECES, ...[...NAMED].flatMap(AROUND)]) {
-    const short = lineOfPiece(piece, SHORT);
-    const long = lineOfPiece(piece, LONG);
-    for (const { name, read } of READERS) {
+  for (const { name, read, pieces } of READERS) {
+    for (const piece of pieces) {
+      const short = lineOfPiece(piece, SHORT);
+      const long = lineOfPiece(piece, LONG);
       const acts = [() => read(short), () => read(long)] as const;
       const rough = roughRatio(...acts);
       if (rough >= AT_MOST) {

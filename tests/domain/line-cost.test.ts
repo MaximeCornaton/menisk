@@ -4,7 +4,7 @@ import { isObject, parseJson } from "../../src/domain/json.ts";
 import { AT_MOST } from "../line-cost.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "line-cost.ts");
-test("every reader of a line, the general rules included, reads it in a time that grows with its length", async () => {
+test("the general rules and the reading of the hook take a time that grows with the length of the line", async () => {
   const run = Bun.spawn([process.execPath, SCRIPT], {
     env: { ...process.env, BUN_JSC_useRegExpJIT: "0" },
     stdout: "pipe",
