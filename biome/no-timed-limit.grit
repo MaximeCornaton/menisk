@@ -4,19 +4,37 @@ language js(typescript)
 // one. Such a test proves its fact by what was asked or in what order, by a clock that it moves itself, or, when the
 // fact is a cost, by comparing two costs of the same run (`costRatio`, tests/cost.ts, which alone reads the time of the
 // processor). A lower limit is free: what else runs only helps it.
-// Matched: `toBeLessThan` and `toBeLessThanOrEqual` on a value that takes a time since another where it stands
-// (`Date.now() - since`, and the same from `performance.now()`, `.now().wall`, `.now().local`), and `process.cpuUsage`
-// anywhere. Not seen: a time kept in a name before it is compared, and a clock read by another name.
+// Matched, on a value that takes a time since another where it stands (`Date.now() - since`, and the same from
+// `performance.now()`, `.now().wall`, `.now().local`): `toBeLessThan` and `toBeLessThanOrEqual`, their refused
+// opposites (`not.toBeGreaterThan`, `not.toBeGreaterThanOrEqual`), and `toBeGreaterThan` and
+// `toBeGreaterThanOrEqual` with that value on their right. `process.cpuUsage` is matched anywhere.
+// Not seen: a time kept under a name before it is compared, a clock read by another name, a comparison made before
+// the matcher (`expect(Date.now() - since < 10).toBe(true)`), the figure on the left of `not.toBeLessThan`, and a value
+// given to another matcher (`toBeWithin`, `toBeCloseTo`).
+// Refused though it measures nothing: a difference read from a clock that the test moves, under one of these
+// spellings, and an age counted from an instant that the test chose. Name the difference, or compare the two instants.
 // The spellings it is tried on: tests/test-rules.test.ts.
+pattern since_another() {
+  contains or {
+    `Date.now() - $since`,
+    `performance.now() - $since`,
+    `$clock.now().wall - $since`,
+    `$clock.now().local - $since`
+  }
+}
+
 or {
   `expect($value).$matcher($limit)` as $timed where {
     $matcher <: r"toBeLessThan(?:OrEqual)?",
-    $value <: contains or {
-      `Date.now() - $since`,
-      `performance.now() - $since`,
-      `$clock.now().wall - $since`,
-      `$clock.now().local - $since`
-    }
+    $value <: since_another()
+  },
+  `expect($value).not.$matcher($limit)` as $timed where {
+    $matcher <: r"toBeGreaterThan(?:OrEqual)?",
+    $value <: since_another()
+  },
+  `expect($limit).$matcher($value)` as $timed where {
+    $matcher <: r"toBeGreaterThan(?:OrEqual)?",
+    $value <: since_another()
   },
   `process.cpuUsage` as $timed
 } where {

@@ -112,6 +112,14 @@ const TIMED_FIXTURES: Fixtures = {
   ],
   "tests/clock.ts": [FLAGGED, "expect(clock.now().local - began).toBeLessThan(POLL);"],
   "tests/each-round.ts": [FLAGGED, "expect((performance.now() - began) / rounds).toBeLessThan(1);"],
+  "tests/refused-opposite.ts": [FLAGGED, "expect(Date.now() - started).not.toBeGreaterThan(10);"],
+  "tests/on-the-right.ts": [FLAGGED, "expect(4_000).toBeGreaterThan(Date.now() - started);"],
+  "tests/on-the-right-at-least.ts": [
+    FLAGGED,
+    "expect(POLL).toBeGreaterThanOrEqual(clock.now().local - began);",
+  ],
+  "tests/not-less.ts": [FINE, "expect(Date.now() - started).not.toBeLessThan(150);"],
+  "tests/elapsed-on-the-left.ts": [FINE, "expect(Date.now() - started).toBeGreaterThan(150);"],
   "tests/processor.ts": [FLAGGED, "const before = process.cpuUsage();"],
   "tests/two-clocks.ts": [
     FINE,
