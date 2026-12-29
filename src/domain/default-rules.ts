@@ -1,5 +1,6 @@
 import { LIGHT } from "./machine.ts";
-import { MENISK, QUEUE_VERB } from "./queued-form.ts";
+import { MENISK } from "./project.ts";
+import { QUEUE_VERB } from "./queued-form.ts";
 import type { Pattern, Rule } from "./rule.ts";
 import { readTool, type ToolReading } from "./tool-reading.ts";
 import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";

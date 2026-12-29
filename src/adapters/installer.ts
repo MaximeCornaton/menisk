@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassedThrough } from "../domain/exits.ts";
+import { PROGRAM_IN_HOME } from "../domain/places.ts";
 import { ReleaseError } from "./release.ts";
 import { runnable } from "./start-program.ts";
 
@@ -26,7 +27,7 @@ const LAST_LINE = 'main "$@"';
 
 export const INSTALLER: Installer = {
   asset: "install.sh",
-  placed: () => join(homedir(), ".local", "bin", "menisk"),
+  placed: () => join(homedir(), PROGRAM_IN_HOME),
   run: (script) => {
     const lines = script.trimEnd().split("\n");
     if (lines[0] !== FIRST_LINE || lines.at(-1) !== LAST_LINE)

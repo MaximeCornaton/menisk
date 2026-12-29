@@ -4,6 +4,7 @@
  * about what it queues.
  */
 import type { Asked } from "./person-rules.ts";
+import { MENISK } from "./project.ts";
 import { commandStart, type SimpleCommand } from "./shell-line.ts";
 import { nameOf } from "./words.ts";
 
@@ -16,7 +17,6 @@ interface LineCommand {
 }
 
 /** The queued form: these two words, its options, and the `--` that ends them. */
-export const MENISK = "menisk";
 export const QUEUE_VERB = "run";
 export const QUEUE_COMMAND = `${MENISK} ${QUEUE_VERB}`;
 const END_OF_OPTIONS = "--";

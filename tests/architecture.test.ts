@@ -361,6 +361,11 @@ describe("architecture", () => {
     expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
   });
 
+  // `install.sh` is held to them by its own test.
+  test("the places of Menisk on disk are written in one place", () => {
+    expect(holding(/["'`~/]\.(?:local|menisk)(?=[/"'`])/)).toEqual(["domain/places.ts"]);
+  });
+
   // A job that lives leaves the queue by one act, and every run is started by one code.
   test("a row is left in one place, and a command is launched in one place", () => {
     const calls = (pattern: RegExp) =>

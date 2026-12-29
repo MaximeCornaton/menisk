@@ -4,7 +4,8 @@ import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { folderIfThere } from "../adapters/folder.ts";
 import { installHook } from "../app/install-hook.ts";
 import { refusalsOn } from "../app/refusals-on.ts";
-import { SOURCE } from "../domain/project.ts";
+import { PROGRAM_FOLDER, PROGRAM_IN_HOME } from "../domain/places.ts";
+import { MENISK, SOURCE } from "../domain/project.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookByHand, leftAsIs } from "./hook-words.ts";
@@ -27,7 +28,7 @@ export function install(args: string[], agents: readonly Agent[] = AGENTS): Repo
     const done = installHook(agent);
     return done.status === "no-agent" ? [] : [{ agent, file: hooksFile(agent), done }];
   });
-  const inPath = (process.env.PATH ?? "").split(":").includes(join(home, ".local", "bin"));
+  const inPath = (process.env.PATH ?? "").split(":").includes(join(home, PROGRAM_FOLDER));
   const unread = refusalsOn(folderIfThere(), agents).unread();
   return { doc: [...installDoc(results, agents, home, inPath), ...unreadBlocks(unread)] };
 }
@@ -40,7 +41,7 @@ export function installDoc(
   home: string,
   inPath: boolean,
 ): Doc {
-  const bin = join(home, ".local", "bin");
+  const bin = join(home, PROGRAM_FOLDER);
   return [
     ...(results.length === 0 ? nobody(agents) : found(results)),
     ...(inPath
@@ -49,11 +50,11 @@ export function installDoc(
           b.warning([
             v.path(bin),
             " is not in your PATH. Add this to your shell profile: ",
-            v.name('export PATH="$HOME/.local/bin:$PATH"'),
+            v.name(`export PATH="$HOME/${PROGRAM_FOLDER}:$PATH"`),
           ]),
         ]),
     b.facts([
-      { label: "Next", text: [v.name(`${inPath ? "menisk" : "~/.local/bin/menisk"} status`)] },
+      { label: "Next", text: [v.name(`${inPath ? MENISK : `~/${PROGRAM_IN_HOME}`} status`)] },
     ]),
     ...(isFirst(results)
       ? [b.note(["If Menisk helps you, a star helps others find it: ", SOURCE])]

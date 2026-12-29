@@ -1,6 +1,7 @@
 import { type MachineRules, RulesFileError, readRules } from "../adapters/rules-file.ts";
-import { PROGRAM } from "../domain/hook-file.ts";
-import { MENISK, queuedCaller } from "../domain/queued-form.ts";
+import { PROGRAM } from "../domain/places.ts";
+import { MENISK } from "../domain/project.ts";
+import { queuedCaller } from "../domain/queued-form.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { type Block, b, v } from "./terminal/blocks.ts";
 

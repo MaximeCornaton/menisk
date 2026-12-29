@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { copiesOf } from "../adapters/hook-file.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
+import { DATA_FOLDER, PROGRAM_IN_HOME } from "../domain/places.ts";
 import { quoted } from "../domain/words.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -52,10 +53,10 @@ function uninstallDoc(results: Result[], kept: string[]): Doc {
             },
           ]
         : []),
-      { label: "Program", text: [v.name("rm ~/.local/bin/menisk")] },
+      { label: "Program", text: [v.name(`rm ~/${PROGRAM_IN_HOME}`)] },
       {
         label: "Data",
-        text: [v.name("rm -r ~/.menisk")],
+        text: [v.name(`rm -r ~/${DATA_FOLDER}`)],
         detail: [["Its queue, history and rules."]],
       },
     ]),

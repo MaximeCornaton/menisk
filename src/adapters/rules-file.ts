@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
-import { MENISK, queuedCaller } from "../domain/queued-form.ts";
+import { MENISK } from "../domain/project.ts";
+import { queuedCaller } from "../domain/queued-form.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, REFUSALS, type Rule } from "../domain/rule.ts";
 import { cannotBeRead, isFileSystemError, readIfThere } from "./file-system-error.ts";
 
