@@ -77,6 +77,33 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 
 </details>
 
+## Les commandes qu’il met en file
+
+Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
+
+| Langage | Programmes |
+| ------- | ---------- |
+| JavaScript | `tsc`, `tsgo`; `vitest`; `jest`; `playwright`; `eslint`, `oxlint`, `biome`; `npm`, `npx`, `pnpm`, `yarn`, `bun`, `bunx`, `corepack`; `node` (`--test`); `webpack`; `vite` (`build`); `next` (`build`, `lint`); `turbo` (`test`, `build`, `type-check`, `typecheck`, `check-types`, `lint`); `nx` (`test`, `e2e`, `build`, `type-check`, `typecheck`, `check-types`, `lint`); `ng` (`test`, `t`, `e2e`, `e`, `build`, `b`, `lint`) |
+| Python | `pytest`; `unittest`; `manage.py` (`test`); `hatch` (`test`); `mypy`; `pyright` |
+| Rust | `cargo` (`test`, `t`, `nextest`, `bench`, `build`, `b`, `check`, `c`, `clippy`, `doc`, `d`, `install`) |
+| Go | `go` (`test`, `build`, `vet`, `install`) |
+| Java | `mvn`, `mvnw` (`test`, `verify`, `integration-test`, `install`, `deploy`, `compile`, `test-compile`, `package`); `gradle`, `gradlew` (`test`, `check`, `connectedCheck`, `connectedAndroidTest`, `integrationTest`, `build`, `assemble`, `compile`, `jar`, `bootJar`, `war`, `bootWar`, `bundle`) |
+| .NET | `dotnet` (`test`, `build`, `publish`, `pack`) |
+| Swift | `swift` (`test`, `build`) |
+| Ruby | `rspec`; `rake` (`test`, `spec`, `build`, `lint`, `rubocop`); `rails` (`test`, `t`) |
+| C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
+| PHP | `phpunit` |
+
+Les installations de paquets JavaScript sont aussi mises en file. Les programmes de la ligne JavaScript sans mots sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme.
+
+- **Derrière un lanceur.** `python -m`, `uv run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Les questions passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
+- **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `ng test`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
+- **Un fichier de test passe.** Une exécution sur des fichiers de test nommés est légère.
+- **Un filtre apprend.** Une commande que Menisk n’a pas mesurée est censée demander ce que dit sa règle, souvent 4 Go. Pour les programmes des autres langages, `pytest -k a` et `pytest -k b` sont d’un même genre : dès que 3 exécutions du genre ont réussi en demandant peu, le crochet cesse de demander. Une exécution de tout, comme `go test ./...` ou un `cargo test` seul, est d’un autre genre.
+
+Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
+
 ## Règles de permission
 
 Les règles de permission de votre agent lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --` : `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`.
@@ -264,7 +291,7 @@ Une commande qui ne peut pas démarrer est dite en une ligne sur stderr, et sa p
 
 ### La mémoire qu’une commande demande
 
-Menisk la mesure sur les exécutions passées de la même commande dans le même dossier, et l’estime d’après une règle tant qu’il n’y en a pas eu assez qui ont réussi. Menisk retient les 10 dernières exécutions, et les 3 dernières qui ont compté, aussi anciennes soient-elles : tant que 3 d’entre elles ne comptent pas, ce que dit la règle est le minimum attendu. Ce que la machine peut prendre est calculé d’après sa mémoire et ses cœurs.
+Menisk la mesure sur les exécutions passées de la même commande dans le même dossier, et l’estime d’après une règle tant qu’il n’y en a pas eu assez qui ont réussi. Menisk retient les 10 dernières exécutions, et les 3 dernières qui ont compté, aussi anciennes soient-elles : tant que 3 d’entre elles ne comptent pas, ce que dit la règle est le minimum attendu. Pour les programmes des autres langages (de Python à PHP), 3 exécutions comptées d’un même genre, la même ligne aux filtres et noms de fichiers près, peuvent l’abaisser. Ce que la machine peut prendre est calculé d’après sa mémoire et ses cœurs.
 
 Une exécution dont le système n’a pas dit toute la mémoire ne compte pas comme une réussite, et ne peut que relever ce qui est attendu. [Comment la mémoire est estimée](internals.md#how-memory-is-expected) en dit plus.
 
@@ -462,11 +489,23 @@ Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` 
 
 Menisk ne vérifie pas le temps que prennent vos expressions. Chacune est essayée depuis chaque position d’une ligne, pour chaque commande d’un agent : une expression qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus, et le hook retient l’agent pendant ce temps. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Sur une expression qui revient trop en arrière, comme `^(a+)+$`, le moteur peut abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
 
+### Un programme que Menisk ne connaît pas
+
+Une règle à vous fait aussi demander la file par le crochet, pour tout programme par lequel la ligne commence. Pour `tox` :
+
+```json
+{
+  "rules": [
+    { "class": "tox", "why": "tox runs every environment", "match": "^tox\\b", "cost": 4, "timeout": 30, "cached": false }
+  ]
+}
+```
+
 ### Les enveloppes
 
 Une règle lit la commande derrière ses enveloppes (`env`, `timeout`, `nice`, `xargs`, `find -exec` et les autres) : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière, comme `^env FORCE=1 npx tsc` ou `^timeout \d+ bun`, parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre.
 
-Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
+Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Un lanceur comme `uv run` ou `python -m` est lu de la même façon, mais ce qu’il lance est une autre commande : elle ne prend aucune mesure de la commande seule. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
 
 <details>
 <summary>Sauter une vérification déjà réussie</summary>
@@ -629,4 +668,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 275f315d840c -->
+<!-- From docs/usage.md, 03ad3ddcd2d4 -->

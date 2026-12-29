@@ -4,6 +4,10 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift, Ruby, C and PHP, and for `node --test`, `webpack`, `vite`, `next`, `turbo`, `nx` and `ng`, behind `uv run`, `python -m`, `bundle exec` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). Questions (`make -n`, `pytest --co`) and what would not end (`ng test`, `--watch`) pass, the JavaScript ones too.
+- For those tools, three runs of one kind that needed little are enough for another filter: `pytest -k b` no longer asks for 4 GB after `pytest -k a` was measured.
+- The hook also hears a rule of yours for any program, such as `tox`: before, it looked at JavaScript programs only.
+
 - A very long command line no longer holds the agent. Some general rules took a time that grew with the square of the length of a line: on 256,000 characters of `a=1; `, telling whether it is a type-check took more than a minute, and now takes a few hundredths of a second. So did the search for secrets after a wrapper that gives many variables. Commands are classed as before. An expression of your own is not checked: see [your own rules](docs/usage.md#your-own-rules).
 
 ## v0.14.0

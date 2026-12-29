@@ -77,6 +77,33 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 </details>
 
+## Which commands it queues
+
+The hook asks for the queue when your agent runs one of these programs directly: not through `bash -c` or a script of your own, and not from another folder (`-C`, `--cwd`, a path outside). Beside each program are the words that make its line heavy.
+
+| Language | Programs |
+| -------- | -------- |
+| JavaScript | `tsc`, `tsgo`; `vitest`; `jest`; `playwright`; `eslint`, `oxlint`, `biome`; `npm`, `npx`, `pnpm`, `yarn`, `bun`, `bunx`, `corepack`; `node` (`--test`); `webpack`; `vite` (`build`); `next` (`build`, `lint`); `turbo` (`test`, `build`, `type-check`, `typecheck`, `check-types`, `lint`); `nx` (`test`, `e2e`, `build`, `type-check`, `typecheck`, `check-types`, `lint`); `ng` (`test`, `t`, `e2e`, `e`, `build`, `b`, `lint`) |
+| Python | `pytest`; `unittest`; `manage.py` (`test`); `hatch` (`test`); `mypy`; `pyright` |
+| Rust | `cargo` (`test`, `t`, `nextest`, `bench`, `build`, `b`, `check`, `c`, `clippy`, `doc`, `d`, `install`) |
+| Go | `go` (`test`, `build`, `vet`, `install`) |
+| Java | `mvn`, `mvnw` (`test`, `verify`, `integration-test`, `install`, `deploy`, `compile`, `test-compile`, `package`); `gradle`, `gradlew` (`test`, `check`, `connectedCheck`, `connectedAndroidTest`, `integrationTest`, `build`, `assemble`, `compile`, `jar`, `bootJar`, `war`, `bootWar`, `bundle`) |
+| .NET | `dotnet` (`test`, `build`, `publish`, `pack`) |
+| Swift | `swift` (`test`, `build`) |
+| Ruby | `rspec`; `rake` (`test`, `spec`, `build`, `lint`, `rubocop`); `rails` (`test`, `t`) |
+| C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
+| PHP | `phpunit` |
+
+Installs of JavaScript packages are queued too. The programs of the JavaScript row without words are read as whole lines: a `test`, `build`, `type-check` or `lint` script of `npm`, `pnpm`, `yarn` or `bun` is heavy as the tool it names would be.
+
+- **Behind a launcher.** `python -m`, `uv run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
+- **Questions pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
+- **What would not end passes.** A watcher such as `ng test`, `vite build --watch` or `gradle test -t` would hold a place until its limit, so the hook leaves it alone.
+- **A test file passes.** A run on named test files is light.
+- **A filter learns.** A command Menisk has not measured is expected to need what its rule says, often 4 GB. For the programs of the other languages, `pytest -k a` and `pytest -k b` are of one kind: once 3 runs of the kind passed and needed little, the hook stops asking. A run of everything, such as `go test ./...` or a bare `cargo test`, is of another kind.
+
+It does not know `docker`, whose memory is outside the processes Menisk measures, nor `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` or `uv sync`. For those, [a rule of your own](#a-program-menisk-does-not-know) does it. `menisk explain -- <command>` says the class of any line.
+
 ## Permission rules
 
 Your agent's permission rules read a command from its start, and a heavy one now starts with `menisk run --`: `Bash(npm test *)` does not match `menisk run -- npm test`.
@@ -264,7 +291,7 @@ A command that cannot be started is said in one line on stderr, and its place is
 
 ### How much memory a command needs
 
-Menisk measures it on the past runs of the same command in the same folder, and guesses it from a rule until enough of them passed. Menisk remembers the last 10 runs, and the last 3 that counted, however old: until 3 of them count, what the rule says is the least that is expected. What the machine can take is computed from its memory and its cores.
+Menisk measures it on the past runs of the same command in the same folder, and guesses it from a rule until enough of them passed. Menisk remembers the last 10 runs, and the last 3 that counted, however old: until 3 of them count, what the rule says is the least that is expected. For the programs of the other languages (Python to PHP), 3 counted runs of the same kind, the same line but for its filters and file names, can lower it. What the machine can take is computed from its memory and its cores.
 
 A run whose memory the system did not fully tell does not count as one that passed, and can only raise what is expected. [How memory is expected](internals.md#how-memory-is-expected) says more.
 
@@ -462,11 +489,23 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `memory about 6.0 GB` and
 
 Menisk does not check how long your expressions take. One is tried from every place of a line, for each command of an agent: one that reads far on from many of them, such as `deploy .*--prod`, takes about four times as long on a line that repeats `deploy` twice as often, and the hook holds the agent meanwhile. Where you can, start it with `^`, as in `^pnpm deploy .*--prod`, which is tried from the start only. On an expression that goes back too much, such as `^(a+)+$`, the engine may give up, which counts as no match: a rule that refuses then lets the command pass.
 
+### A program Menisk does not know
+
+A rule of yours also makes the hook ask for the queue, for any program the line starts with. For `tox`:
+
+```json
+{
+  "rules": [
+    { "class": "tox", "why": "tox runs every environment", "match": "^tox\\b", "cost": 4, "timeout": 30, "cached": false }
+  ]
+}
+```
+
 ### Wrappers
 
 A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others, unless the rule of the command refuses more: neither lifts a refusal of the other.
 
-A rule that speaks of a wrapper is read from the start of the line: `^timeout 60 npx` does not see `env A=1 timeout 60 npx`. What the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not. Two lines that pipe into `xargs npx eslint`, one with one file and one with a whole repository, are one command to Menisk, with one history.
+A rule that speaks of a wrapper is read from the start of the line: `^timeout 60 npx` does not see `env A=1 timeout 60 npx`. What the command behind needed may raise its cost, never lower it. General rules read only the command behind. A launcher such as `uv run` or `python -m` is read the same way, but what it starts is another command: it takes no measure of the plain one. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not. Two lines that pipe into `xargs npx eslint`, one with one file and one with a whole repository, are one command to Menisk, with one history.
 
 <details>
 <summary>Skipping a check that already passed</summary>

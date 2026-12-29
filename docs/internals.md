@@ -29,7 +29,7 @@ stopped on request is not counted.
 
 A command of Menisk itself (`menisk status`, not `menisk run`) has a
 rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
-program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
+program (`hears` in `src/domain/heard.ts`), whatever the size of the machine.
 
 On macOS a run is not told in full when a command is sampled while it calls `ps` or another setuid program.
 
@@ -46,6 +46,12 @@ never the kind of another. Once 3 runs of its kind showed the need (remembered t
 estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
 itself; the runs of its own still decide once they are trusted.
 
+A line that the table of the tools finds heavy reads its kind too (`kindDecides` in `src/domain/task.ts`), where
+every argument and every value of an option is replaced, not only paths, and an argument that means all (`./...`) stays:
+`pytest -k a` teaches `pytest -k b`, and neither says anything of `pytest`. The first figure of its class is a guess for
+the tool, not for this repository, and a filter that changes at each call never earns a figure of its own line. What it
+risks: a heavy package passes after three light ones of its kind, until a run of it in the queue raises the kind.
+
 No other class reads its kind: the cost of its
 rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
 would book the light ones large. `menisk explain` says "measured on commands like it", and only
@@ -55,7 +61,8 @@ estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` an
 ### Behind a wrapper
 
 A line with a wrapper keeps its own task, so its own pass. For memory only, while its own runs are not trusted, it reads
-those of the plain command behind it (`plainOf` in `src/domain/task.ts`: no variable, nothing fed by the wrapper), for
+those of the plain command behind it (`plainOf` in `src/domain/task.ts`: no variable, nothing fed by the wrapper, no
+launcher), for
 any class and before its kind: `timeout 60 npx tsc` keeps the measure of `npx tsc`. Under a rule that speaks of the wrapper
 they only raise its cost, never lower it (`estimate`). The one that enters a job holds that fact, from the reading that
 chose the rule, and weighs it then (`weigh`); only a row of an older menisk, weighed later, cannot know it.
@@ -806,6 +813,20 @@ and more, and neither its words nor the files around it say it for sure (a flag,
 manager that installs nothing in the folder). A command that the hook lets through is never measured, so a wrong "small" is never
 corrected; a wrong "large" is, by its first measures.
 
+### The tools of the table
+
+The general rules of JavaScript are expressions that read a whole line. The other tools are data, `src/domain/tools.ts`:
+for each, the words that are heavy and their class, the options that take a value, the words that make a line a question
+or a thing that stays, and how a task is named (`:app:test`, `app:test`, `assembleDebug`). One reader,
+`src/domain/tool-reading.ts`, names no tool; it passes the runners of JavaScript (`npx`, `pnpm exec`). Its rules come
+before the expressions, so `go help build` is no build. From the table come the programs the hook knows, the rows of the
+guides (`tests/docs.test.ts`) and the cases of `tests/domain/tools.test.ts`. The entries marked `general` are the
+programs of the expressions: the table says only what of them stays. A missing word is a line of data. In doubt a
+question or a watcher is read from any word of the line, so it passes.
+
+A tool is in the table when it is the usual test, build or check of its language and loads a whole program; no figure of
+use was measured for any. What is not there is a rule of the person.
+
 ### Wrappers, and the two readings of a line
 
 The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,
@@ -813,6 +834,11 @@ The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one
 (`src/domain/command-line.ts`) peels them to the command, with the words as written (`raw`), the leading assignments and
 the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
 `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
+
+The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run`, `bundle exec` and the others) are in
+the same table. One is placed only when what it starts is a program of the tools, since any other word may be a script of
+the project. It says that the command behind is another one (`NormalLine.otherCommand`): `uv run --package web pytest`
+takes no measure of `pytest`, and its kind keeps the words of the launcher.
 
 The refusal says the line as it was written, the words of the shell left out, and the queue gives the job its priority and its limit. A word the shell
 computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
@@ -851,10 +877,13 @@ to put before a heavy command, `menisk run --` by default.
 
 `menisk hook` is the hook of each agent before a shell command, for sessions and their subagents. It never takes a flag: the agent that recognises what was sent (each reads its own fields, and no two read the same) is the one answered in its words, and a call that is not a shell command passes. What it receives from none of them is an error, which the line turns into a pass.
 
-It has no list of
-its own: `heavyCommands` asks the queue's rules and history.
+It has no list of heavy commands of
+its own: `heavyCommands` asks the queue's rules and history. What it spares is the price of asking: `hears`
+(`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
+nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
+the person speaks of.
 
-- It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
+- It refuses a command it hears (`hears`), which stays where it is started, and that the queue would run as a large job, or refuse. It
   never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
