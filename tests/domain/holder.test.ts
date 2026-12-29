@@ -53,6 +53,25 @@ test("the program that holds most is the one of the largest sum, not of the larg
   expect(named([one, ...many(8, 10, NODE, 1)])).toMatchObject({ name: "node", used: 8 });
 });
 
+test("two files of one name in two folders are two programs", () => {
+  const listed = [resident(1, NODE, 3), resident(2, "/usr/local/bin/node", 2)];
+  expect(named(listed)).toMatchObject({ pid: 1, processes: 1, used: 3 });
+});
+
+test("two bundles of one name in two places are two programs", () => {
+  const elsewhere = "/Users/someone/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const listed = [
+    resident(1, `${BROWSER}/MacOS/Google Chrome`, 3),
+    resident(2, elsewhere, 2),
+  ];
+  expect(named(listed)).toMatchObject({ pid: 1, processes: 1, used: 3 });
+});
+
+test("a program that holds exactly what the jobs do is nobody's answer, though listed with more", () => {
+  const listed = [resident(1, NODE, 8)];
+  expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: exactly(5) })).toBeUndefined();
+});
+
 test("the processes of the outermost application are one program, under its name", () => {
   const browser = [
     resident(100, `${BROWSER}/MacOS/Google Chrome`, 1),
@@ -174,7 +193,7 @@ test("a name is cut, so that a file name is never a whole speech", () => {
 });
 
 test("a version, or a name with no letter that shows, is no name", () => {
-  for (const file of ["2.1.290", "v2.1.290", "2.1.290-beta.1", "1234", "\u{3164}\u{3164}"]) {
+  for (const file of ["2.1.290", "v2.1.290", "V2.1.290", "2.1.290-beta.1", "1234", "\u{3164}\u{3164}"]) {
     expect(nameOf(file)).toBeNull();
   }
   expect(nameOf("python3.12")).toBe("python3.12");

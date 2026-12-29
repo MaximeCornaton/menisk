@@ -116,6 +116,12 @@ test("under no pressure, no process is measured", () => {
   expect(measured).not.toHaveBeenCalled();
 });
 
+test("a pressure that is over when the queue is read gives nobody", () => {
+  listing({ [OUTSIDER]: told(19.5) });
+  spyOn(system, "pressure").mockReturnValueOnce("warning").mockReturnValue("normal");
+  expect(lookForHolder(settled).holder).toBeUndefined();
+});
+
 test("what holds more than the jobs is named, and a job's command is never an outsider", () => {
   queued(10_000);
   listing({ [process.pid]: told(8), [OUTSIDER]: told(19.5) });
@@ -162,6 +168,22 @@ test("a job whose place ended and whose processes live is of the queue", () => {
   listing({ [process.pid]: told(20) });
   expect(seen().running.map((job) => job.counted)).toEqual([false]);
   expect(holder("warning", seen)).toBeUndefined();
+});
+
+test("the live screen counts in the jobs what a job holds that no longer counts for admission", () => {
+  leftWithLiveProcesses();
+  listing({ [process.pid]: told(20), [OUTSIDER]: told(19.5) });
+  expect(holder("warning", seen)).toBeUndefined();
+});
+
+test("the menisk run of a running job is of the queue, though not of its command", () => {
+  if (!own) throw new Error("this process has no identity");
+  const now = clock.now();
+  inAct(store, () => {
+    store.start(store.add({ ...leftJob(10_000, now), ...own }), 1, readingAgo(10_000, now));
+  });
+  listing({ [process.pid]: told(20) });
+  expect(holder()).toBeUndefined();
 });
 
 test("the rows of a look are those of the queue, the ones whose place has just ended included", () => {
@@ -239,7 +261,8 @@ test("programs are listed by the cheap figure, and only the candidates read by t
   expect(read.mock.calls).toEqual([[OUTSIDER]]);
 });
 
-test("what the stop of a job found is of the queue, wherever it went", () => {
+/** A job whose stop found a process that then went its own way, which the machine is told to hold much. */
+const stopThatFoundTheOutsider = () => {
   const { startOf } = system;
   spyOn(system, "startOf").mockImplementation((pid) =>
     pid < OUTSIDER ? startOf(pid) : "its start",
@@ -249,8 +272,14 @@ test("what the stop of a job found is of the queue, wherever it went", () => {
   const found = [{ pid: OUTSIDER, born: "its start" }];
   inAct(store, () => store.keepStop(GONE_RUN, { asked: forced, killDue: forced, found }));
   listing({ [OUTSIDER]: told(19.5) });
-  expect(holder("warning", seen)).toBeUndefined();
-});
+};
+
+for (const [asked, read] of Object.entries({ "on the screen": seen, printed: settled })) {
+  test(`what the stop of a job found is of the queue, wherever it went, ${asked}`, () => {
+    stopThatFoundTheOutsider();
+    expect(holder("warning", read)).toBeUndefined();
+  });
+}
 
 test("the memory of the jobs is the one the view read, read once", () => {
   const now = clock.now();
