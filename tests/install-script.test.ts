@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROGRAM_FOLDER, PROGRAM_IN_HOME } from "../src/domain/places.ts";
+import { endOf } from "./support.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "install.sh");
 
@@ -66,12 +67,7 @@ async function install(system = ["Linux", "x86_64"], script = readFileSync(SCRIP
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
+  return endOf(child);
 }
 
 const placed = () => join(home, PROGRAM_IN_HOME);

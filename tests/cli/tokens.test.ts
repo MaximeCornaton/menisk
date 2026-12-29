@@ -10,7 +10,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import type { Usage } from "../../src/domain/usage.ts";
 import { holdLock } from "../adapters/holder.ts";
-import { jsonAt } from "../support.ts";
+import { endOf, jsonAt } from "../support.ts";
 import { atTerminal } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
 
@@ -28,12 +28,7 @@ async function tokens(root: string, ...args: string[]) {
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { code, output, errors };
+  return endOf(child);
 }
 
 /** Runs `use` on a new `root` with an empty home of Menisk, and removes it. */

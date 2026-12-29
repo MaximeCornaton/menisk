@@ -28,6 +28,7 @@ import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
+  endOf,
   forceOnce,
   GONE_COMMAND,
   GONE_RUN,
@@ -580,15 +581,8 @@ export class TestMachine {
     }
   }
 
-  async result(
-    child: Pick<Bun.Subprocess<"pipe", "pipe", "pipe">, "stdout" | "stderr" | "exited">,
-  ) {
-    const [output, errors, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return { output, errors, code };
+  result(child: Parameters<typeof endOf>[0]) {
+    return endOf(child);
   }
 
   /** `menisk run` to its end. */

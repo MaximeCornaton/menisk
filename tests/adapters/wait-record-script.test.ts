@@ -20,6 +20,7 @@ import {
   RECORD_VERSION,
   WAIT_RECORD_FOLDER,
 } from "../../src/domain/wait-record.ts";
+import { endOf } from "../support.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "wait-record.ts");
 const today = dayOf(Date.now());
@@ -51,12 +52,7 @@ async function run(...args: string[]) {
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
+  return endOf(child);
 }
 
 describe("the script that reads the record", () => {

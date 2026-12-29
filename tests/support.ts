@@ -55,6 +55,18 @@ import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../
 import { MINUTE } from "../src/domain/units.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
+/** All a program that was started printed, once it has ended, and how it ended. */
+export async function endOf(
+  child: Pick<Bun.Subprocess<"ignore", "pipe", "pipe">, "stdout" | "stderr" | "exited">,
+) {
+  const [output, errors, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { output, errors, code };
+}
+
 /** Milliseconds after which a wait that a test should have ended is stopped. */
 const STOP_BOUND = 15_000;
 

@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
-import { minorsAfterThisOne } from "../support.ts";
+import { endOf, minorsAfterThisOne } from "../support.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = minorsAfterThisOne(1);
@@ -98,12 +98,7 @@ async function updateWith(program: string, env: Record<string, string>, ...args:
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
+  return endOf(child);
 }
 
 describe("menisk update", () => {

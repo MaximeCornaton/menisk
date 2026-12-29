@@ -11,7 +11,7 @@ import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { guideAt } from "../../src/domain/project.ts";
-import { placed } from "../support.ts";
+import { endOf, placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
@@ -382,9 +382,7 @@ describe("--json is for the commands that have data", () => {
       stdout: "pipe",
       stderr: "pipe",
     });
-    const [output, code] = [await new Response(child.stdout).text(), await child.exited];
-    const errors = await new Response(child.stderr).text();
-    return { output, errors, code };
+    return endOf(child);
   };
   test("--version, help and an unknown command print their text", async () => {
     expect((await run("--version", "--json")).output.trim()).not.toBe("null");
