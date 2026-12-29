@@ -1,4 +1,12 @@
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import {
+  closeSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
 import { isObject, parseJson } from "../domain/json.ts";
@@ -70,7 +78,10 @@ function fromDisk<T>(path: string, call: () => T): T {
   }
 }
 
-/** The same for what may not be there: nothing when it is not. Never asked first, as a refusal would read as absent. */
+/**
+ * The same for what may not be there: nothing when it is not. Never asked first, as a refusal would read as absent. A
+ * link that leads nowhere is not there either, unlike for `readIfThere`: a session is counted without what it describes.
+ */
 function ifThere<T>(path: string, call: () => T): T | undefined {
   try {
     return fromDisk(path, call);
@@ -85,23 +96,33 @@ const leadsToFolder = (link: string): boolean =>
   ifThere(link, () => statSync(link).isDirectory()) ?? false;
 
 /**
- * The names, from `root`, of every transcript under it, links followed. Walked folder by folder: a recursive `readdir`
- * of Bun names its root in every refusal, never the folder that refused.
+ * The names, from `root`, of every transcript under it, links followed. Each folder is walked once, whatever leads to
+ * it: links to a folder above would never end. Walked folder by folder: a recursive `readdir` of Bun names its root in
+ * every refusal, never the folder that refused.
  */
-function transcriptNames(root: string, unread: Set<string>, within = ""): string[] {
-  const folder = join(root, within);
-  const entries = unlessUnread(unread, () =>
-    fromDisk(folder, () => readdirSync(folder, { withFileTypes: true })),
-  );
-  return (entries ?? []).flatMap((entry) => {
-    const name = join(within, entry.name);
-    const path = join(root, name);
-    const isFolder =
-      entry.isDirectory() ||
-      (entry.isSymbolicLink() && unlessUnread(unread, () => leadsToFolder(path)));
-    if (isFolder) return transcriptNames(root, unread, name);
-    return name.endsWith(".jsonl") ? [name] : [];
-  });
+function transcriptNames(root: string, unread: Set<string>): string[] {
+  const walked = new Set<string>();
+  const namesIn = (within: string): string[] => {
+    const folder = join(root, within);
+    const entries = unlessUnread(unread, () =>
+      fromDisk(folder, () => {
+        const real = realpathSync(folder);
+        if (walked.has(real)) return [];
+        walked.add(real);
+        return readdirSync(folder, { withFileTypes: true });
+      }),
+    );
+    return (entries ?? []).flatMap((entry) => {
+      const name = join(within, entry.name);
+      const path = join(root, name);
+      const isFolder =
+        entry.isDirectory() ||
+        (entry.isSymbolicLink() && unlessUnread(unread, () => leadsToFolder(path)));
+      if (isFolder) return namesIn(name);
+      return name.endsWith(".jsonl") ? [name] : [];
+    });
+  };
+  return namesIn("");
 }
 
 /** Every transcript under a Claude Code `projects` folder that can be read, in a stable order. */

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { findTranscripts, recordOf } from "../../src/adapters/claude-transcripts.ts";
 
 /** A line of a transcript, with the usage as it is written (JSON text, so that 1e999 can be said). */
@@ -79,9 +79,11 @@ describe("the transcripts found under a folder", () => {
 
   test.each<[string, (root: string) => void, string[]]>([
     [
-      "a link to a folder is followed",
-      (root) => symlinkSync(join(root, "project"), join(root, "same")),
-      [OWN, join("same", "own.jsonl")],
+      "links to a folder above end, and find nothing twice",
+      (root) => {
+        for (const name of ["a", "b"]) symlinkSync(root, join(root, "project", name));
+      },
+      [OWN],
     ],
     [
       "a folder named as a transcript is a folder",
@@ -99,6 +101,19 @@ describe("the transcripts found under a folder", () => {
       [OWN],
     ],
   ])("%s", (_, lay, names) => expect(foundWith(lay)).toEqual(names));
+
+  test("a folder that a link leads to is followed, and read once whatever leads to it", () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), "menisk-"));
+    try {
+      writeFileSync(join(elsewhere, "moved.jsonl"), "");
+      const linked = (root: string) => {
+        for (const name of ["first", "second"]) symlinkSync(elsewhere, join(root, name));
+      };
+      expect(foundWith(linked).map((name) => basename(name))).toEqual(["moved.jsonl", "own.jsonl"]);
+    } finally {
+      rmSync(elsewhere, { recursive: true });
+    }
+  });
 
   test("a link that goes round is passed over and told by its own path, once", () => {
     const unread = new Set<string>();

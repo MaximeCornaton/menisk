@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   rmSync,
   statSync,
+  symlinkSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
@@ -302,6 +303,18 @@ describe("what indexTranscripts cannot read", () => {
     expect(indexTranscripts(root, watched, acts)).toEqual([]);
     watched.atAct = () => {};
     expect(read()).toContain("m1");
+  });
+
+  test("a subagent whose description leads nowhere is counted without it, and told if it goes round", () => {
+    const meta = subagent.replace(".jsonl", ".meta.json");
+    writeFileSync(subagent, answer("m3"));
+    symlinkSync(meta, meta);
+    expect(indexTranscripts(root, watched, acts)).toEqual([`${meta} cannot be read (ELOOP)`]);
+    expect(read().sort()).toEqual(["m1", "m2"]);
+    rmSync(meta);
+    symlinkSync(join(root, "nothing"), meta);
+    expect(indexTranscripts(root, watched, acts)).toEqual([]);
+    expect(read().sort()).toEqual(["m1", "m2", "m3"]);
   });
 
   test.skipIf(process.getuid?.() === 0)(
