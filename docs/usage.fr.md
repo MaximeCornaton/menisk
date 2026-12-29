@@ -286,7 +286,7 @@ Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en 
 
 ### L’écran vivant
 
-`menisk status --live` relit la file chaque seconde et la montre par session : ce que chacune a fait dernièrement (done), ce qui tourne pour elle (now) et ce qui l’attend (next).
+`menisk status --live` relit la file chaque seconde et la montre par session : ce que chacune a fait dernièrement (done), ce qui tourne pour elle (now) et ce qui l’attend (next). Une commande y est nommée par sa sorte (`tests`, `build`), ou par sa ligne quand aucune règle ne la décrit, sauf une fois finie.
 
 ```console
 $ menisk status --live
@@ -638,4 +638,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 2743ed242151 -->
+<!-- From docs/usage.md, 9c95c0e3af44 -->

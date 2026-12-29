@@ -54,6 +54,45 @@ describe("the threads of the live screen", () => {
     expect(shown([shop])).toContain("✓ tests x2 41s");
   });
 
+  test("a job no rule describes is told by its command, in its thread and in the key of the bar", () => {
+    const lines = [
+      "pytest tests/unit",
+      "pytest tests/unit",
+      `cargo test ${"--a-long-option ".repeat(9)}end`,
+    ];
+    const other = {
+      ...screen.view,
+      status: {
+        ...screen.view.status,
+        lanes: screen.view.status.lanes.map((lane) => ({
+          ...lane,
+          running:
+            lane.lane === "large"
+              ? lane.running.map((one) => ({ ...one, class: "other", line: lines[2] ?? "" }))
+              : lane.running,
+        })),
+      },
+    };
+    const waiting = lines.map((line, index) => ({
+      ...at(mobile.waiting, 0),
+      pid: 50 + index,
+      class: "other",
+      line,
+      place: index + 1,
+    }));
+    const text = atTerminal(threadsDoc({ view: other, sessions: [{ ...mobile, waiting }] }), {
+      columns: 120,
+      plain: true,
+    });
+    // Two that are the same line share theirs; another line has its own, cut in its middle.
+    expect(text).toContain("pytest tests/unit x2");
+    expect(text).toMatch(/cargo test.*….*end/);
+    expect(text).not.toContain("other");
+    // The bar keeps its figures: a long line is cut there before it takes their room.
+    expect(text).toContain("in use");
+    for (const line of text.split("\n")) expect(line.length).toBeLessThanOrEqual(120);
+  });
+
   test("a step with no awake time shows its calendar time, and none is missing", () => {
     const older: SessionView = {
       ...shop,

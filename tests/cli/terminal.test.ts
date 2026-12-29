@@ -249,7 +249,7 @@ test("a key that leaves out what is in use leaves out the meaning of its sign", 
           gb: 4,
           look: "job",
           key: {
-            name: "a-rule-name-that-crowds-the-key",
+            name: v.text("a-rule-name-that-crowds-the-key"),
             reserved: v.size(4),
             used: v.used({ gb: 3, complete: false }),
           },

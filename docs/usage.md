@@ -286,7 +286,7 @@ Cancelled and queued again within ten minutes, it keeps what was spent of them. 
 
 ### The live screen
 
-`menisk status --live` reads the queue again every second and shows it by session: what each one did lately (done), what runs for it (now) and what waits for it (next).
+`menisk status --live` reads the queue again every second and shows it by session: what each one did lately (done), what runs for it (now) and what waits for it (next). A job is named by its kind (`tests`, `build`), or by its command when no rule describes it, except once it is done.
 
 ```console
 $ menisk status --live

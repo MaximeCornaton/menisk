@@ -16,7 +16,7 @@ import {
   unnamed,
 } from "./pen.ts";
 import { cells } from "./width.ts";
-import { cut, WORD_MIN } from "./wrap.ts";
+import { cut, middled, WORD_MIN } from "./wrap.ts";
 
 type Thread = Extract<Block, { kind: "thread" }>;
 
@@ -39,20 +39,21 @@ export function threadDrawer(doc: Doc, pen: Pen): (thread: Thread) => string[] {
   /** The cells of a sign and of the space after it. */
   const signed = pen.signCells + 1;
   const factsText = (step: Step) => (step.facts.length ? ` ${pen.prose(step.facts)}` : "");
-  const stepWidth = (step: Step) => signed + cells(step.name + factsText(step));
+  const stepWidth = (step: Step) => signed + cells(pen.written(step.name) + factsText(step));
   /** One step: the sign, the name in the tone of its part, the facts dim. */
   const stepShown = (step: Step, room: number, tone: Painter): string => {
     const sign = `${pen.sign(step.mark)} `;
     const left = Math.max(WORD_MIN, room - signed);
     const facts = factsText(step);
+    const name = pen.written(step.name);
     const nameTone = step.mark === "you" ? pen.warn : tone;
-    if (cells(step.name) + cells(facts) <= left)
-      return sign + nameTone(step.name) + (facts ? pen.dim(facts) : "");
+    if (cells(name) + cells(facts) <= left)
+      return sign + nameTone(name) + (facts ? pen.dim(facts) : "");
     // Too long: the facts keep their room as far as the name can still be read, else the whole line is cut.
     const nameRoom = left - cells(facts);
     if (facts && nameRoom >= TEXT_COMFORT)
-      return sign + nameTone(cut(step.name, nameRoom, false, pen.dots)) + pen.dim(facts);
-    return sign + nameTone(cut(step.name + facts, left, false, pen.dots));
+      return sign + nameTone(cut(name, nameRoom, middled(step.name), pen.dots)) + pen.dim(facts);
+    return sign + nameTone(cut(name + facts, left, false, pen.dots));
   };
   const titleOf = (one: Thread, room: number) => {
     const shown = cut(pen.written(one.title), room, false, pen.dots);
