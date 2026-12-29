@@ -27,65 +27,83 @@ describe("limitedEnvironment", () => {
 });
 
 describe("limitedCommand", () => {
-  const limited = (line: string) =>
-    limitedCommand(NormalLine.of(line.split(" ")), CAPACITY).join(" ");
-
-  /** The option is added where the line says `HERE`: first among those of jest. */
-  const placed = (line: string) =>
-    expect(limited(line.replace(" HERE", ""))).toBe(line.replace("HERE", "--maxWorkers=4"));
+  test.each(["jest a.test.ts", "npx jest", "pnpm exec jest a", "node_modules/.bin/jest a"])(
+    "the workers of the machine for %s",
+    (line) => {
+      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual([
+        ...line.split(" "),
+        "--maxWorkers=4",
+      ]);
+    },
+  );
 
   // Every launcher, option and version that the one reader of the tools reads (`tool-reading.ts`).
   test.each([
-    "jest HERE a.test.ts",
-    "npx jest HERE",
-    "pnpm exec jest HERE a",
-    "node_modules/.bin/jest HERE a",
-    "yarn jest HERE",
-    "pnpm jest HERE",
-    "bunx jest HERE",
-    "npx jest@29 HERE",
-    "yarn run jest HERE",
-    "npx -p jest@29 jest HERE",
-    "pnpm -w exec jest HERE",
-    "node --experimental-vm-modules node_modules/.bin/jest HERE a",
-  ])("however jest is started: %s", placed);
-
-  // What stands behind the `--` of jest is a file for it. npm keeps what stands before its own.
-  test.each([
-    "npx jest HERE -- a.test.ts",
-    "npm exec -- jest HERE",
-    "npm exec -- jest HERE -- a",
-    "npm run jest -- HERE a",
-  ])("before the files that stand behind `--`: %s", placed);
-
-  test.each([
-    "nice npx jest HERE a",
-    "timeout 600 npx jest HERE",
-    "xargs npx jest HERE",
-    "find . -exec npx jest HERE {} +",
-    "find . -exec npx jest HERE a ;",
-    "parallel -j 1 npx jest HERE ::: a b",
-    "parallel -j1 timeout 5 npx jest HERE ::: a",
-    "nice env A=1 xargs npx jest HERE",
-    "env A=1 npx jest HERE --ci",
-  ])("a wrapper does not read the option: %s", placed);
+    "yarn jest",
+    "pnpm jest",
+    "bunx jest",
+    "npx jest@29",
+    "yarn run jest",
+    "npx -p jest@29 jest",
+    "pnpm -w exec jest",
+    "npm exec -- jest",
+    "npm run jest -- a",
+    "node --experimental-vm-modules node_modules/.bin/jest a",
+  ])("however jest is started: %s", (line) => {
+    expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual([
+      ...line.split(" "),
+      "--maxWorkers=4",
+    ]);
+  });
 
   // npm keeps an option for itself unless `--` stands before it; a file of that name is no runner.
+  test.each(["npm exec jest", "npm run jest a", "cat tests/jest", "npx vitest run tests/jest"])(
+    "no option the program would not read: %s",
+    (line) => {
+      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual(line.split(" "));
+    },
+  );
+
+  test.each(["npx jest --runInBand", "npx jest -i", "npx jest -w 4", "npx jest --maxWorkers=4"])(
+    "the caller already said: %s",
+    (line) => {
+      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual(line.split(" "));
+    },
+  );
+
+  // The option goes where the command's own arguments end in the line as written, never where a wrapper would read it.
   test.each([
-    ["npm would keep it", "npm exec jest"],
-    ["npm would keep it", "npm run jest a"],
-    ["a file of that name", "cat tests/jest"],
-    ["a file of that name", "npx vitest run tests/jest"],
-    ["the caller already said", "npx jest --runInBand"],
-    ["the caller already said", "npx jest -i"],
-    ["the caller already said", "npx jest -w 4"],
-    ["the caller already said", "npx jest --maxWorkers=4"],
-    ["the caller already said, behind a wrapper", "nice npx jest --runInBand"],
-    ["another runner", "npx vitest run"],
-  ])("nothing is added when %s: %s", (_, line) => expect(limited(line)).toBe(line));
+    ["nice npx jest a", "nice npx jest a --maxWorkers=4"],
+    ["timeout 600 npx jest", "timeout 600 npx jest --maxWorkers=4"],
+    ["xargs npx jest", "xargs npx jest --maxWorkers=4"],
+    ["find . -exec npx jest {} +", "find . -exec npx jest --maxWorkers=4 {} +"],
+    ["find . -exec npx jest a ;", "find . -exec npx jest a --maxWorkers=4 ;"],
+    ["parallel -j 1 npx jest ::: a b", "parallel -j 1 npx jest --maxWorkers=4 ::: a b"],
+    [
+      "parallel -j1 timeout 5 npx jest ::: a",
+      "parallel -j1 timeout 5 npx jest --maxWorkers=4 ::: a",
+    ],
+    ["nice env A=1 xargs npx jest", "nice env A=1 xargs npx jest --maxWorkers=4"],
+    ["env A=1 npx jest --ci", "env A=1 npx jest --ci --maxWorkers=4"],
+  ])("a wrapper does not read the option: %s", (line, limited) => {
+    expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY).join(" ")).toBe(limited);
+  });
 
   test("a command inside one word has no place for the option, and runs as it is", () => {
     const raw = ["env", "-S", "npx jest"];
     expect(limitedCommand(NormalLine.of(raw), CAPACITY)).toEqual(raw);
+  });
+
+  test("a wrapper does not hide that the caller already said", () => {
+    const raw = "nice npx jest --runInBand".split(" ");
+    expect(limitedCommand(NormalLine.of(raw), CAPACITY)).toEqual(raw);
+  });
+
+  test("nothing for another command", () => {
+    expect(limitedCommand(NormalLine.of(["npx", "vitest", "run"]), CAPACITY)).toEqual([
+      "npx",
+      "vitest",
+      "run",
+    ]);
   });
 });

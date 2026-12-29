@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- Jest gets the number of workers of the machine however it is started: `yarn jest`, `pnpm jest`, `bunx jest` and `npx jest@29` ran with its own, one per core. With `jest -- a.test.ts` the option no longer lands among the files.
+- Jest gets the number of workers of the machine however it is started: `yarn jest`, `pnpm jest`, `bunx jest` and `npx jest@29` ran with its own, one per core.
 
 ## v0.16.0
 
