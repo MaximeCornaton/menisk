@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
-  commandReading,
   commandWords,
-  maySpeakOf,
-  pipelineReading,
   plainText,
   refusalsOf,
+  rulesSpeakingOf,
   unqueued,
 } from "../../src/domain/person-rules.ts";
 import { type SimpleCommand, simpleCommands } from "../../src/domain/shell-line.ts";
@@ -18,10 +16,8 @@ const last = (line: string): SimpleCommand => {
 
 const speaks = (pattern: string, line: string) => {
   const { stage, pipeline } = last(line);
-  return refusalsOf(pattern, "f").some(
-    (rule) =>
-      maySpeakOf(rule, commandReading(stage)) || maySpeakOf(rule, pipelineReading(pipeline)),
-  );
+  const rules = refusalsOf(pattern, "f");
+  return [[stage], pipeline].some((run) => rulesSpeakingOf(rules, run).length > 0);
 };
 
 describe("the text a rule and a command are read as", () => {
@@ -51,9 +47,20 @@ describe("whether a rule may speak of a command", () => {
   test.each([
     ["npm test", "npm test"],
     ["npm test", "npm test --force"],
-    ["npm run build", "npm run build:docs"],
+    ["npm run build:*", "npm run build"],
+    ["npm run build*", "npm run build:docs"],
+    ["npm run build", "(npm run build)"],
+    ["npm run build > /dev/null", "npm run build > /dev/null"],
+    ["npm run build", "npm >log run build"],
+    ["npm run build | tail*", "npm run build|tail -1"],
+    ["npm run build | tail*", "cd x && npm run build | tail -1"],
+    ["a | tail*", "a | FOO=1 timeout 5 tail -1"],
+    ["env B=2 npm *", "A=1 env B=2 npm test"],
+    ["timeout 9 npm *", "nice -n 5 timeout 9 npm test"],
+    ["npm test", "noglob npm test"],
+    ["npm test", "noglob menisk run -- npm test"],
+    ["echo \\*", "echo *x"],
     ["npm *", "npm test"],
-    ["npm * --force", "npm test --force-exit"],
     ["* --force", "npm test --force"],
     ["npm * x * y", "npm a x b y"],
     ["npm test *", "npm test"],
@@ -86,6 +93,10 @@ describe("whether a rule may speak of a command", () => {
   test.each([
     ["npm test", "npm run test"],
     ["npm test *", "npm testing"],
+    ["vi", "vitest run"],
+    ["npm * --force", "npm test --force-exit"],
+    ["npm run build", "npm run build:docs"],
+    ["npm test | tail", "npm test | tailor"],
     ["npm test", "cargo test npm"],
     ["test", "npm test"],
     ["npm y * x", "npm x y"],

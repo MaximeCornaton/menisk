@@ -1,13 +1,7 @@
 import type { RulesSource } from "../adapters/agents/agent.ts";
 import { AGENTS, refusalsOfAgents } from "../adapters/agents/index.ts";
 import { sessionFolders } from "../adapters/session-folders.ts";
-import {
-  commandReading,
-  maySpeakOf,
-  pipelineReading,
-  type Reading,
-  type Refusal,
-} from "../domain/person-rules.ts";
+import { type Refusal, rulesSpeakingOf } from "../domain/person-rules.ts";
 import type { SimpleCommand, Stage } from "../domain/shell-line.ts";
 
 /** The rules of the person for one session: the one door to them, whoever asks. */
@@ -38,19 +32,17 @@ export function refusalsOn(
     read ??= refusalsOfAgents(folders, agents);
     return read;
   };
-  const among = (reading: Reading) => all().rules.filter((rule) => maySpeakOf(rule, reading));
+  const among = (stages: readonly Stage[]) => rulesSpeakingOf(all().rules, stages);
   // A long pipeline has many commands: it is asked about once.
   const ofPipelines = new Map<readonly Stage[], readonly Refusal[]>();
   const ofPipeline = (pipeline: readonly Stage[]) => {
-    const known = ofPipelines.get(pipeline) ?? among(pipelineReading(pipeline));
+    const known = ofPipelines.get(pipeline) ?? among(pipeline);
     ofPipelines.set(pipeline, known);
     return known;
   };
   return {
     folders,
-    speakOf: ({ stage, pipeline }) => [
-      ...new Set([...ofPipeline(pipeline), ...among(commandReading(stage))]),
-    ],
+    speakOf: ({ stage, pipeline }) => [...new Set([...ofPipeline(pipeline), ...among([stage])])],
     unread: () => all().unread,
   };
 }

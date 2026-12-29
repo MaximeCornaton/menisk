@@ -74,10 +74,14 @@ class Reader {
   }
 }
 
-/** The arguments of a call whose opening parenthesis was passed, by name or by place. */
-function argumentsOf(reader: Reader): Map<string | number, Value> {
+/**
+ * The arguments of a call whose opening parenthesis was passed, by name or by place; undefined when some are spread from
+ * a value, as `**{...}`: their names are then not known.
+ */
+function argumentsOf(reader: Reader): Map<string | number, Value> | undefined {
   const given = new Map<string | number, Value>();
   for (let place = 0; reader.peek() !== ")"; place++) {
+    if (reader.peek() === "*") return undefined;
     const named = reader.peek(1) === "=" && reader.peek(2) !== "=";
     const name = named ? reader.peek() : place;
     if (named) reader.at += 2;
@@ -113,9 +117,11 @@ export function prefixRules(text: string, file: string): AgentRefusals {
   const tokens = tokensOf(text);
   const reader = new Reader(tokens);
   const found = tokens.flatMap((token, at): AgentRefusals[] => {
-    if (token !== "prefix_rule" || tokens[at + 1] !== "(") return [];
+    if (token !== "prefix_rule") return [];
     reader.at = at + 2;
-    const given = argumentsOf(reader);
+    // Named without a call, as for an alias, or called with what cannot be read: what it refuses is not known.
+    const given = tokens[at + 1] === "(" ? argumentsOf(reader) : undefined;
+    if (!given) return [refusalsFor([], file)];
     const said = given.has("decision") || given.has(1);
     if (!said || (given.get("decision") ?? given.get(1)) === ALLOW) return [];
     const pattern = given.get("pattern") ?? given.get(0);

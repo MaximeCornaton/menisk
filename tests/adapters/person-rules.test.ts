@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { claudeRefusals } from "../../src/adapters/agents/claude.ts";
 import { codexRefusals } from "../../src/adapters/agents/codex.ts";
@@ -116,9 +116,37 @@ describe("the rules of Claude Code", () => {
     },
   );
 
-  test("of a profile of macOS are told as not read", () => {
-    write("preferences/com.anthropic.claudecode.plist", "x");
-    expect(claude().unread).toEqual([at("preferences", "com.anthropic.claudecode.plist")]);
+  test.each(["", userInfo().username])(
+    "of a profile of macOS, for all or for %p, are told as not read",
+    (user) => {
+      const profile = join("preferences", user, "com.anthropic.claudecode.plist");
+      write(profile, "x");
+      expect(claude().unread).toEqual([at(profile)]);
+    },
+  );
+
+  test("of a folder in place of a file, or of a file past any size of one, are told as not read", () => {
+    mkdirSync(at("claude", "settings.json"), { recursive: true });
+    write(
+      "claude/settings.local.json",
+      `${settings({ deny: ["Bash(a)"] })}${" ".repeat(5_000_000)}`,
+    );
+    const { rules, unread } = claude();
+    expect(rules).toEqual([]);
+    expect(unread).toEqual(
+      ["settings.json", "settings.local.json"].map((name) => at("claude", name)),
+    );
+  });
+
+  test("in a folder that cannot be listed are told as not read", () => {
+    const folder = at("managed", "managed-settings.d");
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0o000);
+    try {
+      expect(claude().unread).toEqual([folder]);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
   });
 });
 
@@ -156,26 +184,70 @@ prefix_rule(pattern = ["cat"], decision = "allow")`,
     expect(codex()).toEqual({ rules: [], unread: [at("codex", "rules", "a.rules")] });
   });
 
-  test("hold what an administrator requires", () => {
+  test.each(["system", "codex"])("hold what %s/requirements.toml requires", (folder) => {
     write(
-      "system/requirements.toml",
+      `${folder}/requirements.toml`,
       '[rules]\nprefix_rules = [ { pattern = [{ token = "npm" }, { any_of = ["ci"] }], decision = "forbidden" } ]\n',
     );
     expect(patterns(codex())).toEqual(["npm ci"]);
   });
+
+  test("read a word as any past the most combinations of one rule", () => {
+    const choices = JSON.stringify(Array.from({ length: 20 }, (_, place) => `a${place}`));
+    write(
+      "codex/rules/a.rules",
+      `prefix_rule(pattern=[${choices}, ${choices}], decision="prompt")`,
+    );
+    expect(patterns(codex())).toEqual(Array.from({ length: 20 }, (_, place) => `a${place} *`));
+  });
+
+  test.each([
+    'prefix_rule(**{"pattern": ["npm"], "decision": "forbidden"})',
+    'prefix_rule(pattern=["npm"], **MORE)',
+    'deny = prefix_rule\ndeny(pattern=["npm"], decision="forbidden")',
+  ])("name a file as not read for %p, and keep its other rules", (text) => {
+    write("codex/rules/a.rules", `${text}\n${INSTALL}`);
+    expect(codex()).toEqual({
+      rules: [{ pattern: "npm install", source: at("codex", "rules", "a.rules") }],
+      unread: [at("codex", "rules", "a.rules")],
+    });
+  });
 });
 
-test("of Gemini CLI no file is read, and each one there is told", () => {
-  const found = [
-    "gemini/.gemini/settings.json",
-    "gemini/.gemini/policies/a.toml",
-    "project/.gemini/settings.json",
-    "system/system-defaults.json",
-  ];
-  for (const path of found) write(path, "x");
-  const { rules, unread } = geminiRefusals([at("project")], [at("system")]);
-  expect(rules).toEqual([]);
-  expect([...unread].sort()).toEqual(found.map((path) => at(path)).sort());
+const gemini = () => geminiRefusals([at("project")], [at("system")]);
+
+describe("the rules of Gemini CLI", () => {
+  test("are not read: each policy file and each settings file that cannot be parsed is told", () => {
+    const found = [
+      "gemini/.gemini/settings.json",
+      "gemini/.gemini/policies/a.toml",
+      "project/.gemini/settings.json",
+      "system/system-defaults.json",
+    ];
+    for (const path of found) write(path, "x");
+    const { rules, unread } = gemini();
+    expect(rules).toEqual([]);
+    expect([...unread].sort()).toEqual(found.map((path) => at(path)).sort());
+  });
+
+  test.each([
+    { tools: { exclude: ["run_shell_command(rm)"] } },
+    { tools: { core: ["run_shell_command(ls)"] } },
+    { tools: { confirmationRequired: ["run_shell_command"] } },
+    { policyPaths: ["x"] },
+    { adminPolicyPaths: ["x"] },
+  ])("are in settings that hold %p", (held) => {
+    write("project/.gemini/settings.json", JSON.stringify(held));
+    expect(gemini().unread).toEqual([at("project", ".gemini", "settings.json")]);
+  });
+
+  test("are not in settings that hold only other things, as our hook", () => {
+    write(
+      "gemini/.gemini/settings.json",
+      JSON.stringify({ hooks: { BeforeTool: [] }, tools: { allowed: ["run_shell_command"] } }),
+    );
+    expect(gemini()).toEqual({ rules: [], unread: [] });
+  });
 });
 
 describe("the one door to the rules of a session", () => {

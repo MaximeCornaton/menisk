@@ -87,10 +87,10 @@ Laissez-la telle quelle. Le crochet lit les règles `deny` et `ask` des fichiers
 
 Ne déplacez jamais une telle règle vers la forme en file : une commande légère, ou toute commande quand Menisk échoue, se lancerait alors sans règle.
 
-Les règles sont lues large, à dessein : Menisk ne les juge pas comme le fait votre agent. `Bash(npm * --force)` garde aussi `npm test --force-exit` hors de la file, et `Bash(npm run build)` en garde `npm run build:docs`. Une commande qui reste hors de la file se lance tout de suite, quelle que soit la mémoire qu’elle demande. `menisk explain` nomme la règle et les dossiers qu’il a lus.
+Les règles sont lues large, à dessein : Menisk ne les juge pas comme le fait votre agent. Une règle sans `*`, comme `Bash(npm test)`, garde aussi `npm test --watch` hors de la file. Une commande qui reste hors de la file se lance tout de suite, quelle que soit la mémoire qu’elle demande. `menisk explain` nomme la règle et les dossiers qu’il a lus.
 
 > [!WARNING]
-> Une commande en file contourne les règles que Menisk ne lit pas : celles de Gemini CLI et de GitHub Copilot CLI, un profil de macOS, un fichier qu’il ne peut pas lire ou ne comprend pas (`menisk status`, `explain` et `install` nomment les fichiers), les `disallowed-tools` d’un skill, les règles d’une session, de `--settings` ou d’un programme bâti sur le SDK d’un agent. Pour celles-là, gardez votre règle et ajoutez-en une seconde pour la forme en file. Comme toute règle d’un agent, ce que Menisk lit est du texte, et n’est pas une barrière de sécurité.
+> Une commande en file contourne les règles que Menisk ne lit pas : celles de Gemini CLI et de GitHub Copilot CLI, un profil de macOS, un fichier qu’il ne peut pas lire ou ne comprend pas (`menisk status`, `explain` et `install` nomment les fichiers), les `disallowed-tools` d’un skill, les règles d’une session, de `--settings` ou d’un programme bâti sur le SDK d’un agent. Elle contourne aussi les règles `Read` et `Edit` que Claude Code applique à `cat`, `head`, `sed` ou `tee` : elles ne sont pas suivies derrière `menisk run`. Pour celles-là, gardez votre règle et ajoutez-en une seconde pour la forme en file. Comme toute règle d’un agent, ce que Menisk lit est du texte, et n’est pas une barrière de sécurité.
 
 ### Une règle qui autorise
 

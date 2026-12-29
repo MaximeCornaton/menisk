@@ -24,13 +24,13 @@ export interface AgentRefusals {
   unread: string[];
 }
 
+/** What of an agent says the rules of the person: all that the one door to them asks of it. */
+export type RulesSource = Pick<Agent, "refusals" | "projectVariable">;
+
 /**
  * A coding agent that runs a command before it uses a tool, and lets that command refuse it with a reason.
  * One file of this folder holds everything about one agent; nothing outside the folder names an agent.
  */
-/** What of an agent says the rules of the person: all that the one door to them asks of it. */
-export type RulesSource = Pick<Agent, "refusals" | "projectVariable">;
-
 export interface Agent {
   name: string;
   /** Its folder, which exists once the agent has run. */
@@ -72,8 +72,16 @@ const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rule
 export const rulesRead = (rules: string) =>
   `Your ${rules} do not match a command behind menisk run. The hook does not queue a command that a deny or ask rule of your files may speak of; an allow rule needs a second form (${PERMISSION_RULES}).`;
 
+/** The one wording of rules that are not read: what holds them is named by the caller, in its own form. */
+export const notRead = <What>(what: What) =>
+  [
+    "Menisk does not read ",
+    what,
+    ": a queued command goes around what refuses or asks there",
+  ] as const;
+
 /** For an agent whose rules Menisk does not read. */
 export const rulesUnread = (rules: string) =>
-  `Menisk does not read your ${rules}: a queued command goes around those that refuse or ask (${PERMISSION_RULES}).`;
+  `${notRead(`your ${rules}`).join("")} (${PERMISSION_RULES}).`;
 
 export const hooksFile = (agent: Agent) => join(agent.folder(), agent.file);

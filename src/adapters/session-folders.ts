@@ -3,8 +3,9 @@
  * top of its repository, and the main checkout of that repository. Read from `.git` itself, without git and without
  * the database: the hook asks it.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { smallFileIfThere } from "./small-file.ts";
 
 const DOT_GIT = ".git";
 /** How the file `.git` of a linked worktree or of a submodule names its folder of git. */
@@ -12,10 +13,11 @@ const NAMES_GIT_FOLDER = /^gitdir:\s*/;
 
 /** A linked worktree names its folder of git, which names the common one; a submodule has no other checkout. */
 function mainOf(top: string, dot: string): string | undefined {
-  const named = resolve(top, readFileSync(dot, "utf8").replace(NAMES_GIT_FOLDER, "").trim());
-  const common = join(named, "commondir");
-  if (!existsSync(common)) return undefined;
-  const shared = resolve(named, readFileSync(common, "utf8").trim());
+  const textOf = (path: string) => smallFileIfThere(path)?.trim();
+  const named = resolve(top, (textOf(dot) ?? "").replace(NAMES_GIT_FOLDER, ""));
+  const common = textOf(join(named, "commondir"));
+  if (common === undefined) return undefined;
+  const shared = resolve(named, common);
   return basename(shared) === DOT_GIT ? dirname(shared) : undefined;
 }
 

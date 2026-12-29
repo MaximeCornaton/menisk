@@ -1,4 +1,4 @@
-import { COMMAND, type Options, optionsFrom } from "./options.ts";
+import { COMMAND, NO_OPTIONS, type Options, optionsFrom } from "./options.ts";
 import { ASSIGNMENT, isComputed } from "./words.ts";
 
 /** One word of a stage: what the shell makes of it, and the line from it to the next word, redirections included. */
@@ -9,7 +9,7 @@ export interface TypedWord {
 
 /** One command of a pipeline as it was typed, variables and keywords included. */
 export interface Stage {
-  /** What stands before its first word, the `|` that leads to it included. */
+  /** What was typed before its first word, from the separator that leads to it: a `|`, a `;`, the last of `&&`. */
   head: string;
   words: readonly TypedWord[];
 }
@@ -43,6 +43,8 @@ const STARTERS: ReadonlyMap<string, Options> = new Map<string, Options>([
   ["exec", { flags: ["-c", "-l"], valued: ["-a"] }],
   ["command", COMMAND],
   ["time", { flags: ["-p"], valued: [] }],
+  ["builtin", NO_OPTIONS],
+  ["noglob", NO_OPTIONS],
 ]);
 /** The one that runs a `cd` in one shell (bash) and not in another (zsh). */
 const UNSURE_OF_CD = "command";

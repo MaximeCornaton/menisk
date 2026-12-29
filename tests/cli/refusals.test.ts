@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isObject, parseJson } from "../../src/domain/json.ts";
 import { bashCall, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -19,6 +19,18 @@ const RULES = [
   },
   { class: "npm", why: "large", match: "^(\\S*/)?npm ", cost: 4, timeout: 5, cached: false },
 ];
+
+/** Rows of one rule on `npm run build`, with what is typed before it and glued or added after it. */
+function gluedRows(rule: string, around: readonly (readonly [before: string, after: string])[]) {
+  return around.map(
+    ([before, after]) =>
+      [
+        rule,
+        `${before}npm run build${after}`,
+        `${before}menisk run {}-- npm run build${after}`,
+      ] as const,
+  );
+}
 
 /** A rule of the person, and a command that Claude Code 2.1.290 denies by it, plain and behind the queue. */
 const ROWS: readonly (readonly [rule: string, plain: string, queued: string])[] = [
@@ -49,6 +61,23 @@ const ROWS: readonly (readonly [rule: string, plain: string, queued: string])[] 
   ["npm root", "npm root", '"$HOME/.local/bin/menisk" run {}-- npm root'],
   ["npm root", "npm root", "menisk run {}-- menisk run -- npm root"],
   ["npm root", "npm root", "nice menisk run {}-- npm root"],
+  ...gluedRows("npm run build:*", [
+    ["", ">log"],
+    ["", "&>log"],
+    ["", ">out.log 2>&1"],
+    ["", "</dev/null"],
+    ["cd sub && ", ">out.log"],
+    ["timeout 5 ", ">out.log"],
+    ["(", ">out.log)"],
+    ["echo $(", ">out.log)"],
+  ]),
+  ...gluedRows("npm run build | tail*", [
+    ["", "|tail -1"],
+    ["", " 2>&1 | tail -1"],
+    ["", " 2>/dev/null | tail -1"],
+    ["FOO=1 ", " | tail -1"],
+    ["timeout 5 ", " | tail -1"],
+  ]),
 ];
 
 const OPTIONS = ["", "--cost 2 ", "--fresh --priority --allow-refused ", "--timeout 5 --cost 0.1 "];
@@ -137,7 +166,16 @@ const WRAPPERS = ["", "time ", "timeout 5 ", "nice "];
 const PROGRAMS = ["npm", "/usr/local/bin/npm"];
 /** No word holds a space: the hook never tells of such a command, so it says nothing of a rule. */
 const ARGUMENTS = ["root", "root --w2", "test --force", "run 'build:docs'", "run \\* x"];
-const ENDINGS = ["", " 2>&1", " > /dev/null", " | tail -1"];
+/** What ends a command, and what a rule without a redirection reads it as. */
+const ENDINGS: readonly (readonly [typed: string, read: string])[] = [
+  ["", ""],
+  [" 2>&1", ""],
+  [" > /dev/null", ""],
+  [">o", ""],
+  ["&>o", ""],
+  [" | tail -1", " | tail -1"],
+  ["|tail -1", " | tail -1"],
+];
 const PATTERNS = [
   "npm root",
   "npm root *",
@@ -150,22 +188,26 @@ const PATTERNS = [
   "tail *",
 ];
 
-test("a command is told plain if and only if its queued form is let through", async () => {
+test("a command is told plain if and only if its queued form is let through, however its end is typed", async () => {
   const draw = drawsFrom(20_261_229);
   const seen = new Set<boolean>();
   for (let turn = 0; turn < 30; turn++) {
     const rules = [draw(PATTERNS), draw(PATTERNS)];
     deny(machine.home, ...rules);
     const before = `${draw(PREFIXES)}${draw(WRAPPERS)}`;
-    const after = `${draw(PROGRAMS)} ${draw(ARGUMENTS)}${draw(ENDINGS)}`;
+    const command = `${draw(PROGRAMS)} ${draw(ARGUMENTS)}`;
+    const [ending, read] = draw(ENDINGS);
+    const after = `${command}${ending}`;
     const plain = `${before}${after}`;
     const queued = `${before}menisk run ${draw(OPTIONS)}-- ${after}`;
     const toldPlain = (await told(plain)) !== undefined;
     const letThrough = (await told(queued)) === undefined;
-    expect({ rules, plain, queued, letThrough }).toEqual({
+    const toldAsRead = (await told(`${before}${command}${read}`)) !== undefined;
+    expect({ rules, plain, queued, toldPlain, letThrough }).toEqual({
       rules,
       plain,
       queued,
+      toldPlain: toldAsRead,
       letThrough: toldPlain,
     });
     seen.add(toldPlain);
@@ -193,7 +235,7 @@ test("explain says which rule keeps a command from the queue, and never to queue
   expect(await said("explain", "--", "npm", "ci")).not.toContain("may speak of it");
 });
 
-const GOES_AROUND = ": a queued command goes around the deny and ask rules it holds.";
+const GOES_AROUND = ": a queued command goes around what refuses or asks there.";
 
 test.each(["status", "install", "explain -- npm root"])(
   "%p names each file of rules that is not read",
@@ -206,6 +248,21 @@ test.each(["status", "install", "explain -- npm root"])(
     );
   },
 );
+
+/** Where a pipe may stand in the way of the hook, and what must be written for it to be looked at there. */
+const PIPES: readonly (readonly [pipe: string, written: Readonly<Record<string, string>>])[] = [
+  [".claude/settings.local.json", {}],
+  ["named/commondir", { ".git": "gitdir: named\n" }],
+];
+
+// The hook is a process of its own: one that reads the pipe ends with the limit of the test, and with the machine.
+test.each(PIPES)("a pipe at %p does not hang the hook", async (pipe, written) => {
+  const project = join(machine.home, "project");
+  mkdirSync(dirname(join(project, pipe)), { recursive: true });
+  for (const [path, text] of Object.entries(written)) writeFileSync(join(project, path), text);
+  expect(Bun.spawnSync(["mkfifo", join(project, pipe)]).exitCode).toBe(0);
+  expect(await told("npm root", project)).toContain("put ");
+});
 
 describe("a rule of rules.json is answered first", () => {
   const REFUSED = reasonLines("`npm publish` is refused: never here").join("\n");
