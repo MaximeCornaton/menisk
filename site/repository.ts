@@ -1,6 +1,6 @@
 import { SOURCE } from "../src/domain/project.ts";
 
-export { BRANCH, SOURCE } from "../src/domain/project.ts";
+export { onGitHub, SOURCE } from "../src/domain/project.ts";
 /** Who made Menisk and its site: said by the footer, the legal page and what a crawler reads. */
 export const AUTHOR = {
   name: "Maxime Cornaton",

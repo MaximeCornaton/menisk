@@ -192,7 +192,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par le temps de son exécution. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
+Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
 
 ```console
 $ menisk history

@@ -10,6 +10,7 @@ import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { guideAt } from "../../src/domain/project.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
@@ -47,15 +48,24 @@ const long = (() => {
   );
 })();
 
-describe("a person line is never wider than the window", () => {
+describe("a person line is never wider than the window, but that of a link", () => {
+  /** A link alone on its line: cut, it would lead nowhere. */
+  const LINK = /^ *\S*:\/\/\S*$/;
   const all = { ...DOCS, "worst case": long };
   for (const columns of [40, 76, 100, 120]) {
     test.each(Object.entries(all))(`%s, ${columns} columns`, (_, doc) => {
       for (const line of lines(atTerminal(doc, { columns }))) {
-        expect(cells(line)).toBeLessThanOrEqual(columns);
+        if (!LINK.test(line)) expect(cells(line)).toBeLessThanOrEqual(columns);
       }
     });
   }
+
+  test("a link is whole in a window it does not fit", () => {
+    const link = guideAt("your-own-rules");
+    const shown = atTerminal([b.note(["A rule of your own names them: ", link])], { columns: 40 });
+    expect(lines(shown)).toContainEqual(expect.stringMatching(/^ *https:/));
+    expect(shown).toContain(link);
+  });
 
   test("what is reserved, its limit and what is used stay on one line at 80 columns", () => {
     const shown = atTerminal(BUSY_STATUS, { columns: 80, plain: true });
@@ -301,6 +311,13 @@ test("the history keeps the share of the memory held in a window of 80 columns",
   expect(shown).toMatch(/CLASS +HELD +RUNS/);
   expect(shown).toMatch(/type-check of the web app +75% /);
   expect(shown).toMatch(/tests of named files +25% /);
+});
+
+test("a class that only a pass answered held nothing: a dash, not a share of nothing", () => {
+  const time = { wall: 100, awake: 100 };
+  const pass = { lane: "large", waited: time, ran: time, peak: null, estimate: 4 } as const;
+  const day = summarize([{ ...pass, class: "check", outcome: "kept" }]);
+  expect(piped(historyDoc(day, 1))).toMatch(/^check\t-\t0\t1\t/m);
 });
 
 test("the history points to rules of one's own when what no rule describes leads by far", () => {

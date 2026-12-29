@@ -125,6 +125,11 @@ describe("a day", () => {
     ]);
   });
 
+  test("lists by name the classes that held as much", () => {
+    const day = summarize([job({ class: "second" }), job({ class: "first" })]);
+    expect(day.classes.map((one) => one.class)).toEqual(["first", "second"]);
+  });
+
   test("an empty day is empty, not wrong", () => {
     expect(summarize([]).total).toMatchObject({ runs: 0, kept: 0, peak: { largest: null } });
   });

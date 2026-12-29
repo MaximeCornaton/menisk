@@ -6,7 +6,7 @@ import { facts } from "../kit/build/passes/facts.ts";
 import { steps } from "../kit/build/passes/steps.ts";
 import { textFolders } from "../kit/build/text-folders.ts";
 import { type Kind, SITE_PAGES, TEXTS, type TextKind } from "../pages.ts";
-import { BRANCH, SITE, SOURCE } from "../repository.ts";
+import { onGitHub, SITE } from "../repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language } from "../text/words.ts";
 
 /** The language folder a page stands in, or none. */
@@ -14,8 +14,6 @@ export type Folder = Language | "";
 
 /** The way from a page to another in the same language folder. */
 export const wayTo = (kind: Kind, folder: Folder) => `./${SITE_PAGES.folderOf(kind, folder)}`;
-/** Where to read and change a file of the repository. */
-export const onGitHub = (path: string) => `${SOURCE}/blob/${BRANCH}/${path}`;
 
 export const isText = (kind: Kind): kind is TextKind => TEXTS.some((one) => one === kind);
 
