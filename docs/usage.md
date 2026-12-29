@@ -460,7 +460,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `memory about 6.0 GB` and
 > [!NOTE]
 > A rule file that is wrong stops every job with a message that names the rule.
 
-Menisk does not check how long your expressions take. One is tried from every place of a line, for each command of an agent: one that reads far on from many of them, such as `deploy .*--prod`, takes about four times as long on a line that repeats `deploy` twice as often, and the hook holds the agent meanwhile. Where you can, start it with `^`, as in `^pnpm deploy .*--prod`, which is tried from the start only. On an expression that goes back too much, such as `^(a+)+$`, the engine may give up, which counts as no match: a rule that refuses then lets the command pass.
+Menisk does not check how long your expressions take, and the agent stops the hook after 2 seconds, then runs the command, one that a rule refuses included. An expression is tried from every place of a line: one that reads far on from many of them, such as `deploy .*--prod`, takes about four times as long on a line that repeats `deploy` twice as often. Where you can, start it with `^`, as in `^pnpm deploy .*--prod`, which is tried from the start only. An expression that goes back too much, such as `^(a+)+$` on thirty `a` and a `!`, keeps the engine busy and then makes it give up, which counts as no match: a rule that refuses then lets the command pass.
 
 ### Wrappers
 

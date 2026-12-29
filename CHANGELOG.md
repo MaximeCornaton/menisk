@@ -4,7 +4,8 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- A very long command line no longer holds the agent. Some general rules took a time that grew with the square of the length of a line: on 256,000 characters of `a=1; `, telling whether it is a type-check took more than a minute, and now takes a few hundredths of a second. So did the search for secrets after a wrapper that gives many variables. Commands are classed as before. An expression of your own is not checked: see [your own rules](docs/usage.md#your-own-rules).
+- The hook no longer runs without end on a line that holds, outside of quotes, a character a text editor calls a blank and a shell does not: a no-break space, as `ls |` followed by Option and Space on a French Mac, or a carriage return, as in a line that ends the Windows way. Such a character is now one of its word, as it is to the shell.
+- A very long command line holds the agent far less. The agent stops the hook after 2 seconds and then runs the command, one that a rule refuses included: one word of 32,000 characters of `npm@` took longer than that. Some general rules took a time that grew with the square of the length of a line: with `menisk run` and `menisk explain` on an `sh -c` of 256,000 characters of `a=1; `, telling whether it is a type-check took more than a minute. So did the search for secrets after a wrapper that gives many variables. Commands are classed as before. An expression of your own is not checked: see [your own rules](docs/usage.md#your-own-rules).
 
 ## v0.14.0
 
