@@ -35,7 +35,7 @@
         "./gradlew -q build || true",
         "./gradlew -q clean",
         "./gradlew --stop",
-        "pkill -f 'GradleDaemon|KotlinCompileDaemon' || true",
+        "pkill -f '[G]radleDaemon|[K]otlinCompileDaemon' || true",
         "rm -rf $HOME/.gradle/caches/build-cache-1"
       ]
     },
@@ -73,7 +73,7 @@
     {
       "ecosystem": "python", "size": "middle", "name": "black",
       "repo": "psf/black", "sha": "d90b523343f036139c25bec90a5f3cc13945b33f",
-      "prepare": ["pip install -q -e '.[d,jupyter]' pytest pytest-cov mypy", "pip install -q -r test_requirements.txt || true"],
+      "prepare": ["pip install -q -e '.[d,jupyter]' pytest pytest-cov mypy"],
       "touch": "src/black/linegen.py",
       "commands": [
         { "id": "pytest", "run": "pytest -q" },
@@ -86,7 +86,7 @@
       "prepare": ["pip install -q -e . pytest pytest-xdist mypy greenlet typing-extensions"],
       "touch": "lib/sqlalchemy/engine/base.py",
       "commands": [
-        { "id": "pytest", "run": "pytest -q" },
+        { "id": "pytest", "run": "pytest -q", "once": true },
         { "id": "pytest-xdist", "run": "pytest -q -n auto" },
         { "id": "mypy", "run": "mypy lib/sqlalchemy" }
       ]
@@ -186,7 +186,7 @@
     },
     {
       "ecosystem": "gradle", "size": "middle", "name": "ktlint",
-      "repo": "pinterest/ktlint", "sha": "7df604178cc349825efb95ce12305a16d95bab31",
+      "repo": "pinterest/ktlint", "sha": "c26a4ffd277863086538ec8befd1cb20fd0b63e0",
       "touch": "ktlint-rule-engine/src/main/kotlin/com/pinterest/ktlint/rule/engine/api/KtLintRuleEngine.kt",
       "commands": [
         { "id": "gradle-build", "run": "./gradlew build" },
@@ -262,7 +262,7 @@
     {
       "ecosystem": "c", "size": "small", "name": "cJSON",
       "repo": "DaveGamble/cJSON", "sha": "c859b25da02955fef659d658b8f324b5cde87be3",
-      "prepare": ["cmake -S . -B build"],
+      "prepare": ["cmake -S . -B build -DCMAKE_POLICY_VERSION_MINIMUM=3.5"],
       "touch": "cJSON.c",
       "commands": [{ "id": "cmake-build", "run": "cmake --build build -j$(nproc)" }]
     },

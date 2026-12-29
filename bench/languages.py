@@ -27,6 +27,9 @@ KB_PER_MB = 1024
 MB_PER_GB = 1024
 US_PER_S = 1_000_000
 HALF = "half"
+# The two measures of a job, and what a command that did not reach its end says instead of an exit code.
+STEPS = ("first", "second")
+CUT = "timeout"
 ALL = "all"
 CGROUP_ROOT = Path("/sys/fs/cgroup")
 
@@ -187,7 +190,7 @@ class Job:
             except subprocess.TimeoutExpired:
                 group.kill()
                 process.wait()
-                code = "timeout"
+                code = CUT
             wall = time.monotonic() - start
             sampler.stop()
         return {
@@ -233,15 +236,16 @@ def measure(out):
         result["step"] = "measure"
         group = Cgroup(f"bench-{os.getpid()}")
         result["first"] = job.measure(group)
-        job.change_one_file()
-        result["second"] = job.measure(group)
+        if not command.get("once"):
+            job.change_one_file()
+            result["second"] = job.measure(group)
         result["step"] = "done"
     except Exception as error:  # any failure is a result: the job stays green
         result["error"] = f"{type(error).__name__}: {error}"
     finally:
         if group:
             group.kill()
-    failed = "error" in result or any(result[n]["exit"] != 0 for n in ("first", "second"))
+    failed = "error" in result or any(result[n]["exit"] != 0 for n in STEPS if n in result)
     if failed and job.log.exists():
         result["log_tail"] = job.log.read_text(errors="replace")[-LOG_TAIL:]
     Path(out).mkdir(parents=True, exist_ok=True)
@@ -271,29 +275,44 @@ def middle(values, digits=0):
     return say(statistics.median(values)), f"{say(min(values))} to {say(max(values))}"
 
 
+def ended(runs, step):
+    """The measures of one step of the runs whose command reached its end, whatever it found there."""
+    return [r[step] for r in runs if step in r and r[step]["exit"] != CUT]
+
+
 def report(folder):
     results = [json.loads(path.read_text()) for path in sorted(Path(folder).rglob("*.json"))]
     groups = {}
     for result in results:
         key = (result["project"], result["command"], result["cores"])
         groups.setdefault(key, []).append(result)
-    order = [(p["name"], c["id"], cores) for p in SPEC["projects"] for c in p["commands"] for cores in (ALL, HALF)]
-    print("| tool | project | size, lines | command | cores | peak GB | range | time s | CPU s | second peak GB | second range | second s | runs |")
-    print("|---" * 13 + "|")
+    order = [
+        (p["name"], c["id"], cores)
+        for p in SPEC["projects"]
+        for c in p["commands"]
+        for cores in (ALL, HALF)
+    ]
+    heads = [
+        "tool", "project", "size, lines", "command", "cores", "peak GB", "range", "time s", "CPU s",
+        "second peak GB", "second range", "second s", "exit", "runs",
+    ]
+    print(f"| {' | '.join(heads)} |")
+    print("|---" * len(heads) + "|")
     for key in (k for k in order if k in groups):
         runs = groups[key]
-        good = [r for r in runs if "error" not in r and r["first"]["exit"] == 0 and r["second"]["exit"] == 0]
         head = runs[0]
         cores = head["machine_cores"] // 2 if key[2] == HALF else head["machine_cores"]
-        column = lambda step, field, scale=1: [r[step][field] / scale for r in good]
-        peak, spread = middle(column("first", "peak_mb", MB_PER_GB), 2)
-        again, again_spread = middle(column("second", "peak_mb", MB_PER_GB), 2)
-        lines = max((r.get("lines", 0) for r in runs), default=0)
-        print(
-            f"| {head['ecosystem']} | {key[0]} | {head['size']}, {lines} | `{head['line']}` | {cores} "
-            f"| {peak} | {spread} | {middle(column('first', 'wall_s'))[0]} | {middle(column('first', 'cpu_s'))[0]} "
-            f"| {again} | {again_spread} | {middle(column('second', 'wall_s'))[0]} | {len(good)}/{len(runs)} |"
-        )
+        first, second = ended(runs, "first"), ended(runs, "second")
+        peak, spread = middle([m["peak_mb"] / MB_PER_GB for m in first], 2)
+        again, again_spread = middle([m["peak_mb"] / MB_PER_GB for m in second], 2)
+        cells = [
+            head["ecosystem"], key[0], f"{head['size']}, {max(r.get('lines', 0) for r in runs)}",
+            f"`{head['line']}`", cores, peak, spread,
+            middle([m["wall_s"] for m in first])[0], middle([m["cpu_s"] for m in first])[0],
+            again, again_spread, middle([m["wall_s"] for m in second])[0],
+            " ".join(sorted({str(m["exit"]) for m in first})), f"{len(first)}/{len(runs)}",
+        ]
+        print(f"| {' | '.join(str(cell).replace('|', '/') for cell in cells)} |")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ permissions:
 env:
   # Which projects/commands (a regular expression, empty for all) and which runs of each.
   ONLY: ""
-  RUNS: "1"
+  RUNS: "2 3"
 
 jobs:
   plan:
