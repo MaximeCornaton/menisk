@@ -1,12 +1,13 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { lineOf } from "../app/line-of.ts";
-import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
+import { hears } from "../domain/heard.ts";
 import { parseJson } from "../domain/json.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { meniskFile } from "./menisk-file.ts";
 
 export const HOOK_HELP: HelpEntry = {
   name: "hook",
@@ -27,9 +28,12 @@ export async function hook(): Promise<HookEnding> {
     const asked = await askedBy(parseJson(await Bun.stdin.text()));
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";
-    const commands = simpleCommands(asked.question.command, asked.question.cwd)
-      .map(({ words, folder }) => ({ line: lineOf(words), folder }))
-      .filter(({ line }) => isDirect(line));
+    const written = simpleCommands(asked.question.command, asked.question.cwd).map(
+      ({ words, folder }) => ({ line: lineOf(words), folder }),
+    );
+    // The rules of the person are read only when a command is not heard without them.
+    const own = written.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
+    const commands = written.filter(({ line }) => hears(line, own?.rules ?? [], own?.caller));
     if (commands.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
@@ -44,6 +48,19 @@ export async function hook(): Promise<HookEnding> {
     const { say } = await import("./messages.ts");
     await say(String(error instanceof Error ? error.message : error));
     return "nonBlockingError";
+  }
+}
+
+/** The rules of the person, none without a file of theirs, or with a wrong one: a job says what is wrong with it. */
+async function ownRules() {
+  const file = meniskFile("rules.json");
+  if (!(await Bun.file(file).exists())) return undefined;
+  const { RulesFileError, readRules } = await import("../adapters/rules-file.ts");
+  try {
+    return readRules(file);
+  } catch (error) {
+    if (error instanceof RulesFileError) return undefined;
+    throw error;
   }
 }
 

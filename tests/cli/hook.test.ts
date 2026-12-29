@@ -81,6 +81,18 @@ test("a heavy command is refused, with what to put before it", async () => {
   );
 });
 
+test("a heavy command of another language is refused too, and any program that a rule of the person names", async () => {
+  expect(await reasonFor("cd sub && cargo test")).toBe(
+    refusal("`cargo test` needs 4.0GB: put menisk run -- before it"),
+  );
+  expect(await hook(call("cargo fmt && tox -e py"))).toEqual(PASSED);
+  const tox = { ...RULES[0], match: "^tox\\b", cost: 4, refused: undefined };
+  writeFileSync(join(machine.home, ".menisk", "rules.json"), JSON.stringify({ rules: [tox] }));
+  expect(await reasonFor("tox -e py")).toBe(
+    refusal("`tox -e py` needs 4.0GB: put menisk run -- before it"),
+  );
+});
+
 describe("the hook writes nothing", () => {
   const DENIED = refusal("`npx tsc` needs 4.0GB: put menisk run -- before it");
   test.skipIf(globalThis.process.getuid?.() === 0)(
