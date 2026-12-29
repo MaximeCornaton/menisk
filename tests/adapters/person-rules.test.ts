@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,6 +6,7 @@ import { claudeRefusals } from "../../src/adapters/agents/claude.ts";
 import { codexRefusals } from "../../src/adapters/agents/codex.ts";
 import { geminiRefusals } from "../../src/adapters/agents/gemini.ts";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
+import * as refusalFiles from "../../src/adapters/agents/refusal-files.ts";
 import { sessionFolders } from "../../src/adapters/session-folders.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
 import { askedOf } from "../../src/domain/queued-form.ts";
@@ -91,6 +92,20 @@ describe("the rules of Claude Code", () => {
       rules: [{ pattern: "npm install *", source: at(path) }],
       unread: [],
     });
+  });
+
+  test("of the machine are looked for where each system has them", () => {
+    const read = spyOn(refusalFiles, "readRefusals").mockReturnValue({ rules: [], unread: [] });
+    claudeRefusals([]);
+    const asked = read.mock.calls.map(([file]) => file);
+    read.mockRestore();
+    for (const folder of [
+      "/Library/Application Support/ClaudeCode",
+      "/etc/claude-code",
+      "/mnt/c/Program Files/ClaudeCode",
+    ]) {
+      expect(asked).toContain(`${folder}/managed-settings.json`);
+    }
   });
 
   test("are those that deny or ask, of the shell, about a command", () => {

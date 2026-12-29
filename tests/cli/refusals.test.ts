@@ -107,6 +107,17 @@ test("a queued form of a command of any program is refused when a rule speaks of
   expect(await told("menisk run -- git push origin")).toContain(AROUND);
 });
 
+test("a queued form is looked at though it follows a command of the line", async () => {
+  deny(machine.home, "git push *");
+  expect(await told("npm x && menisk run -- git push origin")).toContain(AROUND);
+});
+
+test("explain reads a command past its variables, as the hook does, whatever their values name", async () => {
+  expect(await said("explain", "--", "CACHE=/tmp/cache", "npm", "root")).toContain(
+    "Your agent is told to queue CACHE=/tmp/cache npm root",
+  );
+});
+
 test.each(["npm test && menisk run -- git status", "npm x; npm y", "npm x && npm y"])(
   "a rule that holds && or ; matches no command: %p",
   async (pattern) => {
