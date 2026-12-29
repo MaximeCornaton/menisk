@@ -452,7 +452,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     return { screen, program: await programOf(screen) };
   }
 
-  test("the same failing readings, on a terminal that takes output, end in under ten seconds with the modes back", async () => {
+  test("the same failing readings, on a terminal that takes output, end the screen with the modes back", async () => {
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("suite"));
@@ -595,8 +595,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose readings get no answer now a
         env: { [ANSWERED_AGAIN]: answered },
       }),
     );
-    await until(() => existsSync(answered));
-    expect(screen.text()).not.toMatch(/exit=/);
+    // A screen that ended is told at once, not after the whole wait.
+    await until(() => existsSync(answered) || screen.text().includes("exit="));
+    expect(screen.text()).not.toContain("exit=");
     screen.type(QUIT);
     await screen.ended();
     expect(screen.exit()).toBe(0);

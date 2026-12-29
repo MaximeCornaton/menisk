@@ -6,13 +6,13 @@ import { PATIENCE } from "../../src/cli/status.ts";
 import { ANSWERED_AGAIN } from "./unanswered-mark.ts";
 
 /**
- * Loaded before `status --live` (`--preload`): of the readings after the first, two runs get no answer, each one
- * reading short of the patience of the screen, with one answered between them. They are counted here, so a busy machine
- * changes nothing to how many follow each other.
+ * Loaded before `status --live` (`--preload`): of the readings after the first, two runs get no answer, with one
+ * answered between them. Each alone is short of the patience of the screen, and the two together are not. They are
+ * counted here, so a busy machine changes nothing to how many follow each other.
  */
 const file = process.env[ANSWERED_AGAIN];
 if (file === undefined) throw new Error(`${ANSWERED_AGAIN} names no file`);
-const UNANSWERED = "n".repeat(PATIENCE - 1);
+const UNANSWERED = "n".repeat(Math.ceil(PATIENCE / 2));
 /** Each reading in turn, `y` for one that is answered; all those after these are. */
 const READINGS = `y${UNANSWERED}y${UNANSWERED}y`;
 

@@ -513,8 +513,11 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
 test("a child that a sample saw below the command and that left before the stop is spared", async () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-held-"));
   const daemonFile = join(folder, "daemon");
-  // The subshell holds a child until a sample saw it, then ends: the child is below the command until then only.
-  const holds = `(sleep 30 & echo $! > "$0"; until [ -e "$0.seen" ]; do sleep 0.05; done) & sleep 30`;
+  // The subshell holds a child until a sample saw it, then ends: the child is below the command until then only. After
+  // these turns, about 30 s, it ends by itself, so that a test that failed leaves nothing that runs for ever.
+  const MOST_TURNS = 600;
+  const untilSeen = `turn=0; until [ -e "$0.seen" ] || [ $((turn += 1)) -gt ${MOST_TURNS} ]; do sleep 0.05; done`;
+  const holds = `(sleep 30 & echo $! > "$0"; ${untilSeen}) & sleep 30`;
   const root = start(holds, daemonFile);
   const daemon = await until(() => pidIn(daemonFile));
   const running = runningTree(root);

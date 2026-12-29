@@ -212,9 +212,9 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
-  // A thread that is held answers nothing: no signal, no timer, no key. A sweep waits for no second step, it makes it
-  // at a later sweep.
-  test.each(files)("$name never holds its thread to wait", ({ source }) => {
+  // A thread that sleeps answers nothing: no signal, no timer, no key. A sweep waits for no second step, it makes it
+  // at a later sweep. The one wait that holds the thread is that of SQLite for a lock, whose length each act names.
+  test.each(files)("$name never puts its thread to sleep", ({ source }) => {
     expect(source).not.toMatch(/\bsleepSync\b|\bAtomics\.wait\b/);
   });
 
