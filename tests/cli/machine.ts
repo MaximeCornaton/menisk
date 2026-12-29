@@ -182,6 +182,14 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
+/** Where an agent may keep its folder instead of the home: a test never reaches the one of who runs it. */
+const NO_AGENT_ELSEWHERE = {
+  CLAUDE_CONFIG_DIR: undefined,
+  CODEX_HOME: undefined,
+  COPILOT_HOME: undefined,
+  GEMINI_CLI_HOME: undefined,
+};
+
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
 interface Given {
   env?: Record<string, string | undefined>;
@@ -296,6 +304,7 @@ export class TestMachine {
       env: {
         ...process.env,
         ...SET_BY_A_JOB,
+        ...NO_AGENT_ELSEWHERE,
         HOME: this.home,
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
