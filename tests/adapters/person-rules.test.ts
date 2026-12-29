@@ -233,13 +233,21 @@ describe("the rules of Gemini CLI", () => {
 
   test.each([
     { tools: { exclude: ["run_shell_command(rm)"] } },
-    { tools: { core: ["run_shell_command(ls)"] } },
-    { tools: { confirmationRequired: ["run_shell_command"] } },
     { policyPaths: ["x"] },
     { adminPolicyPaths: ["x"] },
   ])("are in settings that hold %p", (held) => {
     write("project/.gemini/settings.json", JSON.stringify(held));
     expect(gemini().unread).toEqual([at("project", ".gemini", "settings.json")]);
+  });
+
+  test.each([
+    { tools: { core: ["run_shell_command(ls)"] } },
+    { tools: { confirmationRequired: ["run_shell_command"] } },
+    { tools: { exclude: [] } },
+    { policyPaths: [], adminPolicyPaths: [] },
+  ])("are not in settings that hold %p, which lets no queued command around", (held) => {
+    write("project/.gemini/settings.json", JSON.stringify(held));
+    expect(gemini()).toEqual({ rules: [], unread: [] });
   });
 
   test("are not in settings that hold only other things, as our hook", () => {

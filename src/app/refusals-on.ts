@@ -1,8 +1,8 @@
 import type { RulesSource } from "../adapters/agents/agent.ts";
 import { AGENTS, refusalsOfAgents } from "../adapters/agents/index.ts";
 import { sessionFolders } from "../adapters/session-folders.ts";
-import { type Refusal, rulesSpeakingOf } from "../domain/person-rules.ts";
-import type { SimpleCommand, Stage } from "../domain/shell-line.ts";
+import { type Refusal, speakingOf } from "../domain/person-rules.ts";
+import type { SimpleCommand } from "../domain/shell-line.ts";
 
 /** The rules of the person for one session: the one door to them, whoever asks. */
 export interface RefusalsOn {
@@ -32,17 +32,13 @@ export function refusalsOn(
     read ??= refusalsOfAgents(folders, agents);
     return read;
   };
-  const among = (stages: readonly Stage[]) => rulesSpeakingOf(all().rules, stages);
-  // A long pipeline has many commands: it is asked about once.
-  const ofPipelines = new Map<readonly Stage[], readonly Refusal[]>();
-  const ofPipeline = (pipeline: readonly Stage[]) => {
-    const known = ofPipelines.get(pipeline) ?? among(pipeline);
-    ofPipelines.set(pipeline, known);
-    return known;
-  };
+  let asked: ReturnType<typeof speakingOf> | undefined;
   return {
     folders,
-    speakOf: ({ stage, pipeline }) => [...new Set([...ofPipeline(pipeline), ...among([stage])])],
+    speakOf: (command) => {
+      asked ??= speakingOf(all().rules);
+      return asked(command);
+    },
     unread: () => all().unread,
   };
 }

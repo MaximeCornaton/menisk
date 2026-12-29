@@ -87,11 +87,11 @@ Your agent's permission rules read a command from its start, and a heavy one now
 
 ### A rule that refuses or asks too
 
-Leave it as it is. The hook reads the `deny` and `ask` rules in the files of Claude Code and the rules of Codex. When one may speak of a command, it does not tell the agent to queue it, so the command runs outside the queue, where your rule holds. When the agent writes the queued form of such a command itself, the hook refuses it and says to write it without `menisk run`. With `Bash(npm install *)` in `deny`, `npm install` is left to that rule and `menisk run -- npm install` is refused.
+Leave it as it is. The hook reads the `deny` and `ask` rules in the files of Claude Code and the rules of Codex. When one may speak of a command, it does not tell the agent to queue it, so the command runs outside the queue, where your rule holds. When the agent writes the queued form of such a command itself, the hook refuses it and says to write it without `menisk run`, unless it is written where Menisk does not look, as inside quotes or backticks. With `Bash(npm install *)` in `deny`, `npm install` is left to that rule and `menisk run -- npm install` is refused.
 
 Never move such a rule to the queued form: a light command, or any command when Menisk fails, would then run with no rule.
 
-The rules are read wide, on purpose: Menisk does not judge them as your agent does. A rule without `*`, as `Bash(npm test)`, also keeps `npm test --watch` out of the queue. A command that stays out of the queue runs at once, however much memory it needs. `menisk explain` names the rule and the folders it read.
+The rules are read wide, on purpose: Menisk does not judge them as your agent does. A rule without `*`, as `Bash(npm test)`, also keeps `npm test --watch` out of the queue, and a rule may start at any word of a command: a rule on `exec` also keeps `pnpm exec tsc` out of it. A command that stays out of the queue runs at once, however much memory it needs. `menisk explain` names the rule and the folders it read.
 
 > [!WARNING]
 > A queued command goes around the rules that Menisk does not read: those of Gemini CLI and of GitHub Copilot CLI, a profile of macOS, a file it cannot read or does not understand (`menisk status`, `explain` and `install` name the files), the `disallowed-tools` of a skill, the rules of a session, of `--settings` or of a program built on an agent's SDK. It also goes around the `Read` and `Edit` rules that Claude Code applies to `cat`, `head`, `sed` or `tee`: those are not followed behind `menisk run`. For these, keep your rule and add a second one for the queued form. Like any rule of an agent, what Menisk reads is text, and no security boundary.

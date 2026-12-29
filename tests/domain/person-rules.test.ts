@@ -1,37 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import {
-  commandWords,
-  plainText,
-  refusalsOf,
-  rulesSpeakingOf,
-  unqueued,
-} from "../../src/domain/person-rules.ts";
+import { commandWords, refusalsOf, speakingOf, unqueued } from "../../src/domain/person-rules.ts";
 import { type SimpleCommand, simpleCommands } from "../../src/domain/shell-line.ts";
 
+const commandsOf = (line: string): SimpleCommand[] => simpleCommands(line, "/here");
+
 const last = (line: string): SimpleCommand => {
-  const command = simpleCommands(line, "/here").at(-1);
+  const command = commandsOf(line).at(-1);
   if (!command) throw new Error(`no command in ${line}`);
   return command;
 };
 
-const speaks = (pattern: string, line: string) => {
-  const { stage, pipeline } = last(line);
-  const rules = refusalsOf(pattern, "f");
-  return [[stage], pipeline].some((run) => rulesSpeakingOf(rules, run).length > 0);
-};
-
-describe("the text a rule and a command are read as", () => {
-  test.each([
-    ["spaces and tabs made one", "a   b\tc", "a b c"],
-    ["a line that goes on", "a \\\nb", "a b"],
-    ["quotes and backslashes", `echo 'a' "b" c\\;`, "echo a b c;"],
-    ["a star kept for a star", "echo \\* x", "echo * x"],
-    ["the old form of any arguments", "npm run:*", "npm run *"],
-    ["a colon elsewhere", "npm run a:b", "npm run a:b"],
-  ])("%s", (_, written, read) => {
-    expect(plainText(written)).toBe(read);
-  });
-});
+const speaks = (pattern: string, line: string) =>
+  speakingOf(refusalsOf(pattern, "f"))(last(line)).length > 0;
 
 describe("a rule", () => {
   test.each(["*", "", "  ", "* *", "''"])("without any literal is not kept: %p", (pattern) => {
@@ -54,7 +34,40 @@ describe("whether a rule may speak of a command", () => {
     ["npm run build", "npm >log run build"],
     ["npm run build | tail*", "npm run build|tail -1"],
     ["npm run build | tail*", "cd x && npm run build | tail -1"],
-    ["a | tail*", "a | FOO=1 timeout 5 tail -1"],
+    // A rule starts at any word: no list of what may stand before a program is needed.
+    ["npm root", "sudo -n npm root"],
+    ["npm root", "setsid npm root"],
+    ["npm root", "watch npm root"],
+    ["npm root", "ionice -c3 npm root"],
+    ["npm root", "flock /tmp/lock npm root"],
+    ["npm root", "chrt 1 npm root"],
+    ["npm root", "nocorrect npm root"],
+    ["npm root", "A[0]=1 npm root"],
+    ["test", "npm test"],
+    ["npm root", "cat x | npm root"],
+    ["npm root", "setsid menisk run -- npm root"],
+    ["npm root", "menisk run -- sudo npm root"],
+    // The commands of a pipeline after the first keep all their words.
+    ["a | timeout *", "a 2>&1 | timeout 5 tail -1"],
+    ["a | xargs *", "a|xargs echo"],
+    ["a | FOO=1 tail*", "a 2>&1 | FOO=1 tail -1"],
+    // `|&` is a pipe.
+    ["a |& tail*", "a 2>/dev/null |& tail -1"],
+    ["a |& tail*", "a|&tail -1"],
+    ["a | tail*", "a |& tail -1"],
+    // The descriptor of a redirection is no word of the command.
+    ["a | tail*", "a 10>log | tail -1"],
+    ["a | tail*", "a 10>&1 | tail -1"],
+    ["a | tail*", "a {fd}>log | tail -1"],
+    // A rule and a command are read as the same text.
+    ["a b c", "a   b\tc"],
+    ["a   b\tc", "a b c"],
+    ["a b", "a \\\nb"],
+    ["echo a b c\\;", `echo 'a' "b" c\\;`],
+    ["echo 'a' *", "echo a b"],
+    ["echo \\* x", "echo \\* x"],
+    ["npm run:*", "npm run build"],
+    ["npm run a:b", "npm run a:b"],
     ["env B=2 npm *", "A=1 env B=2 npm test"],
     ["timeout 9 npm *", "nice -n 5 timeout 9 npm test"],
     ["npm test", "noglob npm test"],
@@ -98,7 +111,9 @@ describe("whether a rule may speak of a command", () => {
     ["npm run build", "npm run build:docs"],
     ["npm test | tail", "npm test | tailor"],
     ["npm test", "cargo test npm"],
-    ["test", "npm test"],
+    ["est", "npm test"],
+    ["npm run:*", "npm running"],
+    ["npm run a:b", "npm run a b"],
     ["npm y * x", "npm x y"],
     ["npm * x * x", "npm a x"],
     ["npm a && npm b", "npm a && npm b"],
@@ -109,8 +124,21 @@ describe("whether a rule may speak of a command", () => {
     expect(speaks(pattern, line)).toBe(false);
   });
 
-  test("a program inside one word has no place, so every word may be its start", () => {
+  test("a program inside one word is read as its words", () => {
     expect(speaks("npx jest", "env -S 'npx jest'")).toBe(true);
+  });
+
+  // The pipeline as typed reads `>o|`, where the rule ends a word after `>o`.
+  test("a command is asked alone too, its redirection glued to the next operator", () => {
+    const [first] = commandsOf("npm root >o|tail -1");
+    expect(first && speakingOf(refusalsOf("npm root >o", "f"))(first)).toHaveLength(1);
+  });
+
+  test("each pipeline is answered for itself", () => {
+    const speaking = speakingOf(refusalsOf("npm root | tail*", "f"));
+    expect(commandsOf("npm x; npm root | tail -1").map((one) => speaking(one).length)).toEqual([
+      0, 1, 1,
+    ]);
   });
 });
 
@@ -120,9 +148,11 @@ describe("the queued form", () => {
   test.each([
     ["menisk run -- npm test", "npm test"],
     ["menisk run --cost 2 -- npm test", "npm test"],
-    ["nice menisk run -- npm test", "npm test"],
+    ["nice menisk run -- npm test", "nice npm test"],
+    ["setsid menisk run -- npm test", "setsid npm test"],
+    ["menisk run -- menisk run -- npm test", "npm test"],
   ])("%p runs %p", (line, run) => {
-    expect(without(line)).toContain(run);
+    expect(without(line)).toBe(run);
   });
 
   test.each([

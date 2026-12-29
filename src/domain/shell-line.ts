@@ -58,8 +58,8 @@ const METACHARACTERS = `${SEPARATORS}<>()`;
 const BLANK = new RegExp(`[${BLANKS}]`);
 /** Each of these is read by the list: a word that stopped at another character would leave the reader where it is. */
 const ENDS_WORD = new RegExp(`[${BLANKS}\n${METACHARACTERS}]`);
-/** A digit that is a word of its own at the end of what was read, as the `2` of `2>`. */
-const LONE_DIGIT = new RegExp(`(^|[${BLANKS}\n])\\d$`);
+/** A word that names the file descriptor of a redirection glued to it, as the `2` of `2>` or `{fd}>`. */
+const DESCRIPTOR = /^(\d+|\{\w+\})$/;
 
 /**
  * The commands of a line started in a folder, those inside `( )` and `$( )` included, without their variables and their
@@ -164,8 +164,9 @@ class Reader {
         this.#skipHeredocs();
         if (ends) begin = this.#at;
       } else if (next === "<" || next === ">" || this.#sees("&>")) {
-        // The digit of `2>` was read as a word.
-        if (LONE_DIGIT.test(this.#line.slice(Math.max(0, this.#at - 2), this.#at))) words.pop();
+        // The descriptor of `2>` was read as a word.
+        const last = words.at(-1);
+        if (last && DESCRIPTOR.test(this.#line.slice(last.from, this.#at))) words.pop();
         this.#redirection(folder);
       } else if (SEPARATORS.includes(next)) {
         endCommand();

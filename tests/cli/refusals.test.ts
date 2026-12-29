@@ -61,6 +61,18 @@ const ROWS: readonly (readonly [rule: string, plain: string, queued: string])[] 
   ["npm root", "npm root", '"$HOME/.local/bin/menisk" run {}-- npm root'],
   ["npm root", "npm root", "menisk run {}-- menisk run -- npm root"],
   ["npm root", "npm root", "nice menisk run {}-- npm root"],
+  ["npm root", "sudo -n npm root", "setsid menisk run {}-- npm root"],
+  ["npm root", "npm root", "menisk run {}-- sudo -n npm root"],
+  [
+    "npm * |& tail*",
+    "npm --version 2>/dev/null |& tail -1",
+    "menisk run {}-- npm --version 2>/dev/null |& tail -1",
+  ],
+  [
+    "npm * | tail*",
+    "npm --version 10>log | tail -1",
+    "menisk run {}-- npm --version 10>log | tail -1",
+  ],
   ...gluedRows("npm run build:*", [
     ["", ">log"],
     ["", "&>log"],

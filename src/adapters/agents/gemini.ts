@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { groupedShape } from "../../domain/hook-file.ts";
-import { isObject, parseJson } from "../../domain/json.ts";
+import { isList, isObject, parseJson } from "../../domain/json.ts";
 import { type Agent, type AgentRefusals, rulesUnread } from "./agent.ts";
 import { filesIn, leftUnread, readRefusals, together } from "./refusal-files.ts";
 
@@ -11,18 +11,19 @@ export const SYSTEM_FOLDERS = ["/etc/gemini-cli", "/Library/Application Support/
 const SETTINGS = ["settings.json", "system-defaults.json"];
 
 /**
- * The keys of its settings by which a shell command is refused or asked about, in `tools` and at the top:
+ * The settings by which a queued command goes around what refuses a shell command: `tools.exclude` and the policy files
+ * it is sent to. An allowlist (`tools.core`) refuses `menisk run` too:
  * https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/policy/config.ts
  */
-const TOOLS_KEYS = ["exclude", "core", "confirmationRequired"];
-const POLICY_KEYS = ["policyPaths", "adminPolicyPaths"];
+const holdsSomething = (value: unknown): boolean =>
+  isList(value) ? value.length > 0 : Boolean(value);
 
-/** A settings file is told as not read only when it holds one of these keys. */
+/** A settings file is told as not read only when one of these holds something. */
 function settingsRefusals(text: string, file: string): AgentRefusals {
   const said: unknown = parseJson(text);
   if (!isObject(said)) throw new Error(`not settings: ${file}`);
   const tools = isObject(said.tools) ? said.tools : {};
-  const refuses = TOOLS_KEYS.some((key) => key in tools) || POLICY_KEYS.some((key) => key in said);
+  const refuses = [tools.exclude, said.policyPaths, said.adminPolicyPaths].some(holdsSomething);
   return { rules: [], unread: refuses ? [file] : [] };
 }
 

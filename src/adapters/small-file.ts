@@ -1,4 +1,7 @@
-/** The one reader of a small file Menisk did not write: a pipe would block its reader, a huge file would hold it. */
+/**
+ * How the files are read that tell the rules of a person, a link followed: a pipe would block its reader, a huge file
+ * would hold it.
+ */
 import { readFileSync, statSync } from "node:fs";
 import { readIfThere } from "./file-system-error.ts";
 

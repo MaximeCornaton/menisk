@@ -1,11 +1,17 @@
 /**
  * The one question Menisk asks of the rules by which a person refuses a command, or asks to be asked: can one speak of
- * this command? Wide on purpose: how an agent judges a rule is its own, so no copy of it is made here. A rule and a
- * command are read as the same text, the queued form of a command as the command it runs, and a command in the two ways
- * an agent may write it before it compares: as typed, and from its words alone.
+ * this command? Wide on purpose: how an agent judges a rule is its own, so no copy of it is made here, and where the
+ * program of a command stands is not guessed: a rule may start at any word. A rule and a command are read as the same
+ * text, the queued form of a command as the command it runs, and a command in the two ways an agent may write it before
+ * it compares: as typed, and from its words alone.
  */
-import { DEEPEST_WRAPPERS, NormalLine } from "./command-line.ts";
-import { BLANKS, commandStart, type Stage, type TypedWord } from "./shell-line.ts";
+import {
+  BLANKS,
+  commandStart,
+  type SimpleCommand,
+  type Stage,
+  type TypedWord,
+} from "./shell-line.ts";
 import { nameOf } from "./words.ts";
 
 /** A deny or ask rule about shell commands. */
@@ -27,11 +33,17 @@ const QUEUE_PROGRAM = "menisk";
 const QUEUE_VERB = "run";
 
 const SPACES = new RegExp(`[${BLANKS}\n]+`, "g");
+/**
+ * What a word starts after, and the base name of one written with its path. Matched and not looked behind for, which
+ * takes a time that grows with the square of the length of a long word.
+ */
+const BEFORE_A_START = / |\/(?=[^ /]* )/g;
 
-/** What a rule and a command are both read as. */
-export const plainText = (text: string): string =>
+/** What a rule and a command are both read as: `|&` is a pipe as `|` is. */
+const plainText = (text: string): string =>
   text
     .replaceAll("\\\n", "")
+    .replaceAll("|&", "|")
     .replace(/:\*$/, " *")
     .replaceAll(SPACES, " ")
     .replaceAll(/["'\\]/g, "");
@@ -66,39 +78,23 @@ function holds({ pattern }: Refusal, { text, starts }: Reading): boolean {
   return true;
 }
 
-/**
- * The command of these words, past what stands before it, and where its program stands among them: it has no place
- * inside one word, as in `env -S 'npx jest'`.
- */
-function commandLine(words: readonly TypedWord[]): {
-  line: NormalLine;
-  program: number | undefined;
-} {
-  const texts = words.map(({ text }) => text);
-  const start = commandStart(texts);
-  const line = NormalLine.of(texts.slice(start));
-  return { line, program: line.span && start + line.span.from - 1 };
-}
+const startsQueued = (words: readonly TypedWord[], at: number): boolean =>
+  nameOf(words[at]?.text) === QUEUE_PROGRAM && words[at + 1]?.text === QUEUE_VERB;
 
-/** Where the queued form stands among the words, from its program to its `--`; undefined when there is none. */
-function queuedSpan(words: readonly TypedWord[]): { from: number; to: number } | undefined {
-  const { line, program: from } = commandLine(words);
-  const [program, verb] = line.words;
-  const separator = line.words.indexOf("--");
-  if (nameOf(program) !== QUEUE_PROGRAM || verb !== QUEUE_VERB || separator < 0) return undefined;
-  return from === undefined ? undefined : { from, to: from + separator + 1 };
-}
-
-/** The stage without the queued forms it holds, itself when it holds none. */
+/** The stage without the queued forms it holds, wherever they stand, itself when it holds none. */
 export function unqueued(stage: Stage): Stage {
-  let { words } = stage;
-  // A queued form may stand in another one; past any depth a person writes, it is read as written.
-  for (let depth = 0; depth < DEEPEST_WRAPPERS; depth++) {
-    const span = queuedSpan(words);
-    if (!span) break;
-    words = [...words.slice(0, span.from), ...words.slice(span.to)];
+  const kept: TypedWord[] = [];
+  // Where the queued form that waits for its `--` starts among the kept words.
+  let from: number | undefined;
+  for (const [at, word] of stage.words.entries()) {
+    if (from === undefined && startsQueued(stage.words, at)) from = kept.length;
+    kept.push(word);
+    if (from !== undefined && word.text === "--") {
+      kept.length = from;
+      from = undefined;
+    }
   }
-  return words === stage.words ? stage : { head: stage.head, words };
+  return kept.length === stage.words.length ? stage : { head: stage.head, words: kept };
 }
 
 /** The words of the command of a stage, past what stands before it. */
@@ -107,51 +103,41 @@ export function commandWords({ words }: Stage): string[] {
   return texts.slice(commandStart(texts));
 }
 
-/** The last word a rule may start at: the program, any word when it has no place. */
-const programOf = ({ words }: Stage): number => commandLine(words).program ?? words.length - 1;
-
-/**
- * The words of the first command of a run, each as the text it gives, then what follows them. A rule may start at each
- * word up to the program, so that no list of what may stand before one is needed, and at the base name of a program
- * written with its path.
- */
-function readingFrom(words: readonly string[], program: number, rest: string): Reading {
-  const starts: number[] = [];
-  let at = 0;
-  for (const word of words.slice(0, program + 1)) {
-    starts.push(at);
-    at += word.length;
-  }
-  const named = words[program]?.trimEnd() ?? "";
-  const path = named.lastIndexOf("/");
-  const last = starts.at(-1);
-  if (path >= 0 && last !== undefined) starts.push(last + path + 1);
-  return { text: ended(words.join("") + rest), starts };
+function readingOf(written: string): Reading {
+  const text = ended(plainText(written));
+  const after = Array.from(text.matchAll(BEFORE_A_START), ({ index }) => index + 1);
+  return { text, starts: [0, ...after] };
 }
 
 /**
  * The two readings of a command, or of a pipeline: as typed, which a rule on a redirection needs, and from the words
- * alone, without redirections, one space between words and ` | ` between commands, each from its program on.
+ * alone, without redirections, one space between words and ` | ` between commands.
  */
 function readingsOf(stages: readonly Stage[]): Reading[] {
-  const [first, ...others] = stages.map(unqueued);
-  if (!first) return [];
-  const program = programOf(first);
-  const spaced = (words: readonly TypedWord[]) => words.map(({ text }) => plainText(`${text} `));
-  const typed = others.flatMap(({ head, words }) => [head, ...words.map(({ typed }) => typed)]);
-  const bare = others.map((stage) => `| ${spaced(stage.words.slice(programOf(stage))).join("")}`);
-  return [
-    readingFrom(
-      first.words.map(({ typed }) => plainText(typed)),
-      program,
-      typed.map(plainText).join(""),
-    ),
-    readingFrom(spaced(first.words), program, bare.join("")),
-  ];
+  const run = stages.map(unqueued);
+  const typed = run.map(
+    ({ head, words }, place) => (place ? head : "") + words.map(({ typed }) => typed).join(""),
+  );
+  const bare = run.map(({ words }) => words.map(({ text }) => text).join(" "));
+  return [readingOf(typed.join("")), readingOf(bare.join(" | "))];
 }
 
-/** The rules that may speak of a command, given alone as a run of one stage, or of the pipeline it stands in. */
-export function rulesSpeakingOf(rules: readonly Refusal[], stages: readonly Stage[]): Refusal[] {
-  const readings = readingsOf(stages);
-  return rules.filter((rule) => readings.some((reading) => holds(rule, reading)));
+/**
+ * Tells which of these rules may speak of a command: of it alone, or of the pipeline it stands in. Alone too, since a
+ * redirection glued to the next operator, as in `a >log|b`, ends a rule that the pipeline as typed does not.
+ */
+export function speakingOf(
+  rules: readonly Refusal[],
+): (command: Pick<SimpleCommand, "stage" | "pipeline">) => readonly Refusal[] {
+  const among = (stages: readonly Stage[]) => {
+    const readings = readingsOf(stages);
+    return rules.filter((rule) => readings.some((reading) => holds(rule, reading)));
+  };
+  // A long pipeline has many commands: it is read once.
+  const ofPipelines = new Map<readonly Stage[], readonly Refusal[]>();
+  return ({ stage, pipeline }) => {
+    const known = ofPipelines.get(pipeline) ?? among(pipeline);
+    ofPipelines.set(pipeline, known);
+    return [...new Set([...known, ...among([stage])])];
+  };
 }
