@@ -1,15 +1,16 @@
 import { expect, test } from "bun:test";
-import { heavyCommands, type Started } from "../../src/app/heavy-commands.ts";
+import { aroundRules, heavyCommands, type Started } from "../../src/app/heavy-commands.ts";
 import type { FolderReads } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
 import { NO_PAST } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { askedOf } from "../../src/domain/queued-form.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 import { FAKE_DIGEST } from "../support.ts";
 
-/** The folders the hook looks at for these commands, and the most looks that were under way at once. */
-async function looksFor(commands: readonly Started[]) {
+/** The folders looked at while `judge` runs, the most looks that were under way at once, and how many it answers. */
+async function looksOf(judge: (read: FolderReads) => Promise<readonly unknown[]>) {
   const looked: string[] = [];
   let alive = 0;
   let most = 0;
@@ -21,17 +22,22 @@ async function looksFor(commands: readonly Started[]) {
     const place = { isFolder: () => false, repositoryHas: () => false };
     return { top: undefined, repository: undefined, folder: path, place };
   };
-  const heavy = await heavyCommands(
-    commands,
-    [],
-    () => NO_PAST,
-    capacityOf({ memory: 16, cores: 10 }, "balanced"),
-    FAKE_DIGEST,
-    refusalsOn(undefined, [], {}),
-    read,
-  );
-  return { looked, most, heavy: heavy.length };
+  const answered = (await judge(read)).length;
+  return { looked, most, answered };
 }
+
+const looksFor = (commands: readonly Started[]) =>
+  looksOf((read) =>
+    heavyCommands(
+      commands,
+      [],
+      () => NO_PAST,
+      capacityOf({ memory: 16, cores: 10 }, "balanced"),
+      FAKE_DIGEST,
+      refusalsOn(undefined, [], {}),
+      read,
+    ),
+  );
 
 /** As the hook reads a line that starts in `/w`. No build of the hook is ever given such a line. */
 const commandsOf = (line: string): Started[] =>
@@ -48,7 +54,7 @@ test("each folder of a line is looked at once, however many of its commands star
     folder,
     asked: { line: "cargo test", command: "cargo test" },
   }));
-  expect(await looksFor(commands)).toEqual({ looked: ["/a", "/b"], most: 1, heavy: 4 });
+  expect(await looksFor(commands)).toEqual({ looked: ["/a", "/b"], most: 1, answered: 4 });
 });
 
 test.each([
@@ -57,11 +63,23 @@ test.each([
   ["cd ./a/../a/ && pytest; cd /w;", "/w/a"],
 ])("`%s` over and over is one folder", async (piece, folder) => {
   const found = await looksFor(commandsOf(piece.repeat(40)));
-  expect(found).toEqual({ looked: [folder], most: 1, heavy: 40 });
+  expect(found).toEqual({ looked: [folder], most: 1, answered: 40 });
 });
 
 test("many folders are looked at one at a time", async () => {
   const line = Array.from({ length: 40 }, (_, at) => `cd /w/${at} && pytest`).join("; ");
   const found = await looksFor(commandsOf(line));
   expect([found.looked.length, found.most]).toEqual([40, 1]);
+});
+
+test("40 queued forms of a line give one look at one folder", async () => {
+  const line = "cd . && menisk run -- git push; ".repeat(40);
+  const queued = askedOf(line, simpleCommands(line, "/w")).flatMap(
+    ({ command: { words, folder }, queued }) =>
+      queued
+        ? [{ line: lineOf(words), folder, asked: queued.asked, runs: lineOf(queued.runs) }]
+        : [],
+  );
+  const found = await looksOf((read) => aroundRules(queued, [], read));
+  expect(found).toEqual({ looked: ["/w"], most: 1, answered: 40 });
 });

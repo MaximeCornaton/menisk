@@ -908,8 +908,9 @@ It has no list of heavy commands of
 its own: `heavyCommands` asks the queue's rules and history. What it spares is the price of asking: `hears`
 (`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
 nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
-the person speaks of. To judge what it heard, it looks once with git at each folder of the line, one at a time, so that no
-line makes it start many at once; a `cd` is followed by its words, so that one folder has one name.
+the person speaks of. To judge what it heard, and the queued forms a rule of the person speaks
+of, it looks once with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
+is followed by its words, so that one folder has one name.
 
 - It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
   refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs

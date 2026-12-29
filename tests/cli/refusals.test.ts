@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isObject, parseJson } from "../../src/domain/json.ts";
 import { bashCall, jsonAt, stringAt } from "../support.ts";
@@ -110,6 +110,20 @@ test("a queued form of a command of any program is refused when a rule speaks of
 test("a queued form is looked at though it follows a command of the line", async () => {
   deny(machine.home, "git push *");
   expect(await told("npm x && menisk run -- git push origin")).toContain(AROUND);
+});
+
+test("a folder of a queued form and of a direct command of one call is looked at once", async () => {
+  deny(machine.home, "git push *");
+  const bin = join(machine.home, "counted");
+  const looks = join(machine.home, "looks");
+  mkdirSync(bin);
+  const shim = `#!/bin/sh\necho >>"${looks}"\nexec "${Bun.which("git")}" "$@"\n`;
+  writeFileSync(join(bin, "git"), shim, { mode: 0o755 });
+  const env = { PATH: `${bin}:${process.env.PATH}` };
+  const reason = await told("npm root && menisk run -- git push origin", machine.repository, env);
+  expect(reason).toContain(AROUND);
+  expect(reason).toContain("put ");
+  expect(readFileSync(looks, "utf8")).toBe("\n");
 });
 
 test("explain reads a command past its variables, as the hook does, whatever their values name", async () => {

@@ -25,7 +25,7 @@ export interface HeavyCommand extends Explanation {
 const NOWHERE = "/";
 
 /** One look at each folder, however many commands of a line start there: each look starts a git. */
-function lookingOnce(read: FolderReads): FolderReads {
+export function lookingOnce(read: FolderReads = readFolder): FolderReads {
   const looks = new Map<string, ReturnType<FolderReads>>();
   return (path) => {
     const look = looks.get(path) ?? read(path);
@@ -71,14 +71,17 @@ export interface Around {
 }
 
 /** A rule of Menisk is answered first: writing the command plain would only be met by it. */
-export function aroundRules(
+export async function aroundRules(
   queued: readonly (Started & { runs: NormalLine })[],
   rules: readonly Rule[],
+  read: FolderReads = readFolder,
 ): Promise<Around[]> {
-  return Promise.all(
-    queued.map(async ({ line, runs, folder = NOWHERE }) => {
-      const { rule } = await judgedCommand(runs, folder, rules);
-      return { line, refusal: isRefused(rule, false) ? rule : undefined };
-    }),
-  );
+  const once = lookingOnce(read);
+  const around: Around[] = [];
+  // One command after the other, as above.
+  for (const { line, runs, folder = NOWHERE } of queued) {
+    const { rule } = await judgedCommand(runs, folder, rules, once);
+    around.push({ line, refusal: isRefused(rule, false) ? rule : undefined });
+  }
+  return around;
 }
