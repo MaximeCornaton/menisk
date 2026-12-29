@@ -5,7 +5,7 @@ import { elapsedHere, type Reading } from "./awake.ts";
  * (`elapsedHere`): the awake clock, so a sleep of the machine adds nothing. It counts readings of time, never samples,
  * since a sample comes late when the machine is starved.
  */
-export interface Streak {
+interface Streak {
   /**
    * Takes the reading of a sample where the condition holds, or undefined where it does not, which ends the streak.
    * Gives the milliseconds the condition has held since the first reading of the streak.

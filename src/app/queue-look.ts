@@ -15,7 +15,7 @@ export interface QueueLook {
   choice: Choice | undefined;
 }
 
-export type LookReads = StateReads & Pick<QueueReads, "stops" | "chosenMode">;
+type LookReads = StateReads & Pick<QueueReads, "stops" | "chosenMode">;
 
 /**
  * The one look at the queue, inside an act: what a poll, a sweep and a view judge from. The clock is read with the

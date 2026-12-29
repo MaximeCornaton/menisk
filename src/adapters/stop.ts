@@ -21,7 +21,7 @@ export const SIGNAL_OF = {
 } as const satisfies Record<StopStep, NodeJS.Signals>;
 
 /** What one look of a stop found. */
-export interface Look<Held> {
+interface Look<Held> {
   held: readonly Held[];
   /**
    * False when the processes could not be listed: `held` is then only what the stop could find without the list, so

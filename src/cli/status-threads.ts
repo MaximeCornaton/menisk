@@ -21,7 +21,7 @@ import { type Block, b, type Doc, type Step, type Value, v } from "./terminal/bl
 import { passingStep, shortageBlocks, stationWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
-export const MOST_LINES = 3;
+const MOST_LINES = 3;
 
 /**
  * The answer, in the same words wherever it is given: what admission counts, then what still runs without a

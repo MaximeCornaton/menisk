@@ -213,7 +213,7 @@ export interface Behind {
 export type Standing = Refused | Behind;
 
 /** What one pass over the waiting jobs gives: who starts, and where each of the others stands, by job id. */
-export interface Service<J extends Job> {
+interface Service<J extends Job> {
   starting: J[];
   /** Every waiting job that does not start. */
   standings: Map<number, Standing>;
@@ -279,7 +279,7 @@ export function serve<J extends WaitingJob>(
 }
 
 /** A waiting job and its place in its lane, from 1. */
-export interface Placed<J> {
+interface Placed<J> {
   job: J;
   place: number;
 }

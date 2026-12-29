@@ -15,7 +15,7 @@ const MEMORY = ":memory:";
 export type Handle = Pick<OpenDatabase, "query" | "run">;
 
 /** One change that a database made by an older program lacks, applied where the schema is made. */
-export type Step = (db: Handle) => void;
+type Step = (db: Handle) => void;
 
 /**
  * SQL statements, one in each string. A text of several is never run: `run` goes on after a statement that fails and
@@ -92,7 +92,7 @@ const isTold = (error: unknown): boolean =>
   error instanceof Unsupported;
 
 /** Where in an act an error was met: while taking the lock (the only wait there is), or in any other step. */
-export type Phase = "acquire" | "other";
+type Phase = "acquire" | "other";
 
 /**
  * What an error of the database says, as a fact the program decides on: a lock held for too long

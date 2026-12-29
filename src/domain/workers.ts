@@ -14,7 +14,11 @@ const workerLimits = ({ workers }: Limits): Record<string, string> => ({
   VITEST_MIN_THREADS: "1",
 });
 
-const JEST = /^(npx |pnpm exec )?jest( |$)|\/jest( |$)/;
+/**
+ * jest itself, and nothing that may be a script of the project with its name (`npm run jest`, `yarn jest`): a script
+ * holds options of its own, which jest refuses beside this one.
+ */
+const JEST = /^(npx |pnpm exec )?jest( |$)|^npx jest@|\/jest( |$)/;
 const SAYS_ITS_WORKERS = /runInBand|maxWorkers| -[iw]( |$)/;
 
 export type Environment = Record<string, string | undefined>;

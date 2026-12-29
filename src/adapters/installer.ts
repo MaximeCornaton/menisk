@@ -2,6 +2,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassedThrough } from "../domain/exits.ts";
+import { PROGRAM_IN_HOME } from "../domain/places.ts";
 import { ReleaseError } from "./release.ts";
 import { runnable } from "./start-program.ts";
 
@@ -11,7 +12,7 @@ import { runnable } from "./start-program.ts";
  * its output through. Another system (Windows, with its own script) adds its entry here, chosen by
  * the platform, and nowhere else.
  */
-export interface Installer {
+interface Installer {
   /** The file of a release that holds it. */
   asset: string;
   /** Where it puts the program. */
@@ -26,7 +27,7 @@ const LAST_LINE = 'main "$@"';
 
 export const INSTALLER: Installer = {
   asset: "install.sh",
-  placed: () => join(homedir(), ".local", "bin", "menisk"),
+  placed: () => join(homedir(), PROGRAM_IN_HOME),
   run: (script) => {
     const lines = script.trimEnd().split("\n");
     if (lines[0] !== FIRST_LINE || lines.at(-1) !== LAST_LINE)

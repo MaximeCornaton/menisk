@@ -111,7 +111,7 @@ export interface ReadView extends QueueView {
 }
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
-export interface SeenRunning extends RunningJobStatus {
+interface SeenRunning extends RunningJobStatus {
   lane: Lane;
   /** False when its place is free (its stop is over) but something of it lives: it is shown, not counted. */
   counted: boolean;
@@ -132,7 +132,7 @@ export interface SeenView extends QueueView {
 }
 
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
-export const STEPS = { within: HOUR, most: 30 };
+const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
 export function settledView(store: QueueStore, act: Act): ReadView {

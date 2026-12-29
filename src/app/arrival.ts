@@ -29,7 +29,7 @@ export interface Arrival {
 }
 
 /** What `enterQueue` builds an `Arrival` from. */
-export interface Arriving {
+interface Arriving {
   identity: Identity;
   givenCost: number | null;
   ofWrapper: boolean;

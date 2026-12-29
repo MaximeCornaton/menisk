@@ -1,7 +1,7 @@
 import { type NormalLine, staysHere } from "./command-line.ts";
+import { isMenisk } from "./queued-form.ts";
 import type { Rule } from "./rule.ts";
 import { isTool, readTool } from "./tool-reading.ts";
-import { nameOf } from "./words.ts";
 
 /**
  * Whether the hook has to judge a command, told from its words and the rules of the person alone, so that a light line
@@ -12,7 +12,7 @@ import { nameOf } from "./words.ts";
  */
 export function hears(line: NormalLine, own: readonly Rule[]): boolean {
   const { raw, words } = line;
-  if (!staysHere(line) || nameOf(words[0]) === "menisk") return false;
+  if (!staysHere(line) || isMenisk(words[0])) return false;
   const known = isTool(words[0] ?? "");
   const speaks = ({ match }: Rule, command: readonly string[]) => {
     const text = command.join(" ");

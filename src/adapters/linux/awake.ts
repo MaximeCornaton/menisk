@@ -12,7 +12,7 @@ const CLOCK_MONOTONIC = 1;
 type ClockGetTime = (clock: number, into: BigInt64Array) => number;
 
 /** Binds `clock_gettime` of the library of this name; throws when it does not load. */
-export type LoadLibc = (name: string) => ClockGetTime;
+type LoadLibc = (name: string) => ClockGetTime;
 
 const loadLibc: LoadLibc = (name) =>
   dlopen(name, { clock_gettime: { args: [i32, ptr], returns: i32 } }).symbols.clock_gettime;

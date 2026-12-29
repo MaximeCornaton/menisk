@@ -21,7 +21,7 @@ import { merged, type StopState } from "../domain/stop-record.ts";
 import { blocking } from "./while-busy.ts";
 
 /** What a job whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
-export type Holding = "holds" | "empty" | "unread";
+type Holding = "holds" | "empty" | "unread";
 
 /**
  * For each job that nobody watches and whose processes were read, what it holds, by its run (`textOf`): a reading
@@ -91,7 +91,7 @@ export function aliveOf(jobs: readonly Followed[], held: Held): Map<number, Aliv
  * What a sweep found of the jobs it was given. `outdated`: the row of a stop says more than the look had (written here
  * or by another sweeper), or its job is gone, so who judged from that look has to look again.
  */
-export interface Swept {
+interface Swept {
   jobs: Followed[];
   held: Held;
   outdated: boolean;

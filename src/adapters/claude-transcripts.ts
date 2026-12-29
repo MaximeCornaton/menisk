@@ -27,13 +27,13 @@ const FORK = "fork";
 export const canBeDefined = ({ kind, agentType }: Conversation): boolean =>
   kind === "subagent" && agentType !== "" && agentType !== FORK;
 
-export interface TranscriptFile {
+interface TranscriptFile {
   path: string;
   size: number;
   conversation: Conversation;
 }
 
-export type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
+type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
 
 /** Something Claude Code keeps that the system refuses to give, said in one line with its path. */
 export class Unread extends NoAnswer {

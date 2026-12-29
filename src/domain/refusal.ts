@@ -14,7 +14,7 @@ export interface RefusalKey {
  * The refusal of a key: a value object. It belongs to what is refused and not to a job, so a job that is cancelled
  * and queued again keeps what has passed. Its spans are read through `lasted`: two instants are never ordered.
  */
-export interface Refusal {
+interface Refusal {
   /** When a job of the key was first the head of its lane. */
   since: Stamp;
   /** When a job of the key was last seen waiting, head or not. */

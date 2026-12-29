@@ -57,7 +57,7 @@ export function clip(line: string, columns: number): string {
  * What is shown, what is read again, and what stays when the screen is left. `lines` returns what fits the
  * window: it is the picture that cuts the height, since it must say how much it hid.
  */
-export interface Picture {
+interface Picture {
   /** Reads the facts again; what it throws ends the screen, after the terminal is given back. */
   look: () => Promise<void> | void;
   /** At most `rows` lines. */
@@ -66,7 +66,7 @@ export interface Picture {
   last: () => string;
 }
 
-export interface Options {
+interface Options {
   /** Milliseconds between two readings. */
   every: number;
   /** The modes of the terminal, taken while the screen is on it. */

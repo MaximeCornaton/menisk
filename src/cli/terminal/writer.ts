@@ -7,7 +7,7 @@
 import { createWriteStream, writeSync } from "node:fs";
 import { within } from "../../adapters/within.ts";
 
-export interface Writer {
+interface Writer {
   /** Whether what was written has all reached the terminal: a screen draws a new picture only then. */
   readonly idle: boolean;
   /** Queues the text, in order after what was written before. */
@@ -23,7 +23,7 @@ export interface Writer {
   lastTry: (text: string) => void;
 }
 
-export interface Listener {
+interface Listener {
   /** The terminal is gone: said once. */
   gone: () => void;
   /** What was written has all reached the terminal, after a write that left it waiting. */

@@ -1,5 +1,5 @@
 /** A list that has a first item: the type says what the code that built it knows. */
-export type NonEmpty<T> = [T, ...T[]];
+type NonEmpty<T> = [T, ...T[]];
 
 /** The items cut into runs of neighbours that `same` says are alike: [a, a, b, a] gives [[a, a], [b], [a]]. */
 export function runsOf<T>(

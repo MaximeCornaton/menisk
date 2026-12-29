@@ -1,8 +1,10 @@
 /**
- * The queued form of a command, `menisk run`, its options and the `--` that ends them: how it is found among the
- * words, and taken out of a line, so that the rules of a person are asked about what it queues.
+ * The queued form of a command, `menisk run`, its options and the `--` that ends them: its words, how it is written
+ * before a command, how it is found among the words, and taken out of a line, so that the rules of a person are asked
+ * about what it queues.
  */
 import type { Asked } from "./person-rules.ts";
+import { MENISK } from "./project.ts";
 import { commandStart, type SimpleCommand } from "./shell-line.ts";
 import { nameOf } from "./words.ts";
 
@@ -15,14 +17,25 @@ interface LineCommand {
 }
 
 /** The queued form: these two words, its options, and the `--` that ends them. */
-const QUEUE_PROGRAM = "menisk";
-const QUEUE_VERB = "run";
+export const QUEUE_VERB = "run";
+export const QUEUE_COMMAND = `${MENISK} ${QUEUE_VERB}`;
 const END_OF_OPTIONS = "--";
+
+/** What an agent puts before a command to queue it, `program` being Menisk as its shell finds it. */
+export const queuedCaller = (program: string): string =>
+  `${program} ${QUEUE_VERB} ${END_OF_OPTIONS}`;
+
+/** Whether a line is already behind this caller, one of a person's own included. */
+export const isBehind = (words: readonly string[], caller: string): boolean =>
+  words.join(" ").startsWith(`${caller} `);
+
+/** Whether a word names Menisk, wherever it is installed. */
+export const isMenisk = (word?: string): boolean => nameOf(word) === MENISK;
 /** The blanks behind it, which go with the form: a rule may hold what stands before it against the command. */
 const BLANKS_BEHIND = /(?:[ \t]|\\\n)*/y;
 
 const startsQueued = (words: readonly string[], at: number): boolean =>
-  nameOf(words[at]) === QUEUE_PROGRAM && words[at + 1] === QUEUE_VERB;
+  isMenisk(words[at]) && words[at + 1] === QUEUE_VERB;
 
 /** Where a queued form stands in its line, `to` left out. */
 interface Place {

@@ -3,7 +3,6 @@ import { parseArgs } from "node:util";
 import { AGENTS } from "../adapters/agents/index.ts";
 import { currentFolder } from "../adapters/folder.ts";
 import { namedProcesses } from "../adapters/processes.ts";
-import { QueueStore } from "../adapters/queue-store.ts";
 import { system } from "../adapters/system.ts";
 import { type JobRequest, runJob } from "../app/run-job.ts";
 import type { RunEnding } from "../domain/exits.ts";
@@ -15,9 +14,9 @@ import { endWithin } from "./end-with.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
-import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
-import { processActs, processConnections } from "./process-acts.ts";
+import { processActs } from "./process-acts.ts";
+import { queueStore } from "./queue-file.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 import { waitLine } from "./wait-line.ts";
@@ -69,7 +68,7 @@ async function runInQueue(
   rules: readonly Rule[],
   stopped: Promise<NodeJS.Signals>,
 ): Promise<RunEnding> {
-  const store = new QueueStore(meniskFile("queue.db"), processConnections);
+  const store = queueStore();
   try {
     const units = {
       minutes: (n: number) => forAgent([v.minutes(n)]),

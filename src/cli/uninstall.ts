@@ -3,10 +3,11 @@ import { dirname } from "node:path";
 import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { copiesOf } from "../adapters/hook-file.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
+import { DATA_FOLDER, PROGRAM_IN_HOME } from "../domain/places.ts";
 import { quoted } from "../domain/words.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
-import { copyKept, hookLine, leftAsIs } from "./hook-words.ts";
+import { copyKept, hookLine, hookSummary, leftAsIs } from "./hook-words.ts";
 import { b, type Doc, type Fact, type Report, v } from "./terminal/blocks.ts";
 
 export const UNINSTALL_HELP: HelpEntry = {
@@ -31,8 +32,6 @@ export function uninstall(args: string[], agents: readonly Agent[] = AGENTS): Re
   return { doc: uninstallDoc(results, kept) };
 }
 
-const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
-
 function uninstallDoc(results: Result[], kept: string[]): Doc {
   return [
     ...(results.length === 0
@@ -52,10 +51,10 @@ function uninstallDoc(results: Result[], kept: string[]): Doc {
             },
           ]
         : []),
-      { label: "Program", text: [v.name("rm ~/.local/bin/menisk")] },
+      { label: "Program", text: [v.name(`rm ~/${PROGRAM_IN_HOME}`)] },
       {
         label: "Data",
-        text: [v.name("rm -r ~/.menisk")],
+        text: [v.name(`rm -r ~/${DATA_FOLDER}`)],
         detail: [["Its queue, history and rules."]],
       },
     ]),
@@ -63,23 +62,18 @@ function uninstallDoc(results: Result[], kept: string[]): Doc {
 }
 
 function found(results: Result[]): Doc {
-  const count = (status: string) => results.filter(({ done }) => done.status === status).length;
-  const said: [string, (n: number) => string][] = [
-    ["removed", (n) => `Removed the Menisk hook from ${agentsOf(n)}.`],
+  const summary = hookSummary(results, [
+    ["removed", (agents) => `Removed the Menisk hook from ${agents}.`],
     [
       "absent",
-      (n) =>
-        n === results.length
+      (agents, { all }) =>
+        all
           ? "No coding agent had the Menisk hook: there is none to take back."
-          : `The Menisk hook was not in ${agentsOf(n)}.`,
+          : `The Menisk hook was not in ${agents}.`,
     ],
-    ["left", (n) => `Left ${agentsOf(n)} as ${n === 1 ? "it is" : "they are"}.`],
-  ];
-  const sentences = said.flatMap(([status, sentence]) =>
-    count(status) ? [sentence(count(status))] : [],
-  );
-  const left = count("left") > 0;
-  return [b.summary([sentences.join(" ")], left ? "plain" : "good"), b.facts(results.map(factOf))];
+  ]);
+  const left = results.some(({ done }) => done.status === "left");
+  return [b.summary([summary], left ? "plain" : "good"), b.facts(results.map(factOf))];
 }
 
 function factOf({ agent, file, done }: Result): Fact {

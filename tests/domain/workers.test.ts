@@ -27,15 +27,18 @@ describe("limitedEnvironment", () => {
 });
 
 describe("limitedCommand", () => {
-  test.each(["jest a.test.ts", "npx jest", "pnpm exec jest a", "node_modules/.bin/jest a"])(
-    "the workers of the machine for %s",
-    (line) => {
-      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual([
-        ...line.split(" "),
-        "--maxWorkers=4",
-      ]);
-    },
-  );
+  test.each([
+    "jest a.test.ts",
+    "npx jest",
+    "npx jest@29 a",
+    "pnpm exec jest a",
+    "node_modules/.bin/jest a",
+  ])("the workers of the machine for %s", (line) => {
+    expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual([
+      ...line.split(" "),
+      "--maxWorkers=4",
+    ]);
+  });
 
   test.each(["npx jest --runInBand", "npx jest -i", "npx jest -w 4", "npx jest --maxWorkers=4"])(
     "the caller already said: %s",
@@ -71,6 +74,13 @@ describe("limitedCommand", () => {
     const raw = "nice npx jest --runInBand".split(" ");
     expect(limitedCommand(NormalLine.of(raw), CAPACITY)).toEqual(raw);
   });
+
+  test.each(["npm run jest -- a", "yarn jest a", "pnpm jest a", "bun run jest", "node --run jest"])(
+    "nothing for what may be a script named jest: %s",
+    (line) => {
+      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual(line.split(" "));
+    },
+  );
 
   test("nothing for another command", () => {
     expect(limitedCommand(NormalLine.of(["npx", "vitest", "run"]), CAPACITY)).toEqual([

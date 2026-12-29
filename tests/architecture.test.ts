@@ -354,6 +354,19 @@ describe("architecture", () => {
     ]);
   });
 
+  test("the queued form is written in one place", () => {
+    expect(
+      holding(/ run --[\s`"']|["'`]menisk run\b|without menisk run|behind menisk run/),
+    ).toEqual([]);
+    expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
+    expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
+  });
+
+  // `install.sh` is held to them by its own test.
+  test("the places of Menisk on disk are written in one place", () => {
+    expect(holding(/["'`~/]\.(?:local|menisk)(?=[/"'`])/)).toEqual(["domain/places.ts"]);
+  });
+
   // A job that lives leaves the queue by one act, and every run is started by one code.
   test("a row is left in one place, and a command is launched in one place", () => {
     const calls = (pattern: RegExp) =>
@@ -698,24 +711,30 @@ describe("architecture", () => {
         "adapters/queue-store.ts",
         "adapters/connections.ts",
         "adapters/open-database.ts",
-        "cli/past-runs.ts",
+        "cli/queue-file.ts",
       ]);
       const opening = files
         .filter(({ name }) => reached(entry).has(name) && !own.has(name))
         .filter(
           ({ name, source }) =>
-            /\bQueueStore\b|\bnew (Open)?Database\(/.test(source) || loads(name, "bun:sqlite"),
+            /\b[qQ]ueueStore\b|\bnew (Open)?Database\(/.test(source) || loads(name, "bun:sqlite"),
         )
         .map(({ name }) => name);
       expect(opening).toEqual([]);
       const taken = importsOf("cli/past-runs.ts").filter(
-        ({ path }) => path === "adapters/queue-store.ts",
+        ({ path }) => path === "cli/queue-file.ts",
       );
-      expect(taken.map(({ clause }) => clause)).toEqual(["{ openReading }"]);
+      expect(taken.map(({ clause }) => clause)).toEqual(["{ queueReader }"]);
       expect(sourceOf("cli/past-runs.ts")).toMatch(/\breadRuns\(/);
       expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
     },
   );
+
+  test("the queue of the machine is opened by one factory", () => {
+    expect(holding(/\bnew QueueStore\(|(?<!function )\bopenReading\(|["'`]queue\.db/)).toEqual([
+      "cli/queue-file.ts",
+    ]);
+  });
 
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
   // joined first (Windows, later), a process started before is outside of it. The crash handler of the program above is

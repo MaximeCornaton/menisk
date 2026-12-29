@@ -11,7 +11,7 @@ export const TERMIOS = {
 } as const;
 
 /** The same calls, bound: each fills or reads a `struct termios` that only the C library looks into. */
-export interface TermiosCalls {
+interface TermiosCalls {
   tcgetattr: (terminal: number, into: Uint8Array) => number;
   tcsetattr: (terminal: number, when: number, from: Uint8Array) => number;
   cfmakeraw: (modes: Uint8Array) => void;

@@ -98,7 +98,7 @@ export async function sessionFacts(pid: number, proof: Proof): Promise<SessionFa
 /** At most this many session files are looked at: a folder of strangers costs the same as one of ours. */
 const MOST_SESSIONS = 200;
 
-export async function openSessionsOf(proof: Proof = SYSTEM_PROOF): Promise<SessionFacts[]> {
+async function openSessionsOf(proof: Proof = SYSTEM_PROOF): Promise<SessionFacts[]> {
   try {
     const pids = readdirSync(join(claudeFolder(), "sessions"))
       .flatMap((file) => (/^\d+\.json$/.test(file) ? [Number.parseInt(file, 10)] : []))

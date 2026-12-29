@@ -788,7 +788,9 @@ sleeps; `local` is the time this process has run (`performance.now()`), never st
 `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)` on macOS and `clock_gettime(CLOCK_MONOTONIC)` on Linux, through
 `bun:ffi`, chosen by `adapters/awake.ts` (a second chooser of the system next to `adapters/system.ts`, since the
 code that starts a job waits on this clock and `system.ts` is loaded by that code; both ask
-`adapters/platform.ts` which system this is). It reads nothing when it is loaded: the hook loads it and never
+`adapters/platform.ts` which system this is). Its one chooser, `chooseSystem`, takes what each system has and refuses
+any other with `Unsupported`, in a sentence, so no system is taken for macOS; the awake clock refuses at its reading,
+which the hook never does. It reads nothing when it is loaded: the hook loads it and never
 reads it. A clock that cannot be read (a Linux without its C library) fails once, is read as failed for the rest
 of the process, and every reading after has `awake: null`: nothing is invented, and nothing fails. `menisk run`
 says so once.
@@ -1105,7 +1107,7 @@ that all three name one task, that the pass row keys it, and what a damaged key 
 
 What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
 function, `pastRuns` in `src/cli/past-runs.ts`: it is read on a read connection, which makes nothing. How long it
-waits for a writer is the act's, in `ACT_WAITS` (50 ms for the hook, 5 s for `explain`), and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
+waits for a writer is the act's, in `ACT_WAITS` (50 ms for the hook, 5 s for `explain`), and past that the queue is busy, in a sentence. Every command of the program takes the queue from one factory, `src/cli/queue-file.ts`: `queueReader`, or `queueStore` for what decides or writes, and `tests/architecture.test.ts` checks that
 neither the hook nor `explain` can reach one.
 
 ## Kept passes
