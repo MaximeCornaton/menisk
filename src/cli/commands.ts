@@ -106,13 +106,13 @@ const helpOf = (name: string) =>
   });
 
 /**
- * What a command line runs: the command of that name, or its help when its own words ask for it; undefined when
- * there is no such command. The guard is not for people: it has no help.
+ * What a command line runs: the command of that name, or its help when the word right after the name asks for it
+ * (further on it may be a word of a command to run, with the `--` forgotten); undefined when there is no such command. The guard is not for people: it has no help.
  */
 export function entryOf(name: string, args: string[]): Entry | undefined {
   const known = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!known || name === "__guard") return known;
-  return ownWords(args).some((word) => HELP_WORDS.includes(word)) ? helpOf(name) : known;
+  return HELP_WORDS.includes(args[0] ?? "") ? helpOf(name) : known;
 }
 
 export const COMMANDS: Record<string, Entry> = {

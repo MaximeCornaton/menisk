@@ -88,6 +88,14 @@ describe("the help of a command", () => {
     expect([ran.code, ran.output]).toEqual([0, "--help\n"]);
   });
 
+  test.each(["psql -h localhost -c x", "pnpm test --help"])(
+    "`menisk run %s`, its -- forgotten, is refused and prints no help",
+    async (line) => {
+      const answered = await machine.result(machine.start([MAIN, "run", ...line.split(" ")]));
+      expect([answered.code, answered.output]).toEqual([2, ""]);
+    },
+  );
+
   test.each([
     { name: "status", words: ["--lvie"] },
     { name: "update", words: ["now"] },

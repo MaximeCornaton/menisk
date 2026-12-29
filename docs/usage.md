@@ -245,7 +245,7 @@ Adds the hook to each agent. It is safe to run twice. The install line runs it f
 - **`menisk --version`.** The version of the program.
 - **`menisk hook`.** Nothing for you to type: the agent calls it before each shell command.
 
-`--help` or `-h` after any of these commands, or after those above, says what it does and runs nothing.
+`--help` or `-h` right after the name of any of these commands, or of those above, says what it does and runs nothing.
 
 ### Options and exit codes of `menisk run`
 
