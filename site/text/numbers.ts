@@ -1,3 +1,4 @@
+import { DAY } from "../../src/domain/units.ts";
 import type { Language } from "./words.ts";
 
 /**
@@ -132,6 +133,19 @@ export function countIn(language: Language): (amount: number) => string {
     Number.isInteger(amount) && amount >= 0 && amount <= IN_WORDS_UP_TO
       ? spelled(amount)
       : figure(amount);
+}
+
+/** A day, standing alone, and several: French counts "un jour" where it counts commands "une". */
+const DAYS: Record<Language, { one: string; many: string }> = {
+  en: { one: "a day", many: "days" },
+  fr: { one: "un jour", many: "jours" },
+};
+
+/** A span of whole days in a sentence, given in milliseconds. */
+export function daysIn(language: Language): (milliseconds: number) => string {
+  const count = countIn(language);
+  const { one, many } = DAYS[language];
+  return (milliseconds) => (milliseconds === DAY ? one : `${count(milliseconds / DAY)} ${many}`);
 }
 
 /** A sentence that begins with a count (or any word) starts with a capital. */

@@ -55,6 +55,7 @@ export function geminiRefusals(
  */
 export const GEMINI: Agent = {
   name: "Gemini CLI",
+  shortName: "Gemini",
   folderVariable: FOLDER_VARIABLE,
   folder: geminiFolder,
   file: "settings.json",

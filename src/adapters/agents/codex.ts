@@ -28,6 +28,7 @@ export function codexRefusals(folders: readonly string[], system = SYSTEM_FOLDER
 /** Codex. The folder is `CODEX_HOME` when set, else `~/.codex`; a new hook runs only once the person trusts it. */
 export const CODEX: Agent = {
   name: "Codex",
+  shortName: "Codex",
   folderVariable: FOLDER_VARIABLE,
   folder: codexFolder,
   file: "hooks.json",

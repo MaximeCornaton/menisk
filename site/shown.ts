@@ -9,6 +9,8 @@ import { terminalOf } from "../src/cli/terminal/terminal.ts";
 export interface Shown {
   /** The beginning of what the install line prints on a Mac with Claude Code, one line each. */
   install: readonly string[];
+  /** The agents Menisk serves, each by its name and by the short one of a drawing with little room. */
+  agents: readonly { name: string; short: string }[];
 }
 
 /** What says, in a sample of the site or of the docs, that the program prints more than is shown. */

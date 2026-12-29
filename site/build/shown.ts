@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BunPlugin } from "bun";
 import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
+import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { installDoc } from "../../src/cli/install.ts";
 import { programVersion } from "../../src/cli/version.ts";
 import { MORE, PAGE_TERMINAL, type Shown } from "../shown.ts";
@@ -36,7 +37,10 @@ function installed(): string[] {
   return [placedLine(), PAGE_TERMINAL.render(doc.slice(0, 1)), MORE];
 }
 
-export const programShows = (): Shown => ({ install: installed() });
+export const programShows = (): Shown => ({
+  install: installed(),
+  agents: AGENTS.map(({ name, shortName }) => ({ name, short: shortName })),
+});
 
 export default {
   name: "menisk-shown",
