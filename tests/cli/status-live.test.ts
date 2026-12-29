@@ -11,6 +11,7 @@ import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, settingsAt, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { updateCheckOn } from "./readers.ts";
+import { ANSWERED_AGAIN } from "./unanswered-mark.ts";
 
 const RULES = [
   { class: "suite", why: "reason", match: "sleep", cost: 1000, timeout: 5, cached: false },
@@ -300,6 +301,7 @@ async function programOf(screen: ReturnType<typeof watch>) {
 }
 
 const SCREEN_THROWS = join(import.meta.dir, "screen-throws.ts");
+const UNANSWERED = join(import.meta.dir, "unanswered.ts");
 const QUIT = "q";
 const CTRL_Z = String.fromCharCode(26);
 const HANGUP = 129;
@@ -583,23 +585,17 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose picture breaks", () => {
   });
 });
 
-/** The longest a failed reading and the wait before the next one take. */
-const A_READING = EVERY + ACT_WAITS.live.wait;
-
-describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue a writer holds now and then", () => {
-  test("readings that get no answer are counted from the last good one: two short holds do not add up", async () => {
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose readings get no answer now and then", () => {
+  test("they are counted from the last good one: two short runs do not add up", async () => {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"]));
-    await until(() => screen.text().includes("suite"));
-    // A hold fails at most PATIENCE - 1 readings, and two of them fail more than PATIENCE if no good reading resets the count.
-    const hold = (PATIENCE - 2) * A_READING;
-    for (const _ of [1, 2]) {
-      const { release } = keepsQueue();
-      await Bun.sleep(hold);
-      release();
-      // Time for a good reading.
-      await Bun.sleep(2 * A_READING);
-    }
+    const answered = join(machine.home, "answered-again");
+    const screen = watch(
+      machine.onScreen(["status", "--live"], {
+        preload: ["--preload", UNANSWERED],
+        env: { [ANSWERED_AGAIN]: answered },
+      }),
+    );
+    await until(() => existsSync(answered));
     expect(screen.text()).not.toMatch(/exit=/);
     screen.type(QUIT);
     await screen.ended();
