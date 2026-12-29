@@ -4,7 +4,7 @@ import { homeOf } from "../kit/header.ts";
 import { menu } from "../kit/menu.ts";
 import { LANGUAGE, linkTo } from "../language.ts";
 import { DOCS } from "../pages.ts";
-import { AUTHOR, BRANCH, SOURCE } from "../repository.ts";
+import { AUTHOR, onGitHub, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 
 /** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
@@ -22,8 +22,8 @@ function columns(words: Words): HTMLElement[] {
     column(project, [
       link(source, SOURCE, true),
       link(releases, `${SOURCE}/releases`, true),
-      link(licence, `${SOURCE}/blob/${BRANCH}/LICENSE`, true),
-      link(security, `${SOURCE}/blob/${BRANCH}/SECURITY.md`, true),
+      link(licence, onGitHub("LICENSE"), true),
+      link(security, onGitHub("SECURITY.md"), true),
       link(legal, linkTo("legal")),
     ]),
   ];

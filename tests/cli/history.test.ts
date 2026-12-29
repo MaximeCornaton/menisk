@@ -121,6 +121,8 @@ describe("what a finished job leaves", () => {
     expect(total).toMatchObject({ runs: 1, kept: 1 });
     expect(jsonAt(total, "saved")).toBeGreaterThan(0);
     expect(classes).toMatchObject([{ class: "check", runs: 1, kept: 1 }]);
+    // GB.h, unrounded: the run held its booking, the pass nothing.
+    expect(jsonAt(total, "held")).toBeGreaterThan(0);
   });
 });
 
@@ -165,8 +167,10 @@ describe("menisk history", () => {
     expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
     // A run this short may end before its memory was read once: either sentence is then the true one.
     expect(output).toMatch(/^Memory: no run was (measured|seen above the estimate)$/m);
-    expect(output).toContain("lane\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved");
-    expect(output).toMatch(/^plain\t1\t/m);
+    expect(output).toContain(
+      "lane\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved",
+    );
+    expect(output).toMatch(/^plain\t(100%|-)\t1\t/m);
   });
 
   test("tells what the passes saved and how long they waited, in machine time", async () => {

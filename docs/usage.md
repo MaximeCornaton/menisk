@@ -200,7 +200,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-What the queue did: waits, run times, estimates. `--days` goes up to 7. The Memory line says whether a run was seen above its estimate.
+What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says whether a run was seen above its estimate.
 
 ```console
 $ menisk history
@@ -210,9 +210,9 @@ Last 24 hours: 18 commands ran.
   Memory  no run was seen above the estimate
 
 By lane
-  LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small          8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large         10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
 
 By class
 …

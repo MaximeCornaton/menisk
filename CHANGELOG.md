@@ -12,6 +12,8 @@ Each version has its section; the release of a tag takes its notes from here.
 - A second `menisk uninstall` says that no agent had the hook, instead of that it was not in them.
 - `--help` and `-h` right after the name of a command answer for every command: what it does and its options, and nothing runs.
 - A command line that Menisk does not take says where the help is. An unknown command says so in one line, without the whole help under it.
+- `menisk history` has a column `HELD` in its two tables: the share of the memory held over the period, what each run booked times the time it ran. The classes are listed by it, no longer by their number of runs; `--json` gives `held`, in GB.h. When the commands no rule describes, `other`, held far more than any class, a line under the tables points to the rules of one's own.
+- A link that is longer than the window stays whole: it was cut, and led nowhere.
 
 ## v0.14.0
 

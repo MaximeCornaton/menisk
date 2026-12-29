@@ -200,7 +200,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
+Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
 
 ```console
 $ menisk history
@@ -210,9 +210,9 @@ Last 24 hours: 18 commands ran.
   Memory  no run was seen above the estimate
 
 By lane
-  LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small          8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large         10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
 
 By class
 …
@@ -638,4 +638,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, a8621b8ab0b9 -->
+<!-- From docs/usage.md, 571e8d823173 -->

@@ -1,8 +1,9 @@
 import { duration, isMeasured, type Span } from "./awake.ts";
+import { describesNothing } from "./default-rules.ts";
 import type { End } from "./end.ts";
 import { succeeded } from "./exit-codes.ts";
 import { LANES, type Lane } from "./queue.ts";
-import { DAY } from "./units.ts";
+import { DAY, HOUR } from "./units.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
 export const HISTORY_LIFE = 7 * DAY;
@@ -55,6 +56,16 @@ export const countsSleep = (job: Finished) =>
 /** A peak of 0 is a command of which no memory was seen, as one that ended before its first measure: it shows nothing. */
 export const measured = (peak: number) => (peak > 0 ? peak : null);
 
+/** Milliseconds a row says it ran, 0 when it says nothing. */
+const ranFor = (job: Finished) => (job.ran ? duration(job.ran) : 0);
+
+/**
+ * GB.h a run held: the memory booked for it, for as long as it ran. A stopped run held it too. A command answered
+ * by a pass did not run: the time of its row is that of another run.
+ */
+export const memoryHeld = (job: Finished) =>
+  job.outcome === "kept" ? 0 : (job.estimate * ranFor(job)) / HOUR;
+
 const ENDED_AS: Record<Exclude<End["end"], "exited">, Outcome> = {
   "too long": "time limit",
   stopped: "stopped",
@@ -73,6 +84,8 @@ export interface Digest {
   older: number;
   /** Commands that ran. */
   runs: number;
+  /** GB.h held by the runs (`memoryHeld`). */
+  held: number;
   /** Commands not run because a pass answered. */
   kept: number;
   /** Milliseconds of run time the passes saved, for the commands whose usual time is known. */
@@ -94,10 +107,19 @@ export interface Day {
   classes: ({ class: string } & Digest)[];
 }
 
+/** How many times what the next class held the commands no rule describes hold when they lead by far. */
+const LEADS_BY_FAR = 2;
+
+/** Whether the commands no rule describes held far more than any class of a rule: `classes` as a `Day` lists them. */
+export function unnamedLeads([first, next]: Day["classes"]): boolean {
+  if (first === undefined || !describesNothing(first)) return false;
+  return first.held > 0 && first.held >= LEADS_BY_FAR * (next?.held ?? 0);
+}
+
 export function summarize(finished: readonly Finished[]): Day {
   const classes = [...new Set(finished.map((job) => job.class))]
     .map((name) => ({ class: name, ...digest(finished.filter((job) => job.class === name)) }))
-    .sort((a, b) => b.runs + b.kept - (a.runs + a.kept) || a.class.localeCompare(b.class));
+    .sort((a, b) => b.held - a.held || a.class.localeCompare(b.class));
   const lanes = LANES.map((lane) => ({
     lane,
     ...digest(finished.filter((job) => job.lane === lane)),
@@ -111,10 +133,11 @@ function digest(finished: readonly Finished[]): Digest {
   const measured = ended.filter((job) => TEACHES[job.outcome] && job.peak !== null);
   const peaks = measured.map((job) => job.peak ?? 0);
   const waits = (jobs: readonly Finished[]) => jobs.map((job) => duration(job.waited));
-  const runs = (jobs: readonly Finished[]) => jobs.map((job) => (job.ran ? duration(job.ran) : 0));
+  const runs = (jobs: readonly Finished[]) => jobs.map(ranFor);
   return {
     older: finished.filter(countsSleep).length,
     runs: ended.length,
+    held: sum(finished.map(memoryHeld)),
     kept: kept.length,
     saved: sum(runs(kept)),
     keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
