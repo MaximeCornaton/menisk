@@ -137,19 +137,25 @@ const words = (place: Place) => JSON.stringify(place);
 
 const acts = testActs();
 
+type Waiting = Parameters<typeof waitForTurn>[1];
+
+/** What a turn waits with: on this queue, with nothing said and no place beside it, unless a test says. */
+const waitingOn = (store: QueueStore, given: Partial<Waiting> = {}): Waiting => ({
+  store,
+  stopped: new Promise(() => {}),
+  say: () => {},
+  describe: words,
+  placeBeside: NO_PLACE_BESIDE,
+  acts,
+  ...given,
+});
+
 async function wait(
   store: QueueStore,
   said: string[],
   stopped = new Promise<NodeJS.Signals>(() => {}),
 ) {
-  const waiting = {
-    store,
-    stopped,
-    say: (text: string) => said.push(text),
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  };
+  const waiting = waitingOn(store, { stopped, say: (text) => said.push(text) });
   return waitForTurn(await arrival(), waiting);
 }
 
@@ -164,14 +170,14 @@ async function waitingBehind(take: "taken" | "held") {
   });
   const said: string[] = [];
   const arrived = await arrival({ defaultCost: 1000 });
-  const turn = waitForTurn(arrived, {
-    store,
-    stopped,
-    say: (text) => said.push(text),
-    describe: words,
-    placeBeside: { take: () => take },
-    acts,
-  });
+  const turn = waitForTurn(
+    arrived,
+    waitingOn(store, {
+      stopped,
+      say: (text) => said.push(text),
+      placeBeside: { take: () => take },
+    }),
+  );
   const rows = () => inAct(store, () => storedJobs(store).map(({ id }) => id));
   await until(() => said.length === 1);
   return { store, holder, said, rows, turn, stop, arrived };
@@ -215,15 +221,14 @@ test("a queue file moved aside, a new one, then the first one back: the job goes
   const first = filled();
   const store = new QueueStore(path, simulatedProcess());
   const places: string[] = [];
-  const turn = waitForTurn(await arrival({ defaultCost: 1000 }), {
-    store,
-    stopped: boundedStop().stopped,
-    // A place is said again each time the queue answers after it did not.
-    say: (text) => void (text.startsWith("{") && places.push(text)),
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  });
+  const turn = waitForTurn(
+    await arrival({ defaultCost: 1000 }),
+    waitingOn(store, {
+      stopped: boundedStop().stopped,
+      // A place is said again each time the queue answers after it did not.
+      say: (text) => void (text.startsWith("{") && places.push(text)),
+    }),
+  );
   await until(() => places.length === 1);
   // macOS ends a connection whose file is moved, so the first file is read again by a new one.
   first.other.close();
@@ -257,14 +262,12 @@ test("a job whose variables name only the row of a job that runs goes inside it"
     fresh: false,
     readContent: reads(undefined),
   };
-  const turn = await waitForTurn(await enterQueue(arriving), {
-    store,
-    stopped: boundedStop().stopped,
-    say: () => {},
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  });
+  const turn = await waitForTurn(
+    await enterQueue(arriving),
+    waitingOn(store, {
+      stopped: boundedStop().stopped,
+    }),
+  );
   expect(turn.outcome).toBe("inside");
 });
 
@@ -285,14 +288,12 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
 
   const store = new QueueStore(path, simulatedProcess());
   const said: string[] = [];
-  const turn = waitForTurn(await arrival({ defaultCost: 1000 }), {
-    store,
-    stopped: new Promise(() => {}),
-    say: (text) => said.push(text),
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  });
+  const turn = waitForTurn(
+    await arrival({ defaultCost: 1000 }),
+    waitingOn(store, {
+      say: (text) => said.push(text),
+    }),
+  );
   await until(() => said.length === 1);
   expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
   const [first] = inAct(other, () => other.waiting());
@@ -338,7 +339,7 @@ describe("the pause of a waiting job before it asks again", () => {
     const arrived = await arrival({ defaultCost: 1000 }, readContent);
     const within = spyOn(timing, "within");
     try {
-      const waiting = { store, stopped: stopped.promise, say, describe: words, placeBeside, acts };
+      const waiting = waitingOn(store, { stopped: stopped.promise, say, placeBeside });
       expect(await waitForTurn(arrived, waiting)).toEqual({ outcome: "stopped" });
       return { said, pauses: within.mock.calls.map(([milliseconds]) => milliseconds) };
     } finally {
@@ -449,7 +450,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost }),
-      { store, stopped: first.promise, say, describe: words, placeBeside: NO_PLACE_BESIDE, acts },
+      waitingOn(store, { stopped: first.promise, say }),
       () => ({ ...SENSED, pressure }),
     );
     const started = inAct(store, () => store.running()).map((one) => one.cost);
@@ -575,7 +576,7 @@ describe("the patience of a head", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost, session }),
-      { store, stopped: first.promise, say, describe: words, placeBeside: NO_PLACE_BESIDE, acts },
+      waitingOn(store, { stopped: first.promise, say }),
       () => SENSED,
     );
     return { turn, said: said.map((text) => parseJson(text)) };
@@ -640,18 +641,7 @@ test("a job that starts before an older one of its session leaves it the turn", 
     store.serve("small", 1, 5);
   });
   const ask = async () =>
-    waitForTurn(
-      await arrival({ defaultCost: 0.1 }),
-      {
-        store,
-        stopped: new Promise(() => {}),
-        say: () => {},
-        describe: words,
-        placeBeside: NO_PLACE_BESIDE,
-        acts,
-      },
-      () => SENSED,
-    );
+    waitForTurn(await arrival({ defaultCost: 0.1 }), waitingOn(store), () => SENSED);
   expect(await ask()).toMatchObject({ outcome: "started" });
   expect(inAct(store, () => store.servedAt("small", 1))).toBe(5);
   inAct(store, () => {
@@ -676,14 +666,7 @@ test("a bug is not waited out", async () => {
 test("a started turn says its lane, its estimate and when it started", async () => {
   const store = new QueueStore(":memory:", simulatedProcess());
   const before = clock.now();
-  const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }), {
-    store,
-    stopped: new Promise(() => {}),
-    say: () => {},
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  });
+  const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }), waitingOn(store));
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
   expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(awakeOf(before));
@@ -694,17 +677,7 @@ test("a pass is confirmed by a read: the one write of its turn is its history", 
   const store = new CountingStore(":memory:", simulatedProcess());
   inAct(store, () => store.savePass("content", Date.now()));
   store.writes = 0;
-  const waiting = {
-    store,
-    stopped: new Promise<never>(() => {}),
-    say: () => {},
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-  };
-  const turn = await waitForTurn(await arrival({}, reads(content("content"))), {
-    ...waiting,
-    acts,
-  });
+  const turn = await waitForTurn(await arrival({}, reads(content("content"))), waitingOn(store));
   expect(turn.outcome).toBe("passed");
   expect(store.writes).toBe(1);
   store.close();
@@ -736,14 +709,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   const queued = readingAgo(250);
   const turn = await waitForTurn(
     await arrival({}, reads(content("content")), false, () => queued),
-    {
-      store,
-      stopped: new Promise(() => {}),
-      say: () => {},
-      describe: words,
-      placeBeside: NO_PLACE_BESIDE,
-      acts,
-    },
+    waitingOn(store),
   );
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
   const [, kept] = inAct(store, () => store.finishedSince(0));
@@ -770,14 +736,12 @@ test("a history that cannot be written is said, and the pass still answers", asy
       throw new Error("disk full");
     },
   });
-  const turn = await waitForTurn(await arrival({}, reads(content("content"))), {
-    store: broken,
-    stopped: new Promise(() => {}),
-    say: (text) => said.push(text),
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  });
+  const turn = await waitForTurn(
+    await arrival({}, reads(content("content"))),
+    waitingOn(broken, {
+      say: (text) => said.push(text),
+    }),
+  );
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
   expect(said).toEqual(["the queue has not recorded this job in its history: disk full"]);
   store.close();
@@ -842,14 +806,10 @@ test("a clock set back never gives a negative wait", async () => {
   const store = new QueueStore(":memory:", simulatedProcess());
   inAct(store, () => store.savePass("content", Date.now()));
   const queued = readingAgo(-60_000);
-  await waitForTurn(await arrival({}, reads(content("content")), false, () => queued), {
-    store,
-    stopped: new Promise(() => {}),
-    say: () => {},
-    describe: words,
-    placeBeside: NO_PLACE_BESIDE,
-    acts,
-  });
+  await waitForTurn(
+    await arrival({}, reads(content("content")), false, () => queued),
+    waitingOn(store),
+  );
   expect(inAct(store, () => store.finishedSince(0))).toMatchObject([
     { outcome: "kept", waited: spanOf(0, null) },
   ]);
@@ -871,14 +831,9 @@ describe("a pass answers for the files as they are when it answers", () => {
     const said: string[] = [];
     const turn = await waitForTurn(
       await arrival({ defaultCost: 0.1 }, readContent, options.fresh),
-      {
-        store,
-        stopped: new Promise(() => {}),
+      waitingOn(store, {
         say: (text) => said.push(text),
-        describe: words,
-        placeBeside: NO_PLACE_BESIDE,
-        acts,
-      },
+      }),
       () => SENSED,
     );
     const kept = inAct(store, () => store.finishedSince(0)).filter((one) => one.outcome === "kept");
@@ -938,14 +893,9 @@ describe("a pass answers for the files as they are when it answers", () => {
         { defaultCost: 0.1 },
         counting(() => files),
       ),
-      {
-        store,
-        stopped: new Promise(() => {}),
+      waitingOn(store, {
         say: (text) => said.push(text),
-        describe: words,
-        placeBeside: NO_PLACE_BESIDE,
-        acts,
-      },
+      }),
       () => SENSED,
     );
     await until(() => said.length === 1);
@@ -1023,14 +973,12 @@ describe("a pass answers for the files as they are when it answers", () => {
       readAt.push(clock.now().local);
       return read();
     };
-    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, counted), {
-      store,
-      stopped: new Promise(() => {}),
-      say: (text) => said.push(text),
-      describe: words,
-      placeBeside: NO_PLACE_BESIDE,
-      acts,
-    });
+    const turn = await waitForTurn(
+      await arrival({ defaultCost: 0.1 }, counted),
+      waitingOn(store, {
+        say: (text) => said.push(text),
+      }),
+    );
     const pauses = within.mock.calls.map(([milliseconds]) => milliseconds);
     within.mockRestore();
     expect(turn).toEqual({ outcome: "passed", content: C });
@@ -1059,14 +1007,12 @@ describe("a pass answers for the files as they are when it answers", () => {
         if (call > 0) inAct(store, () => store.forgetPass("A"));
         return A;
       });
-    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, reader), {
-      store,
-      stopped: Promise.resolve("SIGTERM"),
-      say: () => {},
-      describe: words,
-      placeBeside: NO_PLACE_BESIDE,
-      acts,
-    });
+    const turn = await waitForTurn(
+      await arrival({ defaultCost: 0.1 }, reader),
+      waitingOn(store, {
+        stopped: Promise.resolve("SIGTERM"),
+      }),
+    );
     expect(turn).toEqual({ outcome: "stopped" });
     store.close();
   });
@@ -1099,18 +1045,8 @@ describe("the weight of a job", () => {
       undefined,
       givenCost,
     );
-    const waiting = {
-      store,
-      stopped: stop.promise,
-      describe: words,
-      placeBeside: NO_PLACE_BESIDE,
-      acts,
-    };
-    const turn = waitForTurn(
-      arrived,
-      { ...waiting, say: (text) => lines.push(text) },
-      () => SENSED,
-    );
+    const waiting = waitingOn(store, { stopped: stop.promise, say: (text) => lines.push(text) });
+    const turn = waitForTurn(arrived, waiting, () => SENSED);
     await until(() => lines.some((line) => line.includes('"lane"')));
     return {
       lines,
