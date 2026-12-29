@@ -73,19 +73,18 @@ export const isFedByWrapper = ({ words }: NormalLine): boolean => words.includes
 
 /**
  * What the command does is all in its words and in the files of its repository: started without a shell, it stays where
- * it is started. A variable it is given may take it elsewhere. A value that a tool of the table reads as a text of its
- * own is no line for a shell, and an option that starts with a slash is no path.
+ * it is started. A variable it is given may take it elsewhere. A word with a space is a line for a shell, unless a tool
+ * of the table takes it as its own, and an option that starts with a slash is no path.
  */
 export function staysHere({ words, assignments }: NormalLine): boolean {
   const read = readTool(words);
-  const isText = (at: number) => read?.texts.has(at) === true;
+  const asShell = !read || read.tool.shellLines === true;
   const leads = (word: string, at: number) =>
-    leadsElsewhere(read?.slashed.has(at) ? word.slice(1) : word) ||
-    (!isText(at) && isShellLine(word));
+    at > 0 && leadsElsewhere(read?.slashed.has(at) ? word.slice(1) : word);
   return !(
-    throughShell(words.filter((_, at) => !isText(at))) ||
-    words.some((word, at) => at > 0 && leads(word, at)) ||
-    assignments.some((word) => leadsElsewhere(word) || isShellLine(word))
+    (asShell && (throughShell(words) || [...words.slice(1), ...assignments].some(isShellLine))) ||
+    words.some(leads) ||
+    assignments.some(leadsElsewhere)
   );
 }
 

@@ -41,11 +41,11 @@ export async function heavyCommands(
   read: FolderReads = readFolder,
 ): Promise<HeavyCommand[]> {
   const once = lookingOnce(read);
-  const explained = await Promise.all(
-    commands.map(async ({ line, folder = NOWHERE }) => ({
-      ...(await explainCommand(line, folder, rules, pastOf, limits, digest, once)),
-      line,
-    })),
-  );
+  const explained: HeavyCommand[] = [];
+  // One command after the other, so that no more than one git is alive, whatever the line holds.
+  for (const { line, folder = NOWHERE } of commands) {
+    const explanation = await explainCommand(line, folder, rules, pastOf, limits, digest, once);
+    explained.push({ ...explanation, line });
+  }
   return explained.filter(({ rule, estimate, lane }) => needsQueue(rule, estimate, lane));
 }

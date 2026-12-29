@@ -2,8 +2,8 @@
  * The one reader of the words of a tool of `tools.ts`. It names no tool: what differs between two of them is their data
  * (`tests/domain/tools.test.ts`). Pure, and it reads a line once, however many rules ask for it.
  */
-import { HEAVY_CLASSES, type HeavyClass, JS, lastPart, TOOLS, type Tool } from "./tools.ts";
-import { nameOf } from "./words.ts";
+import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
+import { isShellLine, nameOf } from "./words.ts";
 
 export interface ToolReading {
   tool: Tool;
@@ -13,8 +13,6 @@ export interface ToolReading {
   stays: boolean;
   /** The index of the program in the words, past the runners of JavaScript. */
   program: number;
-  /** The indexes of the words that are or hold a text for the tool: no line for a shell, whatever they hold. */
-  texts: ReadonlySet<number>;
   /** The indexes of the options that start with a slash: they are no path. */
   slashed: ReadonlySet<number>;
   /** The words that may name what runs: every one that is neither an option nor the value of one. */
@@ -32,6 +30,8 @@ function unversioned(word?: string): string {
   return at < 0 ? name : name.slice(0, at);
 }
 const toolNamed = (word?: string): Tool | undefined => BY_PROGRAM.get(unversioned(word));
+/** The last part of `:app:test`, `docs:build` or `quarkus:dev`. */
+const lastPart = (word: string) => word.slice(word.lastIndexOf(":") + 1);
 
 /** Whether a word names a program of the table. */
 export const isTool = (word: string): boolean => toolNamed(word) !== undefined;
@@ -54,7 +54,9 @@ function programOf(words: readonly string[]): number {
       else if (RUN_VERBS.has(word) || word.startsWith("-")) at++;
       else break;
     }
-    if (!isTool(words[at] ?? "")) break;
+    const word = words[at] ?? "";
+    // A line for a shell is no program, whatever its last path names.
+    if (isShellLine(word) || !isTool(word)) break;
     program = at;
   }
   return program;
@@ -69,9 +71,7 @@ interface Option {
 /** An option of the line, and a word that is a task: what questions and things that stay are looked for in. */
 type Said = { option: Option } | { verb: string };
 
-const isText = (tool: Tool, name: string): boolean => tool.texts?.includes(name) === true;
 const takesValue = (tool: Tool, name: string): boolean =>
-  isText(tool, name) ||
   [tool.valued, tool.targetOptions].some((list) => list?.includes(name) === true);
 
 const withValue = (name: string, value: string): Option => (value ? { name, value } : { name });
@@ -112,8 +112,11 @@ function classOfTask(tool: Tool, word: string): HeavyClass | undefined {
   );
 }
 
-/** A word that gives a variable, or a number as the value of `-j`: neither is a task. */
-const NO_TASK = /=|^\d+\w?$/;
+/**
+ * A word that gives a variable, a number as the value of `-j`, or one the shell computes whole, as `$(nproc)`: none is a
+ * task.
+ */
+const NO_TASK = /=|^\d+\w?$|^(\$\(.*\)|\$\{?\w+\}?|`.*`)$/;
 
 /** Reads the words that follow the program, once each: what every question on the line is answered from. */
 class Walk {
@@ -123,7 +126,6 @@ class Walk {
   /** What its target options were given. */
   readonly chosen: string[] = [];
   readonly targets: string[] = [];
-  readonly texts = new Set<number>();
   readonly slashed = new Set<number>();
   hasTask = false;
   /** The next word that is no option may be a task. */
@@ -142,7 +144,6 @@ class Walk {
   #read(word: string, at: number): void {
     const taker = this.#taker;
     if (taker?.owed) {
-      if (isText(this.tool, taker.name)) this.texts.add(at);
       this.#taker = { name: taker.name, owed: false };
       this.#choose(taker.name, word);
     } else if (word === "--") {
@@ -151,8 +152,8 @@ class Walk {
       this.#taker = undefined;
     } else if (this.tool.slashOption?.test(word)) {
       this.slashed.add(at);
-      this.#option(word, at);
-    } else if (word.startsWith("-") || word.startsWith("+")) this.#option(word, at);
+      this.#option(word);
+    } else if (word.startsWith("-") || word.startsWith("+")) this.#option(word);
     else if (taker && this.tool.targetOptions?.includes(taker.name)) this.chosen.push(word);
     else this.#positional(word);
   }
@@ -161,7 +162,7 @@ class Walk {
     if (this.tool.targetOptions?.includes(option)) this.chosen.push(value);
   }
 
-  #option(word: string, at: number): void {
+  #option(word: string): void {
     const { tool } = this;
     // An option that is heavy is one of the tool's own only before its first task.
     const found = this.hasTask ? undefined : classOfTask(tool, word);
@@ -172,9 +173,7 @@ class Walk {
       this.said.push({ option });
       if (!takesValue(tool, name)) continue;
       this.#taker = { name, owed: value === undefined };
-      if (value === undefined) continue;
-      if (isText(tool, name)) this.texts.add(at);
-      this.#choose(name, value);
+      if (value !== undefined) this.#choose(name, value);
     }
   }
 
@@ -242,7 +241,7 @@ function readingOf(line: readonly string[]): ToolReading | undefined {
   const tool = toolNamed(line[program]);
   if (!tool) return undefined;
   const walk = new Walk(tool, line, program + 1);
-  const { texts, slashed, targets } = walk;
+  const { slashed, targets } = walk;
   const stays = isStaying(tool, walk.said, line);
-  return { tool, what: whatOf(tool, walk), stays, program, texts, slashed, targets };
+  return { tool, what: whatOf(tool, walk), stays, program, slashed, targets };
 }

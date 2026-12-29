@@ -177,7 +177,7 @@ interface Launcher {
   options: Options;
 }
 
-/** The programs that start a tool in an environment of their own. */
+/** The programs that start a tool in an environment of their own, a shell given a script included. */
 export const LAUNCHERS: readonly Launcher[] = [
   { program: "python", versioned: true, verbs: [], options: PYTHON },
   { program: "uv", verbs: ["run"], options: UV_RUN },
@@ -188,6 +188,8 @@ export const LAUNCHERS: readonly Launcher[] = [
   { program: "hatch", verbs: ["run"], options: NO_OPTIONS },
   { program: "pipenv", verbs: ["run"], options: NO_OPTIONS },
   { program: "coverage", verbs: ["run"], options: COVERAGE_RUN },
+  { program: "bash", verbs: [], options: NO_OPTIONS },
+  { program: "sh", verbs: [], options: NO_OPTIONS },
 ];
 
 const VERSION = /^[\d.]*$/;

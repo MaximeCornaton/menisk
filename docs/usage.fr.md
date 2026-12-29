@@ -96,13 +96,13 @@ Le crochet demande la file quand votre agent lance directement un de ces program
 | Swift | `swift` (`test`, `build`) |
 | C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
 
-Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
+Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `biome` est léger : le crochet le laisse passer. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
 
-- **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
-- **Les questions passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
-- **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch`, `gradle test -t` ou `npm run test:watch`, garderait une place jusqu’à sa limite : le crochet la laisse.
+- **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bash` ou `sh` à qui on donne un script (`bash gradlew test`) et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Les questions qu’il connaît passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
+- **Ce qu’il sait ne jamais finir passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch`, `gradle test -t` ou `npm run test:watch`, garderait une place jusqu’à sa limite : le crochet la laisse. Tous les serveurs ne sont pas vus : `turbo run lint dev` et `cmake --build build --target run` sont mis en file.
 - **Les fichiers de test nommés passent.** Une exécution de `pytest`, `unittest`, `node --test`, `vitest` ou `jest` qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
-- **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies.
+- **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies. Les 2 Go de `pytest`, `mypy`, `swift` et `dotnet` ne sont pas une mesure : c’est le moins qui dépasse une petite commande.
 
 Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
 
@@ -677,4 +677,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 342617174696 -->
+<!-- From docs/usage.md, 3ed2b5c5390e -->

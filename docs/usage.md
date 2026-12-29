@@ -96,13 +96,13 @@ The hook asks for the queue when your agent runs one of these programs directly:
 | Swift | `swift` (`test`, `build`) |
 | C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
 
-Installs of JavaScript packages are queued too. `tsc`, `vitest`, `jest`, `playwright` and the linters are read as whole lines: a `test`, `build`, `type-check` or `lint` script of `npm`, `pnpm`, `yarn` or `bun` is heavy as the tool it names would be. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` and `webpack` are heavy with no word at all, and so is a bare `make`.
+Installs of JavaScript packages are queued too. `tsc`, `vitest`, `jest`, `playwright` and the linters are read as whole lines: a `test`, `build`, `type-check` or `lint` script of `npm`, `pnpm`, `yarn` or `bun` is heavy as the tool it names would be. `biome` is light: the hook lets it pass. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` and `webpack` are heavy with no word at all, and so is a bare `make`.
 
-- **Behind a launcher.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run` and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
-- **Questions pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
-- **What would not end passes.** A watcher such as `webpack serve`, `vite build --watch`, `gradle test -t` or `npm run test:watch` would hold a place until its limit, so the hook leaves it alone.
+- **Behind a launcher.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bash` or `sh` given a script (`bash gradlew test`) and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
+- **The questions it knows pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
+- **What it knows would not end passes.** A watcher such as `webpack serve`, `vite build --watch`, `gradle test -t` or `npm run test:watch` would hold a place until its limit, so the hook leaves it alone. Not every server is seen: `turbo run lint dev` and `cmake --build build --target run` are queued.
 - **Named test files pass.** A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else is light. An option Menisk does not know is taken to have no value, so a file given to one counts as named.
-- **A filtered run is priced like any other.** `pytest -k a` learns from its own runs only, and from no other line of these tools. Until then its first figure comes from measures of public projects on Linux, where its tool was measured, or else is often 4 GB, and yours replace it after three runs that passed.
+- **A filtered run is priced like any other.** `pytest -k a` learns from its own runs only, and from no other line of these tools. Until then its first figure comes from measures of public projects on Linux, where its tool was measured, or else is often 4 GB, and yours replace it after three runs that passed. The 2 GB of `pytest`, `mypy`, `swift` and `dotnet` is not a measure: it is the least that stands above a small job.
 
 It does not know `docker`, whose memory is outside the processes Menisk measures, nor `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` or `uv sync`. For those, [a rule of your own](#a-program-menisk-does-not-know) does it. `menisk explain -- <command>` says the class of any line.
 

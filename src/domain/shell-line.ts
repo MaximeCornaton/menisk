@@ -58,8 +58,21 @@ export function simpleCommands(line: string, folder: string): SimpleCommand[] {
 
 function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder {
   if (!to || isComputed(to) || to.startsWith("-") || others.length > 0) return undefined;
-  if (to.startsWith("/")) return to;
-  return folder && `${folder}/${to}`;
+  const from = to.startsWith("/") ? "/" : folder;
+  return from === undefined ? undefined : pathAfter(from, to);
+}
+
+/**
+ * The path as `cd` follows it, by its words: no `.`, no `..`, no empty part, so that one folder has one name. `from` is
+ * such a path already, and only `to` is read.
+ */
+function pathAfter(from: string, to: string): string {
+  let path = from === "/" ? "" : from;
+  for (const part of to.split("/")) {
+    if (part === "..") path = path.slice(0, path.lastIndexOf("/"));
+    else if (part !== "" && part !== ".") path = `${path}/${part}`;
+  }
+  return path || "/";
 }
 
 /**

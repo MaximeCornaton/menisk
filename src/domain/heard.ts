@@ -15,8 +15,10 @@ export function hears(line: NormalLine, own: readonly Rule[]): boolean {
   if (!staysHere(line) || nameOf(words[0]) === "menisk") return false;
   const known = isTool(words[0] ?? "");
   const speaks = ({ match }: Rule, command: readonly string[]) => {
-    const found = match.exec(command.join(" "), command);
-    return found !== null && (known || found.index === 0);
+    const text = command.join(" ");
+    if (known) return match.exec(text, command) !== null;
+    // Only a match at the first word counts: tried there alone, an expression reads a long line once.
+    return new RegExp(match.source, "y").test(text);
   };
   if (own.some((rule) => speaks(rule, words) || speaks(rule, raw))) return true;
   const reading = readTool(words);

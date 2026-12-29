@@ -4,11 +4,11 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift and C, and for `node --test`, `webpack`, `vite`, `next` and `turbo`, behind `uv run`, `python -m` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). Questions (`make -n`, `pytest --co`) and what would not end pass, the JavaScript ones too: `webpack serve`, and `tsc -w`, `jest --watch` or `npm run test:watch`, which were queued.
-- A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else (`pytest -xvs tests/test_a.py`) is light. Any other line of the tools of the other languages starts from a figure measured on public projects, from 2 GB (`pytest`) to 4.5 GB (Gradle), or often 4 GB where nothing was measured, until its own runs replace it.
+- The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift and C, and for `node --test`, `webpack`, `vite`, `next` and `turbo`, behind `uv run`, `python -m`, `bash gradlew` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). The questions (`make -n`, `pytest --co`) and what would not end that Menisk knows pass, those of JavaScript too: `webpack serve`, and `tsc -w`, `jest --watch` or `npm run test:watch`, which were queued.
+- A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else (`pytest -xvs tests/test_a.py`) is light. Any other line of the tools of the other languages starts from a figure until its own runs replace it: measured on public projects up to 4.5 GB (Gradle), 2 GB for `pytest`, `mypy`, `swift` and `dotnet`, the least above a small job and not a measure, or often 4 GB where nothing was measured.
 - A filter of the JavaScript tools that holds a space (`npx jest -t "a b"`) is now heard too: before, the hook let the line pass.
 - The hook also hears a rule of yours for any program, such as `tox`: before, it looked at JavaScript programs only.
-- A line with many commands to judge started one `git` for each of them: the hook now looks once at each folder.
+- A line with many commands to judge started one `git` for each of them: the hook now looks once at each folder, one `git` at a time.
 
 ## v0.15.0
 

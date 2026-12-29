@@ -8,6 +8,7 @@ import { hears } from "../../src/domain/heard.ts";
 import { limitsOf } from "../../src/domain/machine.ts";
 import { laneOf } from "../../src/domain/queue.ts";
 import type { Rule, Where } from "../../src/domain/rule.ts";
+import { simpleCommands } from "../../src/domain/shell-line.ts";
 import { plainOf } from "../../src/domain/task.ts";
 import { readTool } from "../../src/domain/tool-reading.ts";
 import { TOOLS } from "../../src/domain/tools.ts";
@@ -154,8 +155,39 @@ test.each([
   ["npm run build", "build"],
   ["pnpm --filter web test", "tests"],
   ["cargo --color never test", "tests"],
+  ["make -j 8", "compile"],
+  ["make CC=clang", "compile"],
+  ["npx webpack@5", "build"],
+  ["npx vitest --no-watch", "tests"],
+  ["npx vitest --watch --no-watch", "tests"],
+  ["webpack --config-name server", "build"],
+  ["webpack --name server", "build"],
+  ["webpack --entry serve", "build"],
+  ["webpack -o server", "build"],
+  ["webpack --output-path watch", "build"],
+  ["npx vitest --workspace dev --run", "tests"],
+  ["npx vitest --exclude dev run", "tests"],
+  ["bash gradlew test", "tests"],
+  ["sh ./gradlew build", "build"],
 ])("`%s` is of the class %s, and heard", (line, name) => {
   expect(read(line)).toEqual([name, true]);
+});
+
+/** As a shell splits them: what it computes stays one word. */
+test.each([
+  ["make -j$(sysctl -n hw.ncpu)", "compile"],
+  ["make -j $(sysctl -n hw.ncpu)", "compile"],
+  ["make -j $(nproc)", "compile"],
+  ["make -j $JOBS", "compile"],
+  ["make -j `nproc`", "compile"],
+  ["cmake --build build -j$(sysctl -n hw.ncpu)", "compile"],
+  ["ctest -j$(sysctl -n hw.ncpu)", "tests"],
+  ["cargo build -j $(sysctl -n hw.ncpu)", "build"],
+  ["gradle $(a):test", "tests"],
+])("`%s` holds what the shell computes: it is of the class %s, and heard", (text, name) => {
+  const words = simpleCommands(text, "/").at(-1)?.words ?? [];
+  const line = NormalLine.of(words);
+  expect([ruleFor(line, [], TOP).rule.class, hears(line, [])]).toEqual([name, true]);
 });
 
 test.each([
@@ -216,7 +248,7 @@ test.each([
   expect(read(line)).toEqual(["question", true]);
 });
 
-/** A value is no watcher and no question, and a text with spaces is no line for a shell. */
+/** A value is no watcher and no question. */
 test.each([
   ["vitest run --project dev", "tests"],
   ["vitest run -t watch", "tests"],
@@ -260,7 +292,12 @@ test.each([
   [["node", "--test", "--test-name-pattern", "a b"], "tests"],
   [["node", "--test", "--test-skip-pattern", "a b"], "tests"],
   [["swift", "test", "--filter", "a b"], "tests"],
-])("%j holds a text with a space: it is of the class %s, and heard", (words, name) => {
+  [["cargo", "test", "a b"], "tests"],
+  [["make", "CFLAGS=-O2 -g"], "compile"],
+  [["env", "CFLAGS=-O2 -g", "make"], "compile"],
+  [["dotnet", "build", "My App.sln"], "build"],
+  [["./gradlew", "test", "--args=a b"], "tests"],
+])("%j holds a word with a space: it is of the class %s, and heard", (words, name) => {
   const line = NormalLine.of(words);
   expect([ruleFor(line, [], TOP).rule.class, hears(line, [])]).toEqual([name, true]);
 });
@@ -268,9 +305,12 @@ test.each([
 test.each([
   [["pytest", "--rootdir", "../other"]],
   [["pytest", "-k", "a", "/elsewhere"]],
-  [["cargo", "test", "a b"]],
   [["node", "-e", "require('x')  "]],
   [["npx", "-c", "cd app && tsc"]],
+  [["npx", "-c", "cd app && node_modules/.bin/tsc"]],
+  [["npm", "exec", "-c", "vitest run"]],
+  [["bash", "-c", "make all"]],
+  [["sh", "-c", "pytest"]],
 ])("%j may leave the folder or hold a line for a shell: not heard", (words) => {
   expect(hears(NormalLine.of(words), [])).toBe(false);
 });
@@ -339,6 +379,21 @@ test.each([
   "npm run build:watch",
   "pnpm --filter web build:watch",
   "gradle build quarkusDev",
+  "webpack --config-name client serve",
+  "webpack --analyze",
+  "make build run",
+  "make build serve",
+  "make build up",
+  "make build dev",
+  "make build start",
+  "make test watch",
+  "gradle build runServer",
+  "gradle build bootTestRun",
+  "gradle build jettyRun",
+  "gradle build appRun",
+  "mvn package spring-boot:start",
+  "mvn compile exec:exec",
+  "node --test --inspect-wait",
 ])("`%s` would not end: not heard", (line) => {
   expect(read(line)[1]).toBe(false);
 });
@@ -382,6 +437,7 @@ describe("a rule of the person covers any other tool", () => {
     expect(hears(lineOf("e2e --all"), e2e)).toBe(true);
     expect(hears(lineOf("cargo run e2e"), e2e)).toBe(true);
     expect(hears(lineOf("timeout 60 tox"), speaking(/^timeout 60 tox/))).toBe(true);
+    expect(hears(lineOf("deploy web --prod"), speaking(/deploy .*--prod/))).toBe(true);
   });
 });
 

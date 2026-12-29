@@ -816,18 +816,21 @@ corrected; a wrong "large" is, by its first measures.
 ### The tools of the table
 
 The general rules of JavaScript are expressions that read a whole line. The other tools are data, `src/domain/tools.ts`:
-for each, the words that are heavy and their class, the options that take a value, those whose value is a text that may
-hold spaces (`texts`, as `-k`), the words that make a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, where it was
+for each, the words that are heavy and their class, the options that take a value (`valued`), the words that make a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, where it was
 measured, the first figure of a heavy line (`cost`; a tool without one starts at the figure of its class). One reader,
 `src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
-of a line (its class, whether it ends, the targets it names, which of its words are texts), so no other code reads the
+of a line (its class, whether it ends, the targets it names), so no other code reads the
 words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), whose words the expressions share (`JS`). Its rules reach `ruleFor` through the
 `Pattern` port of `src/domain/rule.ts` (`default-rules.ts`), before the expressions, so `go help build` is no build. From
 the table come the programs the hook knows and the rows of the guides (`tests/docs.test.ts`); the lines of
 `tests/domain/tools.test.ts` are written by hand. The entries marked `general` are programs of the expressions: the
-table says what of them stays and which of their options take a text, and the expressions say their classes and
-questions. A missing word is a line of data. In doubt a question or a watcher is read from any word of the line, so it
-passes.
+table says what of them stays and which of their options take a value, and the expressions say their classes and
+questions. A missing word is a line of data. In doubt a question or a watcher is read from any word of the line that is no
+option's value, so it passes.
+
+The words of a tool of the table are its own, so a space in one is none for a shell (`make CFLAGS="-O2 -g"`). The words
+of a runner of JavaScript may be such a line (`npx -c`, `shellLines`), as those of any program outside the table: the
+hook does not hear it.
 
 A heavy line of these tools learns from its own runs only. No name of an option proves that two lines need the same, so
 a filtered line starts at the figure of its tool until it has run. A run that names test files and nothing else is light: at
@@ -846,8 +849,8 @@ The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one
 the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
 `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
 
-The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run` and the others) are in
-the same table. One is placed only when what it starts is a program of the tools, since any other word may be a script of
+The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run` and the others), and `bash` and `sh`
+given a script, are in the same table. One is placed only when what it starts is a program of the tools, since any other word may be a script of
 the project. It says that the command behind is another one (`NormalLine.otherCommand`): `uv run --package web pytest`
 is not given the measures of `pytest`.
 
@@ -892,7 +895,8 @@ It has no list of heavy commands of
 its own: `heavyCommands` asks the queue's rules and history. What it spares is the price of asking: `hears`
 (`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
 nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
-the person speaks of.
+the person speaks of. To judge what it heard, it looks once with git at each folder of the line, one at a time, so that no
+line makes it start many at once; a `cd` is followed by its words, so that one folder has one name.
 
 - It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
   refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
@@ -1082,8 +1086,8 @@ pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes
   (`~/.menisk/rules.json`) turn it on for a check they know. A rule looks at the command, never at any other
   word of the line.
 - The command is direct (`isDirect` in `src/domain/command-line.ts`): a program of the tools, with or
-  without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
-  outside of where it runs, no argument that holds a whole command. Anything else runs each time.
+  without `env`, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path outside of where it runs, and,
+  for a runner of JavaScript, no shell anywhere and no argument that holds a whole command. Anything else runs each time.
 - The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked
   file with its mode and its text. They cannot when a submodule differs from its commit, when another
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files

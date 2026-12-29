@@ -71,8 +71,8 @@ const piecesFor = (rules: readonly Rule[]) => [
 ];
 
 /** What the hook does of a line before it loads anything: its commands, each read and heard or not. */
-const hookReading = (line: string) =>
-  simpleCommands(line, "/").filter(({ words }) => hears(lineOf(words), []));
+const hookReading = (line: string, own: readonly Rule[] = []) =>
+  simpleCommands(line, "/").filter(({ words }) => hears(lineOf(words), own));
 
 const READERS: readonly Reader[] = [
   ...EXPRESSIONS.map((rule) => ({
@@ -86,7 +86,12 @@ const READERS: readonly Reader[] = [
     read: (line) => readTool(line.split(" ")),
     pieces: piecesFor(DEFAULT_RULES),
   },
-  { name: "the reading of the hook", read: hookReading, pieces: PIECES },
+  { name: "the reading of the hook", read: (line) => hookReading(line), pieces: PIECES },
+  {
+    name: "a rule of the person that reads on",
+    read: (line) => hookReading(line, [OWN]),
+    pieces: ["deploy "],
+  },
   // Only a command that names a known program is read to its end.
   {
     name: "the reading of the hook, after npx",
@@ -94,6 +99,16 @@ const READERS: readonly Reader[] = [
     pieces: PIECES,
   },
 ];
+
+/** One whose every try reads to the end of the line. */
+const OWN: Rule = {
+  class: "deploy",
+  why: "w",
+  match: /deploy .*--prod/,
+  cost: 4,
+  timeout: 30,
+  cached: false,
+};
 
 const lineOfPiece = (piece: string, length: number) =>
   piece.repeat(Math.ceil(length / piece.length)) + TAIL;

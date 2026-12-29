@@ -1,7 +1,7 @@
 /**
  * The tools Menisk knows by their words, as data: what of each is heavy, what only asks and what stays. From this table
- * come the programs the hook hears, the rules of the tools, their rows in the guides and the cases of the tests; the one
- * reader of it is `tool-reading.ts`. A tool that is not here is a rule of the person (`rules.json`).
+ * come the programs the hook hears, the rules of the tools and their rows in the guides; the one reader of it is
+ * `tool-reading.ts`. A tool that is not here is a rule of the person (`rules.json`).
  */
 
 /** The heavy classes, the one that wins first: a line of several goals is of the first of them that it holds. */
@@ -15,6 +15,8 @@ export interface Tool {
   language: string;
   /** A program of JavaScript whose classes and questions the expressions of `default-rules.ts` say. */
   general?: true;
+  /** Its words may be a line for a shell, as after `npx -c`; those of any other tool are its own, spaces included. */
+  shellLines?: true;
   /**
    * GB of a heavy line before it is measured; a tool without it has the figure of its class. Measured on 29 Dec 2026 (4
    * cores, Linux, three real projects per language, `make` on one only): for the heaviest of the measured verbs, the
@@ -28,8 +30,6 @@ export interface Tool {
   bare?: HeavyClass;
   /** Options whose value is the next word, which is then neither a task nor a file to run. */
   valued?: readonly string[];
-  /** Those whose value is a text for the tool, spaces included, as `-k`: they need no place in `valued`. */
-  texts?: readonly string[];
   /** Options whose values are targets, as are the words after them (`cmake --build b --target clean`). */
   targetOptions?: readonly string[];
   /** Targets that load nothing: a line with no other is light. */
@@ -45,7 +45,7 @@ export interface Tool {
   every?: true;
   /** Tasks that have tasks of their own: the word after one is read as a task too. */
   grouping?: readonly string[];
-  /** The part of a word that names the task, as `test` of `:app:test`. */
+  /** The part of a word that names the task, as `build` of `web#build`. */
   task?: (word: string) => string;
   /** What may follow a heavy word in the name of a variant of it, as `Debug` in `assembleDebug`. */
   variant?: RegExp;
@@ -84,8 +84,6 @@ export const JS = {
 } as const;
 /** `--help` and `--version` of any program are questions of the first expression of `default-rules.ts`. */
 const HELP = ["-h"];
-/** The last part of `:app:test`, `docs:build` or `quarkus:dev`. */
-export const lastPart = (word: string) => word.slice(word.lastIndexOf(":") + 1);
 /** The task of `web#build`. */
 const afterHash = (word: string) => word.slice(word.indexOf("#") + 1);
 
@@ -95,7 +93,6 @@ const PYTHON_TEST_MODULE = String.raw`^(?=(?:\w+\.)*?test_)[\w.]+$`;
 const PYTHON_TEST_FILE = /(?:^|\/)(?:test_[^/]*|[^/]*_test)\.py(?:$|::)/;
 const WATCH_SHORT = ["--watch", "-w"];
 const WATCH_ALL = ["--watch", "--watchAll"];
-const TEST_NAME = ["-t", "--testNamePattern"];
 const TYPE_CHECK_TASKS = ["type-check", "typecheck", "check-types"];
 
 export const TOOLS: readonly Tool[] = [
@@ -105,10 +102,9 @@ export const TOOLS: readonly Tool[] = [
     programs: [JS.vitest],
     language: "JavaScript",
     general: true,
-    texts: TEST_NAME,
     valued: [
-      ...["-p", "--project", "-c", "--config", "-r", "--root", "--reporter"],
-      ...["--environment", "--pool", "--mode"],
+      ...["-t", "--testNamePattern", "-p", "--project", "-c", "--config", "-r", "--root"],
+      ...["--mode", "--workspace", "--exclude"],
     ],
     stays: [...WATCH_SHORT, "--ui", "watch", "dev"],
   },
@@ -116,14 +112,12 @@ export const TOOLS: readonly Tool[] = [
     programs: [JS.jest],
     language: "JavaScript",
     general: true,
-    texts: TEST_NAME,
     stays: WATCH_ALL,
   },
   {
     programs: [JS.playwright],
     language: "JavaScript",
     general: true,
-    texts: ["-g", "--grep"],
     stays: ["--ui"],
   },
   { programs: [...JS.linters, JS.biome], language: "JavaScript", general: true },
@@ -131,6 +125,7 @@ export const TOOLS: readonly Tool[] = [
     programs: JS.runners,
     language: "JavaScript",
     general: true,
+    shellLines: true,
     valued: JS.runnerValued,
     grouping: ["run"],
     stays: [...WATCH_ALL, "watch"],
@@ -139,23 +134,27 @@ export const TOOLS: readonly Tool[] = [
     programs: ["node"],
     language: "JavaScript",
     heavy: { tests: ["--test"] },
-    texts: ["--test-name-pattern", "--test-skip-pattern"],
     valued: [
-      ...["-r", "--require", "--import", "--loader", "--experimental-loader", "--env-file"],
+      ...["--test-name-pattern", "--test-skip-pattern", "-r", "--require", "--import"],
+      ...["--loader", "--experimental-loader", "--env-file"],
       ...["--env-file-if-exists", "--test-reporter"],
       ...["--test-reporter-destination", "--test-concurrency", "--test-timeout"],
     ],
     questions: HELP,
-    stays: ["--watch", "--inspect-brk"],
+    stays: ["--watch", "--inspect-brk", "--inspect-wait"],
     named: JS.testFile,
   },
   {
     programs: ["webpack"],
     language: "JavaScript",
     bare: "build",
-    valued: ["-c", "--config", "--mode", "--env"],
+    // A name, an entry or a folder may be a word that stays, as `server`.
+    valued: [
+      ...["-c", "--config", "--config-name", "--name", "--mode", "--env", "--entry"],
+      ...["-o", "--output-path"],
+    ],
     questions: [...HELP, "-v", "help", "version", "info", "configtest"],
-    stays: [...WATCH_SHORT, "serve", "server", "s", "watch", "w"],
+    stays: [...WATCH_SHORT, "--analyze", "serve", "server", "s", "watch", "w"],
   },
   {
     programs: ["vite"],
@@ -187,10 +186,9 @@ export const TOOLS: readonly Tool[] = [
     language: "Python",
     cost: 2,
     bare: "tests",
-    texts: ["-k", "-m", "-o"],
     valued: [
-      ...["-p", "-c", "-n", "-W", "--deselect", "--ignore", "--ignore-glob", "--rootdir"],
-      ...["--confcutdir", "--tb", "--maxfail", "--durations", "--junitxml", "--color"],
+      ...["-k", "-m", "-o", "-p", "-c", "-n", "-W", "--deselect", "--ignore", "--ignore-glob"],
+      ...["--rootdir", "--confcutdir", "--tb", "--maxfail", "--durations", "--junitxml", "--color"],
     ],
     questions: [
       ...[...HELP, "-V", "--co", "--collect-only", "--collectonly"],
@@ -203,8 +201,7 @@ export const TOOLS: readonly Tool[] = [
     programs: ["unittest"],
     language: "Python",
     bare: "tests",
-    texts: ["-k"],
-    valued: ["--durations"],
+    valued: ["-k", "--durations"],
     questions: HELP,
     named: new RegExp(`${PYTHON_TEST_MODULE}|${PYTHON_TEST_FILE.source}`),
   },
@@ -212,7 +209,6 @@ export const TOOLS: readonly Tool[] = [
     programs: ["manage.py"],
     language: "Python",
     heavy: { tests: ["test"] },
-    texts: ["-k", "--tag"],
     valued: ["--settings"],
     questions: HELP,
   },
@@ -241,8 +237,6 @@ export const TOOLS: readonly Tool[] = [
     },
     // Before the verb only: after it no word is a task.
     valued: ["--color", "--config", "-Z"],
-    texts: ["-F", "--features"],
-    grouping: ["nextest"],
     questions: [...HELP, "--list"],
   },
   {
@@ -250,7 +244,6 @@ export const TOOLS: readonly Tool[] = [
     language: "Go",
     cost: 2.5,
     heavy: { tests: ["test"], build: ["build"], compile: ["vet", "install"] },
-    texts: ["-run", "-skip", "-tags", "-ldflags", "-gcflags"],
     questions: [...HELP, "-help", "-n", "-list", "--list"],
     stays: ["-fuzz"],
   },
@@ -262,12 +255,10 @@ export const TOOLS: readonly Tool[] = [
       tests: ["test", "verify", "integration-test", "install", "deploy"],
       compile: ["compile", "test-compile", "package"],
     },
-    texts: ["-D"],
-    valued: [...["-pl", "--projects", "-P", "--activate-profiles"]],
+    valued: ["-pl", "--projects", "-P", "--activate-profiles"],
     questions: HELP,
-    stays: ["run", "dev", "run-war", "run-exploded", "java"],
+    stays: ["run", "dev", "run-war", "run-exploded", "java", "start", "exec"],
     every: true,
-    task: lastPart,
   },
   {
     programs: ["gradle", "gradlew"],
@@ -278,14 +269,15 @@ export const TOOLS: readonly Tool[] = [
       build: ["build"],
       compile: ["assemble", "compile", "jar", "bootJar", "war", "bootWar", "bundle"],
     },
-    texts: ["--tests", "-D", "-P"],
     valued: [
       ...["-p", "--project-dir", "-x", "--exclude-task", "--task", "--configuration", "--group"],
     ],
     questions: [...HELP, "-?", "-m", "--dry-run", "buildEnvironment"],
-    stays: ["-t", "--continuous", "--debug-jvm", "bootRun", "run", "quarkusDev"],
+    stays: [
+      ...["-t", "--continuous", "--debug-jvm", "run", "bootRun", "bootTestRun", "quarkusDev"],
+      ...["runServer", "jettyRun", "appRun"],
+    ],
     every: true,
-    task: lastPart,
     variant: /^[A-Z]/,
   },
   {
@@ -293,7 +285,6 @@ export const TOOLS: readonly Tool[] = [
     language: ".NET",
     cost: 2,
     heavy: { tests: ["test"], build: ["build"], compile: ["publish", "pack"] },
-    texts: ["--filter", "--collect"],
     questions: [...HELP, "-?", "--info", "--list-tests"],
     slashOption: /^\/(?:[A-Za-z]+:|(?:m|nologo)$)/,
   },
@@ -302,8 +293,6 @@ export const TOOLS: readonly Tool[] = [
     language: "Swift",
     cost: 2,
     heavy: { tests: ["test"], build: ["build"] },
-    texts: ["--filter", "--skip"],
-    valued: ["-c", "--configuration", "--product", "--target"],
     questions: [
       ...[...HELP, "-help", "--show-bin-path", "--show-codecov-path"],
       ...["--list-tests", "-l", "list"],
@@ -327,6 +316,7 @@ export const TOOLS: readonly Tool[] = [
       ...[...HELP, "-v", "-n", "--just-print", "--dry-run", "--recon"],
       ...["-q", "--question", "-p", "--print-data-base"],
     ],
+    stays: ["run", "serve", "up", "dev", "start", "watch"],
     every: true,
     clusters: true,
   },
@@ -343,7 +333,6 @@ export const TOOLS: readonly Tool[] = [
     programs: ["ctest"],
     language: "C, C++",
     bare: "tests",
-    texts: ["-R", "-E", "-L", "-LE"],
     questions: [...HELP, "-N", "--show-only"],
   },
 ];
