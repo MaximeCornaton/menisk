@@ -28,9 +28,18 @@ const STARTERS: ReadonlyMap<string, Options> = new Map<string, Options>([
 ]);
 /** The one that runs a `cd` in one shell (bash) and not in another (zsh). */
 const UNSURE_OF_CD = "command";
-const SPACE = /[ \t]/;
-/** It ends a word, outside of quotes. */
-const ENDS_WORD = /[\s;&|<>()]/;
+/**
+ * What the shell parts a line into words by, outside of quotes: these and a new line, and nothing else. Any other
+ * character is one of a word, a no-break space and a carriage return included.
+ */
+const BLANKS = " \t";
+const SEPARATORS = ";&|";
+const METACHARACTERS = `${SEPARATORS}<>()`;
+const BLANK = new RegExp(`[${BLANKS}]`);
+/** Each of these is read by the list: a word that stopped at another character would leave the reader where it is. */
+const ENDS_WORD = new RegExp(`[${BLANKS}\n${METACHARACTERS}]`);
+/** A digit that is a word of its own at the end of what was read, as the `2` of `2>`. */
+const LONE_DIGIT = new RegExp(`(^|[${BLANKS}\n])\\d$`);
 
 /**
  * The commands of a line started in a folder, those inside `( )` and `$( )` included, without their variables and their
@@ -109,7 +118,7 @@ class Reader {
       }
       if (next === undefined || next === ")") throw new Unreadable();
       if (this.#skip("\\\n")) continue;
-      if (SPACE.test(next)) this.#at++;
+      if (BLANK.test(next)) this.#at++;
       else if (next === "#") this.#until("\n");
       else if (next === "\n") {
         endCommand();
@@ -117,9 +126,9 @@ class Reader {
         this.#skipHeredocs();
       } else if (next === "<" || next === ">" || this.#sees("&>")) {
         // The digit of `2>` was read as a word.
-        if (/(^|\s)\d$/.test(this.#line.slice(Math.max(0, this.#at - 2), this.#at))) words.pop();
+        if (LONE_DIGIT.test(this.#line.slice(Math.max(0, this.#at - 2), this.#at))) words.pop();
         this.#redirection(folder);
-      } else if (";&|".includes(next)) {
+      } else if (SEPARATORS.includes(next)) {
         endCommand();
         this.#at++;
       } else if (next === "(") {
@@ -203,7 +212,7 @@ class Reader {
       this.list(folder, ")");
       return;
     }
-    while (SPACE.test(this.#line[this.#at] ?? "")) this.#at++;
+    while (BLANK.test(this.#line[this.#at] ?? "")) this.#at++;
     const target = this.#word(folder);
     if (heredoc) this.#heredocs.push({ end: target.text, indented });
   }
