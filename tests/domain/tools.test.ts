@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
-import { heavyRules } from "../../src/domain/default-rules.ts";
+import { basisOf, estimate, NO_PAST } from "../../src/domain/estimate.ts";
 import { hears } from "../../src/domain/heard.ts";
+import { LIGHT } from "../../src/domain/machine.ts";
 import type { Rule, Where } from "../../src/domain/rule.ts";
 import { plainOf } from "../../src/domain/task.ts";
 import { readTool } from "../../src/domain/tool-reading.ts";
@@ -264,7 +265,7 @@ test.each([
   ...["gradle -q dependencies --configuration testRuntimeClasspath"],
   ...["gradle dependencyInsight --dependency test", "turbo run dev", "next start"],
   ...["gradle tasks --group build", "gradle outgoingVariants --variant testRuntimeElements"],
-  ...["cargo run -- test", "cmake --build build --target clean help"],
+  ...["cargo run -- test", "cmake --build build --target clean help", "turbo run dev -- build"],
 ])("`%s` is no heavy command", (line) => {
   expect(read(line)).toEqual(["other", false]);
 });
@@ -357,16 +358,38 @@ describe("a rule of the person covers any other tool", () => {
   });
 });
 
+/** The first figure of a tool that was measured, and 4 GB for one that was not. */
+test.each([
+  ["pytest", 1],
+  ["mypy .", 1],
+  ["cargo build", 2],
+  ["go test ./...", 2.5],
+  ["mvn test", 3],
+  ["./gradlew build", 4.5],
+  ["dotnet test", 1.5],
+  ["swift build", 1],
+  ["cmake --build build", 2.5],
+  ["make -j", 3],
+  ["ctest", 4],
+  ["pyright", 4],
+  ["python -m unittest", 4],
+  ["python manage.py test", 4],
+  ["vite build", 4],
+])("`%s` starts from %d GB, and a heavier run raises it at once", (line, figure) => {
+  const basis = basisOf(ruleFor(lineOf(line), [], TOP).rule, { given: null, ofWrapper: false });
+  expect(estimate(NO_PAST, basis)).toEqual({ cost: figure, from: "default" });
+  const own = [{ peak: figure + 1, showsNeed: false }];
+  expect(estimate({ ...NO_PAST, own }, basis)).toEqual({ cost: figure + 1, from: "measured" });
+});
+
+test("no first figure is a light one, which the hook would let pass unmeasured", () => {
+  expect(TOOLS.filter(({ cost = Number.POSITIVE_INFINITY }) => cost <= LIGHT)).toEqual([]);
+});
+
 describe("the table", () => {
   test("a program is of one tool", () => {
     const programs = TOOLS.flatMap((tool) => tool.programs);
     expect(programs.filter((one, at) => programs.indexOf(one) !== at)).toEqual([]);
-  });
-
-  test("a tool that has a figure of its own gives it to its heavy lines", () => {
-    const priced = heavyRules(TOOLS.map((tool) => ({ ...tool, cost: 2 })));
-    const rule = priced.find(({ match }) => match.exec("cargo test", ["cargo", "test"]));
-    expect(rule).toMatchObject({ class: "tests", cost: 2 });
   });
 
   test("the reader names no tool: what differs between two of them is data", () => {

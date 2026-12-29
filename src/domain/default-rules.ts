@@ -76,7 +76,7 @@ const toolSays = (what: ToolReading["what"]) => toolPattern((reading) => reading
  * The rules of the heavy lines of these tools, one for each class and each figure that one of them has: its own, or that
  * of its class, until the line is measured.
  */
-export function heavyRules(tools: readonly Tool[]): Rule[] {
+function heavyRules(tools: readonly Tool[]): Rule[] {
   const figures = new Map(tools.map(({ programs, cost = LONG.cost }) => [programs, cost]));
   return HEAVY_CLASSES.flatMap((name) =>
     [...new Set(figures.values())].map((cost) => ({

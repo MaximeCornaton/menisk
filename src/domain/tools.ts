@@ -15,7 +15,12 @@ export interface Tool {
   language: string;
   /** A program of JavaScript whose classes and questions the expressions of `default-rules.ts` say. */
   general?: true;
-  /** GB of a heavy line before it is measured, for a tool that has its own figure; that of its class without one. */
+  /**
+   * GB of a heavy line before it is measured; a tool without it has the figure of its class. Measured on 29 Dec 2026 (4
+   * cores, Linux, three real projects per language): the clean peak of the middle project for the heaviest of the
+   * measured verbs, rounded up to a half, and never under 1, since the hook lets a light line pass, so none of its runs
+   * would be measured.
+   */
   cost?: number;
   /** The words that are heavy, by class: verbs, tasks, or an option such as `--test`. */
   heavy?: Partial<Record<HeavyClass, readonly string[]>>;
@@ -182,6 +187,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["pytest"],
     language: "Python",
+    cost: 1,
     bare: "tests",
     texts: ["-k", "-m", "-o"],
     valued: [
@@ -215,6 +221,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["mypy"],
     language: "Python",
+    cost: 1,
     bare: "type-check",
     questions: [...HELP_AND_VERSION, "-V"],
   },
@@ -228,6 +235,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["cargo"],
     language: "Rust",
+    cost: 2,
     heavy: {
       tests: ["test", "t", "nextest", "bench"],
       build: ["build", "b"],
@@ -242,6 +250,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["go"],
     language: "Go",
+    cost: 2.5,
     heavy: { tests: ["test"], build: ["build"], compile: ["vet", "install"] },
     texts: ["-run", "-skip", "-tags", "-ldflags", "-gcflags"],
     questions: [...HELP, "-help", "-n", "-list", "--list"],
@@ -250,6 +259,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["mvn", "mvnw"],
     language: "Java",
+    cost: 3,
     heavy: {
       tests: ["test", "verify", "integration-test", "install", "deploy"],
       compile: ["compile", "test-compile", "package"],
@@ -267,6 +277,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["gradle", "gradlew"],
     language: "Java",
+    cost: 4.5,
     heavy: {
       tests: ["test", "check", "connected", "integrationTest"],
       build: ["build"],
@@ -286,6 +297,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["dotnet"],
     language: ".NET",
+    cost: 1.5,
     heavy: { tests: ["test"], build: ["build"], compile: ["publish", "pack"] },
     texts: ["--filter", "--collect"],
     questions: [...HELP_AND_VERSION, "-?", "--info", "--list-tests", "-t"],
@@ -294,6 +306,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["swift"],
     language: "Swift",
+    cost: 1,
     heavy: { tests: ["test"], build: ["build"] },
     texts: ["--filter", "--skip"],
     valued: ["-c", "--configuration", "--product", "--target"],
@@ -306,6 +319,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["make"],
     language: "C, C++",
+    cost: 3,
     heavy: {
       tests: ["test", "check"],
       build: ["build"],
@@ -325,6 +339,7 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["cmake"],
     language: "C, C++",
+    cost: 2.5,
     heavy: { compile: ["--build"] },
     targetOptions: ["--target", "-t"],
     idle: ["clean", "help"],

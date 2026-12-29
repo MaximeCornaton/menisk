@@ -83,7 +83,7 @@ test("a heavy command is refused, with what to put before it", async () => {
 
 test("a heavy command of another language is refused too, and any program that a rule of the person names", async () => {
   expect(await reasonFor("cd sub && cargo test")).toBe(
-    refusal("`cargo test` needs 4.0GB: put menisk run -- before it"),
+    refusal("`cargo test` needs 2.0GB: put menisk run -- before it"),
   );
   expect(await hook(call("cargo fmt && tox -e py"))).toEqual(PASSED);
   const tox = { ...RULES[0], match: "^tox\\b", cost: 4, refused: undefined };

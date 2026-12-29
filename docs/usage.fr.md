@@ -102,7 +102,7 @@ Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest
 - **Les questions passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
 - **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
 - **Les fichiers de test nommés passent.** Une exécution qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
-- **Une exécution filtrée coûte comme une autre.** `pytest -k a` est censée demander ce que dit la règle de son outil, souvent 4 Go, tant que ses propres exécutions n’ont pas été mesurées : une ligne de ces outils n’apprend d’aucune autre.
+- **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies.
 
 Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
 
@@ -677,4 +677,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 3261de6c3a84 -->
+<!-- From docs/usage.md, fd9c99325f14 -->

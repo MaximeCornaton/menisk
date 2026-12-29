@@ -5,7 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift and C, and for `node --test`, `webpack`, `vite`, `next` and `turbo`, behind `uv run`, `python -m` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). Questions (`make -n`, `pytest --co`) and what would not end (`webpack serve`, `--watch`) pass, the JavaScript ones too.
-- A run that names test files and nothing else (`pytest -xvs tests/test_a.py`) is light. Any other line of those tools asks what its class says, often 4 GB, until its own runs have been measured.
+- A run that names test files and nothing else (`pytest -xvs tests/test_a.py`) is light. Any other line of the tools of the other languages starts from a figure measured on public projects, from 1 GB (`pytest`) to 4.5 GB (Gradle), or often 4 GB where nothing was measured, until its own runs replace it.
 - A filter of the JavaScript tools that holds a space (`npx jest -t "a b"`) is now heard too: before, the hook let the line pass.
 - The hook also hears a rule of yours for any program, such as `tox`: before, it looked at JavaScript programs only.
 - A line with many commands to judge started one `git` for each of them: the hook now looks once at each folder.

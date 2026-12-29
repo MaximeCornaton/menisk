@@ -817,8 +817,8 @@ corrected; a wrong "large" is, by its first measures.
 
 The general rules of JavaScript are expressions that read a whole line. The other tools are data, `src/domain/tools.ts`:
 for each, the words that are heavy and their class, the options that take a value, those whose value is a text that may
-hold spaces (`texts`, as `-k`), the words that make a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, once
-measured, its price (`cost`; none is set, so a heavy line starts at the figure of its class). One reader,
+hold spaces (`texts`, as `-k`), the words that make a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, where it was
+measured, the first figure of a heavy line (`cost`; a tool without one starts at the figure of its class). One reader,
 `src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
 of a line (its class, whether it ends, the targets it names, which of its words are texts), so no other code reads the
 words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), whose words the expressions share (`JS`). Its rules reach `ruleFor` through the
@@ -830,7 +830,7 @@ questions. A missing word is a line of data. In doubt a question or a watcher is
 passes.
 
 A heavy line of these tools learns from its own runs only. No name of an option proves that two lines need the same, so
-a filtered line costs the figure of its tool until it has run. A run that names test files and nothing else is light: at
+a filtered line starts at the figure of its tool until it has run. A run that names test files and nothing else is light: at
 least one word is a test file, and no other word is a target. An option the table does not know takes no value, so a file
 given to one counts as named.
 
