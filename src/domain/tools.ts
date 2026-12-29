@@ -46,7 +46,7 @@ export interface Tool {
 }
 
 /** The programs that start a script or a program of `node_modules`. */
-export const JS_RUNNERS = ["corepack", "npm", "npx", "pnpm", "yarn", "bun", "bunx"] as const;
+export const JS_RUNNERS = ["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"] as const;
 const HELP = ["-h", "--help"];
 const HELP_AND_VERSION = [...HELP, "--version"];
 /** The last part of `:app:test` or `surefire:test`. */
