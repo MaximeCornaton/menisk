@@ -30,16 +30,15 @@ export interface Asking {
 }
 
 /** What the queue would do of a command, without running it. */
-export async function explainCommand(
+export async function queueView(
   line: NormalLine,
   path: string,
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
   limits: Limits,
   digest: Digest,
-  { caller, around, ruledBy, inside }: Asking,
   read?: FolderReads,
-): Promise<Explanation> {
+): Promise<Omit<Explanation, "advice">> {
   const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules, read);
   const { task } = namedCommand(line, location, digest);
   const expected = estimate(pastOf(task.text), basisOf(rule, { given: null, ofWrapper }));
@@ -50,8 +49,25 @@ export async function explainCommand(
     estimate: expected,
     lane,
     keepsPass: checks !== undefined,
-    advice: around
-      ? adviceOf({ around, rule })
-      : adviceOf({ line, own: rules, caller, rule, estimate: expected, lane, ruledBy, inside }),
   };
+}
+
+/** What the queue would do of a command, and what its agent is told of it. */
+export async function explainCommand(
+  line: NormalLine,
+  path: string,
+  rules: readonly Rule[],
+  pastOf: (task: string) => Past,
+  limits: Limits,
+  digest: Digest,
+  { caller, around, ruledBy, inside }: Asking,
+  read?: FolderReads,
+): Promise<Explanation> {
+  const view = await queueView(line, path, rules, pastOf, limits, digest, read);
+  const advice = await adviceOf(
+    around
+      ? { around, rule: view.rule }
+      : { line, own: rules, caller, ruledBy, inside, judged: () => view },
+  );
+  return { ...view, advice };
 }

@@ -603,7 +603,7 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   (`runLives`, `src/app/job-mark.ts`), or when the named row is still among the running ones after the sweep of the
   poll (`decide`): whether a row lives has one judge, the sweep, members of its container included. With no queue,
   only the run can be asked about. The hook and `explain` ask about the run alone (`insideJob`), the hook only of a
-  command it would otherwise tell of. A variable says nothing by itself: a program that outlives its job (a terminal
+  line it looks at, before anything is judged. A variable says nothing by itself: a program that outlives its job (a terminal
   server, an editor, a daemon it started) keeps it for good, and every agent opened from it. A job whose mark names no
   run, or a run that the system does not describe, is told to queue: the run it types finds the row of its parent and
   starts at once, and where the system describes no process it ends on an error, as it does outside a job.
@@ -920,11 +920,12 @@ is followed by its words, so that one folder has one name.
 
 What the agent is told of a command is decided by `adviceOf` (`domain/advice.ts`) alone, a pure function that `explain`
 asks too, so that each only says the answer in its words (`tests/cli/advice.test.ts` runs every answer through both). A
-queued form that may go around a rule of the person is answered first: refused when a rule of `rules.json` refuses what
-it runs, else to be written plain. Any other command is told of nothing when it is behind the `caller` already, is not
-heard, or has not the size to be queued, and `explain` gives a rule of the person that speaks of it as the reason before
-any of these; then when such a rule speaks of one that nothing refuses, then inside a job. What is left is refused, or
-told to be queued.
+queued form that may go around a rule of the person is answered first, inside a job too: refused when a rule of
+`rules.json` refuses what it runs, else to be written plain. Any other command is told of nothing when it is behind the
+`caller` already, is not heard, or runs inside a job, in that order, and nothing is started or read for it: it is judged
+only past these. Then it is told of nothing when nothing refuses it and it has not the size to be queued, or a rule of
+the person speaks of it. What is left is refused, or told to be queued. `explain` gives a rule of the person that speaks
+of a silent command as the reason, except inside a job, where nothing is told whatever the rest says.
 
 - It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
   refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs

@@ -6,7 +6,7 @@ import type { Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import type { Asked, Refusal } from "../domain/person-rules.ts";
 import type { Rule } from "../domain/rule.ts";
-import { type Asking, explainCommand } from "./explain-command.ts";
+import { type Asking, queueView } from "./explain-command.ts";
 import { type FolderReads, judgedCommand } from "./known-command.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
 
@@ -57,18 +57,14 @@ export async function adviceOnDirect(
   const advised: Advised[] = [];
   // One command after the other, so that no more than one git is alive, whatever the line holds.
   for (const { line, asked, folder = NOWHERE } of commands) {
-    const ruledBy = () => person.speakOf(asked);
-    const asking = { caller, ruledBy, inside };
-    const { advice } = await explainCommand(
+    const advice = await adviceOf({
       line,
-      folder,
-      rules,
-      pastOf,
-      limits,
-      digest,
-      asking,
-      once,
-    );
+      own: rules,
+      caller,
+      ruledBy: () => person.speakOf(asked),
+      inside,
+      judged: () => queueView(line, folder, rules, pastOf, limits, digest, once),
+    });
     advised.push({ line, advice });
   }
   return advised;
@@ -85,7 +81,7 @@ export async function adviceOnQueued(
   // One command after the other, as above.
   for (const { line, runs, ruledBy, folder = NOWHERE } of queued) {
     const { rule } = await judgedCommand(runs, folder, rules, once);
-    advised.push({ line, advice: adviceOf({ around: ruledBy, rule }) });
+    advised.push({ line, advice: await adviceOf({ around: ruledBy, rule }) });
   }
   return advised;
 }

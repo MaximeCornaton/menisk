@@ -29,23 +29,26 @@ type Read = Exclude<Advice, { kind: "untold" }> | Untold;
 
 const read = (advice: Advice): Read => (advice.kind === "untold" ? advice.why() : advice);
 
-function advised({ command = "npm test", ruled, inside = false, ...known }: Case) {
-  let asked = 0;
-  const advice = adviceOf({
+/** The facts that cost something, in the order they are asked. */
+type Asked = "inside" | "judged";
+
+async function advised({ command = "npm test", ruled, inside = false, ...known }: Case) {
+  const asked: Asked[] = [];
+  const advice = await adviceOf({
     line: NormalLine.of(command.split(" ")),
     own: [],
     caller: CALLER,
-    rule: RULE,
-    estimate: DEFAULT,
-    lane: "large",
-    ...known,
     ruledBy: () => (ruled ? THEIRS : undefined),
     inside: () => {
-      asked++;
+      asked.push("inside");
       return inside;
     },
+    judged: () => {
+      asked.push("judged");
+      return { rule: RULE, estimate: DEFAULT, lane: "large", ...known };
+    },
   });
-  return { advice: read(advice), askedIfInside: asked > 0 };
+  return { advice: read(advice), asked };
 }
 
 const QUEUE: Read = { kind: "queue", cost: 4 };
@@ -53,65 +56,82 @@ const NO: Read = { kind: "refused", rule: REFUSED };
 const LEFT: Read = { kind: "left-to-rule", ruledBy: THEIRS };
 const silent = (silence: Silence): Read => ({ kind: "silent", silence });
 
-test.each<[string, Case, Read, boolean]>([
-  ["a large job", {}, QUEUE, true],
-  ["one measured small", { estimate: MEASURED, lane: "small" }, silent("small"), false],
-  ["a small one that is refused", { rule: REFUSED, lane: "small" }, NO, true],
-  ["one through a shell", { command: "sh -c x", rule: REFUSED }, silent("unread"), false],
+const NONE: Asked[] = [];
+const INSIDE: Asked[] = ["inside"];
+const BOTH: Asked[] = ["inside", "judged"];
+
+test.each<[string, Case, Read, Asked[]]>([
+  ["a large job", {}, QUEUE, BOTH],
+  ["one measured small", { estimate: MEASURED, lane: "small" }, silent("small"), BOTH],
+  ["a small one that is refused", { rule: REFUSED, lane: "small" }, NO, BOTH],
+  ["one through a shell", { command: "sh -c x", rule: REFUSED }, silent("unread"), NONE],
   [
     "one of a program the hook does not know",
     { command: "docker build ." },
     silent("unread"),
-    false,
+    NONE,
   ],
   [
     "one no rule describes, never measured",
     { command: "npm x", rule: ANY_COMMAND },
     silent("unmeasured"),
-    false,
+    BOTH,
   ],
   [
     "one no rule describes, measured large",
     { command: "npm x", rule: ANY_COMMAND, estimate: MEASURED },
     QUEUE,
-    true,
+    BOTH,
   ],
   [
     "one no rule describes, large like its kind",
     { command: "npm x", rule: ANY_COMMAND, estimate: ALIKE },
     QUEUE,
-    true,
+    BOTH,
   ],
   [
     "one no rule describes, small like its kind",
     { command: "npm x", rule: ANY_COMMAND, estimate: { ...ALIKE, cost: 0.1 }, lane: "small" },
     silent("small"),
-    false,
+    BOTH,
   ],
   [
     "one already behind the caller, refused or not",
     { command: `${CALLER} npm test`, rule: REFUSED },
     silent("behind"),
-    false,
+    NONE,
   ],
-  ["a large one a rule of the person may speak of", { ruled: true }, LEFT, false],
-  ["a small one a rule of the person may speak of", { ruled: true, lane: "small" }, LEFT, false],
-  ["a refused one a rule of the person may speak of", { ruled: true, rule: REFUSED }, NO, true],
-  ["a large one inside a job", { inside: true }, silent("inside"), true],
-  ["a refused one inside a job", { inside: true, rule: REFUSED }, silent("inside"), true],
+  ["a large one a rule of the person may speak of", { ruled: true }, LEFT, BOTH],
+  ["a small one a rule of the person may speak of", { ruled: true, lane: "small" }, LEFT, BOTH],
+  ["a refused one a rule of the person may speak of", { ruled: true, rule: REFUSED }, NO, BOTH],
   [
-    "a refused one inside a job that a rule of the person may speak of",
+    "one the hook does not look at, that a rule of the person may speak of",
+    { command: "docker build .", ruled: true },
+    LEFT,
+    NONE,
+  ],
+  ["a large one inside a job", { inside: true }, silent("inside"), INSIDE],
+  ["a small one inside a job", { inside: true, lane: "small" }, silent("inside"), INSIDE],
+  [
+    "one never measured, inside a job",
+    { inside: true, command: "npm x", rule: ANY_COMMAND },
+    silent("inside"),
+    INSIDE,
+  ],
+  ["a refused one inside a job", { inside: true, rule: REFUSED }, silent("inside"), INSIDE],
+  [
+    "one inside a job that a rule of the person may speak of",
     { inside: true, rule: REFUSED, ruled: true },
     silent("inside"),
-    true,
+    INSIDE,
   ],
-])("%s", (_, given, advice, askedIfInside) => {
-  expect(advised(given)).toEqual({ advice, askedIfInside });
+])("%s", async (_, given, advice, asked) => {
+  expect(await advised(given)).toEqual({ advice, asked });
 });
 
 test.each<[string, Rule, Advice]>([
   ["written plain", RULE, { kind: "write-plain", ruledBy: THEIRS }],
   ["refused first by a rule of Menisk", REFUSED, NO],
-])("a queued form that may go around a rule of the person is %s", (_, rule, advice) => {
-  expect(adviceOf({ around: THEIRS, rule })).toEqual(advice);
+])("a queued form that may go around a rule of the person is %s", async (_, rule, advice) => {
+  expect(await adviceOf({ around: THEIRS, rule })).toEqual(advice);
 });

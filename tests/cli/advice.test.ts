@@ -115,6 +115,27 @@ test.each<Row>([
     silent("npm publish --tag x", "it runs inside a job"),
   ],
   [
+    "small, inside a job",
+    "npm ls",
+    INSIDE_A_JOB,
+    undefined,
+    silent("npm ls", "it runs inside a job"),
+  ],
+  [
+    "unmeasured, inside a job",
+    "bunx cowsay a.txt",
+    INSIDE_A_JOB,
+    undefined,
+    silent("bunx cowsay a.txt", "it runs inside a job"),
+  ],
+  [
+    "left to a rule outside a job, inside one",
+    "npm root",
+    INSIDE_A_JOB,
+    undefined,
+    silent("npm root", "it runs inside a job"),
+  ],
+  [
     "written plain inside a job",
     "menisk run -- git push origin",
     INSIDE_A_JOB,

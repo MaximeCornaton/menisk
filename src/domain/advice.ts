@@ -37,7 +37,14 @@ interface QueuedAround {
   rule: Rule;
 }
 
-/** Any other command, with what the queue knows of it. */
+/** What the queue knows of a command. Telling it looks at the folder with git and reads the database. */
+interface Judged {
+  rule: Rule;
+  estimate: Estimate;
+  lane: Lane;
+}
+
+/** Any other command. */
 interface Direct {
   around?: undefined;
   line: NormalLine;
@@ -45,46 +52,47 @@ interface Direct {
   own: readonly Rule[];
   /** What an agent puts before a command to queue it. */
   caller: string;
-  rule: Rule;
-  estimate: Estimate;
-  lane: Lane;
   /** A deny or ask rule of the person that may speak of it. Asked only when needed: it reads their files. */
   ruledBy: () => Refusal | undefined;
-  /** Whether it runs inside a job. Asked last, and only of a command that would otherwise be told. */
+  /** Whether it runs inside a job. Asked only of a line the hook looks at. */
   inside: () => boolean;
+  /** Asked only of a command that no earlier answer silences: nothing is started or read for the others. */
+  judged: () => Judged | Promise<Judged>;
 }
 
-export function adviceOf(command: QueuedAround | Direct): Advice {
-  const { rule } = command;
+export async function adviceOf(command: QueuedAround | Direct): Promise<Advice> {
   // A rule of Menisk is answered first: writing the command plain would only be met by it.
   if (command.around) {
-    return isRefused(rule, false)
-      ? { kind: "refused", rule }
+    return isRefused(command.rule, false)
+      ? { kind: "refused", rule: command.rule }
       : { kind: "write-plain", ruledBy: command.around };
   }
-  const { ruledBy, inside } = command;
-  const silence = silenceOf(command);
-  if (silence) {
-    return untold(() => {
+  const { line, own, caller, ruledBy, inside } = command;
+  // A silence gives way to a deny or ask rule of the person that may speak of the command.
+  const silent = (silence: Silence): Advice =>
+    untold(() => {
       const speaking = ruledBy();
       return speaking ? { kind: "left-to-rule", ruledBy: speaking } : { kind: "silent", silence };
     });
-  }
+  if (isBehind(line.raw, caller)) return silent("behind");
+  if (!hears(line, own)) return silent("unread");
+  // Inside a job nothing is told, whatever the rest says.
+  if (inside()) return untold(() => ({ kind: "silent", silence: "inside" }));
+  const judged = await command.judged();
+  const { rule } = judged;
   const refused = isRefused(rule, false);
+  const silence = refused ? undefined : silenceOfSize(judged);
+  if (silence) return silent(silence);
   // Never says how to queue a command a rule of the person may speak of: that would be the way around it.
   const speaking = refused ? undefined : ruledBy();
   if (speaking) return untold(() => ({ kind: "left-to-rule", ruledBy: speaking }));
-  if (inside()) return untold(() => ({ kind: "silent", silence: "inside" }));
-  return refused ? { kind: "refused", rule } : { kind: "queue", cost: command.estimate.cost };
+  return refused ? { kind: "refused", rule } : { kind: "queue", cost: judged.estimate.cost };
 }
 
 const untold = (why: () => Untold): Advice => ({ kind: "untold", why });
 
-/** What the command itself says of why it is not told: undefined when it is too large, or not to be run at all. */
-function silenceOf({ line, own, caller, rule, estimate, lane }: Direct): Silence | undefined {
-  if (isBehind(line.raw, caller)) return "behind";
-  if (!hears(line, own)) return "unread";
-  if (isRefused(rule, false)) return undefined;
+/** Why a command needs no place in the queue: undefined when it is large. */
+function silenceOfSize({ rule, estimate, lane }: Judged): Silence | undefined {
   // The cost of a command no rule describes is a precaution. Only its own runs or its kind say what it needs.
   if (describesNothing(rule) && estimate.from === "default") return "unmeasured";
   return lane === "large" ? undefined : "small";
