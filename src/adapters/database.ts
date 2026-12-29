@@ -24,7 +24,7 @@ export function opening<T>(
   try {
     accessSync(dirname(path), constants.W_OK);
   } catch (error) {
-    // No folder is no queue: the command that makes the queue makes the folder.
+    // No folder is no queue: a command that makes the queue makes its folder.
     if (codeOf(error) === "ENOENT") return undefined;
     throw unusable(noun, error);
   }

@@ -45,7 +45,7 @@ There is no daemon. Each `menisk run` reads one shared file and decides with the
 
 Small and large jobs wait in two lanes, and a large job that does not fit is not passed forever. Sessions take their turns, so one busy agent does not starve the others: see [Turns between sessions](internals.md#turns-between-sessions).
 
-The estimate comes from what the same command took before, and from commands like it while it has no past of its own: see [How memory is expected](internals.md#how-memory-is-expected). The room comes from the machine itself, with nothing to set: see [What a machine takes](internals.md#what-a-machine-takes).
+The estimate comes from what the same command took before, and from commands like it while it has no past of its own: see [How memory is expected](internals.md#how-memory-is-expected). The room comes from the machine itself and, on a Mac, from the [mode](usage.md#menisk-mode): see [What a machine takes](internals.md#what-a-machine-takes).
 
 The person sees why a job waits, and an agent reads the same reason in a shorter line: see [The live screen and the plain output](internals.md#the-live-screen-and-the-plain-output).
 

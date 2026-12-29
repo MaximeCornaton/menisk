@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readCapacity } from "../../src/adapters/machine.ts";
+import { readLimits } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
@@ -287,7 +287,7 @@ describe("a queue that is lost", () => {
     await makeQueue();
     machine.damageQueue();
     const { output } = await machine.result(run(["/bin/sh", "-c", 'echo "$VITEST_MAX_FORKS"']));
-    expect(output).toBe(`${readCapacity().workers}\n`);
+    expect(output).toBe(`${readLimits().workers}\n`);
   });
 
   test("the memory watch stops the command beside", async () => {

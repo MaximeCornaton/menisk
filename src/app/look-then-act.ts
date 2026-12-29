@@ -1,17 +1,18 @@
+import { type ModedMachine, machineOf, type Sensed } from "../adapters/machine.ts";
 import type { QueueStore } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Alive } from "../domain/end-of-place.ts";
-import type { Machine } from "../domain/queue.ts";
+import { limitsOf } from "../domain/machine.ts";
 import { aliveOf, type Followed, followed, type Held, type Sweeping, sweep } from "./end-places.ts";
 import { jobsOf, lookAtQueue, type QueueLook } from "./queue-look.ts";
 import { blocking } from "./while-busy.ts";
 
-/** What a question is judged on: a look, what was read with it, what lives of its jobs, and the machine. */
+/** What a question is judged on: a look, what was read with it, what lives of its jobs, and the machine under its mode. */
 export interface Looked<T> {
   look: QueueLook;
   taken: T;
   alive: ReadonlyMap<number, Alive>;
-  machine: Machine;
+  machine: ModedMachine;
 }
 
 export interface Judged<T, V> extends Looked<T> {
@@ -39,21 +40,22 @@ export interface Question<T, V, R> {
 export function lookThenAct<T, V, R>(
   act: Act,
   store: QueueStore,
-  read: () => Machine,
+  read: () => Sensed,
   question: Question<T, V, R>,
   sweeping?: Sweeping,
 ): R {
-  const { capacity } = read();
+  const limits = limitsOf(read().hardware);
   const first = blocking(act, (attempt) =>
     store.readAct(attempt, () => {
-      const look = lookAtQueue(store, capacity);
+      const look = lookAtQueue(store, limits);
       return { look, taken: question.take(look) };
     }),
   );
   const jobs = jobsOf(first.look.state);
   const swept = sweep(store, act, jobs, first.look.stops, sweeping);
-  const machine = read();
+  const sensed = read();
   const judge = (one: typeof first, found: readonly Followed[], held: Held): Judged<T, V> => {
+    const machine = machineOf(sensed, one.look.choice);
     const looked = { ...one, alive: aliveOf(found, held), machine };
     return { ...looked, verdict: question.judge(looked) };
   };
@@ -64,7 +66,7 @@ export function lookThenAct<T, V, R>(
   return blocking(act, (attempt) =>
     store.writeAct(attempt, () =>
       question.act(() => {
-        const look = lookAtQueue(store, machine.capacity);
+        const look = lookAtQueue(store, limitsOf(sensed.hardware));
         const found = followed(jobsOf(look.state), look.stops);
         return judge({ look, taken: question.take(look) }, found, swept.held);
       }),

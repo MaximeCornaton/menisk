@@ -9,7 +9,7 @@ import { HOUR } from "../../src/domain/units.ts";
 import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
-const CAPACITY = capacityOf({ memory: 16, cores: 10 });
+const CAPACITY = capacityOf({ memory: 16, cores: 10 }, "balanced");
 const LIGHT = 0.1;
 const RULE_COST = 4;
 

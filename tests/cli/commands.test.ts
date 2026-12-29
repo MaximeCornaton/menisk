@@ -8,7 +8,8 @@ import { ask, READERS, updateCheckOn } from "./readers.ts";
 
 /**
  * The commands that make `~/.menisk/queue.db`, or run what makes it: a job is queued by `run`, its guard is
- * started by `run`, and the others change what the program is or leaves of it. No other command makes the queue.
+ * started by `run`, and the others change what the program is or leaves of it. No other command makes the queue,
+ * but `mode` when it sets one (`mode.test.ts`): it only tells it here, among the readers.
  */
 const WRITERS = ["run", "__guard", "install", "update", "uninstall"];
 

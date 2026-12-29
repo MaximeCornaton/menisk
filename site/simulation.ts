@@ -52,7 +52,7 @@ export const advanceByFrame = (simulation: Simulation, elapsed: number, speed: n
  * is the time, in seconds, that an agent works by itself between two commands.
  */
 export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulation {
-  const capacity = capacityOf(hardware);
+  const capacity = capacityOf(hardware, "balanced");
   let arrived = 0;
   const ask = (session: number, command: Command) =>
     jobOf(command, MEMORY[command], arrived++, capacity, session);

@@ -10,6 +10,8 @@ export const READERS: Record<string, { args: string[]; input?: string; person?: 
   "status at a terminal": { args: ["status"], person: true },
   "status --json": { args: ["status", "--json"] },
   "status --live without a terminal": { args: ["status", "--live"] },
+  mode: { args: ["mode"] },
+  "mode at a terminal": { args: ["mode"], person: true },
   history: { args: ["history"] },
   "history --json": { args: ["history", "--json"] },
   explain: { args: ["explain", "--", "true"] },

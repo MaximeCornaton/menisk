@@ -9,6 +9,7 @@ import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
+import { chosenDoc } from "../src/cli/mode.ts";
 import { statusPages } from "../src/cli/status.ts";
 import { stuckNotice } from "../src/cli/stuck-notice.ts";
 import type { Doc } from "../src/cli/terminal/blocks.ts";
@@ -48,7 +49,7 @@ const RULES_FILE = join(HOME, ".menisk", "rules.json");
 const drawn = (doc: Doc): string[] =>
   atTerminal(doc, { columns: SAMPLE_COLUMNS, plain: true, home: HOME }).split("\n");
 
-const capacity = capacityOf({ memory: 16, cores: 10 });
+const capacity = capacityOf({ memory: 16, cores: 10 }, "balanced");
 const machine = (
   large: Pick<QueueStatus["lanes"][number], "running" | "waiting">,
 ): QueueStatus => ({
@@ -90,7 +91,7 @@ const explain = async (command: string[], file: string) =>
       await explainReport(command, {
         path: join(import.meta.dir, ".."),
         pastOf: () => NO_PAST,
-        capacity,
+        limits: capacity,
         digest: FAKE_DIGEST,
         file,
       })
@@ -232,6 +233,7 @@ const GUIDE: Expected = [
   ...PERMISSIONS,
   ["menisk run -- pnpm type-check", typed],
   ["menisk status", printed(drawn(pages.printed(busy, names)))],
+  ["menisk mode full", printed(drawn(chosenDoc("full", 13)))],
   ["menisk explain -- pnpm type-check", printed(explanation)],
   ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
   ["menisk tokens", printed(drawn(tokensDoc(consumed, TOKENS_DEFAULTS)))],

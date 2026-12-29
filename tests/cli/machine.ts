@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
-import { readCapacity } from "../../src/adapters/machine.ts";
+import { readLimits } from "../../src/adapters/machine.ts";
 import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
@@ -176,9 +176,10 @@ setInterval(() => {}, 1000);
 
 /** What an outer job sets: these tests may run inside one of the real queue. */
 const SET_BY_A_JOB = Object.fromEntries(
-  [JOB_VARIABLE, RUN_VARIABLE, ...Object.keys(limitedEnvironment({}, readCapacity()))].map(
-    (name) => [name, undefined],
-  ),
+  [JOB_VARIABLE, RUN_VARIABLE, ...Object.keys(limitedEnvironment({}, readLimits()))].map((name) => [
+    name,
+    undefined,
+  ]),
 );
 
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */

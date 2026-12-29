@@ -104,6 +104,10 @@ export const COMMANDS: Record<string, Entry> = {
     const { status } = await import("./status.ts");
     return async (args) => status(args, await terminalFor(args));
   }),
+  mode: entry.run(async () => {
+    const { mode } = await import("./mode.ts");
+    return printed((args, terminal) => mode(args, terminal.person));
+  }),
   history: entry.run(async () => printed((await import("./history.ts")).history)),
   explain: entry.run(async () => printed((await import("./explain.ts")).explain)),
   tokens: entry.run(async () => printed((await import("./tokens.ts")).tokens)),

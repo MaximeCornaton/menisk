@@ -129,7 +129,7 @@ export interface Place {
   mode: Mode;
   busy: BusyAdvice;
   schema: Schema;
-  /** The file and its folder are made when there are none: only the one command that makes the queue says it. */
+  /** The file and its folder are made when there are none: for the queue, only what keeps a job or a choice in it says it. */
   create: boolean;
 }
 

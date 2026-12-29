@@ -1,3 +1,5 @@
+import type { Mode } from "./mode.ts";
+
 /** What a machine is made of, as its system tells it: a container's limits count, not the hardware under it. */
 export interface Hardware {
   /** Memory in GB. */
@@ -14,9 +16,12 @@ export interface Share {
   jobs: number;
 }
 
-/** What a machine can take. Every limit of Menisk is here, and follows from its hardware. */
-export interface Capacity {
-  large: Share;
+/**
+ * What the hardware alone decides, the same in every mode: who reads no more cannot take a budget that is not the
+ * one in force.
+ */
+export interface Limits {
+  large: Pick<Share, "jobs">;
   small: Share & {
     /** GB one small job needs at most: above, it is a large one. */
     each: number;
@@ -25,9 +30,14 @@ export interface Capacity {
   workers: number;
 }
 
-/** The rest is for the system, the editors, the agents and the small jobs. */
+/** What a machine can take. Every limit of Menisk is here, and follows from its hardware and its mode. */
+export interface Capacity extends Limits {
+  large: Share;
+}
+
+/** In `balanced`: the rest is for the system, the editors, the agents and the small jobs. */
 const SHARE_OF_LARGE_JOBS = 5 / 8;
-/** Of what large jobs leave. */
+/** Of what large jobs leave in `balanced`: in every mode, so that the small lane never gives way to the large one. */
 const SHARE_OF_SMALL_JOBS = 1 / 2;
 /** Even the heaviest small job leaves room for another one, as long as the lane holds two of the lightest. */
 const SMALL_AT_ONCE = 2;
@@ -48,13 +58,14 @@ const KEPT_BUSY = 2;
 /** From two cores on, a long job never keeps every other one waiting by itself, the memory allowing it. */
 const LARGE_AT_ONCE = 2;
 
-export function capacityOf({ memory, cores }: Hardware): Capacity {
-  const forLarge = memory * SHARE_OF_LARGE_JOBS;
-  const forSmall = (memory - forLarge) * SHARE_OF_SMALL_JOBS;
+/** GB the large jobs may book in `balanced`. */
+const balancedForLarge = (memory: number): number => memory * SHARE_OF_LARGE_JOBS;
+
+export function limitsOf({ memory, cores }: Hardware): Limits {
+  const forSmall = (memory - balancedForLarge(memory)) * SHARE_OF_SMALL_JOBS;
   return {
     // As many jobs as fill the cores about once. What they weigh together is what holds most of them back.
     large: {
-      memory: forLarge,
       jobs: Math.max(Math.min(cores, LARGE_AT_ONCE), Math.round(cores / KEPT_BUSY)),
     },
     small: {
@@ -66,4 +77,13 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
     // The process that hands them the files takes a core too.
     workers: Math.max(1, Math.round(Math.sqrt(cores)) - 1),
   };
+}
+
+/** The limits of the hardware, and the memory the mode gives the large jobs: `full` is all the small lane leaves. */
+export function capacityOf(hardware: Hardware, mode: Mode): Capacity {
+  const limits = limitsOf(hardware);
+  const memory =
+    mode === "full" ? hardware.memory - limits.small.memory : balancedForLarge(hardware.memory);
+  // The order of the keys is what `status --json` prints.
+  return { ...limits, large: { memory, ...limits.large } };
 }

@@ -35,7 +35,7 @@ export const job = (pid: number, session: number, line: string, folder: string) 
 });
 
 export const busy: QueueStatus = {
-  capacity: capacityOf({ memory: 16, cores: 4 }),
+  capacity: capacityOf({ memory: 16, cores: 4 }, "balanced"),
   pressure: "warning",
   lanes: [
     { lane: "small", running: [], waiting: [] },
@@ -125,7 +125,7 @@ const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: nu
 
 /** The machine of the screen, and what it may take: the capacity is the one the program computes for it. */
 const HARDWARE = { memory: 16, cores: 10 };
-const MACHINE: Machine = { capacity: capacityOf(HARDWARE), pressure: "normal" };
+const MACHINE: Machine = { capacity: capacityOf(HARDWARE, "balanced"), pressure: "normal" };
 
 let nextId = 0;
 const stored = (pid: number, session: number, klass: string, cost: number, folder: string) => ({

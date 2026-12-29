@@ -155,6 +155,22 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
+### `menisk mode`
+
+How much memory the large jobs may book together. There are two modes, on a Mac:
+
+- **`balanced`.** The one Menisk starts in: the large jobs book five eighths of the memory, 10 GB on a 16 GB Mac.
+- **`full`.** The large jobs book all that the small jobs leave, 13 GB on a 16 GB Mac.
+
+```console
+$ menisk mode full
+full: large jobs may book 13.0 GB
+```
+
+`menisk mode` alone tells the mode. `menisk mode full` and `menisk mode balanced` set it, at a terminal. Without one they are refused, which is how agents usually run a command; an agent that is given a terminal can set it. It holds for every agent of the machine until you change it, and `menisk status` says so while it is `full`. It applies to the next starts, of the commands already waiting too: nothing that runs is stopped.
+
+`full` starts more commands at once, so that they may wait less for one another. When the Mac is short of memory it brings nothing, as large jobs then run one at a time whatever the mode. It may even cost a little: more commands at once can bring the Mac there sooner. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
+
 ### `menisk explain`
 
 The class of a command and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
@@ -223,7 +239,7 @@ Adds the hook to each agent. It is safe to run twice. The install line runs it f
 
 ### Options and exit codes of `menisk run`
 
-A command starts when the memory it needs is free. There is nothing to set. When you need to, `menisk run` takes these options:
+A command starts when the memory it needs is free. Nothing has to be set. When you need to, `menisk run` takes these options:
 
 - **`--cost GB`.** Sets the memory this command needs, in GB.
 - **`--timeout MIN`.** Sets its time limit, in minutes the machine is awake.
@@ -293,7 +309,7 @@ Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written o
 
 - **The bar.** The memory the large jobs may take. The key below gives, for each part, `reserved` (its share) and `in use` (what its processes hold now).
 - **done.** The commands Menisk ran for the session, named by their class. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode).
-- **next.** The order of the queue, priority included, which is not always the order they start in. The first job that does not fit says what it waits for.
+- **next.** The order of the queue, priority included, which is not always the order they start in. The first job that cannot start says what it waits for.
 - **Left behind.** A command whose `menisk run` is gone, or that nobody watches any more, shows as such, to be stopped.
 - **waits for you.** Shown only when the agent says so in its own session file. Menisk never sees what the agent plans to do next.
 

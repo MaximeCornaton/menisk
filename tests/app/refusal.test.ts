@@ -15,6 +15,7 @@ import {
   MACHINE,
   readingAt,
   runOfItsOwn,
+  SENSED,
   shownAs,
   simulatedProcess,
   taskNamed,
@@ -86,7 +87,7 @@ class World {
       store: this.store,
       arrival: await arrivalOf({ run: { pid, born } }),
       key: null,
-      read: () => MACHINE,
+      read: () => SENSED,
       describe: () => "",
     };
     const { outcome } = await testActs().run("runPoll", (act) => poll(act, asking));

@@ -155,6 +155,22 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
+### `menisk mode`
+
+La mémoire que les grosses commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
+
+- **`balanced`.** Celui dans lequel Menisk démarre : les grosses commandes réservent cinq huitièmes de la mémoire, 10 GB sur un Mac de 16 GB.
+- **`full`.** Les grosses commandes réservent tout ce que les petites laissent, 13 GB sur un Mac de 16 GB.
+
+```console
+$ menisk mode full
+full: large jobs may book 13.0 GB
+```
+
+`menisk mode` seul dit le mode. `menisk mode full` et `menisk mode balanced` le choisissent, à un terminal. Sans terminal elles sont refusées, et c’est ainsi que les agents lancent d’ordinaire une commande ; un agent à qui l’on donne un terminal peut le choisir. Il vaut pour tous les agents de la machine jusqu’à ce que vous le changiez, et `menisk status` le dit tant qu’il est `full`. Il s’applique aux prochains démarrages, aussi pour les commandes qui attendent déjà : rien de ce qui tourne n’est arrêté.
+
+`full` démarre plus de commandes à la fois, si bien qu’elles attendent parfois moins les unes derrière les autres. Quand le Mac manque de mémoire, ce mode n’apporte rien, car les grosses commandes tournent alors une par une, quel que soit le mode. Il peut même coûter un peu : plus de commandes à la fois peuvent mener le Mac à ce manque plus tôt. Il laisse moins de mémoire à votre éditeur, à votre navigateur et à vos agents. Sous Linux et dans WSL2, qui tuent un processus quand la mémoire vient à manquer, il n’y a pas de `full`.
+
 ### `menisk explain`
 
 La classe d’une commande et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
@@ -223,7 +239,7 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 
 ### Options et codes de sortie de `menisk run`
 
-Une commande démarre quand la mémoire dont elle a besoin est libre. Il n’y a rien à régler. Quand il le faut, `menisk run` accepte ces options :
+Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
 
 - **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go.
 - **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
@@ -293,7 +309,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 - **La barre.** La mémoire que les grosses commandes peuvent prendre. La légende en dessous donne, pour chaque part, `reserved` (sa part) et `in use` (ce que ses processus tiennent maintenant).
 - **done.** Les commandes que Menisk a lancées pour la session, nommées par leur classe. Réussie s’écrit `✓` et ratée `✗` (`ok` et `x` sans Unicode).
-- **next.** L’ordre de la file, priorité comprise, qui n’est pas toujours l’ordre de démarrage. La première commande qui ne tient pas dit ce qu’elle attend.
+- **next.** L’ordre de la file, priorité comprise, qui n’est pas toujours l’ordre de démarrage. La première commande qui ne peut pas démarrer dit ce qu’elle attend.
 - **Laissée derrière.** Une commande dont le `menisk run` est parti, ou que plus personne ne surveille, apparaît comme telle, à arrêter.
 - **waits for you.** Affiché seulement quand l’agent le dit dans son propre fichier de session. Menisk ne voit jamais ce que l’agent compte faire ensuite.
 
@@ -611,4 +627,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 9b621ee3b461 -->
+<!-- From docs/usage.md, d57b6b761e4a -->

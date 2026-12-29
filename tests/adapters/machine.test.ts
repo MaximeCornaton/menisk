@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
-import { readCapacity, readMachine } from "../../src/adapters/machine.ts";
+import { budgetOf, machineOf, readFacts, readSensed } from "../../src/adapters/machine.ts";
 import { processes, startTimes } from "../../src/adapters/processes.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
@@ -11,9 +11,15 @@ test.if(process.platform === "darwin")(
   () => {
     const asked = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "hw.memsize", "hw.physicalcpu"]);
     const [bytes = 0, cores = 0] = asked.stdout.toString().trim().split("\n").map(Number);
-    expect(readCapacity()).toEqual(capacityOf({ memory: bytes / BYTES_PER_GB, cores }));
+    expect(budgetOf(readFacts(), undefined).capacity).toEqual(
+      capacityOf({ memory: bytes / BYTES_PER_GB, cores }, "balanced"),
+    );
   },
 );
+
+test("only a system that lends memory rather than kill says it does", () => {
+  expect(readFacts().lendsMemory).toBe(process.platform === "darwin");
+});
 
 /** What a container allows in its own cgroup, when it is limited. */
 function limit(file: string): string[] {
@@ -27,7 +33,7 @@ function limit(file: string): string[] {
 test.if(process.platform === "linux")(
   "the capacity follows the smaller of the hardware and the limits of a container",
   () => {
-    const { large, small } = readCapacity();
+    const { large, small } = budgetOf(readFacts(), undefined).capacity;
     const [memory = ""] = limit("memory.max");
     const bound = Math.min(
       totalmem(),
@@ -43,7 +49,7 @@ test.if(process.platform === "linux")(
 
 test("the machine answers every time it is asked", () => {
   for (let poll = 0; poll < 200; poll++) {
-    const { capacity, pressure } = readMachine();
+    const { capacity, pressure } = machineOf(readSensed(), undefined);
     expect(capacity.large.memory).toBeGreaterThan(1);
     expect(capacity.workers).toBeGreaterThanOrEqual(1);
     expect(["normal", "warning", "critical"]).toContain(pressure);

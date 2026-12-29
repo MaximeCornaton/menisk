@@ -1,4 +1,4 @@
-import type { Capacity } from "./machine.ts";
+import type { Capacity, Limits } from "./machine.ts";
 import { present } from "./present.ts";
 import { MINUTE } from "./units.ts";
 
@@ -52,7 +52,7 @@ export interface Machine {
 }
 
 /** The lane of a job is not declared, it follows from the memory it needs. */
-export function laneOf(cost: number, { small }: Capacity): Lane {
+export function laneOf(cost: number, { small }: Limits): Lane {
   return cost <= small.each ? "small" : "large";
 }
 

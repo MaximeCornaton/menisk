@@ -16,6 +16,7 @@ import {
   USUAL_RUNS,
 } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
+import type { Choice, Mode } from "../domain/mode.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
@@ -39,6 +40,7 @@ import {
   hasShape,
   JOB_LATE,
   type LateColumns,
+  MODE,
   QUEUE_SCHEMA,
   SESSION,
   START,
@@ -229,6 +231,8 @@ export interface QueueReads {
   running(): StoredRunningJob[];
   containers(): ContainerRow[];
   stops(): Map<number, StopState>;
+  /** The mode chosen, undefined where none ever was. */
+  chosenMode(): Choice | undefined;
   past(task: string): Past;
   servedAt(lane: Lane, session: number): number | null;
   refusals(): HeldRefusal[];
@@ -367,6 +371,13 @@ class QueueReader implements QueueReading {
     );
   }
 
+  chosenMode(): Choice | undefined {
+    if (!isMade(this.db, "mode")) return undefined;
+    return (
+      this.db.query<Choice, []>("select mode, chosen_at as chosenAt from mode").get() ?? undefined
+    );
+  }
+
   /** The stop of one job, when one is written down. */
   stop(id: number): StopState | undefined {
     const row = this.db.query<StopRow, [number]>(`${this.#selectStops()} where job_id = ?`).get(id);
@@ -469,10 +480,11 @@ export function openReading(
 /** The state of the queue, written: what decides and ends the jobs, in acts that are exclusive. */
 export class QueueStore extends QueueReader {
   /**
-   * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
+   * `create` is for the life of the store: a store that writes makes the queue only when it is that of `menisk run`, or of a
+   * `menisk mode` that sets one.
    * Any other command opens the queue that is there, and where there is none it works on an empty one that is
    * never written to disk, so that what it writes (the memory of the update check, a sweep that has nothing to
-   * sweep) is lost with the process, and the queue is still made by the first `menisk run` only.
+   * sweep) is lost with the process, and no other command makes the queue.
    */
   constructor(path: string, connections: Connections, { create = true } = {}) {
     super(
@@ -675,6 +687,18 @@ export class QueueStore extends QueueReader {
 
   #rememberStrain(id: number | bigint, { above, pressureAtPeak }: Strain): void {
     STRAIN.write(this.db, id, { above, pressure: pressureAtPeak ?? null });
+  }
+
+  /** Inside a transaction. */
+  chooseMode(mode: Mode, chosenAt: number): void {
+    runEach(this.db, MODE);
+    this.db
+      .query(
+        `insert into mode (id, mode, chosen_at) values (1, ?, ?)
+         on conflict (id) do update set mode = excluded.mode, chosen_at = excluded.chosen_at
+         where mode.mode <> excluded.mode`,
+      )
+      .run(mode, chosenAt);
   }
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
