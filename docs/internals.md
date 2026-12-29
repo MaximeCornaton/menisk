@@ -670,8 +670,8 @@ what lies there (SQLite opens read only a file it cannot write, and would keep i
 the lock is `LockBusy`, which `whileBusy`
 tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
 `StrayBusy`, a failure that is never tried again and never charged. What the system refuses is told where the
-connection asks it (the folder, the access), as `Unusable` too: a system code met by the work of an act (an
-unreadable transcript) says nothing of the database.
+connection asks it (the folder, the access), as `Unusable` too: a system code met by the work of an act says
+nothing of the database.
 
 A store words for the person what it got no answer for through `Connection.said`: a `LockBusy` as `Busy`, with the
 advice to try again when `Place.busy` says so, a `FileGone` as `NoAnswer`. Every sentence about a database is made
@@ -1185,10 +1185,13 @@ Transcripts stay the source of truth. `~/.menisk/usage.db` is an index of counts
 reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.
 
 A commit costs far more than the rows of one transcript, so they are written in batches (`indexTranscripts`): one act
-writes at most `BATCH_ROWS` rows, and a transcript is never split, so one that holds more is written alone. Transcripts
-are read while the index is free, so the lock is held for the write alone. Each write first checks that the transcript
-is still left where it was read from: when another run moved it, that run indexed it. A run that is stopped keeps the
-batches it committed, and a transcript that cannot be read ends the run after what was read before it is written.
+writes at most `BATCH_ROWS` rows. A transcript is read a chunk at a time (`transcriptSlices`), so a large one is never
+held whole, and a chunk is never split: one that holds more rows is written alone. Transcripts are read while the index
+is free, so the lock is held for the write alone. Each write first checks that the transcript is still left where it was
+read from. When another run moved it, nothing is written and the run goes over the transcripts again, for what was
+appended since the other run read it, at most `MOST_PASSES` times in all: past that, the next run reads it. A run that is
+stopped keeps the batches it committed, and a transcript that cannot be read ends the run after what was read before it
+is written.
 
 A rebuild is context the cache already held and that is paid again at the write price, many times
 the read price. A subagent's cache lives 5 minutes, a main session's one hour, so an agent that waits longer

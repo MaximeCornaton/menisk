@@ -23,7 +23,7 @@ test("a consistent line is read as it says", () => {
   ).toEqual({ input: 1, cacheRead: 2, cacheWrite5m: 3, cacheWrite1h: 4, output: 5 });
 });
 
-describe("whatever a line says, no count of the call is negative or infinite", () => {
+describe("whatever a line says, every count of the call is whole and not negative", () => {
   test.each([
     [
       "a 1-hour write above the total",
@@ -46,10 +46,11 @@ describe("whatever a line says, no count of the call is negative or infinite", (
       "counts that are not numbers",
       `{"input_tokens":"3","cache_creation_input_tokens":null,"output_tokens":[]}`,
     ],
+    ["a count that is not whole", `{"input_tokens":1.5,"output_tokens":1e300}`],
     ["no count at all", `{}`],
   ])("%s", (_, usage) => {
     for (const count of Object.values(tokensOf(usage))) {
-      expect(Number.isFinite(count)).toBe(true);
+      expect(Number.isSafeInteger(count)).toBe(true);
       expect(count).toBeGreaterThanOrEqual(0);
     }
   });

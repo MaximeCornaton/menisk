@@ -107,18 +107,21 @@ function subagentMeta(path: string): { agentType: string; description: string } 
   return { agentType: text(meta?.agentType), description: text(meta?.description) };
 }
 
-const CHUNK = 8 * 1024 * 1024;
+/** How much of a transcript is read at once, more when one line is longer. */
+export const CHUNK = 8 * 1024 * 1024;
 const NEWLINE = 10;
 
+/** The records of a run of complete lines, and where the read after them starts. */
+export interface Slice {
+  records: TranscriptRecord[];
+  next: number;
+}
+
 /**
- * Reads the complete lines after `from` and hands over the records they hold. Returns where the next
- * read starts: a line still being written is left for that read.
+ * Reads the complete lines after `from`, a chunk at a time so that a large transcript is never held whole. A line still
+ * being written is left for a later read. There is always one slice, empty when no line was complete.
  */
-export function readTranscript(
-  path: string,
-  from: number,
-  onRecord: (record: TranscriptRecord) => void,
-): number {
+export function* transcriptSlices(path: string, from: number): Generator<Slice, void> {
   const file = fromDisk(path, () => openSync(path, "r"));
   try {
     let next = from;
@@ -128,17 +131,19 @@ export function readTranscript(
       const read = fromDisk(path, () => readSync(file, buffer, 0, size, next));
       const end = buffer.subarray(0, read).lastIndexOf(NEWLINE) + 1;
       if (end === 0) {
-        if (read < size) return next;
+        if (read < size) break;
         size *= 2; // one line longer than the chunk
         continue;
       }
-      for (const line of buffer.toString("utf8", 0, end).split("\n")) {
-        const record = recordOf(line);
-        if (record) onRecord(record);
-      }
+      const records = buffer
+        .toString("utf8", 0, end)
+        .split("\n")
+        .flatMap((line) => recordOf(line) ?? []);
       next += end;
       size = CHUNK;
+      yield { records, next };
     }
+    if (next === from) yield { records: [], next };
   } finally {
     closeSync(file);
   }
@@ -189,6 +194,9 @@ function parse(source: string): Json | undefined {
 }
 const object = (value: unknown): Json | undefined => (isObject(value) ? value : undefined);
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
-/** Every count of a call is built here: a number of tokens is never negative, nor infinite, whatever a line says. */
+/**
+ * Every count of a call is built here: a number of tokens is a whole one, never negative, whatever a line says. The
+ * index takes no other, and one it refused would stop every run.
+ */
 const count = (value: unknown): number =>
-  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0;

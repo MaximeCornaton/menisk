@@ -1,10 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CHUNK } from "../../src/adapters/claude-transcripts.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
-import { BATCH_ROWS, indexTranscripts } from "../../src/app/index-transcripts.ts";
+import { BATCH_ROWS, indexTranscripts, MOST_PASSES } from "../../src/app/index-transcripts.ts";
 import { tokenReport } from "../../src/app/token-report.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import { DAY } from "../../src/domain/units.ts";
@@ -86,6 +95,16 @@ describe("indexTranscripts", () => {
     expect(ids()).toEqual(["m1", "m2", "m3"]);
   });
 
+  test("a rewritten transcript with no complete line yet is read from its start once it has one", () => {
+    writeFileSync(session, answer("m1") + answer("m2"));
+    indexTranscripts(root, store, acts);
+    writeFileSync(session, answer("m3").slice(0, 80));
+    indexTranscripts(root, store, acts);
+    writeFileSync(session, answer("m3") + answer("m4") + answer("m5"));
+    indexTranscripts(root, store, acts);
+    expect(ids()).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+  });
+
   test("ignores broken lines, other records and messages no model wrote", () => {
     writeFileSync(
       session,
@@ -157,7 +176,21 @@ describe("the batches of indexTranscripts", () => {
     expect(written()).toBe(paths.length);
   });
 
-  test("an act writes no more than a batch holds, but a transcript is never split", () => {
+  test("the small transcripts that follow a full batch share one act", () => {
+    const [large = "", ...small] = paths;
+    writeFileSync(large, answers("large", BATCH_ROWS));
+    for (const path of small) writeFileSync(path, answer(path));
+    expect(run()).toBe(FIRST_WRITE + 1);
+  });
+
+  test("a transcript larger than a chunk is written a chunk at a time, whole", () => {
+    const filler = `${"x".repeat(CHUNK)}\n`;
+    writeFileSync(session, answers("first", BATCH_ROWS) + filler + answers("second", BATCH_ROWS));
+    expect(run()).toBe(FIRST_WRITE + 1);
+    expect(written()).toBe(2 * BATCH_ROWS);
+  });
+
+  test("an act writes no more than a batch holds, but a small transcript is never split", () => {
     writeLarge();
     expect(run()).toBe(1 + paths.length);
     writeFileSync(session, answers("large", BATCH_ROWS + 1));
@@ -184,15 +217,26 @@ describe("the batches of indexTranscripts", () => {
     expect(written()).toBe(paths.length - 1);
   });
 
-  test("a transcript another run has moved since it was read is left to that run", () => {
+  test("what was appended to a transcript another run has moved is read in the same run", () => {
     writeFileSync(session, answer("m1"));
-    const elsewhere = 1;
+    const afterFirst = statSync(session).size;
+    appendFileSync(session, answer("m2"));
+    // The other run read the first answer only, between the read of this one and its write.
     watched.atAct = (nth) => {
-      if (nth === FIRST_WRITE) watched.saveNextRead(session, elsewhere);
+      if (nth === FIRST_WRITE) watched.saveNextRead(session, afterFirst);
     };
     run();
     watched.atAct = () => {};
+    expect(inUsageAct(watched, () => watched.callsSince(0).map((call) => call.id))).toEqual(["m2"]);
+  });
+
+  test("a transcript moved at every pass is left to the next run", () => {
+    writeFileSync(session, answer("m1"));
+    watched.atAct = (nth) => {
+      // Each pass reads the places, then writes: another run moves the transcript before each write.
+      if (nth % FIRST_WRITE === 0) watched.saveNextRead(session, nth);
+    };
+    expect(run()).toBe(MOST_PASSES * FIRST_WRITE);
     expect(written()).toBe(0);
-    expect(inUsageAct(watched, () => watched.nextRead(session))).toBe(elsewhere);
   });
 });
