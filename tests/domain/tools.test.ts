@@ -140,6 +140,8 @@ test.each([
   ["swift build --product test", "build"],
   ["make clean test", "tests"],
   ["make docker:build", "build"],
+  ["make --file Makefile.linux", "compile"],
+  ["make --makefile Makefile.linux", "compile"],
   ["npx turbo run docs:build", "build"],
   ["npx turbo run web:build ci:build storybook:build", "build"],
   ["npx turbo run build-storybook", "build"],

@@ -322,7 +322,7 @@ export const TOOLS: readonly Tool[] = [
       lint: ["lint"],
     },
     bare: "compile",
-    valued: ["-f", "--directory", "-I"],
+    valued: ["-f", "--file", "--makefile", "--directory", "-I"],
     questions: [
       ...[...HELP, "-v", "-n", "--just-print", "--dry-run", "--recon"],
       ...["-q", "--question", "-p", "--print-data-base"],
