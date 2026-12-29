@@ -4,13 +4,16 @@ name: site
 on:
   push:
     branches: [main]
-    # package.json: the site shows its version.
+    # What the build reads (tests/site-workflow.test.ts): the page shows what src/ and install.sh print, and its
+    # version is package.json's.
     paths:
       [
         "site/**",
         "docs/**",
-        "src/domain/**",
+        "src/**",
+        "install.sh",
         "package.json",
+        "bun.lock",
         ".bun-version",
         ".github/workflows/site.yml",
       ]
