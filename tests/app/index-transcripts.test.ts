@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CHUNK } from "../../src/adapters/claude-transcripts.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { BATCH_ROWS, indexTranscripts, MOST_PASSES } from "../../src/app/index-transcripts.ts";
 import { tokenReport } from "../../src/app/token-report.ts";
@@ -210,13 +209,6 @@ describe("the batches of indexTranscripts", () => {
     expect(written()).toBe((paths.length * BATCH_ROWS) / 2);
   });
 
-  test("a transcript that cannot be read does not lose those read before it", () => {
-    for (const path of paths) writeFileSync(path, answer(path));
-    chmodSync(paths.at(-1) ?? "", 0);
-    expect(run).toThrow(NoAnswer);
-    expect(written()).toBe(paths.length - 1);
-  });
-
   test("what was appended to a transcript another run has moved is read in the same run", () => {
     writeFileSync(session, answer("m1"));
     const afterFirst = statSync(session).size;
@@ -239,4 +231,64 @@ describe("the batches of indexTranscripts", () => {
     expect(run()).toBe(MOST_PASSES * FIRST_WRITE);
     expect(written()).toBe(0);
   });
+});
+
+describe("what indexTranscripts cannot read", () => {
+  let watched: WatchedStore;
+  let first: string;
+  let later: string;
+  beforeEach(() => {
+    watched = new WatchedStore(":memory:", simulatedProcess());
+    first = join(root, "project", "t1.jsonl");
+    later = join(root, "project", "t2.jsonl");
+    writeFileSync(first, answer("m1"));
+    writeFileSync(later, answer("m2"));
+  });
+  afterEach(() => watched.close());
+
+  const read = () => inUsageAct(watched, () => watched.callsSince(0).map((call) => call.id));
+  /** Changes a transcript once it has been listed: the first act of a run comes after the listing. */
+  const onceListed = (change: () => void) => {
+    watched.atAct = (nth) => {
+      if (nth === 1) change();
+    };
+  };
+
+  test.skipIf(process.getuid?.() === 0)("a file without permission is passed over and told", () => {
+    chmodSync(first, 0);
+    expect(indexTranscripts(root, watched, acts)).toEqual([`${first} cannot be read (EACCES)`]);
+    expect(read()).toEqual(["m2"]);
+  });
+
+  test("a folder in place of a file is passed over and told", () => {
+    onceListed(() => {
+      rmSync(first);
+      mkdirSync(first);
+    });
+    expect(indexTranscripts(root, watched, acts)).toEqual([`${first} cannot be read (EISDIR)`]);
+    watched.atAct = () => {};
+    expect(read()).toEqual(["m2"]);
+  });
+
+  test("a file gone since it was listed is nothing to say", () => {
+    onceListed(() => rmSync(first));
+    expect(indexTranscripts(root, watched, acts)).toEqual([]);
+    watched.atAct = () => {};
+    expect(read()).toEqual(["m2"]);
+  });
+
+  test.skipIf(process.getuid?.() === 0)(
+    "a subagent whose description cannot be read is left for a later run",
+    () => {
+      const meta = subagent.replace(".jsonl", ".meta.json");
+      writeFileSync(subagent, answer("m3"));
+      writeFileSync(meta, "{}");
+      chmodSync(meta, 0);
+      expect(indexTranscripts(root, watched, acts)).toEqual([`${meta} cannot be read (EACCES)`]);
+      expect(read().sort()).toEqual(["m1", "m2"]);
+      chmodSync(meta, 0o600);
+      expect(indexTranscripts(root, watched, acts)).toEqual([]);
+      expect(read().sort()).toEqual(["m1", "m2", "m3"]);
+    },
+  );
 });

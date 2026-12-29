@@ -43,13 +43,38 @@ export interface TranscriptFile {
 
 export type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
 
-/** One call of the file system on what Claude Code keeps: what it refuses is said in one line, with the path. */
+/** Something Claude Code keeps that the system refuses to give, said in one line with its path. */
+export class Unread extends NoAnswer {
+  /** It has left since it was listed: there is nothing to say of it. */
+  readonly gone: boolean;
+
+  constructor(path: string, error: Error & { code: string }) {
+    super(cannotBeRead(path, error), { cause: error });
+    this.gone = endsNowhere(error);
+  }
+}
+
+/**
+ * What `read` gives, or nothing for what cannot be read, so that it is passed over and the rest goes on: `unread` is
+ * told of it, but for what is gone.
+ */
+export function unlessUnread<T>(unread: Set<string>, read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (!(error instanceof Unread)) throw error;
+    if (!error.gone) unread.add(error.message);
+    return undefined;
+  }
+}
+
+/** One call of the file system on what Claude Code keeps: what it refuses is `Unread`. */
 function fromDisk<T>(path: string, call: () => T): T {
   try {
     return call();
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
-    throw new NoAnswer(cannotBeRead(path, error), { cause: error });
+    throw new Unread(path, error);
   }
 }
 
@@ -69,26 +94,34 @@ function leadsToFolder(link: string): boolean {
  * The names, from `root`, of every transcript under it, links followed. Walked folder by folder: a recursive `readdir`
  * of Bun names its root in every refusal, never the folder that refused.
  */
-function transcriptNames(root: string, within = ""): string[] {
+function transcriptNames(root: string, unread: Set<string>, within = ""): string[] {
   const folder = join(root, within);
-  return fromDisk(folder, () => readdirSync(folder, { withFileTypes: true })).flatMap((entry) => {
+  const entries = unlessUnread(unread, () =>
+    fromDisk(folder, () => readdirSync(folder, { withFileTypes: true })),
+  );
+  return (entries ?? []).flatMap((entry) => {
     const name = join(within, entry.name);
     const path = join(root, name);
-    if (entry.isDirectory() || (entry.isSymbolicLink() && leadsToFolder(path)))
-      return transcriptNames(root, name);
+    const isFolder =
+      entry.isDirectory() ||
+      (entry.isSymbolicLink() && unlessUnread(unread, () => leadsToFolder(path)));
+    if (isFolder) return transcriptNames(root, unread, name);
     return name.endsWith(".jsonl") ? [name] : [];
   });
 }
 
-/** Every transcript under a Claude Code `projects` folder, in a stable order. */
-export function findTranscripts(root: string): TranscriptFile[] {
+/** Every transcript under a Claude Code `projects` folder that can be read, in a stable order. */
+export function findTranscripts(root: string, unread: Set<string>): TranscriptFile[] {
   if (!existsSync(root)) return [];
-  return transcriptNames(root)
+  return transcriptNames(root, unread)
     .sort()
-    .map((name) => {
+    .flatMap((name) => {
       const path = join(root, name);
-      const { size } = fromDisk(path, () => statSync(path));
-      return { path, size, conversation: conversationOf(name, path) };
+      const found = unlessUnread(unread, () => {
+        const { size } = fromDisk(path, () => statSync(path));
+        return { path, size, conversation: conversationOf(name, path) };
+      });
+      return found ?? [];
     });
 }
 

@@ -31,7 +31,10 @@ export class NormalLine {
     readonly assigned: ReadonlySet<number>,
     /** The indexes in `raw` of the arguments of the command; none when they are inside a word, as in `env -S 'npx jest'`. */
     readonly span: Span | undefined,
-    /** What the wrappers were given for themselves: their options and variables, and none of their programs. */
+    /**
+     * What the wrappers were given for themselves: their options and variables, without their programs. A command
+     * inside a word, as in `env -S '/opt/bin/uv run pytest'`, is held there whole, its program included.
+     */
     readonly wrapping: readonly string[],
     /** A wrapper picks what the command runs in, as `uv run` does: it is then not the command its words are alone. */
     readonly otherCommand: boolean,

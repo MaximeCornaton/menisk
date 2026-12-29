@@ -404,6 +404,8 @@ They go when the application that should answer quits. Closing its windows is no
 
 `Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise. The figures are API prices, not your bill: on a subscription, they measure consumption. An amount marked `~` takes the price of another model of its family, and a model with no known price is left out of the amounts: an amount of its calls alone reads `-`. A line names both.
 
+A transcript or a folder that cannot be read is passed over: a warning names it, and the rest is counted.
+
 On seven days or more, `menisk tokens` also says which types of agent, and whether your main conversations, would have cost less with a cache that lives one hour instead of 5 minutes. The end of its output then reads:
 
 ```console

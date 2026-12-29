@@ -3,6 +3,7 @@ import {
   type Slice,
   type TranscriptFile,
   transcriptSlices,
+  unlessUnread,
 } from "../adapters/claude-transcripts.ts";
 import type { UsageStore } from "../adapters/usage-store.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
@@ -57,7 +58,12 @@ function save(store: UsageStore, { transcript, known, next, records }: Addition)
 }
 
 /** One pass over the transcripts. Whether another process moved one of those it read, so that some were not written. */
-function indexPass(root: string, store: UsageStore, inIndex: <T>(work: () => T) => T): boolean {
+function indexPass(
+  root: string,
+  store: UsageStore,
+  inIndex: <T>(work: () => T) => T,
+  unread: Set<string>,
+): boolean {
   let batch: Addition[] = [];
   let rows = 0;
   let moved = false;
@@ -71,23 +77,21 @@ function indexPass(root: string, store: UsageStore, inIndex: <T>(work: () => T) 
     });
   };
 
-  const transcripts = findTranscripts(root);
+  const transcripts = findTranscripts(root, unread);
   const nextRead = inIndex(() => store.nextReads());
-  try {
-    for (const transcript of transcripts) {
-      const known = nextRead(transcript.path);
-      if (known === transcript.size) continue;
+  for (const transcript of transcripts) {
+    const known = nextRead(transcript.path);
+    if (known === transcript.size) continue;
+    unlessUnread(unread, () => {
       for (const addition of additionsOf(transcript, known)) {
         const added = addition.records.length + OWN_ROWS;
         if (rows + added > BATCH_ROWS) writeBatch();
         batch.push(addition);
         rows += added;
       }
-    }
-  } finally {
-    // One transcript that cannot be read does not lose what was read before it.
-    writeBatch();
+    });
   }
+  writeBatch();
   return moved;
 }
 
@@ -95,12 +99,19 @@ function indexPass(root: string, store: UsageStore, inIndex: <T>(work: () => T) 
  * Brings the index up to date: only what was written since the last run is read. Transcripts are read while the index
  * is free, then written together, a batch in one act: what is committed stays when the run is stopped. Two processes
  * that index at once take turns to write, and neither writes from a place the other has moved. A transcript still moved
- * at the last pass keeps what the other process wrote: what was appended after that is read by the next run.
+ * at the last pass keeps what the other process wrote: what was appended after that is read by the next run. What
+ * cannot be read is passed over, and answered: one line each.
  */
-export function indexTranscripts(root: string, store: UsageStore, acts: Acts<RecordedName>): void {
+export function indexTranscripts(
+  root: string,
+  store: UsageStore,
+  acts: Acts<RecordedName>,
+): string[] {
   const inIndex = <T>(work: () => T): T =>
     acts.run("usage", (act) => blocking(act, (attempt) => store.act(attempt, work)));
+  const unread = new Set<string>();
   for (let pass = 0; pass < MOST_PASSES; pass++) {
-    if (!indexPass(root, store, inIndex)) return;
+    if (!indexPass(root, store, inIndex, unread)) break;
   }
+  return [...unread];
 }

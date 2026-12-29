@@ -3,7 +3,6 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { findTranscripts, recordOf } from "../../src/adapters/claude-transcripts.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
 
 /** A line of a transcript, with the usage as it is written (JSON text, so that 1e999 can be said). */
 const line = (usage: string) =>
@@ -65,13 +64,13 @@ describe("whatever a line says, every count of the call is whole and not negativ
 
 describe("the transcripts found under a folder", () => {
   /** Lays a project with one transcript, then what `lay` adds, and gives the names that are found. */
-  const foundWith = (lay: (root: string) => void): string[] => {
+  const foundWith = (lay: (root: string) => void, unread = new Set<string>()): string[] => {
     const root = mkdtempSync(join(tmpdir(), "menisk-"));
     try {
       mkdirSync(join(root, "project"));
       writeFileSync(join(root, "project", "own.jsonl"), "");
       lay(root);
-      return findTranscripts(root).map(({ path }) => path.slice(root.length + 1));
+      return findTranscripts(root, unread).map(({ path }) => path.slice(root.length + 1));
     } finally {
       rmSync(root, { recursive: true });
     }
@@ -101,9 +100,17 @@ describe("the transcripts found under a folder", () => {
     ],
   ])("%s", (_, lay, names) => expect(foundWith(lay)).toEqual(names));
 
-  test("a link that goes round is refused by its own path", () => {
-    const round = (root: string) => symlinkSync(join(root, "round"), join(root, "round"));
-    expect(() => foundWith(round)).toThrow(NoAnswer);
-    expect(() => foundWith(round)).toThrow(/\/round cannot be read \(ELOOP\)$/);
+  test("a link that goes round is passed over and told by its own path, once", () => {
+    const unread = new Set<string>();
+    const round = (root: string) => symlinkSync(join(root, "round"), join(root, "round.jsonl"));
+    const loop = (root: string) => {
+      round(root);
+      symlinkSync(join(root, "round.jsonl"), join(root, "round"));
+    };
+    expect(foundWith(loop, unread)).toEqual([OWN]);
+    expect([...unread].map((line) => line.replace(/^.*\//, "")).sort()).toEqual([
+      "round cannot be read (ELOOP)",
+      "round.jsonl cannot be read (ELOOP)",
+    ]);
   });
 });
