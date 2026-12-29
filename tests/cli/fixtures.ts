@@ -259,7 +259,8 @@ export const DOCS: Record<string, Doc> = {
     estimate: { cost: 4, from: "default" },
     lane: "large",
     keepsPass: true,
-  }),
+    silence: undefined,
+  }, "menisk run --"),
   tokens: tokensDoc(report, { days: 7, split: "session", top: 10 }),
   help: helpDoc("1.0.0"),
   "every block and value": [

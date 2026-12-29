@@ -266,7 +266,7 @@ The largest peaks and every unrounded figure: menisk history --json."
 `;
 
 exports[`what each command says, in every way it is shown explain, pipe 1`] = `
-"bunx tsc --noEmit goes to the large jobs and needs about 4.0GB.
+"Your agent is told to queue bunx tsc --noEmit: it goes to the large jobs and needs about 4.0GB.
 class: type-check
 why: a type-check loads a whole program in memory
 folder: the top of the repository
@@ -277,7 +277,8 @@ pass: kept, not run again on the same content"
 `;
 
 exports[`what each command says, in every way it is shown explain, 76 columns 1`] = `
-"\x1B[1mbunx tsc --noEmit\x1B[22m\x1B[1m goes to the large jobs and needs about \x1B[22m\x1B[1m4.0 GB\x1B[22m\x1B[1m.\x1B[22m
+"\x1B[1mYour agent is told to queue \x1B[22m\x1B[1mbunx tsc --noEmit\x1B[22m\x1B[1m: it goes to the large jobs and\x1B[22m
+\x1B[1mneeds about \x1B[22m\x1B[1m4.0 GB\x1B[22m\x1B[1m.\x1B[22m
 
   \x1B[2mclass\x1B[22m   type-check
   \x1B[2mwhy\x1B[22m     a type-check loads a whole program in memory
@@ -289,7 +290,7 @@ exports[`what each command says, in every way it is shown explain, 76 columns 1`
 `;
 
 exports[`what each command says, in every way it is shown explain, 100 columns 1`] = `
-"\x1B[1mbunx tsc --noEmit\x1B[22m\x1B[1m goes to the large jobs and needs about \x1B[22m\x1B[1m4.0 GB\x1B[22m\x1B[1m.\x1B[22m
+"\x1B[1mYour agent is told to queue \x1B[22m\x1B[1mbunx tsc --noEmit\x1B[22m\x1B[1m: it goes to the large jobs and needs about \x1B[22m\x1B[1m4.0 GB\x1B[22m\x1B[1m.\x1B[22m
 
   \x1B[2mclass\x1B[22m   type-check
   \x1B[2mwhy\x1B[22m     a type-check loads a whole program in memory
@@ -301,7 +302,7 @@ exports[`what each command says, in every way it is shown explain, 100 columns 1
 `;
 
 exports[`what each command says, in every way it is shown explain, 100 columns, NO_COLOR 1`] = `
-"bunx tsc --noEmit goes to the large jobs and needs about 4.0 GB.
+"Your agent is told to queue bunx tsc --noEmit: it goes to the large jobs and needs about 4.0 GB.
 
   class   type-check
   why     a type-check loads a whole program in memory

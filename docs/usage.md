@@ -173,11 +173,11 @@ full: large jobs may book 13.0 GB
 
 ### `menisk explain`
 
-The class of a command and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
+Whether your agent is told to queue a command, its class and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
 
 ```console
 $ menisk explain -- pnpm type-check
-pnpm type-check goes to the large jobs and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
 
   class   type-check
   why     a type-check loads a whole program in memory

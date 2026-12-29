@@ -2,7 +2,6 @@ import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import { needsQueue } from "../domain/needs-queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import { type Explanation, explainCommand } from "./explain-command.ts";
 
@@ -19,7 +18,7 @@ export interface HeavyCommand extends Explanation {
 /** In place of a folder that cannot be told: no repository, no history, and no word names a folder. */
 const NOWHERE = "/";
 
-/** Those the queue must run, among direct commands that are about to run outside of it. */
+/** Those the agent is told of, among commands that are about to run outside of the queue. */
 export async function heavyCommands(
   commands: readonly Started[],
   rules: readonly Rule[],
@@ -33,5 +32,5 @@ export async function heavyCommands(
       line,
     })),
   );
-  return explained.filter(({ rule, estimate, lane }) => needsQueue(rule, estimate, lane));
+  return explained.filter(({ silence }) => silence === undefined);
 }
