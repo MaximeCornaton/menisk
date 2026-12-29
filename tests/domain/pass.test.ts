@@ -46,6 +46,11 @@ describe("a pass is kept for a key that says what was checked", () => {
     expect(keeps(line)).toBe(false);
   });
 
+  test("never for a variable that holds a line of options", () => {
+    expect(keeps(["env", "PYTEST_ADDOPTS=--rootdir /x", "pytest"])).toBe(false);
+    expect(keeps(["env", "PYTEST_ADDOPTS=-q", "pytest"])).toBe(true);
+  });
+
   test("never for a variable that env expands in the text it splits", () => {
     expect(keeps(["env", "-S", "A=$X bun run check"])).toBe(false);
   });

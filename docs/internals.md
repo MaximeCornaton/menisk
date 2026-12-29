@@ -1119,7 +1119,9 @@ pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes
   word of the line.
 - The command is direct (`isDirect` in `src/domain/command-line.ts`): a program of the tools, with or
   without `env`, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path outside of where it runs, and,
-  for a runner of JavaScript, no shell anywhere and no argument that holds a whole command. Anything else runs each time.
+  for a runner of JavaScript, no shell anywhere and no argument that holds a whole command. Nor is a pass kept of a line
+  with a word the shell computes, or with a variable whose value holds a space, as `PYTEST_ADDOPTS` may. Anything else
+  runs each time.
 - The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked
   file with its mode and its text. They cannot when a submodule differs from its commit, when another
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
