@@ -28,7 +28,9 @@ test.each([
     "small",
     "small",
   ],
+  ["a large one a rule of the person may speak of", "npm test", RULE, DEFAULT, "large", "ruled"],
 ] as const)("%s", (_, command, rule, estimate, lane, expected) => {
   const line = NormalLine.of(command.split(" "));
-  expect(silenceOf({ line, rule, estimate, lane })).toBe(expected);
+  const ruled = () => expected === "ruled";
+  expect(silenceOf({ line, rule, estimate, lane, ruled })).toBe(expected);
 });

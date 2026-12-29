@@ -2,7 +2,33 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { groupedShape } from "../../domain/hook-file.ts";
 import { isObject } from "../../domain/json.ts";
-import { type Agent, rulesLeftBehind } from "./agent.ts";
+import { type Agent, type AgentRefusals, rulesUnread } from "./agent.ts";
+import { filesIn, leftUnread, together } from "./refusal-files.ts";
+
+const geminiFolder = () => join(process.env.GEMINI_CLI_HOME || homedir(), ".gemini");
+export const SYSTEM_FOLDERS = ["/etc/gemini-cli", "/Library/Application Support/GeminiCli"];
+const SETTINGS = ["settings.json", "system-defaults.json"];
+
+/**
+ * Its policy engine has its own language and priorities, which Menisk does not read: its policy files and its
+ * settings (`tools.exclude`) are told as not read. https://geminicli.com/docs/reference/policy-engine/
+ */
+export function geminiRefusals(
+  folders: readonly string[],
+  system: readonly string[] = SYSTEM_FOLDERS,
+): AgentRefusals {
+  const layers = [
+    ...new Set([...system, geminiFolder(), ...folders.map((folder) => join(folder, ".gemini"))]),
+  ];
+  const policies = layers.map((layer) => filesIn(join(layer, "policies"), ".toml"));
+  return together([
+    ...policies.map(({ unread }) => ({ rules: [], unread })),
+    leftUnread([
+      ...layers.flatMap((layer) => SETTINGS.map((name) => join(layer, name))),
+      ...policies.flatMap(({ files }) => files),
+    ]),
+  ]);
+}
 
 /**
  * Gemini CLI, from https://geminicli.com/docs/hooks/ : the file is `~/.gemini/settings.json`, the event
@@ -11,7 +37,7 @@ import { type Agent, rulesLeftBehind } from "./agent.ts";
  */
 export const GEMINI: Agent = {
   name: "Gemini CLI",
-  folder: () => join(process.env.GEMINI_CLI_HOME || homedir(), ".gemini"),
+  folder: geminiFolder,
   file: "settings.json",
   shape: groupedShape({
     event: "BeforeTool",
@@ -23,7 +49,8 @@ export const GEMINI: Agent = {
     isObject(settings.hooksConfig) && settings.hooksConfig.enabled === false
       ? "hooksConfig.enabled"
       : undefined,
-  permissionRules: rulesLeftBehind("Gemini CLI policy rules on shell commands"),
+  permissionRules: rulesUnread("Gemini CLI policy rules"),
+  refusals: (folders) => geminiRefusals(folders),
   processes: /\/gemini$/,
   ask(input) {
     if (!isObject(input) || input.hook_event_name !== "BeforeTool") return undefined;

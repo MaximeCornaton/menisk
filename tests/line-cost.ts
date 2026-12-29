@@ -6,8 +6,10 @@
  * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
  */
 import { lineOf } from "../src/app/line-of.ts";
+import { refusalsOn } from "../src/app/refusals-on.ts";
 import { isDirect } from "../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
+import { refusalsOf } from "../src/domain/person-rules.ts";
 import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
 import { costRatio, roughRatio } from "./cost.ts";
@@ -28,6 +30,8 @@ const TAIL = "\t";
 const PIECES = [
   ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
   ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
+  // Pipelines, the queued form and what stands before a program, for the rules of a person.
+  ...["a | ", "a |\n", "menisk run -- ", "-- ", "timeout 5 ", "time ", ">o "],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];
@@ -57,6 +61,19 @@ interface Reader {
 const hookReading = (line: string) =>
   simpleCommands(line, "/").filter(({ words }) => isDirect(lineOf(words)));
 
+/** Rules that send the search on through the whole text, and one that starts nowhere. */
+const RULES_OF_A_PERSON = ["a*", "* a * zz", "zz *", "a a zz"].flatMap((pattern) =>
+  refusalsOf(pattern, "f"),
+);
+
+const PERSON = { refusals: () => ({ rules: RULES_OF_A_PERSON, unread: [] }) };
+
+/** What the hook does of a line when a rule of the person is read: the one door, asked of each command. */
+function personReading(line: string) {
+  const person = refusalsOn(undefined, [PERSON], {});
+  return simpleCommands(line, "/").filter((command) => person.speakOf(command).length > 0);
+}
+
 const READERS: readonly Reader[] = [
   ...DEFAULT_RULES.map((rule) => ({
     name: `the rule ${rule.class}`,
@@ -66,6 +83,7 @@ const READERS: readonly Reader[] = [
     ),
   })),
   { name: "the reading of the hook", read: hookReading, pieces: PIECES },
+  { name: "the reading for the rules of a person", read: personReading, pieces: PIECES },
   // Only a command that names a known program is read to its end.
   {
     name: "the reading of the hook, after npx",

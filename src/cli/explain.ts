@@ -2,17 +2,21 @@ import { currentFolder } from "../adapters/folder.ts";
 import { readLimits } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
 import { lineOf } from "../app/line-of.ts";
+import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Estimate, Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import type { Silence } from "../domain/needs-queue.ts";
+import type { Refusal } from "../domain/person-rules.ts";
 import { isRefused } from "../domain/rule.ts";
+import { commandOfWords } from "../domain/shell-line.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules, noRuleNotice, rulesFile } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
+import { foldersWords, ruleWords, unreadBlocks } from "./refusal-words.ts";
 import { b, type Doc, type Inline, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
@@ -27,9 +31,11 @@ export async function explain(args: string[]): Promise<Report> {
   const { options, command } = splitCommand(args);
   if (options.length > 0) throw new UsageError("explain takes no option");
   const acts = await processActs("explain");
+  const path = currentFolder();
   return await acts.run("explain", (act) =>
     explainReport(command, {
-      path: currentFolder(),
+      path,
+      person: refusalsOn(path),
       pastOf: pastRuns(act),
       limits: readLimits(),
       digest: machineReadingDigest((damaged) => {
@@ -47,28 +53,39 @@ export async function explainReport(
     pastOf,
     limits,
     digest,
+    person,
     file = rulesFile(),
   }: {
     path: string;
     pastOf: (task: string) => Past;
     limits: Limits;
     digest: Digest;
+    person: RefusalsOn;
     file?: string;
   },
 ): Promise<Report> {
   const machine = machineRules(file);
+  // Read as the hook reads it: the variables before a command are not its program.
+  const typed = commandOfWords(command, path);
+  const ruledBy = person.speakOf(typed);
   const explanation = await explainCommand(
-    lineOf(command),
+    lineOf(typed.words),
     path,
     machine.rules,
     pastOf,
     limits,
     digest,
+    () => ruledBy.length > 0,
   );
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
-      ...explainDoc(command.join(" "), explanation, machine.caller),
+      ...explainDoc(command.join(" "), explanation, {
+        caller: machine.caller,
+        ruledBy,
+        folders: person.folders,
+      }),
+      ...unreadBlocks(person.unread()),
       ...(notice ? [notice] : []),
     ],
   };
@@ -79,16 +96,40 @@ const REFUSALS = {
   "unless-allowed": "refused, unless --allow-refused",
 };
 
+/** What `explain` says of a command beside what the queue knows of it. */
+interface Said {
+  /** What an agent puts before a command to queue it. */
+  caller: string;
+  /** The deny and ask rules of the person that may speak of it. */
+  ruledBy: readonly Refusal[];
+  /** The folders whose rules were read. */
+  folders: readonly string[];
+}
+
 /** Why an agent is not told of a command, said after its name. */
-const SILENCES: Record<Silence, string> = {
-  unread: "its hook does not look at this line (a program it does not know, a shell, another folder)",
+const SILENCES: Record<Exclude<Silence, "ruled">, string> = {
+  unread:
+    "its hook does not look at this line (a program it does not know, a shell, another folder)",
   unmeasured: "no rule describes it, and it has not been measured large",
   small: "it needs little enough to run at once",
 };
 
 /** The answer first: whether the agent is told of the command, the same answer as the hook gives. */
-function verdict(line: string, { rule, silence, estimate, lane }: Explanation, caller: string): Inline {
-  if (silence)
+function verdict(
+  line: string,
+  { rule, silence, estimate, lane }: Explanation,
+  { caller, ruledBy: [ruled] }: Said,
+): Inline {
+  // Never says how to queue a command a rule may speak of: that would be the way around it.
+  if (ruled && silence !== undefined)
+    return [
+      "Your agent is not told to queue ",
+      v.command(line),
+      ": your ",
+      ...ruleWords(ruled),
+      " may speak of it, so it is left to that rule.",
+    ];
+  if (silence && silence !== "ruled")
     return [
       "Your agent is not told to queue ",
       v.command(line),
@@ -96,8 +137,7 @@ function verdict(line: string, { rule, silence, estimate, lane }: Explanation, c
       v.command(`${caller} ${line}`),
       " would.",
     ];
-  if (isRefused(rule, false))
-    return ["Your agent is told that ", v.command(line), " is refused."];
+  if (isRefused(rule, false)) return ["Your agent is told that ", v.command(line), " is refused."];
   return [
     "Your agent is told to queue ",
     v.command(line),
@@ -121,10 +161,10 @@ function folderText({ repository, folder }: Explanation["location"]): string {
   return folder === "" ? "the top of the repository" : folder;
 }
 
-export function explainDoc(line: string, explanation: Explanation, caller: string): Doc {
+export function explainDoc(line: string, explanation: Explanation, said: Said): Doc {
   const { rule, location, estimate, lane, keepsPass } = explanation;
   return [
-    b.summary(verdict(line, explanation, caller)),
+    b.summary(verdict(line, explanation, said)),
     b.facts([
       { label: "class", text: [rule.class] },
       { label: "why", text: [rule.why] },
@@ -134,6 +174,7 @@ export function explainDoc(line: string, explanation: Explanation, caller: strin
       { label: "limit", text: [v.minutes(rule.timeout)] },
       { label: "pass", text: [keepsPass ? "kept, not run again on the same content" : "not kept"] },
       ...(rule.refused ? [{ label: "refusal", text: [REFUSALS[rule.refused]] }] : []),
+      { label: "rules read", text: foldersWords(said.folders) },
     ]),
   ];
 }

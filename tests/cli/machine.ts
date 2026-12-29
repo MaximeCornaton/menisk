@@ -44,6 +44,15 @@ import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 import { WAITS_TOLD, type Wait } from "./told-waits-mark.ts";
 
+/** The variables that would take a program of a test to the folders of the agents of the person who runs it. */
+const NO_AGENT_FOLDERS = {
+  CLAUDE_CONFIG_DIR: undefined,
+  CLAUDE_PROJECT_DIR: undefined,
+  CODEX_HOME: undefined,
+  COPILOT_HOME: undefined,
+  GEMINI_CLI_HOME: undefined,
+};
+
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /**
  * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
@@ -296,6 +305,7 @@ export class TestMachine {
       env: {
         ...process.env,
         ...SET_BY_A_JOB,
+        ...NO_AGENT_FOLDERS,
         HOME: this.home,
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.

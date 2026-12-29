@@ -27,6 +27,7 @@ export async function explainCommand(
   pastOf: (task: string) => Past,
   limits: Limits,
   digest: Digest,
+  ruled: () => boolean,
 ): Promise<Explanation> {
   const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules);
   const { task } = namedCommand(line, location, digest);
@@ -38,6 +39,6 @@ export async function explainCommand(
     estimate: expected,
     lane,
     keepsPass: checks !== undefined,
-    silence: silenceOf({ line, rule, estimate: expected, lane }),
+    silence: silenceOf({ line, rule, estimate: expected, lane, ruled }),
   };
 }

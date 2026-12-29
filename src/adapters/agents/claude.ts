@@ -1,12 +1,14 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
-import { isObject, parseJson } from "../../domain/json.ts";
+import { isList, isObject, parseJson } from "../../domain/json.ts";
+import { refusalsOf } from "../../domain/person-rules.ts";
 import { system } from "../system.ts";
 import { within } from "../within.ts";
-import { type Agent, rulesLeftBehind, type SessionFacts } from "./agent.ts";
+import { type Agent, type AgentRefusals, rulesRead, type SessionFacts } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
+import { filesIn, leftUnread, readRefusals, together } from "./refusal-files.ts";
 
 function claudeFolder(): string {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
@@ -106,6 +108,74 @@ export async function openSessionsOf(proof: Proof = SYSTEM_PROOF): Promise<Sessi
   }
 }
 
+/** Where an administrator puts settings, by system; the last is Windows seen from WSL. */
+export const MANAGED = {
+  folders: [
+    "/Library/Application Support/ClaudeCode",
+    "/etc/claude-code",
+    "/mnt/c/Program Files/ClaudeCode",
+  ],
+  preferences: "/Library/Managed Preferences",
+};
+const PROFILE = "com.anthropic.claudecode.plist";
+const SETTINGS = ["settings.json", "settings.local.json"];
+/** A rule on the shell tool that names commands: one on the whole shell speaks of the queued form as well. */
+const BASH_RULE = /^Bash\((.*)\)$/s;
+/** The lists that keep a command from running without the person. */
+const REFUSING = ["deny", "ask"];
+
+/** A settings file: strict JSON, as Claude Code reads it. */
+function settingsRefusals(text: string, file: string): AgentRefusals {
+  const said: unknown = parseJson(text);
+  const permissions = isObject(said) ? (said.permissions ?? {}) : undefined;
+  if (!isObject(permissions)) throw new Error(`not settings: ${file}`);
+  const written = REFUSING.flatMap((name) => {
+    const list = permissions[name] ?? [];
+    if (!isList(list)) throw new Error(`not a list of rules: ${file}`);
+    return list;
+  });
+  const rules = written.flatMap((rule) => {
+    const pattern = typeof rule === "string" ? BASH_RULE.exec(rule)?.[1] : undefined;
+    return pattern === undefined ? [] : refusalsOf(pattern, file);
+  });
+  return { rules, unread: [] };
+}
+
+/** The system may know no name for the user, as in a container: the profile of all users is still looked for. */
+function userName(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return "";
+  }
+}
+
+/** The rules of the machine, of the person and of each folder. A profile of macOS is not read. */
+export function claudeRefusals(
+  folders: readonly string[],
+  managed: typeof MANAGED = MANAGED,
+): AgentRefusals {
+  const settingsIn = (folder: string) => SETTINGS.map((name) => join(folder, name));
+  const dropIns = managed.folders.map((folder) =>
+    filesIn(join(folder, "managed-settings.d"), ".json"),
+  );
+  const files = new Set([
+    join(claudeFolder(), "remote-settings.json"),
+    ...settingsIn(claudeFolder()),
+    ...folders.flatMap((folder) => settingsIn(join(folder, ".claude"))),
+    ...managed.folders.map((folder) => join(folder, "managed-settings.json")),
+    ...dropIns.flatMap(({ files }) => files),
+  ]);
+  return together([
+    ...[...files].map((file) => readRefusals(file, settingsRefusals)),
+    ...dropIns.map(({ unread }) => ({ rules: [], unread })),
+    leftUnread([
+      join(managed.preferences, PROFILE),
+      join(managed.preferences, userName(), PROFILE),
+    ]),
+  ]);
+}
+
 /**
  * Claude Code. The folder is `CLAUDE_CONFIG_DIR` when
  * set, else `~/.claude`. Its process is `claude`, or the versioned file of its own updater.
@@ -116,7 +186,9 @@ export const CLAUDE_CODE: Agent = {
   file: "settings.json",
   shape: preToolUseShape,
   hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
-  permissionRules: rulesLeftBehind("Bash permission rules"),
+  permissionRules: rulesRead("Bash permission rules"),
+  refusals: (folders) => claudeRefusals(folders),
+  projectVariable: "CLAUDE_PROJECT_DIR",
   pidVariable: "CLAUDE_PID",
   sessions: () => openSessionsOf(),
   processes: /\/claude$|\/claude\/versions\/[^/]+$/,

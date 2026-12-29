@@ -47,8 +47,7 @@ interface Documented {
 const DOCUMENTED: Documented[] = [
   {
     name: "Gemini CLI",
-    rules:
-      "Your Gemini CLI policy rules on shell commands do not match a command behind menisk run",
+    rules: "Menisk does not read your Gemini CLI policy rules: a queued command goes around",
     folder: ".gemini",
     file: "settings.json",
     shell: (cwd, command) => ({
@@ -89,7 +88,7 @@ const DOCUMENTED: Documented[] = [
   },
   {
     name: "GitHub Copilot CLI",
-    rules: "Check your permission rules: those of GitHub Copilot CLI",
+    rules: "Menisk does not read your GitHub Copilot CLI tool rules: a queued command goes around",
     folder: ".copilot",
     file: join("hooks", "menisk.json"),
     shell: (cwd, command) => ({
@@ -420,6 +419,7 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
       folder: () => folder,
       file: "rules.json",
       permissionRules: "What the made-up agent says of its rules.",
+      refusals: () => ({ rules: [], unread: [] }),
       shape: flatShape({ event: "before", field: "run", extra: {} }),
       processes: /\/made-up$/,
       ask: (input: unknown) =>

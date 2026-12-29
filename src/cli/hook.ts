@@ -4,6 +4,7 @@ import { lineOf } from "../app/line-of.ts";
 import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { parseJson } from "../domain/json.ts";
+import { commandWords, unqueued } from "../domain/person-rules.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -27,13 +28,25 @@ export async function hook(): Promise<HookEnding> {
     const asked = await askedBy(parseJson(await Bun.stdin.text()));
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";
-    const commands = simpleCommands(asked.question.command, asked.question.cwd)
-      .map(({ words, folder }) => ({ line: lineOf(words), folder }))
-      .filter(({ line }) => isDirect(line));
-    if (commands.length === 0) return "nothingToSay";
+    const commands = simpleCommands(asked.question.command, asked.question.cwd).map((typed) => ({
+      line: lineOf(typed.words),
+      folder: typed.folder,
+      typed,
+    }));
+    const direct = commands.filter(({ line }) => isDirect(line));
+    const queued = commands.flatMap((command) => {
+      const stage = unqueued(command.typed.stage);
+      if (stage === command.typed.stage) return [];
+      return [{ ...command, runs: lineOf(commandWords(stage)) }];
+    });
+    if (direct.length === 0 && queued.length === 0) return "nothingToSay";
+    const { refusalsOn } = await import("../app/refusals-on.ts");
+    const person = refusalsOn(asked.question.cwd);
+    const around = queued.filter(({ typed }) => person.speakOf(typed).length > 0);
+    if (direct.length === 0 && around.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
-    const reason = await refusalOf(commands);
+    const reason = await refusalOf(direct, around, person);
     if (!reason) return "nothingToSay";
     const { answer } = await import("./answer.ts");
     await answer(JSON.stringify(asked.answer(reason)));

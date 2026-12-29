@@ -1,11 +1,14 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { folderIfThere } from "../adapters/folder.ts";
 import { installHook } from "../app/install-hook.ts";
+import { refusalsOn } from "../app/refusals-on.ts";
 import { SOURCE } from "../domain/project.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookByHand, leftAsIs } from "./hook-words.ts";
+import { unreadBlocks } from "./refusal-words.ts";
 import { b, type Doc, type Fact, type Inline, type Report, v } from "./terminal/blocks.ts";
 
 export const INSTALL_HELP: HelpEntry = {
@@ -25,7 +28,8 @@ export function install(args: string[], agents: readonly Agent[] = AGENTS): Repo
     return done.status === "no-agent" ? [] : [{ agent, file: hooksFile(agent), done }];
   });
   const inPath = (process.env.PATH ?? "").split(":").includes(join(home, ".local", "bin"));
-  return { doc: installDoc(results, agents, home, inPath) };
+  const unread = refusalsOn(folderIfThere(), agents).unread();
+  return { doc: [...installDoc(results, agents, home, inPath), ...unreadBlocks(unread)] };
 }
 
 const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;

@@ -55,7 +55,7 @@ describe("menisk install", () => {
     expect(lines[3]).toStartWith(
       "  Your Bash permission rules do not match a command behind menisk run",
     );
-    expect(lines[3]).toContain("those that refuse or ask included");
+    expect(lines[3]).toContain("The hook does not queue a command that a deny or ask rule");
     expect(lines[4]).toBe("Next: menisk status");
     expect(lines[5]).toBe(`If Menisk helps you, a star helps others find it: ${SOURCE}`);
     const after = parseJson(readFileSync(settings, "utf8"));
