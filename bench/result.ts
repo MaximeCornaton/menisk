@@ -41,7 +41,7 @@ export interface Outcome {
   lost: number;
   /** Attempts the system ended. */
   killed: number;
-  /** Commands still not done when they were given up. */
+  /** Commands of the plan not done when the run was given up, asked or not. */
   unfinished: number;
   commands: Asked[];
 }

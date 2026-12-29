@@ -1,7 +1,7 @@
 // One round: every contender on the same agents, on one machine, one after the other.
 //   bun bench/run.ts --round 1 --seed 1 --agents 5 --root <root> --taught <folder> --out <file>
 //   bun bench/run.ts --teach --root <root> --taught <folder> --out <file>   measures each command once, for the rounds
-// Each odd round draws the order of the contenders, and the even round after it takes the reverse.
+// The order of the contenders turns from round to round (order.ts).
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,9 +10,9 @@ import { readPressure } from "../src/adapters/machine.ts";
 import { agentsOf } from "./agents.ts";
 import { type Contender, menisk, recall, slots, teach } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
-import { BALANCED, FULL, NOTHING, TWO_AT_ONCE } from "./names.ts";
+import { NOTHING, TWO_AT_ONCE } from "./names.ts";
+import { orderOf } from "./order.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
-import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
 import { type Cell, writeCell } from "./result.ts";
 import { forgetCaches, read } from "./sensors.ts";
@@ -84,8 +84,7 @@ const distinct = [
 const known: Contender[] = [
   slots(NOTHING, Number.POSITIVE_INFINITY),
   slots(TWO_AT_ONCE, 2),
-  menisk(BALANCED, program, taught),
-  menisk(FULL, program, taught),
+  menisk(program, taught),
 ];
 /** Those of this job: a claim is judged on contenders that ran on one machine. */
 const contenders = values.contenders.split(",").map((name) => {
@@ -111,9 +110,7 @@ async function measure(): Promise<void> {
   await reset();
   if (values.teach) return teach(program, distinct, taught);
   recall(program, distinct, taught);
-  const drawn = shuffled(contenders, seeded(Math.ceil(round / 2)));
-  if (round % 2 === 0) drawn.reverse();
-  for (const contender of drawn) {
+  for (const contender of orderOf(contenders, round)) {
     await reset();
     // Said before it starts: a machine that dies names what it was running.
     console.log(`running: ${contender.name}`);

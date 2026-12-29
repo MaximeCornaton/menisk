@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds what the benchmark measures, the release and not the sources of this branch, into one folder: build.sh <folder>
 set -eu
-RELEASE=v0.14.0
+RELEASE=v0.16.0
 mkdir -p "$1"
 sources=$(mktemp -d)
 git fetch -q --depth 1 origin tag "$RELEASE"

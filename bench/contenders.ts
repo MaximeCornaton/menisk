@@ -3,7 +3,7 @@ import { cpSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Ended, type Launch, launch } from "./launch.ts";
-import { type BALANCED, FULL } from "./names.ts";
+import { BALANCED } from "./names.ts";
 
 /** Characters of the output of a command that says why it failed. */
 export const LOG_TAIL = 1500;
@@ -88,7 +88,7 @@ function explain(program: string, commands: readonly Launch[]): void {
 }
 
 /**
- * Has Menisk measure each command, once for all its modes and all the rounds, and keeps what it learned in `taught`.
+ * Has Menisk measure each command, once for all the rounds, and keeps what it learned in `taught`.
  * A command that fails here is no command to measure with.
  */
 export async function teach(
@@ -117,29 +117,17 @@ export function recall(program: string, commands: readonly Launch[], taught: str
   explain(program, commands);
 }
 
-/** A mode is set by a person: `script` gives the command the terminal it asks for. */
-function choose(program: string, mode: string): void {
-  execFileSync("script", ["-q", "/dev/null", program, "mode", mode], {
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-}
-
-export function menisk(
-  name: typeof BALANCED | typeof FULL,
-  program: string,
-  taught: string,
-): Contender {
+/** Menisk in the mode it starts in, which is `balanced`. */
+export function menisk(program: string, taught: string): Contender {
   return {
-    name,
+    name: BALANCED,
     queue: join(dataFolder(), "queue.db"),
     start: () => {
       restore(taught);
-      // Balanced is what goes without saying.
-      if (name === FULL) choose(program, name);
       const told = execFileSync(program, ["mode"], { encoding: "utf8" }).trim();
       console.log(told);
       // Its answer starts with the mode, then its age for one set earlier.
-      if (!told.startsWith(name)) throw new Error(`void: the mode is not ${name}: ${told}`);
+      if (!told.startsWith(BALANCED)) throw new Error(`void: the mode is not ${BALANCED}: ${told}`);
       return through(program);
     },
   };

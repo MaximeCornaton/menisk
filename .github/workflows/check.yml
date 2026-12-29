@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: smoke proves the sensors, teach has Menisk measure each command, round measures
+        description: check tries the harness on the release, smoke proves the sensors, teach has Menisk measure each command, round measures
         default: round
       round:
         default: "1"
@@ -16,7 +16,7 @@ on:
         default: excalidraw,outline,mantine
       contenders:
         description: those of a round that run in this job, comma separated
-        default: nothing,balanced
+        default: nothing,2 slots,balanced
       taught:
         description: the run of kind teach a round starts from
 permissions:
@@ -30,7 +30,7 @@ env:
 jobs:
   mac:
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,6 +42,10 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: sysctl hw.memsize hw.physicalcpu hw.model vm.swapusage && sw_vers
+      - if: inputs.kind == 'check'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: sh bench/check.sh "$RUNNER_TEMP/cell-check"
       - if: inputs.kind == 'smoke'
         continue-on-error: true
         timeout-minutes: 25
@@ -50,9 +54,9 @@ jobs:
           bun bench/prepare.ts "$RUNNER_TEMP/solo"
           bun bench/alone.ts --root "$RUNNER_TEMP/solo" 2>&1 | tee "$RUNNER_TEMP/cell-probe/alone.txt"
           rm -rf "$RUNNER_TEMP/solo"
-      - if: inputs.kind != 'smoke'
+      - if: inputs.kind == 'teach' || inputs.kind == 'round'
         continue-on-error: true
-        timeout-minutes: 55
+        timeout-minutes: 90
         env:
           GH_TOKEN: ${{ github.token }}
           TAUGHT_RUN: ${{ inputs.taught }}

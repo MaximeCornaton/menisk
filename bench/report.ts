@@ -1,112 +1,68 @@
-// The tables of all repetitions: bun bench/report.ts <cell.json>...
+// Every round and the claims judged on them: bun bench/report.ts <cell.json>...
 import { readFileSync } from "node:fs";
-import { verdicts } from "./claims.ts";
-import { BALANCED } from "./names.ts";
+import { judge, MEASURES, RIVALS } from "./claims.ts";
 import { cellOf, type Outcome } from "./result.ts";
-import { median } from "./stats.ts";
 
+const PERCENT = 100;
 const cells = process.argv.slice(2).map((file) => cellOf(readFileSync(file, "utf8")));
-const all = cells.flatMap((cell) => cell.outcomes);
-/** What a claim is judged on: a void round counts for none. */
-const counted = cells.flatMap((cell) => (cell.void === null ? cell.outcomes : []));
-
-const spread = (values: readonly number[], digits: number) =>
-  `${median(values).toFixed(digits)} (${Math.min(...values).toFixed(digits)} to ${Math.max(...values).toFixed(digits)})`;
-
-const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
-
-/** How many times longer than the reference, on the same jobs: the median over the repetitions. */
-function against(runs: readonly Outcome[], all: readonly Outcome[]): string {
-  const ratios = runs.flatMap((run) => {
-    const reference = all.find(
-      (other) => other.contender === BALANCED && other.round === run.round,
-    );
-    return reference ? [run.total / reference.total] : [];
-  });
-  return ratios.length > 0 ? `x${median(ratios).toFixed(2)}` : "";
-}
+cells.sort((a, b) => a.round - b.round);
 
 const HEAD = [
-  "contender",
-  "runs",
+  "round",
+  "contender, in the order run",
+  "done",
   "all done, s",
-  "total / balanced",
   "small: median s",
   "small: worst s",
   "large: median s",
-  "peak GiB",
-  "swapped out GiB",
-  "swapped in GiB",
   "under warning %",
-  "under critical %",
+  "swapped out GiB",
   "ended by the system",
-  "lost",
-  "unfinished",
+  "held first / most, GiB",
 ];
 
-const PERCENT = 100;
-
-function table(outcomes: readonly Outcome[]): void {
-  console.log(`| ${HEAD.join(" | ")} |`);
-  console.log(`|${HEAD.map(() => "---").join("|")}|`);
-  for (const contender of [...new Set(outcomes.map((outcome) => outcome.contender))].sort()) {
-    const runs = outcomes.filter((outcome) => outcome.contender === contender);
-    const of = (read: (run: Outcome) => number) => runs.map(read);
-    console.log(
-      `| ${[
-        contender,
-        runs.length,
-        spread(
-          of((run) => run.total),
-          0,
-        ),
-        against(runs, outcomes),
-        spread(
-          of((run) => run.smallMedian),
-          1,
-        ),
-        spread(
-          of((run) => run.smallWorst),
-          0,
-        ),
-        spread(
-          of((run) => run.largeMedian),
-          0,
-        ),
-        spread(
-          of((run) => run.peakGib),
-          1,
-        ),
-        spread(
-          of((run) => run.swappedOutGib),
-          1,
-        ),
-        spread(
-          of((run) => run.swappedInGib),
-          1,
-        ),
-        spread(
-          of((run) => run.warningShare * PERCENT),
-          0,
-        ),
-        spread(
-          of((run) => run.criticalShare * PERCENT),
-          0,
-        ),
-        sum(of((run) => run.killed)),
-        sum(of((run) => run.lost)),
-        sum(of((run) => run.unfinished)),
-      ].join(" | ")} |`,
-    );
-  }
+function row(o: Outcome): string {
+  const done = o.commands.filter(({ ok }) => ok).length;
+  return `| ${[
+    o.round,
+    o.contender,
+    `${done} of ${done + o.unfinished}`,
+    o.unfinished > 0 ? "not done" : o.total.toFixed(0),
+    o.smallMedian.toFixed(1),
+    o.smallWorst.toFixed(0),
+    o.largeMedian.toFixed(0),
+    (o.warningShare * PERCENT).toFixed(0),
+    o.swappedOutGib.toFixed(2),
+    o.killed,
+    `${o.firstGib.toFixed(1)} / ${o.peakGib.toFixed(1)}`,
+  ].join(" | ")} |`;
 }
 
-for (const name of new Set(all.map((outcome) => outcome.case))) {
-  console.log(`\n### ${name}\n`);
-  table(all.filter((outcome) => outcome.case === name));
-  console.log(`\n### ${name}, claims\n\n| claim | pairs met | verdict |\n|---|---|---|`);
-  for (const line of verdicts(counted.filter((outcome) => outcome.case === name))) {
-    console.log(line);
+const line = (cellsOf: readonly string[]) => `| ${cellsOf.join(" | ")} |`;
+
+for (const name of new Set(cells.map((cell) => cell.case))) {
+  const same = cells.filter((cell) => cell.case === name);
+  /** A void round counts for no claim. */
+  const counted = same.flatMap((cell) => (cell.void === null ? cell.outcomes : []));
+  console.log(`\n### ${name}\n\n${line(HEAD)}\n|${HEAD.map(() => "---").join("|")}|`);
+  for (const cell of same.filter((c) => c.void === null)) {
+    for (const outcome of cell.outcomes) console.log(row(outcome));
+  }
+  console.log(`\n### ${name}, claims\n`);
+  console.log(
+    "| balanced against | measure | better | same | worse | balanced / rival, median (range) | verdict |",
+  );
+  console.log("|---|---|---|---|---|---|---|");
+  for (const rival of RIVALS) {
+    for (const measure of MEASURES) {
+      const j = judge(measure, rival, counted);
+      const ratios = j.ratios
+        ? `${j.ratios.median.toFixed(2)} (${j.ratios.least.toFixed(2)} to ${j.ratios.most.toFixed(2)})`
+        : "";
+      console.log(
+        line([rival, j.measure, `${j.better}`, `${j.same}`, `${j.worse}`, ratios, j.verdict]),
+      );
+    }
   }
 }
 

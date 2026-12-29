@@ -2,4 +2,3 @@
 export const NOTHING = "nothing";
 export const TWO_AT_ONCE = "2 slots";
 export const BALANCED = "balanced";
-export const FULL = "full";

@@ -31,6 +31,8 @@ export async function replay(
   const work = async (agent: Agent) => {
     for (const step of agent.steps) {
       await Bun.sleep(step.after * 1000);
+      // A run given up asks no more: a command never asked has no wait to report.
+      if (stop.signal.aborted) return;
       const asked = seconds();
       const log = join(logs, `agent-${agent.number}.log`);
       let lost = 0;
@@ -78,7 +80,9 @@ export async function replay(
     largeMedian: median(waits(false)),
     lost: commands.reduce((sum, c) => sum + c.lost, 0),
     killed: commands.reduce((sum, c) => sum + c.killed, 0),
-    unfinished: commands.filter(({ ok }) => !ok).length,
+    unfinished:
+      agents.reduce((sum, agent) => sum + agent.steps.length, 0) -
+      commands.filter((c) => c.ok).length,
     commands,
     ...memory,
   };
