@@ -11,6 +11,8 @@ export interface Asked {
   ended: number;
   /** Attempts that did not end well before the one that did, or all of them. */
   lost: number;
+  /** Of those, the ones the system ended. */
+  killed: number;
   ok: boolean;
 }
 
@@ -26,11 +28,19 @@ export interface Outcome {
   smallMedian: number;
   smallWorst: number;
   largeMedian: number;
+  /** Held before the first command was asked, and at the most. */
+  firstGib: number;
   peakGib: number;
-  swappedGib: number;
+  swappedInGib: number;
+  swappedOutGib: number;
+  /** Share of the time of the run under memory warning or worse, and under critical. */
+  warningShare: number;
+  criticalShare: number;
   oomKills: number | null;
   /** Attempts that did not end well: each was asked again. */
   lost: number;
+  /** Attempts the system ended. */
+  killed: number;
   /** Commands still not done when they were given up. */
   unfinished: number;
   commands: Asked[];
@@ -48,9 +58,14 @@ const isOutcome = (value: unknown): value is Outcome =>
     "smallMedian",
     "smallWorst",
     "largeMedian",
+    "firstGib",
     "peakGib",
-    "swappedGib",
+    "swappedInGib",
+    "swappedOutGib",
+    "warningShare",
+    "criticalShare",
     "lost",
+    "killed",
     "unfinished",
   ].every((name) => typeof value[name] === "number");
 

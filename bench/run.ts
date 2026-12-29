@@ -1,32 +1,32 @@
 // One round: every contender on the same agents, on one machine, one after the other.
-//   bun bench/run.ts --round 1 --seed 1 --root <root> --out <file>
-// The odd rounds take the contenders in the order the seed fixes, the even ones in the reverse of it.
-import { execFileSync } from "node:child_process";
+//   bun bench/run.ts --round 1 --seed 1 --agents 5 --root <root> --out <file>
+// Each odd round draws the order of the contenders, and the even round after it takes the reverse.
 import { copyFileSync, existsSync, readdirSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { readPressure } from "../src/adapters/machine.ts";
 import { agentsOf } from "./agents.ts";
-import { alone, requirePassing } from "./alone.ts";
-import { type Contender, menisk, slots } from "./contenders.ts";
+import { type Contender, menisk, slots, teach } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
-import { MENISK, NOTHING, slotsName } from "./names.ts";
+import { BALANCED, FULL, NOTHING, TWO_AT_ONCE } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
 import { seeded, shuffled } from "./random.ts";
 import { replay, type ToLaunch } from "./replay.ts";
 import { type Cell, writeCell } from "./result.ts";
+import { forgetCaches, read } from "./sensors.ts";
 
-/** What fixes the order of the contenders, the same in every round. */
-const ORDER_SEED = 1;
 /** Milliseconds between two runs, for the machine to give back what the last one held. */
 const REST = 30_000;
+/** Milliseconds more a run waits, at most, for the pressure of the one before to end. */
+const SETTLE_LIMIT = 3 * 60_000;
+const SETTLE_LOOK = 2000;
 
 // It deletes the data of Menisk between contenders: never on the machine of a person.
 if (!process.env.CI) throw new Error("the benchmark runs in CI only");
 
 const { values } = parseArgs({
   options: {
-    case: { type: "string", default: "limits" },
     round: { type: "string", default: "1" },
     seed: { type: "string", default: "1" },
     agents: { type: "string", default: "5" },
@@ -40,6 +40,7 @@ const round = Number(values.round);
 const seed = Number(values.seed);
 const projects = values.projects.split(",").map(projectNamed);
 const agents = agentsOf(projects, Number(values.agents), seed);
+const program = join(root, "menisk");
 
 /** The state every contender starts from: fresh copies, no cache of a run before, a rested machine. */
 async function reset(): Promise<void> {
@@ -48,10 +49,11 @@ async function reset(): Promise<void> {
   for (const entry of readdirSync(tmpdir())) {
     if (entry.startsWith("jest_")) rmSync(join(tmpdir(), entry), { recursive: true, force: true });
   }
-  if (process.platform === "linux") {
-    execFileSync("sudo", ["sh", "-c", "sync; echo 3 > /proc/sys/vm/drop_caches"]);
-  }
+  forgetCaches();
   await Bun.sleep(REST);
+  const until = performance.now() + SETTLE_LIMIT;
+  while (readPressure() !== "normal" && performance.now() < until) await Bun.sleep(SETTLE_LOOK);
+  console.log(`at rest: ${readPressure()}, ${read().usedGib.toFixed(1)} GiB held`);
 }
 
 const logs = join(root, "logs");
@@ -74,36 +76,30 @@ const distinct = [
 ];
 const contenders: Contender[] = [
   slots(NOTHING, Number.POSITIVE_INFINITY),
-  slots(slotsName(2), 2),
-  slots(slotsName(3), 3),
-  menisk("0.13.1", join(root, "menisk-release"), { learned: true }),
-  menisk(MENISK, join(root, "menisk"), { learned: true }),
-  menisk("first correction", join(root, "menisk-first"), { learned: true }),
+  slots(TWO_AT_ONCE, 2),
+  menisk(BALANCED, program),
+  menisk(FULL, program),
 ];
 /** What Menisk wrote of a run: when each command started, and the pressure it saw then. */
-function keepQueue(contender: string): void {
-  const queue = join(homedir(), ".menisk", "queue.db");
-  if (existsSync(queue)) copyFileSync(queue, `${out}.${contender.replaceAll(/\W+/g, "-")}.db`);
+function keepQueue({ name, queue }: Contender): void {
+  if (queue && existsSync(queue)) copyFileSync(queue, `${out}.${name}.db`);
 }
 
 /** Void until every contender has run: a job that dies or is ended leaves this on the disk. */
 const cell: Cell = {
   os: process.platform,
-  case: values.case,
+  case: `agents-${values.agents}`,
   round,
   void: "the round did not finish",
   outcomes: [],
 };
 
 async function measure(): Promise<void> {
-  requirePassing(await alone(root, projects));
-  const ordered = shuffled(contenders, seeded(ORDER_SEED));
-  if (round % 2 === 0) ordered.reverse();
-  for (const contender of ordered) {
-    if (contender.teach) {
-      await reset();
-      await contender.teach(distinct);
-    }
+  await reset();
+  await teach(program, distinct);
+  const drawn = shuffled(contenders, seeded(Math.ceil(round / 2)));
+  if (round % 2 === 0) drawn.reverse();
+  for (const contender of drawn) {
     await reset();
     // Said before it starts: a machine that dies names what it was running.
     console.log(`running: ${contender.name}`);
@@ -111,7 +107,7 @@ async function measure(): Promise<void> {
     const which = { os: cell.os, case: cell.case, round };
     const outcome = { contender: contender.name, ...which, ...measured };
     console.log(JSON.stringify({ ...outcome, commands: undefined }));
-    keepQueue(contender.name);
+    keepQueue(contender);
     cell.outcomes.push(outcome);
     writeCell(out, cell);
   }

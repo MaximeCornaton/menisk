@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
+import { constants } from "node:os";
 
 export interface Launch {
   command: readonly string[];
@@ -9,11 +10,21 @@ export interface Launch {
   log: string;
 }
 
-/** Runs one command in a process group of its own, and says whether it ended well. The one door to a process. */
-export function launch({ command, folder, env, log }: Launch, stop: AbortSignal): Promise<boolean> {
+/** How a command ended. */
+export interface Ended {
+  ok: boolean;
+  /** Ended by SIGKILL, which the benchmark never sends: the system did. */
+  killed: boolean;
+}
+
+/** The exit code of a shell, or of a queue, whose command was ended by SIGKILL. */
+const KILLED_CODE = 128 + constants.signals.SIGKILL;
+
+/** Runs one command in a process group of its own, and says how it ended. The one door to a process. */
+export function launch({ command, folder, env, log }: Launch, stop: AbortSignal): Promise<Ended> {
   const [program = "", ...args] = command;
   return new Promise((resolve) => {
-    if (stop.aborted) return resolve(false);
+    if (stop.aborted) return resolve({ ok: false, killed: false });
     const output = openSync(log, "w");
     const child = spawn(program, args, {
       cwd: folder,
@@ -26,11 +37,13 @@ export function launch({ command, folder, env, log }: Launch, stop: AbortSignal)
       if (child.pid !== undefined) process.kill(-child.pid, "SIGTERM");
     };
     stop.addEventListener("abort", end, { once: true });
-    const settle = (ok: boolean) => {
+    const settle = (ended: Ended) => {
       stop.removeEventListener("abort", end);
-      resolve(ok);
+      resolve(ended);
     };
-    child.on("error", () => settle(false));
-    child.on("exit", (code) => settle(code === 0));
+    child.on("error", () => settle({ ok: false, killed: false }));
+    child.on("exit", (code, signal) =>
+      settle({ ok: code === 0, killed: signal === "SIGKILL" || code === KILLED_CODE }),
+    );
   });
 }

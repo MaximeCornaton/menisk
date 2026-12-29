@@ -1,7 +1,19 @@
 name: check
-# This branch only, never to merge: the dispatch of `check` runs bench/run.ts. Every job ends green: read the files.
+# This branch only, never to merge: the dispatch of `check` runs bench/ on a Mac. Every job ends green: read the files.
+# One run is one job, so that a run GitHub has no Mac for is cancelled and asked again without losing another.
+run-name: ${{ inputs.kind }} ${{ inputs.round }}, ${{ inputs.agents }} agents
 on:
   workflow_dispatch:
+    inputs:
+      kind:
+        description: smoke proves the sensors and times each command alone, round measures
+        default: round
+      round:
+        default: "1"
+      agents:
+        default: "5"
+      projects:
+        default: excalidraw,outline,mantine
 permissions:
   contents: read
 env:
@@ -9,15 +21,9 @@ env:
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
-  scene:
-    strategy:
-      fail-fast: false
-      matrix:
-        round: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-        # GiB for the commands: none is all of the machine but what the runner holds.
-        limit: [8, none]
-    runs-on: ubuntu-latest
-    timeout-minutes: 350
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,13 +34,24 @@ jobs:
         with:
           node-version: 24
       - run: corepack enable
+      - run: sysctl hw.memsize hw.physicalcpu hw.model vm.swapusage && sw_vers
+      - if: inputs.kind == 'smoke'
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          sh bench/probe.sh "$RUNNER_TEMP/cell-probe"
+          bun bench/prepare.ts "$RUNNER_TEMP/solo"
+          bun bench/alone.ts --root "$RUNNER_TEMP/solo" 2>&1 | tee "$RUNNER_TEMP/cell-probe/alone.txt"
+          rm -rf "$RUNNER_TEMP/solo"
       - continue-on-error: true
-        timeout-minutes: 335
+        timeout-minutes: 55
         env:
-          LIMIT_GIB: ${{ matrix.limit }}
-        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-${{ matrix.limit }}-${{ matrix.round }}.json" "limit-${{ matrix.limit }}" 5 ${{ matrix.round }}
+          ROUND: ${{ inputs.round }}
+          AGENTS: ${{ inputs.agents }}
+          PROJECTS: ${{ inputs.projects }}
+        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-$AGENTS-$ROUND.json" "$AGENTS" "$ROUND" "$PROJECTS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: cell-${{ matrix.limit }}-${{ matrix.round }}
+          name: cell-${{ inputs.kind }}-${{ inputs.agents }}-${{ inputs.round }}
           path: ${{ runner.temp }}/cell-*

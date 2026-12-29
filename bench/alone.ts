@@ -49,7 +49,7 @@ async function one(
   const log = join(root, "logs", "alone.log");
   const stopWatching = watch();
   const began = performance.now();
-  const ok = await launch(
+  const { ok } = await launch(
     { command: [...prefix, ...command.argv], folder, env: { ...process.env, ...project.env }, log },
     AbortSignal.timeout(COMMAND_LIMIT),
   );

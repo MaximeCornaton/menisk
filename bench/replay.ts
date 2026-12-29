@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Agent } from "./agents.ts";
-import type { Starter } from "./contenders.ts";
+import { LOG_TAIL, type Starter } from "./contenders.ts";
 import type { Launch } from "./launch.ts";
 import type { Asked, Outcome } from "./result.ts";
 import { watch } from "./sensors.ts";
@@ -10,8 +10,7 @@ import { median } from "./stats.ts";
 /** A command that does not end well is asked again, as an agent does, this many times in all. */
 const ATTEMPTS = 3;
 /** Milliseconds after which a run is given up. */
-const RUN_LIMIT = 30 * 60_000;
-const LOG_TAIL = 1500;
+const RUN_LIMIT = 20 * 60_000;
 
 /** What an agent asks, as the machine runs it. */
 export type ToLaunch = (agent: Agent, step: Agent["steps"][number], log: string) => Launch;
@@ -35,13 +34,18 @@ export async function replay(
       const asked = seconds();
       const log = join(logs, `agent-${agent.number}.log`);
       let lost = 0;
+      let killed = 0;
       let ok = false;
       while (!ok && lost < ATTEMPTS && !stop.signal.aborted) {
-        ok = await start(toLaunch(agent, step, log), stop.signal);
+        const ended = await start(toLaunch(agent, step, log), stop.signal);
+        ok = ended.ok;
         if (ok) break;
         lost++;
+        if (ended.killed) killed++;
         // Why it was lost, in the log of the run.
-        console.log(`lost: ${agent.project.name} ${step.command.name}`);
+        console.log(
+          `lost: ${agent.project.name} ${step.command.name}${ended.killed ? ", killed" : ""}`,
+        );
         console.log(readFileSync(log, "utf8").slice(-LOG_TAIL));
       }
       commands.push({
@@ -52,6 +56,7 @@ export async function replay(
         asked,
         ended: seconds(),
         lost,
+        killed,
         ok,
       });
     }
@@ -60,13 +65,14 @@ export async function replay(
   clearTimeout(limit);
   const waits = (small: boolean) =>
     commands.filter((c) => c.small === small).map((c) => c.ended - c.asked);
-  const { firstGib: _, ...memory } = stopWatching();
+  const memory = stopWatching();
   return {
     total: Math.max(...commands.map(({ ended }) => ended)),
     smallMedian: median(waits(true)),
     smallWorst: Math.max(...waits(true)),
     largeMedian: median(waits(false)),
     lost: commands.reduce((sum, c) => sum + c.lost, 0),
+    killed: commands.reduce((sum, c) => sum + c.killed, 0),
     unfinished: commands.filter(({ ok }) => !ok).length,
     commands,
     ...memory,
