@@ -309,7 +309,9 @@ describe("the parts of a page", () => {
     // A look never lays the box out again.
     for (const { selector, declarations } of rules)
       if (selector === ".command" || selector === ".typed")
-        expect(declarations.filter((one) => /^(display|flex-direction|gap):/.test(one))).toEqual([]);
+        expect(declarations.filter((one) => /^(display|flex-direction|gap):/.test(one))).toEqual(
+          [],
+        );
   });
 
   // A part waits beside the page before it comes in. Clipped by the body, whose overflow is the window's, it would still
