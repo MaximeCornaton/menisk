@@ -52,7 +52,7 @@ export function installDoc(
       { label: "Next", text: [v.name(`${inPath ? "menisk" : "~/.local/bin/menisk"} status`)] },
     ]),
     ...(isFirst(results)
-      ? [b.note(["If Menisk helps you, a star helps others find it: ", v.path(SOURCE)])]
+      ? [b.note(["If Menisk helps you, a star helps others find it: ", SOURCE])]
       : []),
   ];
 }
