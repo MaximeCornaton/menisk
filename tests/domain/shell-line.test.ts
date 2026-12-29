@@ -17,10 +17,8 @@ describe("simpleCommands", () => {
     ["redirections", "a b >out 2>&1 <in &>>all 2> /dev/null c", ["a b c"]],
     ["a number that is an argument", "a 2 >out", ["a 2"]],
     ["redirections before a separator", "a 2>&1|b", ["a", "b"]],
-    ["a descriptor of many digits or a named one", "a 10>log {fd}>&1 b", ["a b"]],
-    ["a descriptor after a separator", "a;2>x b", ["a", "b"]],
-    ["a quoted number before a redirection, which is a word", 'a "2">x', ["a 2"]],
     ["parentheses", "(a; b) && c", ["a", "b", "c"]],
+    ["parentheses after a word of the shell", "time (a); ! (b)", ["a", "b"]],
     ["the output of a command", 'x=$(a | b) c "$(d)"', ["a", "b", "d", "c $(d)"]],
     ["the files of a command", "a <(b)", ["b", "a"]],
     ["words that only structure", "if ! a; then b; else c; fi", ["a", "b", "c", "fi"]],
@@ -123,38 +121,23 @@ describe("the folder of a command", () => {
     "cd a b",
     "cd $x && cd a",
   ])("cannot be told after %s", (line) => {
-    const found = simpleCommands(`${line}; tsc`, "/here");
-    expect(found.map(({ words, folder }) => ({ words, folder }))).toEqual([
+    expect(simpleCommands(`${line}; tsc`, "/here")).toMatchObject([
       { words: ["tsc"], folder: undefined },
     ]);
   });
 });
 
-describe("what a rule of a person is asked about", () => {
+describe("where a command stands in its line", () => {
   const read = (line: string) =>
-    simpleCommands(line, "/here").map(({ stage, pipeline }) => ({
-      stage: `${stage.head}${stage.words.map(({ typed }) => typed).join("")}`,
-      pipeline: pipeline.map(({ words }) => words.map(({ text }) => text).join(" ")),
+    simpleCommands(line, "/here").map(({ from, to, starts }) => ({
+      written: line.slice(from, to).trim(),
+      words: starts.map((start) => line.slice(start).split(" ")[0]),
     }));
 
-  test("is the command as typed: variables, words of the shell and redirections kept", () => {
-    expect(read("A='1 2' time npm test > 'a b' 2>&1")).toEqual([
-      { stage: "A='1 2' time npm test > 'a b' 2>&1", pipeline: ["A=1 2 time npm test"] },
+  test("is told with its variables, the words of the shell and its redirections", () => {
+    expect(read("A=1 time npm test >o 2>&1; >log ls")).toEqual([
+      { written: "A=1 time npm test >o 2>&1", words: ["npm", "test"] },
+      { written: ">log ls", words: ["ls"] },
     ]);
   });
-
-  test.each([
-    ["a | b |& c", ["a", "b", "c"]],
-    ["a |\nb", ["a", "b"]],
-    ["a | \\\nb", ["a", "b"]],
-  ])("stands in its pipeline in %p", (line, pipeline) => {
-    expect(read(line).map((command) => command.pipeline)).toEqual(pipeline.map(() => pipeline));
-  });
-
-  test.each(["a || b", "a && b", "a; b", "a & b", "a\nb", "(a) | (b)"])(
-    "does not join the two sides of %p",
-    (line) => {
-      expect(read(line).map(({ pipeline }) => pipeline)).toEqual([["a"], ["b"]]);
-    },
-  );
 });

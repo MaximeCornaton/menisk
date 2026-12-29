@@ -111,7 +111,7 @@ export async function openSessionsOf(proof: Proof = SYSTEM_PROOF): Promise<Sessi
 }
 
 /** Where an administrator puts settings, by system; the last is Windows seen from WSL. */
-export const MANAGED = {
+const MANAGED = {
   folders: [
     "/Library/Application Support/ClaudeCode",
     "/etc/claude-code",

@@ -1,15 +1,14 @@
 import type { RulesSource } from "../adapters/agents/agent.ts";
 import { AGENTS, refusalsOfAgents } from "../adapters/agents/index.ts";
 import { sessionFolders } from "../adapters/session-folders.ts";
-import { type Refusal, speakingOf } from "../domain/person-rules.ts";
-import type { SimpleCommand } from "../domain/shell-line.ts";
+import { type Asked, type Refusal, speakingOf } from "../domain/person-rules.ts";
 
 /** The rules of the person for one session: the one door to them, whoever asks. */
 export interface RefusalsOn {
   /** The folders whose files are read, with those of the machine and of the person. */
   folders: readonly string[];
-  /** The rules that may speak of a command, none when nothing keeps it from the queue. Its queued form is the same. */
-  speakOf: (command: Pick<SimpleCommand, "stage" | "pipeline">) => readonly Refusal[];
+  /** A rule that may speak of a command, undefined when nothing keeps it from the queue. */
+  speakOf: (asked: Asked) => Refusal | undefined;
   /** The files of rules that are there and were not read. */
   unread: () => readonly string[];
 }
@@ -28,16 +27,13 @@ export function refusalsOn(
   );
   const folders = sessionFolders([folder ?? "", ...started]);
   let read: ReturnType<typeof refusalsOfAgents> | undefined;
-  const all = () => {
-    read ??= refusalsOfAgents(folders, agents);
-    return read;
-  };
-  let asked: ReturnType<typeof speakingOf> | undefined;
+  const all = () => (read ??= refusalsOfAgents(folders, agents));
+  let speaking: ReturnType<typeof speakingOf> | undefined;
   return {
     folders,
-    speakOf: (command) => {
-      asked ??= speakingOf(all().rules);
-      return asked(command);
+    speakOf: (asked) => {
+      speaking ??= speakingOf(all().rules);
+      return speaking(asked);
     },
     unread: () => all().unread,
   };

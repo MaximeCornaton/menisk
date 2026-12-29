@@ -9,7 +9,7 @@ import type { Limits } from "../domain/machine.ts";
 import type { Silence } from "../domain/needs-queue.ts";
 import type { Refusal } from "../domain/person-rules.ts";
 import { isRefused } from "../domain/rule.ts";
-import { commandOfWords } from "../domain/shell-line.ts";
+import { commandStart } from "../domain/shell-line.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
@@ -65,22 +65,22 @@ export async function explainReport(
   },
 ): Promise<Report> {
   const machine = machineRules(file);
-  // Read as the hook reads it: the variables before a command are not its program.
-  const typed = commandOfWords(command, path);
-  const ruledBy = person.speakOf(typed);
+  const written = command.join(" ");
+  const ruledBy = person.speakOf({ line: written, command: written });
   const explanation = await explainCommand(
-    lineOf(typed.words),
+    // Read as the hook reads it: the variables before a command are not its program.
+    lineOf(command.slice(commandStart(command))),
     path,
     machine.rules,
     pastOf,
     limits,
     digest,
-    () => ruledBy.length > 0,
+    () => ruledBy !== undefined,
   );
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
-      ...explainDoc(command.join(" "), explanation, {
+      ...explainDoc(written, explanation, {
         caller: machine.caller,
         ruledBy,
         folders: person.folders,
@@ -100,8 +100,8 @@ const REFUSALS = {
 interface Said {
   /** What an agent puts before a command to queue it. */
   caller: string;
-  /** The deny and ask rules of the person that may speak of it. */
-  ruledBy: readonly Refusal[];
+  /** A deny or ask rule of the person that may speak of it. */
+  ruledBy: Refusal | undefined;
   /** The folders whose rules were read. */
   folders: readonly string[];
 }
@@ -118,15 +118,15 @@ const SILENCES: Record<Exclude<Silence, "ruled">, string> = {
 function verdict(
   line: string,
   { rule, silence, estimate, lane }: Explanation,
-  { caller, ruledBy: [ruled] }: Said,
+  { caller, ruledBy }: Said,
 ): Inline {
   // Never says how to queue a command a rule may speak of: that would be the way around it.
-  if (ruled && silence !== undefined)
+  if (ruledBy && silence !== undefined)
     return [
       "Your agent is not told to queue ",
       v.command(line),
       ": your ",
-      ...ruleWords(ruled),
+      ...ruleWords(ruledBy),
       " may speak of it, so it is left to that rule.",
     ];
   if (silence && silence !== "ruled")

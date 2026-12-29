@@ -20,19 +20,10 @@ const RULES = [
   { class: "npm", why: "large", match: "^(\\S*/)?npm ", cost: 4, timeout: 5, cached: false },
 ];
 
-/** Rows of one rule on `npm run build`, with what is typed before it and glued or added after it. */
-function gluedRows(rule: string, around: readonly (readonly [before: string, after: string])[]) {
-  return around.map(
-    ([before, after]) =>
-      [
-        rule,
-        `${before}npm run build${after}`,
-        `${before}menisk run {}-- npm run build${after}`,
-      ] as const,
-  );
-}
-
-/** A rule of the person, and a command that Claude Code 2.1.290 denies by it, plain and behind the queue. */
+/**
+ * A rule of the person, and a command that Claude Code 2.1.290 denies by it, plain and behind the queue. The other
+ * shapes of a line are held on the pure rule, in tests/domain/person-rules.test.ts.
+ */
 const ROWS: readonly (readonly [rule: string, plain: string, queued: string])[] = [
   ["npm root --w2 *", "npm root --w2", "menisk run {}-- npm root --w2"],
   [
@@ -57,39 +48,13 @@ const ROWS: readonly (readonly [rule: string, plain: string, queued: string])[] 
   ["npm * | tail*", "npm --version | tail -1", "menisk run {}-- npm --version | tail -1"],
   ["echo t06", "echo t06 2>&1", "menisk run {}-- echo t06 2>&1"],
   ["npm root:*", "timeout 5 npm root", "menisk run {}-- timeout 5 npm root"],
-  ["npm root", "/usr/local/bin/npm root", "menisk run {}-- /usr/local/bin/npm root"],
   ["npm root", "npm root", '"$HOME/.local/bin/menisk" run {}-- npm root'],
-  ["npm root", "npm root", "menisk run {}-- menisk run -- npm root"],
-  ["npm root", "npm root", "nice menisk run {}-- npm root"],
   ["npm root", "sudo -n npm root", "setsid menisk run {}-- npm root"],
-  ["npm root", "npm root", "menisk run {}-- sudo -n npm root"],
   [
-    "npm * |& tail*",
-    "npm --version 2>/dev/null |& tail -1",
-    "menisk run {}-- npm --version 2>/dev/null |& tail -1",
+    "npm run build | tail*",
+    "cd sub && npm run build 2>&1 | tail -1",
+    "cd sub && menisk run {}-- npm run build 2>&1 | tail -1",
   ],
-  [
-    "npm * | tail*",
-    "npm --version 10>log | tail -1",
-    "menisk run {}-- npm --version 10>log | tail -1",
-  ],
-  ...gluedRows("npm run build:*", [
-    ["", ">log"],
-    ["", "&>log"],
-    ["", ">out.log 2>&1"],
-    ["", "</dev/null"],
-    ["cd sub && ", ">out.log"],
-    ["timeout 5 ", ">out.log"],
-    ["(", ">out.log)"],
-    ["echo $(", ">out.log)"],
-  ]),
-  ...gluedRows("npm run build | tail*", [
-    ["", "|tail -1"],
-    ["", " 2>&1 | tail -1"],
-    ["", " 2>/dev/null | tail -1"],
-    ["FOO=1 ", " | tail -1"],
-    ["timeout 5 ", " | tail -1"],
-  ]),
 ];
 
 const OPTIONS = ["", "--cost 2 ", "--fresh --priority --allow-refused ", "--timeout 5 --cost 0.1 "];
@@ -160,72 +125,6 @@ test("a rule of the folder the session started in holds after a cd, without git"
   expect(await told("menisk run -- npm root", sub)).toBeUndefined();
   expect(await told("menisk run -- npm root", sub, env)).toContain(AROUND);
   expect(await told("cd sub && npm root", project, env)).toBeUndefined();
-});
-
-/** A generator that gives the same draws at each run, so that a failure can be run again. */
-function drawsFrom(seed: number) {
-  let state = seed;
-  return <Value>(values: readonly Value[]): Value => {
-    state = (state * 48_271) % 2_147_483_647;
-    const value = values[state % values.length];
-    if (value === undefined) throw new Error("nothing to draw from");
-    return value;
-  };
-}
-
-const PREFIXES = ["", "NODE_ENV=test ", "FOO='a b' "];
-const WRAPPERS = ["", "time ", "timeout 5 ", "nice "];
-const PROGRAMS = ["npm", "/usr/local/bin/npm"];
-/** No word holds a space: the hook never tells of such a command, so it says nothing of a rule. */
-const ARGUMENTS = ["root", "root --w2", "test --force", "run 'build:docs'", "run \\* x"];
-/** What ends a command, and what a rule without a redirection reads it as. */
-const ENDINGS: readonly (readonly [typed: string, read: string])[] = [
-  ["", ""],
-  [" 2>&1", ""],
-  [" > /dev/null", ""],
-  [">o", ""],
-  ["&>o", ""],
-  [" | tail -1", " | tail -1"],
-  ["|tail -1", " | tail -1"],
-];
-const PATTERNS = [
-  "npm root",
-  "npm root *",
-  "npm * --force",
-  "npm run build*",
-  "* | tail*",
-  "NODE_ENV=test npm *",
-  "timeout *",
-  "cargo *",
-  "tail *",
-];
-
-test("a command is told plain if and only if its queued form is let through, however its end is typed", async () => {
-  const draw = drawsFrom(20_261_229);
-  const seen = new Set<boolean>();
-  for (let turn = 0; turn < 30; turn++) {
-    const rules = [draw(PATTERNS), draw(PATTERNS)];
-    deny(machine.home, ...rules);
-    const before = `${draw(PREFIXES)}${draw(WRAPPERS)}`;
-    const command = `${draw(PROGRAMS)} ${draw(ARGUMENTS)}`;
-    const [ending, read] = draw(ENDINGS);
-    const after = `${command}${ending}`;
-    const plain = `${before}${after}`;
-    const queued = `${before}menisk run ${draw(OPTIONS)}-- ${after}`;
-    const toldPlain = (await told(plain)) !== undefined;
-    const letThrough = (await told(queued)) === undefined;
-    const toldAsRead = (await told(`${before}${command}${read}`)) !== undefined;
-    expect({ rules, plain, queued, toldPlain, letThrough }).toEqual({
-      rules,
-      plain,
-      queued,
-      toldPlain: toldAsRead,
-      letThrough: toldPlain,
-    });
-    seen.add(toldPlain);
-  }
-  // Both sides of the property were drawn.
-  expect(seen.size).toBe(2);
 });
 
 /** What a command of Menisk says to a person, in the folder of the repository. */

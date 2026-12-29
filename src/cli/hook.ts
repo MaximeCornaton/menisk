@@ -4,7 +4,7 @@ import { lineOf } from "../app/line-of.ts";
 import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { parseJson } from "../domain/json.ts";
-import { commandWords, unqueued } from "../domain/person-rules.ts";
+import { askedOf } from "../domain/person-rules.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -28,21 +28,23 @@ export async function hook(): Promise<HookEnding> {
     const asked = await askedBy(parseJson(await Bun.stdin.text()));
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";
-    const commands = simpleCommands(asked.question.command, asked.question.cwd).map((typed) => ({
-      line: lineOf(typed.words),
-      folder: typed.folder,
-      typed,
-    }));
+    const { command: written, cwd } = asked.question;
+    const commands = askedOf(written, simpleCommands(written, cwd)).map(
+      ({ command: { words, folder }, asked, queued }) => ({
+        line: lineOf(words),
+        folder,
+        asked,
+        queued,
+      }),
+    );
     const direct = commands.filter(({ line }) => isDirect(line));
-    const queued = commands.flatMap((command) => {
-      const stage = unqueued(command.typed.stage);
-      if (stage === command.typed.stage) return [];
-      return [{ ...command, runs: lineOf(commandWords(stage)) }];
-    });
+    const queued = commands.flatMap(({ line, folder, queued }) =>
+      queued ? [{ line, folder, asked: queued.asked, runs: lineOf(queued.runs) }] : [],
+    );
     if (direct.length === 0 && queued.length === 0) return "nothingToSay";
     const { refusalsOn } = await import("../app/refusals-on.ts");
-    const person = refusalsOn(asked.question.cwd);
-    const around = queued.filter(({ typed }) => person.speakOf(typed).length > 0);
+    const person = refusalsOn(cwd);
+    const around = queued.filter((command) => person.speakOf(command.asked));
     if (direct.length === 0 && around.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");

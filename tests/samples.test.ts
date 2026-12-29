@@ -87,7 +87,7 @@ const busy = machine({
 const names = new Map([[NAMED_SESSION, "api migration"]]);
 
 /** A person with no rule of an agent. */
-const NO_RULES = { folders: ["~/web"], speakOf: () => [], unread: () => [] };
+const NO_RULES = { folders: ["~/web"], speakOf: () => undefined, unread: () => [] };
 
 const explain = async (command: string[], file: string) =>
   drawn(

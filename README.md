@@ -28,8 +28,8 @@ macOS (Apple silicon or Intel), Linux (x64 or arm64), and Windows inside WSL2. N
 Homebrew.
 
 The hook it adds puts `menisk run --` before a heavy command, so your agent's permission rules that allow need a
-second form for it. A command that a rule may refuse or ask about is not queued, for the agents whose rules Menisk
-reads: read [permission rules](docs/usage.md#permission-rules) first.
+second form for it. A command that shares all the words of one of your deny or ask rules is left out of the queue, for the
+agents whose rules Menisk reads: read [permission rules](docs/usage.md#permission-rules) first.
 
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 

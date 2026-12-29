@@ -8,7 +8,7 @@ import { readRefusals, refusalsInFolder, together } from "./refusal-files.ts";
 
 const FOLDER_VARIABLE = "CODEX_HOME";
 const codexFolder = () => process.env[FOLDER_VARIABLE] || join(homedir(), ".codex");
-export const SYSTEM_FOLDER = "/etc/codex";
+const SYSTEM_FOLDER = "/etc/codex";
 
 /**
  * The `rules` of the machine, of the person and of each folder, and what an administrator requires:

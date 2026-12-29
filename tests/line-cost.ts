@@ -9,7 +9,7 @@ import { lineOf } from "../src/app/line-of.ts";
 import { refusalsOn } from "../src/app/refusals-on.ts";
 import { isDirect } from "../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
-import { refusalsOf } from "../src/domain/person-rules.ts";
+import { askedOf, refusalsOf } from "../src/domain/person-rules.ts";
 import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
 import { costRatio, roughRatio } from "./cost.ts";
@@ -75,7 +75,7 @@ const PERSON = { refusals: () => ({ rules: RULES_OF_A_PERSON, unread: [] }) };
 /** What the hook does of a line when a rule of the person is read: the one door, asked of each command. */
 function personReading(line: string) {
   const person = refusalsOn(undefined, [PERSON], {});
-  return simpleCommands(line, "/").filter((command) => person.speakOf(command).length > 0);
+  return askedOf(line, simpleCommands(line, "/")).filter(({ asked }) => person.speakOf(asked));
 }
 
 const READERS: readonly Reader[] = [

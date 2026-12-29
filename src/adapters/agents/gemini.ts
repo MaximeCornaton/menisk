@@ -7,7 +7,7 @@ import { filesIn, leftUnread, readRefusals, together } from "./refusal-files.ts"
 
 const FOLDER_VARIABLE = "GEMINI_CLI_HOME";
 const geminiFolder = () => join(process.env[FOLDER_VARIABLE] || homedir(), ".gemini");
-export const SYSTEM_FOLDERS = ["/etc/gemini-cli", "/Library/Application Support/GeminiCli"];
+const SYSTEM_FOLDERS = ["/etc/gemini-cli", "/Library/Application Support/GeminiCli"];
 const SETTINGS = ["settings.json", "system-defaults.json"];
 
 /**

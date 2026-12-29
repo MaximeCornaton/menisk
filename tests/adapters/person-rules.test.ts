@@ -8,6 +8,7 @@ import { geminiRefusals } from "../../src/adapters/agents/gemini.ts";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { sessionFolders } from "../../src/adapters/session-folders.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
+import { askedOf } from "../../src/domain/person-rules.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 
 const VARIABLES = AGENTS.map(({ folderVariable }) => folderVariable);
@@ -262,8 +263,8 @@ describe("the rules of Gemini CLI", () => {
 describe("the one door to the rules of a session", () => {
   const speaking = (folder: string | undefined, line: string, env = {}) => {
     const person = refusalsOn(folder, undefined, env);
-    const commands = simpleCommands(line, folder ?? "/");
-    return commands.flatMap((command) => person.speakOf(command)).map(({ pattern }) => pattern);
+    const commands = askedOf(line, simpleCommands(line, folder ?? "/"));
+    return commands.flatMap(({ asked }) => person.speakOf(asked)?.pattern ?? []);
   };
 
   test("reads every agent, whoever asks, and each rule once", () => {

@@ -2,8 +2,8 @@ import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
+import type { Asked } from "../domain/person-rules.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
-import type { SimpleCommand } from "../domain/shell-line.ts";
 import { type Explanation, explainCommand } from "./explain-command.ts";
 import { judgedCommand } from "./known-command.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
@@ -12,8 +12,8 @@ import type { RefusalsOn } from "./refusals-on.ts";
 export interface Started {
   line: NormalLine;
   folder: string | undefined;
-  /** As it was typed, for the rules of the person. */
-  typed: Pick<SimpleCommand, "stage" | "pipeline">;
+  /** What the rules of the person are asked about. */
+  asked: Asked;
 }
 
 export interface HeavyCommand extends Explanation {
@@ -33,8 +33,8 @@ export async function heavyCommands(
   person: RefusalsOn,
 ): Promise<HeavyCommand[]> {
   const explained = await Promise.all(
-    commands.map(async ({ line, typed, folder = NOWHERE }) => {
-      const ruled = () => person.speakOf(typed).length > 0;
+    commands.map(async ({ line, asked, folder = NOWHERE }) => {
+      const ruled = () => person.speakOf(asked) !== undefined;
       const explanation = await explainCommand(line, folder, rules, pastOf, limits, digest, ruled);
       return { ...explanation, line };
     }),
