@@ -2,18 +2,8 @@ import { readPressure } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { leavingPrograms, memoryOf, residents } from "../adapters/processes.ts";
 import { type Holder, holderOf } from "../domain/holder.ts";
-import type { JobMemory } from "../domain/memory.ts";
-import type { Pressure } from "../domain/queue.ts";
 import { followed, pidsHeld } from "./end-places.ts";
-import type { QueueRows } from "./queue-status.ts";
-
-/** What a view of the queue gives this look. */
-export interface SeenQueue {
-  status: { pressure: Pressure };
-  rows: QueueRows;
-  /** What all the running jobs hold. */
-  held: JobMemory;
-}
+import type { QueueRows, ReadView } from "./queue-status.ts";
 
 /**
  * The one door to "who holds the memory". Under pressure only, else no other process is measured, the processes are
@@ -21,7 +11,7 @@ export interface SeenQueue {
  * at the exact reading. Nobody is named where the processes or the memory of a job cannot be told: a job is never
  * called an outsider.
  */
-export function lookForHolder<V extends SeenQueue>(read: () => V): V & { holder?: Holder } {
+export function lookForHolder<V extends ReadView>(read: () => V): V & { holder?: Holder } {
   const listed = answered(() => (readPressure() === "normal" ? undefined : residents()));
   const view = read();
   const { status, rows, held } = view;

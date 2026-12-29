@@ -12,6 +12,7 @@ import {
   type LaneStatus,
   memoryShares,
   type QueueStatus,
+  type ReadView,
   reservedBy,
   seenView,
   settledView,
@@ -131,10 +132,7 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
 async function readQueue(
   acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
-): Promise<{
-  latest: string | undefined;
-  view: ReturnType<typeof lookForHolder<ReturnType<typeof settledView>>> | undefined;
-}> {
+): Promise<{ latest: string | undefined; view: (ReadView & { holder?: Holder }) | undefined }> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {

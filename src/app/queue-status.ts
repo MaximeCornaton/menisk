@@ -103,8 +103,8 @@ export type QueueRows = Pick<QueueJobs, "waiting" | "running"> & {
   stops: ReadonlyMap<number, StopState>;
 };
 
-/** What a view read of the queue, for who asks which processes are its own. */
-interface Read {
+/** A view with what it read of the queue for who asks which processes are its own. */
+export interface ReadView extends QueueView {
   rows: QueueRows;
   /** The memory of all the running jobs it shows. */
   held: JobMemory;
@@ -135,7 +135,7 @@ export interface SeenView extends QueueView {
 export const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
-export function settledView(store: QueueStore, act: Act): QueueView & Read {
+export function settledView(store: QueueStore, act: Act): ReadView {
   const hardware = readHardware();
   const read = () => readSensed(hardware);
   const { state, machine, rows } = lookThenAct(act, store, read, {
@@ -172,7 +172,7 @@ export function seenView(
   reading: QueueReading,
   act: Act,
   members: typeof membersOf = membersOf,
-): SeenView & Read {
+): SeenView & ReadView {
   const hardware = readHardware();
   const sensed = readSensed(hardware);
   const state = blocking(act, (attempt) =>

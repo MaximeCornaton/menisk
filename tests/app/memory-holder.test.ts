@@ -4,8 +4,8 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
-import { lookForHolder, type SeenQueue } from "../../src/app/memory-holder.ts";
-import { seenView, settledView } from "../../src/app/queue-status.ts";
+import { lookForHolder } from "../../src/app/memory-holder.ts";
+import { type ReadView, seenView, settledView } from "../../src/app/queue-status.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
@@ -70,7 +70,7 @@ afterEach(() => {
 const settled = () => testActs().run("status", (act) => settledView(store, act));
 /** As the live screen reads the queue: it sweeps nothing, so it signals no process of a test. */
 const seen = () => testActs().run("live", (act) => seenView(store, act));
-const holder = (pressure: Pressure = "warning", read: () => SeenQueue = settled) => {
+const holder = (pressure: Pressure = "warning", read: () => ReadView = settled) => {
   spyOn(system, "pressure").mockReturnValue(pressure);
   return lookForHolder(read).holder;
 };
