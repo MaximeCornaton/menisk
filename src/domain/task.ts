@@ -74,8 +74,8 @@ function readTask(task: string) {
  * The kind of a command, a guess that only sets a first figure: where it runs, the variables, the program and the
  * arguments of the command behind its wrappers, each argument that names a path replaced by `null`, which no word is.
  * So `tsc a.ts b.ts` is the kind of `nice tsc c.ts d.ts`, `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an
- * inline script with a space in it never is the kind of another. For a tool whose class the table says, every argument
- * is replaced (`kindOf`). A wrapper that makes it another command keeps its words. A command that its wrapper feeds,
+ * inline script with a space in it never is the kind of another. For a tool whose class the table says, only the values
+ * that filter by name are replaced, and a path stays (`kindOf`). A wrapper that makes it another command keeps its words. A command that its wrapper feeds,
  * one inside a word of such a wrapper, and a text that is not a task, are their own kind.
  */
 export function shapeOf(task: string): string {

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { isDirect, NormalLine, namesOnlyFiles } from "../../src/domain/command-line.ts";
+import {
+  areNamedFiles,
+  isDirect,
+  NormalLine,
+  targetsAfter,
+} from "../../src/domain/command-line.ts";
 import { isComputed } from "../../src/domain/words.ts";
 import { XARGS_TARGETS } from "../../src/domain/wrappers.ts";
 
@@ -255,7 +260,7 @@ describe("namesOnlyFiles", () => {
   const isFolder = (path: string) => ["src", ".", "./"].includes(path);
   const named = (line: string) => {
     const words = line.split(" ");
-    return namesOnlyFiles(words, words[0]?.length ?? 0, /\.tsx?$/, isFolder);
+    return areNamedFiles(targetsAfter(words, words[0]?.length ?? 0), /\.tsx?$/, isFolder);
   };
 
   test.each([

@@ -65,7 +65,7 @@ const OF_THE_TOOLS: readonly Reader[] = [
 const READERS: readonly Reader[] = [
   ...EXPRESSIONS.map(({ class: name, match }) => ({
     name: `the rule ${name}`,
-    read: (line: string) => match.exec(line),
+    read: (line: string) => match.exec(line, line.split(" ")),
   })),
   ...OF_THE_TOOLS,
   { name: "the shell line", read: (line) => simpleCommands(line, "/") },

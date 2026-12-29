@@ -1,4 +1,4 @@
-import { isTool } from "./tool-reading.ts";
+import { isTool, readTool } from "./tool-reading.ts";
 import { isShellLine, nameOf } from "./words.ts";
 import { type Span, wrapperOf, XARGS_TARGETS } from "./wrappers.ts";
 
@@ -73,10 +73,19 @@ export const isFedByWrapper = ({ words }: NormalLine): boolean => words.includes
 
 /**
  * What the command does is all in its words and in the files of its repository: started without a shell, it stays where
- * it is started. A variable it is given may take it elsewhere.
+ * it is started. A variable it is given may take it elsewhere. A value that a tool of the table reads as a text of its
+ * own is no line for a shell, and an option that starts with a slash is no path.
  */
 export function staysHere({ words, assignments }: NormalLine): boolean {
-  return !throughShell(words) && ![...words.slice(1), ...assignments].some(leadsElsewhere);
+  const read = readTool(words)?.words;
+  const leads = (word: string, at: number) =>
+    leadsElsewhere(read?.[at]?.slashed ? word.slice(1) : word) ||
+    (!read?.[at]?.text && isShellLine(word));
+  return !(
+    throughShell(words.filter((_, at) => !read?.[at]?.text)) ||
+    words.some((word, at) => at > 0 && leads(word, at)) ||
+    assignments.some((word) => leadsElsewhere(word) || isShellLine(word))
+  );
 }
 
 /** A program Menisk knows (`tools.ts`), and a command that stays here. */
@@ -85,23 +94,29 @@ export function isDirect(line: NormalLine): boolean {
 }
 
 /**
- * The words that start `after` this place of the line are named files, at least one of them matching
- * `file`. A word the shell has yet to compute (`$f`) is not known to be one.
+ * The words that start `after` this place of the line and may be files, as far as a rule that is an expression tells:
+ * none through a shell, whose program the words do not show, or with an option that adds files by their extension.
  */
-export function namesOnlyFiles(
-  command: readonly string[],
-  after: number,
-  file: RegExp,
-  isFolder: (path: string) => boolean,
-): boolean {
-  if (throughShell(command) || command.some((word) => word.startsWith("--ext"))) return false;
+export function targetsAfter(command: readonly string[], after: number): readonly string[] {
+  if (throughShell(command) || command.some((word) => word.startsWith("--ext"))) return [];
   let end = 0;
-  const targets = command.filter((word, place) => {
+  return command.filter((word, place) => {
     const start = end;
     end += word.length + 1;
     const isConfig = CONFIG_FILE.test(word) || CONFIG_OPTION.test(command[place - 1] ?? "");
     return start >= after && !word.startsWith("-") && !isConfig;
   });
+}
+
+/**
+ * Whether these words are named files, at least one of them matching `file`. A word the shell has yet to compute (`$f`)
+ * is not known to be one.
+ */
+export function areNamedFiles(
+  targets: readonly string[],
+  file: RegExp,
+  isFolder: (path: string) => boolean,
+): boolean {
   return (
     targets.some((target) => file.test(target)) &&
     !targets.some((target) => SPREADS.test(target) || isFolder(target))
@@ -113,7 +128,6 @@ function throughShell(command: readonly string[]): boolean {
   return command.some((word) => SHELLS.has(nameOf(word)));
 }
 
-/** A word that holds a space may be a whole command, as in `npx -c "cd app && tsc"`. */
 function leadsElsewhere(word: string): boolean {
-  return MOVES.test(word) || LEADS_OUTSIDE.test(word) || isShellLine(word);
+  return MOVES.test(word) || LEADS_OUTSIDE.test(word);
 }

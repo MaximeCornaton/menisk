@@ -1,12 +1,11 @@
 import { LIGHT } from "./machine.ts";
-import type { Pattern, Rule } from "./rule.ts";
+import { ANY_COMMAND, LONG, type Pattern, type Rule } from "./rule.ts";
 import { readTool, type ToolReading } from "./tool-reading.ts";
-import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS } from "./tools.ts";
+import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
 import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
 const QUICK = { timeout: 10 } as const;
-const LONG = { cost: 4, timeout: 30 } as const;
 
 /** What each heavy class is, whether an expression or the table of the tools says a line is of it. */
 const HEAVY: { readonly [Name in HeavyClass]: Omit<Rule, "match"> & { class: Name } } = {
@@ -46,17 +45,22 @@ const NAMED_TESTS = {
   cached: false,
 } as const;
 
-/** A pattern that asks the reader of the tools: what it finds ends at the word that told the class of the line. */
+/**
+ * A pattern that asks the reader of the tools, which reads the words themselves. It tells the files the line may run, so
+ * no other reader looks for them.
+ */
 const toolPattern = (is: (reading: ToolReading) => boolean): Pattern => ({
   source: TOOLS.flatMap(({ programs }) => programs).join(" "),
-  exec(line) {
-    const words = line.split(" ");
-    const reading = readTool(words);
-    if (!reading || !is(reading)) return null;
-    return { index: 0, 0: words.slice(0, reading.end).join(" ") };
+  exec(_line, command) {
+    const reading = readTool(command);
+    return reading && is(reading) ? { index: 0, 0: "", targets: reading.targets } : null;
   },
 });
 const toolSays = (what: ToolReading["what"]) => toolPattern((reading) => reading.what === what);
+
+/** The figure of a heavy line of a tool before it is measured. */
+const costOf = ({ cost = LONG.cost }: Tool) => cost;
+const TOOL_COSTS = [...new Set(TOOLS.map(costOf))];
 
 /*
  * A rule is tried from every place of a line, so no try may read on past a place where another starts: what stands
@@ -153,15 +157,6 @@ const QUESTIONS = [
   `(?=.*${CHANGES_DEPENDENCIES.source}).* --dry-run${END}`,
 ];
 
-/** A command no rule describes. */
-export const ANY_COMMAND: Rule = {
-  class: "other",
-  why: "nothing is known of this command",
-  match: /^/,
-  ...LONG,
-  cached: false,
-};
-
 /**
  * What any repository has. What writes files and the tests come before the checks: `pnpm add eslint`
  * is not a lint, and is never skipped because it passed before. None keeps a pass: the key of a pass is
@@ -185,7 +180,13 @@ export const DEFAULT_RULES: readonly Rule[] = [
     match: toolPattern(({ tool, what }) => what === "tests" && tool.named === named),
     onlyFiles: named,
   })),
-  ...HEAVY_CLASSES.map((name) => ({ ...HEAVY[name], match: toolSays(name) })),
+  ...HEAVY_CLASSES.flatMap((name) =>
+    TOOL_COSTS.map((cost) => ({
+      ...HEAVY[name],
+      cost,
+      match: toolPattern(({ tool, what }) => what === name && costOf(tool) === cost),
+    })),
+  ),
   { ...ANY_COMMAND, match: toolSays("quiet") },
   {
     class: "lint of named files",
@@ -236,7 +237,3 @@ export const DEFAULT_RULES: readonly Rule[] = [
   { ...HEAVY.compile, match: new RegExp(program(TYPE_CHECKERS)) },
   { ...HEAVY.lint, match: new RegExp(`${program(LINTERS)}|${script("lint")}`) },
 ];
-
-/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
-export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
-  name === ANY_COMMAND.class;

@@ -16,10 +16,20 @@ export function isTimeout(value: unknown): value is number {
 /** The ways a rule refuses, the strictest first: one that nothing lifts, then one that the caller may lift. */
 export const REFUSALS = ["always", "unless-allowed"] as const;
 
-/** What a rule finds in the words of a line joined by spaces: a `RegExp` is one, and so is the reader of the tools. */
+/** Where a rule found its command in the line, and the files the line may run when the rule reads them itself. */
+export interface Found {
+  index: number;
+  0: string;
+  targets?: readonly string[];
+}
+
+/**
+ * What a rule looks for in a command: it is given the words joined by spaces, which is all a `RegExp` reads, and the
+ * words themselves, for the reader of the tools.
+ */
 export interface Pattern {
   readonly source: string;
-  exec(line: string): { index: number; 0: string } | null;
+  exec(line: string, command: readonly string[]): Found | null;
 }
 
 /** What a command is. The first rule that applies to a command describes it. */
@@ -71,6 +81,22 @@ export interface Place {
 export interface Where extends Location {
   place: Place;
 }
+
+/** The figures of a heavy command before it is measured: GB, and minutes. */
+export const LONG = { cost: 4, timeout: 30 } as const;
+
+/** A command no rule describes. */
+export const ANY_COMMAND: Rule = {
+  class: "other",
+  why: "nothing is known of this command",
+  match: /^/,
+  ...LONG,
+  cached: false,
+};
+
+/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
+export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
+  name === ANY_COMMAND.class;
 
 export function isRefused(rule: Rule, allowed: boolean): boolean {
   return rule.refused === "always" || (rule.refused === "unless-allowed" && !allowed);

@@ -1,6 +1,6 @@
-import { type NormalLine, namesOnlyFiles } from "./command-line.ts";
-import { ANY_COMMAND, DEFAULT_RULES } from "./default-rules.ts";
-import { type ChosenRule, type Rule, refusesMore, type Where } from "./rule.ts";
+import { areNamedFiles, type NormalLine, targetsAfter } from "./command-line.ts";
+import { DEFAULT_RULES } from "./default-rules.ts";
+import { ANY_COMMAND, type ChosenRule, type Rule, refusesMore, type Where } from "./rule.ts";
 
 /**
  * The rule of a line, which has two readings: as written, and the command behind its wrappers. The rule of the command
@@ -28,12 +28,12 @@ function applies(
   command: readonly string[],
   { place, repository, folder }: Where,
 ): boolean {
-  const found = rule.match.exec(command.join(" "));
+  const found = rule.match.exec(command.join(" "), command);
   if (!found) return false;
   const { onlyFiles } = rule;
-  const after = found.index + found[0].length;
+  const targets = () => found.targets ?? targetsAfter(command, found.index + found[0].length);
   return (
-    (!onlyFiles || namesOnlyFiles(command, after, onlyFiles, (path) => place.isFolder(path))) &&
+    (!onlyFiles || areNamedFiles(targets(), onlyFiles, (path) => place.isFolder(path))) &&
     (!rule.repositoryHas || place.repositoryHas(rule.repositoryHas)) &&
     (!rule.folder || (repository !== undefined && rule.folder.test(folder)))
   );

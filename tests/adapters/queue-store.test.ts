@@ -97,6 +97,23 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   ...given,
 });
 
+// The path a price takes: the runs of the store, the past it reads of them, the figure.
+test("three runs of one filter price another filter, and no wider run", () => {
+  const task = (line: string) => taskFor(line.split(" "), HERE);
+  for (const line of ["pytest tests -k a", "pytest tests -k b", "pytest tests -k c"])
+    inAct(store, () => store.saveRun(task(line), { peak: 0.25, showsNeed: true }));
+  const figure = (line: string) => {
+    const basis = { fallback: 4, given: null, unknown: false, ofWrapper: false };
+    return estimate(
+      inAct(store, () => store.past(task(line).text)),
+      basis,
+    );
+  };
+  expect(figure("pytest tests -k d")).toEqual({ cost: 0.25, from: "alike" });
+  for (const wider of ["pytest tests", "pytest -k d", "pytest tests/unit -k d"])
+    expect([wider, figure(wider).cost]).toEqual([wider, 4]);
+});
+
 describe("jobs", () => {
   test("a run takes out its own row, told by its pid and its start, and no other's", () => {
     const run = { pid: job().pid, born: job().born };

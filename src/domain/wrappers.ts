@@ -147,12 +147,12 @@ const PYTHON: Options = {
 };
 const UV_RUN: Options = {
   flags: [
-    ...["-q", "-v", "--frozen", "--locked", "--offline", "--isolated", "--exact"],
-    ...["--no-sync", "--no-project", "--no-dev", "--dev", "--all-extras", "--all-packages"],
-    ...["--all-groups", "--no-cache"],
+    ...["-q", "--quiet", "-v", "--verbose", "-n", "--no-cache", "--frozen", "--locked"],
+    ...["--offline", "--isolated", "--exact", "--no-sync", "--no-project", "--no-dev"],
+    ...["--all-extras", "--all-packages", "--all-groups"],
   ],
   valued: [
-    ...["-p", "--python", "--package", "--env-file", "--with", "--with-editable"],
+    ...["-p", "--python", "--package", "--env-file", "-w", "--with", "--with-editable"],
     ...["--with-requirements", "--extra", "--group", "--only-group", "--no-group", "--index-url"],
   ],
   ends: MODULE,
@@ -168,7 +168,6 @@ const COVERAGE_RUN: Options = {
 };
 const POETRY_RUN: Options = { flags: ["-q", "-v", "-vv", "--no-ansi"], valued: [] };
 const PDM_RUN: Options = { flags: ["-v"], valued: ["--venv"] };
-const BUNDLE_EXEC: Options = { flags: ["--keep-file-descriptors"], valued: [] };
 interface Launcher {
   program: string;
   /** Its program may be named with a version, as `python3.12`. */
@@ -189,7 +188,6 @@ export const LAUNCHERS: readonly Launcher[] = [
   { program: "hatch", verbs: ["run"], options: NO_OPTIONS },
   { program: "pipenv", verbs: ["run"], options: NO_OPTIONS },
   { program: "coverage", verbs: ["run"], options: COVERAGE_RUN },
-  { program: "bundle", verbs: ["exec"], options: BUNDLE_EXEC },
 ];
 
 const VERSION = /^[\d.]*$/;

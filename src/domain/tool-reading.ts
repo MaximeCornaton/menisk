@@ -5,6 +5,16 @@
 import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
 import { nameOf } from "./words.ts";
 
+/** What one word of a line of a tool is to it. */
+export interface ReadWord {
+  /** What the kind of the line keeps of it: null for a value that filters, `name=` for one written with its option. */
+  kind: string | null;
+  /** It is or holds a value that is a text for the tool: no line for a shell and no program, whatever it holds. */
+  text: boolean;
+  /** It starts with a slash and is an option. */
+  slashed: boolean;
+}
+
 export interface ToolReading {
   tool: Tool;
   /** A heavy class; `general`, for the expressions to say; else a question, or nothing heavy (`quiet`). */
@@ -13,8 +23,10 @@ export interface ToolReading {
   stays: boolean;
   /** The index of the program in the words, past the runners of JavaScript. */
   program: number;
-  /** The index after the word that told the class: what follows are its arguments. */
-  end: number;
+  /** One for each word of the line, in order. */
+  words: readonly ReadWord[];
+  /** The words that may name what runs; none when one of them may be the value of an option instead. */
+  targets: readonly string[];
 }
 
 const BY_PROGRAM: ReadonlyMap<string, Tool> = new Map(
@@ -51,32 +63,32 @@ function programOf(words: readonly string[]): number {
   return program;
 }
 
-/** An option turned off: `--no-watch`, `--watch=false`, `--watch false`. */
-const turnedOff = (option: string, word: string, next: string | undefined): boolean =>
-  option.startsWith("--") &&
-  (word === option.replace("--", "--no-") ||
-    word === `${option}=false` ||
-    (word === option && next === "false"));
+interface Option {
+  name: string;
+  /** The value written with it: after `=`, or glued to its letter as in `-kname`. */
+  value?: string;
+}
 
-/** A word of a list, alone or given a value after `=`. */
-const isOneOf = (list: readonly string[], word: string): boolean => {
+/** An option of the line, and a word that is a task: what questions and things that stay are looked for in. */
+type Said = { option: Option } | { verb: string };
+
+const takesValue = (tool: Tool, name: string): boolean =>
+  [tool.valued, tool.filters, tool.texts, tool.targetOptions].some((list) => list?.includes(name));
+
+const isText = (tool: Tool, name: string): boolean =>
+  [tool.filters, tool.texts].some((list) => list?.includes(name));
+
+function optionOf(tool: Tool, word: string): Option {
   const equals = word.indexOf("=");
-  return list.includes(equals < 0 ? word : word.slice(0, equals));
-};
-
-/** The letters written together in one word of options, as options of their own, up to one that takes a value. */
-function lettersOf(tool: Tool, word: string): string[] {
-  if (!tool.clusters || !/^-[A-Za-z]{2}/.test(word)) return [word];
-  const letters: string[] = [];
-  for (const letter of word.slice(1)) {
-    letters.push(`-${letter}`);
-    if (tool.valued?.includes(`-${letter}`)) break;
-  }
-  return letters;
+  if (equals >= 0) return { name: word.slice(0, equals), value: word.slice(equals + 1) };
+  const letter = word.slice(0, 2);
+  const glued =
+    word.length > 2 && word[1] !== "-" && takesValue(tool, letter) && !takesValue(tool, word);
+  return glued ? { name: letter, value: word.slice(2) } : { name: word };
 }
 
 /** The class that a word names as a task of the tool: by itself, or as a variant of a heavy word. */
-export function classOfTask(tool: Tool, word: string): HeavyClass | undefined {
+function classOfTask(tool: Tool, word: string): HeavyClass | undefined {
   const name = tool.task?.(word) ?? word;
   const { variant, heavy = {} } = tool;
   return HEAVY_CLASSES.find((heavyClass) =>
@@ -87,98 +99,184 @@ export function classOfTask(tool: Tool, word: string): HeavyClass | undefined {
   );
 }
 
-/** What the words after a program say of its tasks. */
-interface Tasks {
-  /** The classes its words named, each with the index after that word. */
-  named: ReadonlyMap<HeavyClass, number>;
-  /** Whether a word that is not an option stood where a task does. */
-  hasTask: boolean;
-  /** The verbs it was given. */
-  verbs: readonly string[];
-}
+/** A word that gives a variable, or a number as the value of `-j`: neither is a task. */
+const NO_TASK = /=|^\d+\w?$/;
 
-/** Reads the words after the program up to `--`: their options and their tasks. */
-function tasksOf(tool: Tool, words: readonly string[], from: number): Tasks {
-  const named = new Map<HeavyClass, number>();
-  const verbs: string[] = [];
-  let hasTask = false;
-  let open = true;
-  let listed = false;
-  const take = (word: string, end: number) => {
-    const found = classOfTask(tool, word);
-    if (found && !named.has(found)) named.set(found, end);
-    verbs.push(word);
-  };
-  for (let at = from; at < words.length && words[at] !== "--"; at++) {
-    const word = words[at] ?? "";
-    if (tool.taskOptions && isOneOf(tool.taskOptions, word)) {
-      listed = true;
-      for (const task of word.split("=")[1]?.split(",") ?? []) take(task, at + 1);
-    } else if (word.startsWith("-") || word.startsWith("+")) {
-      listed = false;
-      // An option that is heavy is one of the tool's own only before its first task.
-      if (!hasTask) {
-        const found = classOfTask(tool, word);
-        if (found && !named.has(found)) named.set(found, at + 1);
-      }
-      if (tool.valued?.includes(word)) at++;
-      // A word with a `=` gives a variable, and a number is the value of an option such as `-j`: neither is a task.
-    } else if (!word.includes("=") && !/^\d+\w?$/.test(word)) {
-      if (!hasTask && tool.through?.includes(word)) continue;
-      if (listed) for (const task of word.split(",")) take(task, at + 1);
-      else if (open) take(word, at + 1);
-      hasTask = true;
-      open = tool.every === true;
+/** Reads the words that follow the program, once each: what every question on the line is answered from. */
+class Walk {
+  readonly words: ReadWord[];
+  readonly said: Said[] = [];
+  /** The classes its words named. */
+  readonly classes = new Set<HeavyClass>();
+  /** What its target options were given. */
+  readonly chosen: string[] = [];
+  readonly targets: string[] = [];
+  hasTask = false;
+  /** The option whose value the next word is. */
+  #owed: string | undefined;
+  /** The last option may take a value, as far as the table knows. */
+  #unsure = false;
+  #doubtful = false;
+  #choosing = false;
+  #filtering = false;
+  /** Past `--`, where no word is a task any more. */
+  #ended = false;
+
+  constructor(
+    private readonly tool: Tool,
+    line: readonly string[],
+    from: number,
+  ) {
+    this.words = line.slice(0, from).map((word) => ({ kind: word, text: false, slashed: false }));
+    for (const word of line.slice(from)) this.words.push(this.#read(word));
+    if (this.#doubtful) this.targets.length = 0;
+  }
+
+  #read(word: string): ReadWord {
+    const read = { kind: word, text: false, slashed: false };
+    const owed = this.#owed;
+    if (owed !== undefined) {
+      this.#owed = undefined;
+      if (this.tool.targetOptions?.includes(owed)) this.#choose(word);
+      const filtered = this.tool.filters?.includes(owed);
+      return { ...read, kind: filtered ? null : word, text: isText(this.tool, owed) };
     }
+    if (word === "--") {
+      this.#ended = true;
+      this.#choosing = false;
+      return read;
+    }
+    const slashed = this.tool.slashOption?.test(word) === true;
+    if (slashed || word.startsWith("-") || word.startsWith("+"))
+      return { ...this.#option(word), slashed };
+    return this.#positional(word);
   }
-  return { named, hasTask, verbs };
+
+  /** Takes the targets that a word names, several of them after commas. */
+  #choose(word: string): void {
+    for (const target of word.split(",")) this.chosen.push(target);
+  }
+
+  #option(word: string): ReadWord {
+    const { tool } = this;
+    const option = optionOf(tool, word);
+    const { name, value } = option;
+    this.said.push({ option });
+    const targets = tool.targetOptions?.includes(name) === true;
+    this.#choosing = targets;
+    const owes = value === undefined && takesValue(tool, name);
+    this.#owed = owes ? name : undefined;
+    this.#unsure = value === undefined && !owes && tool.flags?.includes(name) !== true;
+    if (targets && value !== undefined) this.#choose(value);
+    // An option that is heavy is one of the tool's own only before its first task.
+    const found = this.hasTask ? undefined : classOfTask(tool, word);
+    if (found) this.classes.add(found);
+    const filtered = value !== undefined && tool.filters?.includes(name);
+    return {
+      kind: filtered ? `${name}=` : word,
+      text: value !== undefined && isText(tool, name),
+      slashed: false,
+    };
+  }
+
+  #positional(word: string): ReadWord {
+    const { tool } = this;
+    const unsure = this.#unsure;
+    this.#unsure = false;
+    this.#doubtful ||= unsure;
+    const read = { kind: word, text: false, slashed: false };
+    if (this.#choosing) {
+      this.chosen.push(word);
+      return read;
+    }
+    this.targets.push(word);
+    const open = !this.#ended && (!this.hasTask || tool.every === true);
+    if (open && !NO_TASK.test(word)) {
+      const found = classOfTask(tool, word);
+      if (found) this.classes.add(found);
+      this.#filtering ||= !this.hasTask && tool.filterArgs?.includes(word) === true;
+      this.hasTask = true;
+      this.said.push({ verb: word });
+      return read;
+    }
+    return this.#filtering && !unsure ? { ...read, kind: null } : read;
+  }
 }
 
-function isStaying(tool: Tool, words: readonly string[], verbs: readonly string[]): boolean {
-  const options = tool.stays ?? [];
-  let off = false;
-  let on = false;
-  for (const [at, word] of words.entries()) {
-    if (options.some((option) => turnedOff(option, word, words[at + 1]))) off = true;
-    else if (isOneOf(options, word)) on = true;
+/** The letters written together in one word of options, as options of their own, up to one that takes a value. */
+function lettersOf(tool: Tool, name: string): string[] {
+  if (!tool.clusters || !/^-[A-Za-z]{2}/.test(name)) return [name];
+  const letters: string[] = [];
+  for (const letter of name.slice(1)) {
+    letters.push(`-${letter}`);
+    if (takesValue(tool, `-${letter}`)) break;
   }
-  return on || (!off && verbs.some((verb) => tool.watches?.includes(verb)));
+  return letters;
+}
+
+/** Whether a list of the table, options and tasks, holds what was said. */
+function names(tool: Tool, list: readonly string[], said: Said): boolean {
+  if ("option" in said) return lettersOf(tool, said.option.name).some((one) => list.includes(one));
+  return list.includes(said.verb) || list.includes(tool.task?.(said.verb) ?? said.verb);
+}
+
+/** An option turned off: `--no-watch`, `--watch=false`, `--watch false`. */
+const turnsOff = (stays: readonly string[], { name, value }: Option, next: string): boolean =>
+  (name.startsWith("--no-") && stays.includes(name.replace("--no-", "--"))) ||
+  (stays.includes(name) && (value ?? next) === "false");
+
+function isStaying(tool: Tool, said: readonly Said[], line: readonly string[]): boolean {
+  const stays = tool.stays ?? [];
+  const after = new Map(line.map((word, at) => [word, line[at + 1] ?? ""]));
+  const off = new Set<string>();
+  for (const one of said) {
+    if (!("option" in one)) continue;
+    const { name } = one.option;
+    if (turnsOff(stays, one.option, after.get(name) ?? "")) off.add(name.replace("--no-", "--"));
+  }
+  return said.some(
+    (one) => names(tool, stays, one) && !("option" in one && off.has(one.option.name)),
+  );
 }
 
 /** Whether what the table says of a line is a heavy class. */
 export const isHeavy = (what: ToolReading["what"]): what is HeavyClass =>
   HEAVY_CLASSES.some((heavyClass) => heavyClass === what);
 
+function whatOf(tool: Tool, walk: Walk): ToolReading["what"] {
+  const { questions = [], idle = [] } = tool;
+  if (walk.said.some((one) => names(tool, questions, one))) return "question";
+  if (tool.general) return "general";
+  if (walk.chosen.length > 0 && walk.chosen.every((target) => idle.includes(target)))
+    return "quiet";
+  const heavy = HEAVY_CLASSES.find((heavyClass) => walk.classes.has(heavyClass));
+  if (heavy) return heavy;
+  const bare = tool.bare && (!tool.heavy || !walk.hasTask) ? tool.bare : undefined;
+  return bare ?? "quiet";
+}
+
 /** What a line of a tool of the table is; undefined when its program is none of them. */
-export function readTool(words: readonly string[]): ToolReading | undefined {
-  const program = programOf(words);
-  const tool = toolNamed(words[program]);
+export function readTool(line: readonly string[]): ToolReading | undefined {
+  const program = programOf(line);
+  const tool = toolNamed(line[program]);
   if (!tool) return undefined;
-  const given = words.slice(program + 1);
-  const { named, hasTask, verbs } = tasksOf(tool, words, program + 1);
-  const read = { tool, program, stays: isStaying(tool, given, verbs), end: program + 1 };
-  const questions = tool.questions ?? [];
-  if (given.some((word) => lettersOf(tool, word).some((one) => isOneOf(questions, one))))
-    return { ...read, what: "question" };
-  if (tool.general) return { ...read, what: "general" };
-  const heavy = HEAVY_CLASSES.find((heavyClass) => named.has(heavyClass));
-  if (heavy) return { ...read, what: heavy, end: named.get(heavy) ?? read.end };
-  const bare = tool.bare && (!tool.heavy || !hasTask) ? tool.bare : undefined;
-  return { ...read, what: bare ?? "quiet" };
+  const walk = new Walk(tool, line, program + 1);
+  return {
+    tool,
+    what: whatOf(tool, walk),
+    stays: isStaying(tool, walk.said, line),
+    program,
+    words: walk.words,
+    targets: walk.targets,
+  };
 }
 
 /**
- * The words of the kind of a line that the table finds heavy: its tasks and its options, each argument and each value
- * of an option replaced by `null`, which no word is. An argument that means all of them stays, so a filtered run is
- * never of the kind of the whole. Undefined for any other line, such as `node -e` with its script.
+ * The words of the kind of a line that the table finds heavy: all of them, but the values that filter by name. So a
+ * path, a package or a target stays, and a run is never of the kind of a wider one. Undefined for any other line, such
+ * as `node -e` with its script.
  */
-export function kindOf(words: readonly string[]): readonly (string | null)[] | undefined {
-  const reading = readTool(words);
-  if (!reading || !isHeavy(reading.what)) return undefined;
-  const { tool, program } = reading;
-  return words.map((word, at) => {
-    if (at <= program || tool.whole?.test(word) || tool.through?.includes(word)) return word;
-    if (word.startsWith("-") || word.startsWith("+")) return word.replace(/=.*$/s, "=");
-    return classOfTask(tool, word) ? word : null;
-  });
+export function kindOf(line: readonly string[]): readonly (string | null)[] | undefined {
+  const reading = readTool(line);
+  return reading && isHeavy(reading.what) ? reading.words.map(({ kind }) => kind) : undefined;
 }

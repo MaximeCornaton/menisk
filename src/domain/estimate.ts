@@ -1,5 +1,5 @@
-import { describesNothing } from "./default-rules.ts";
 import type { Rule } from "./rule.ts";
+import { describesNothing } from "./rule.ts";
 
 /**
  * The runs of a command that are remembered whatever they show: recent enough to follow a command that grows, long
