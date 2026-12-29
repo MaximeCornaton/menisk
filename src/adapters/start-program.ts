@@ -91,6 +91,9 @@ function isFile(path: string): boolean {
   }
 }
 
+/** Whether this very path is a file that may be run. */
+export const runnable = (path: string): boolean => isFile(path) && refusalOf(path) === undefined;
+
 /** The code with which the system refuses to run a file for its permissions; undefined when it does not. */
 function refusalOf(path: string): string | undefined {
   try {

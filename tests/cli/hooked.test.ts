@@ -34,7 +34,7 @@ const claude = (text: string) => {
 const installed = () => {
   const placed = join(machine.home, ".local", "bin", "menisk");
   mkdirSync(dirname(placed), { recursive: true });
-  writeFileSync(placed, "");
+  writeFileSync(placed, "", { mode: 0o755 });
 };
 const lines = async () => (await menisk("status")).output.split("\n");
 const agents = async () => jsonAt(parseJson((await menisk("status", "--json")).output), "agents");
@@ -97,11 +97,21 @@ test("a file that install would leave is said so, and install is not advised", a
   expect(said).not.toContain("adds the hook");
 });
 
-test("what Codex asks before it runs the hook is said with it", async () => {
+test("a link that install does not write through is said with its reason", async () => {
+  claude("{}\n");
+  const kept = join(machine.home, "dotfiles.json");
+  renameSync(settings, kept);
+  symlinkSync(kept, settings);
+  expect((await lines()).join(" ")).toContain("Claude Code as it is (it is a link)");
+});
+
+test("only a person is told what Codex asks before it runs the hook", async () => {
+  const codex = [{ name: "Codex", hook: "on", onceWritten: "open /hooks in Codex." }] as const;
+  expect(piped([hookedLine(codex, true)])).toContain("Hooked: Codex. open /hooks in Codex.");
+  expect(piped([hookedLine(codex, false)])).not.toContain("/hooks");
   mkdirSync(join(machine.home, ".codex"));
   await menisk("install");
-  const said = (await lines()).join("\n");
-  expect(said).toContain("Hooked: Codex. Codex runs it once you trust it: open /hooks in Codex.");
+  expect(await agents()).toMatchObject([{ name: "Codex", onceWritten: expect.any(String) }]);
 });
 
 test("a hook whose program is not where the installer puts it is said so", async () => {
@@ -109,8 +119,16 @@ test("a hook whose program is not where the installer puts it is said so", async
   await menisk("install");
   rmSync(join(machine.home, ".local"), { recursive: true });
   expect(await lines()).toContain(
-    "Hooked: Claude Code. The program the hook runs, ~/.local/bin/menisk, is not there.",
+    "Hooked: Claude Code. The program the hook runs, ~/.local/bin/menisk, is not there or cannot be run.",
   );
+});
+
+test("a hook of an older form runs the same program, and its loss is said as well", async () => {
+  claude("{}\n");
+  await menisk("install");
+  writeFileSync(settings, readFileSync(settings, "utf8").replace("|| exit 0", "|| exit 1"));
+  chmodSync(join(machine.home, ".local", "bin", "menisk"), 0o644);
+  expect((await lines()).join(" ")).toContain("is not there or cannot be run");
 });
 
 test("the agent that is not hooked is named beside the one that is", async () => {
@@ -125,4 +143,17 @@ test("only a person is told what to type when an agent is not hooked", () => {
   const bare = [{ name: "Claude Code", hook: "none" }] as const;
   expect(piped([hookedLine(bare, true)])).toContain("menisk install adds the hook");
   expect(piped([hookedLine(bare, false)])).not.toContain("menisk install");
+});
+
+test("beside a file that install leaves, the agents it would add to are named", () => {
+  const said = piped([
+    hookedLine(
+      [
+        { name: "Claude Code", hook: "none", installLeaves: "it is a link" },
+        { name: "Codex", hook: "none" },
+      ],
+      true,
+    ),
+  ]);
+  expect(said).toContain("No agent is hooked: menisk install adds the hook to Codex.");
 });

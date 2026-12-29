@@ -1,8 +1,9 @@
-import { existsSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassedThrough } from "../domain/exits.ts";
 import { ReleaseError } from "./release.ts";
+import { runnable } from "./start-program.ts";
 
 /**
  * The one installer of this system, which is also what a stranger runs the first time. Menisk downloads,
@@ -41,9 +42,9 @@ export const INSTALLER: Installer = {
   },
 };
 
-/** Where the installer puts the program, when nothing is there. */
-export const absentProgram = (installer: Installer): string | undefined =>
-  existsSync(installer.placed()) ? undefined : installer.placed();
+/** Where the installer puts the program, when nothing there can be run. */
+export const unrunnableProgram = (installer: Installer): string | undefined =>
+  runnable(installer.placed()) ? undefined : installer.placed();
 
 /** Whether the running program is the one the installer places and replaces: a copy elsewhere is not its to touch. */
 export function isPlacedProgram(installer: Installer, running: string): boolean {

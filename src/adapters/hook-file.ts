@@ -45,8 +45,31 @@ function parsed(bytes: Buffer): { text: string; settings: unknown } | { because:
   }
 }
 
-/** What an agent reads in its hooks file, for who only looks at it. */
-type Seen = { kind: "no-agent" } | { kind: "unread" } | { kind: "settings"; settings: unknown };
+/** Why Menisk does not write a file it can read; `at` is the link that is a folder on the way, when it is. */
+interface Left {
+  because: string;
+  at?: string;
+}
+
+/** A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through. */
+function linkLeft(agentFolder: string, path: string): Left | undefined {
+  const link = linkOnTheWay(agentFolder, path);
+  if (!lstatOrNothing(agentFolder)?.isSymbolicLink() && !link) return undefined;
+  return { because: "it is a link", ...(link && link !== path ? { at: link } : {}) };
+}
+
+/** Writing the settings back must give every value of the text. */
+const lossLeft = (text: string, settings: unknown): Left | undefined =>
+  withoutSpacing(text) === JSON.stringify(settings)
+    ? undefined
+    : { because: "it holds what JSON cannot give back unchanged (a large number, a key twice)" };
+
+/**
+ * What an agent reads in its hooks file, for who only looks at it; `left` is why install would not write it,
+ * when it would not.
+ */
+type Seen =
+  { kind: "no-agent" } | { kind: "unread" } | { kind: "settings"; settings: unknown; left?: Left };
 
 /**
  * The settings as the agent reads them, links followed: a file kept in a folder of dotfiles is the
@@ -56,11 +79,18 @@ export function viewHookFile(path: string, agentFolder: string): Seen {
   try {
     if (!statSync(agentFolder, { throwIfNoEntry: false })) return { kind: "no-agent" };
     const stat = statSync(path, { throwIfNoEntry: false });
-    if (!stat) return { kind: "settings", settings: {} };
+    const link = linkLeft(agentFolder, path);
+    const seen = (settings: unknown, left = link): Seen => ({
+      kind: "settings",
+      settings,
+      ...(left ? { left } : {}),
+    });
+    if (!stat) return seen({});
     // Only a plain file is opened: reading a pipe would wait for its writer.
     if (!stat.isFile()) return { kind: "unread" };
     const read = parsed(readFileSync(path));
-    return "settings" in read ? { kind: "settings", settings: read.settings } : { kind: "unread" };
+    if ("because" in read) return { kind: "unread" };
+    return seen(read.settings, link ?? lossLeft(read.text, read.settings));
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
     return { kind: "unread" };
@@ -71,27 +101,17 @@ export function viewHookFile(path: string, agentFolder: string): Seen {
 export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   const folder = lstatOrNothing(agentFolder);
   if (!folder) return { kind: "no-agent" };
-  // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through,
-  // wherever it is on the way from the folder of the agent to the file.
   const stat = lstatOrNothing(path);
-  const link = linkOnTheWay(agentFolder, path);
-  if (folder.isSymbolicLink() || link) {
-    return {
-      kind: "left",
-      because: "it is a link",
-      ...(link && link !== path ? { at: link } : {}),
-    };
-  }
+  const link = linkLeft(agentFolder, path);
+  if (link) return { kind: "left", ...link };
   if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
   if (!stat) return { kind: "readable", settings: {}, file: undefined };
   const bytes = readFileSync(path);
   const read = parsed(bytes);
   if ("because" in read) return { kind: "left", because: read.because };
   const { text, settings } = read;
-  if (withoutSpacing(text) !== JSON.stringify(settings)) {
-    const because = "it holds what JSON cannot give back unchanged (a large number, a key twice)";
-    return { kind: "left", because };
-  }
+  const loss = lossLeft(text, settings);
+  if (loss) return { kind: "left", ...loss };
   return { kind: "readable", settings, file: { bytes, text, mode: stat.mode & 0o777 } };
 }
 

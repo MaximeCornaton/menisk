@@ -11,6 +11,8 @@ export function hookedLine(agents: readonly AgentHook[], person: boolean): Block
   const addable = none.filter((agent) => agent.installLeaves === undefined);
   const install = person ? ": menisk install adds the hook" : "";
   const names = (those: readonly AgentHook[]) => those.map(({ name }) => name).join(", ");
+  // Beside a file that install leaves, the ones it would add to are named.
+  const whom = person && addable.length < none.length ? ` to ${names(addable)}` : "";
 
   const head = (): string[] => {
     if (on.length > 0) {
@@ -20,13 +22,13 @@ export function hookedLine(agents: readonly AgentHook[], person: boolean): Block
     const toSay = agents.some((agent) => agent.hook === "off" || agent.hook === "unread");
     if (toSay && addable.length === 0) return [];
     // With no agent found, there is nothing for install to add to.
-    return [`No agent is hooked${addable.length > 0 ? install : ""}.`];
+    return [`No agent is hooked${addable.length > 0 ? install + whom : ""}.`];
   };
-  const missing = on.find((agent) => agent.missingProgram)?.missingProgram;
+  const unrunnable = on.find((agent) => agent.unrunnableProgram)?.unrunnableProgram;
   const said: Inline[] = [
     ...[
       ...head(),
-      ...on.flatMap((agent) => (agent.onceWritten ? [agent.onceWritten] : [])),
+      ...on.flatMap((agent) => (person && agent.onceWritten ? [agent.onceWritten] : [])),
       ...agents.flatMap((agent) => {
         if (agent.hook === "off") return [`Hooks are off in ${agent.name} (${agent.because}).`];
         return agent.hook === "unread" ? [`The hooks of ${agent.name} could not be read.`] : [];
@@ -37,7 +39,9 @@ export function hookedLine(agents: readonly AgentHook[], person: boolean): Block
           : [],
       ),
     ].map((sentence) => [sentence]),
-    ...(missing ? [["The program the hook runs, ", v.path(missing), ", is not there."]] : []),
+    ...(unrunnable
+      ? [["The program the hook runs, ", v.path(unrunnable), ", is not there or cannot be run."]]
+      : []),
   ];
   return b.note(said.flatMap((sentence, index) => (index ? [" ", ...sentence] : sentence)));
 }

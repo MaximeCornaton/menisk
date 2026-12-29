@@ -161,7 +161,7 @@ Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
-`Hooked` names the coding agents that are asked to queue their heavy commands. An agent whose hooks are switched off, or whose file cannot be read, is named apart, and `status --json` gives all of them in `agents`. For Codex, the hook also has to be trusted, which `status` cannot see and says beside its name. It reads the file of each agent in the table of [the install](#what-it-does-to-your-machine) and no other: hooks switched off in the settings of a project, or by a policy, are not seen.
+`Hooked` names the coding agents that are asked to queue their heavy commands. An agent whose hooks are switched off, or whose file cannot be read, is named apart, and `status --json` gives all of them in `agents`. Beside a hooked agent, `Not hooked` names one that has run here and has no hook. `menisk install leaves the file of` names one whose file it will not write, with the reason: add the hook yourself. When the program that the hook runs `is not there or cannot be run`, the hook passes every command: run the install line again. For Codex, the hook also has to be trusted, which `status` cannot see: at a terminal it reminds you. It reads the file of each agent in the table of [the install](#what-it-does-to-your-machine) and no other: hooks switched off in the settings of a project, or by a policy, are not seen.
 
 ### `menisk mode`
 
