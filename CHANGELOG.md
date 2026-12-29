@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- Under a memory shortage, `menisk status` says which program outside the queue holds more than all the queue's jobs together: its name, its processes, the pid of the largest and their memory, printed, live and in `status --json` (`holder`). It stops nothing.
+
 ## v0.15.0
 
 Update this one: a command line with a no-break space or a carriage return in it could hold the hook, and a processor, without end. Menisk also says what it could not before: which agents are hooked, and which commands hold your memory.
