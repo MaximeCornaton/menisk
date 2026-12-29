@@ -354,6 +354,13 @@ describe("architecture", () => {
     ]);
   });
 
+  test("the queued form is written in one place", () => {
+    expect(holding(/ run --[`"']|["'`]menisk run\b|without menisk run|behind menisk run/)).toEqual(
+      [],
+    );
+    expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
+  });
+
   // A job that lives leaves the queue by one act, and every run is started by one code.
   test("a row is left in one place, and a command is launched in one place", () => {
     const calls = (pattern: RegExp) =>

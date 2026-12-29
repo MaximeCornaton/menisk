@@ -9,6 +9,7 @@ import {
 } from "../app/heavy-commands.ts";
 import type { RefusalsOn } from "../app/refusals-on.ts";
 import type { NormalLine } from "../domain/command-line.ts";
+import { isBehind, QUEUE_COMMAND } from "../domain/queued-form.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
@@ -56,7 +57,7 @@ async function toQueue(
   person: RefusalsOn,
 ): Promise<string[]> {
   // A line that is already behind the caller is never judged.
-  const unqueued = commands.filter(({ line }) => !line.raw.join(" ").startsWith(`${caller} `));
+  const unqueued = commands.filter(({ line }) => !isBehind(line.raw, caller));
   const limits = readLimits();
   const damage: KeyError[] = [];
   const digest = machineReadingDigest((error) => damage.push(error));
@@ -88,7 +89,7 @@ const renderAround = ({ line, refusal }: Around): string =>
     : forAgent([
         "`",
         v.command(shortened(line)),
-        "` may go around a deny or ask rule of yours: write it without menisk run",
+        `\` may go around a deny or ask rule of yours: write it without ${QUEUE_COMMAND}`,
       ]);
 
 /** Paid in tokens each time an agent reads it. */

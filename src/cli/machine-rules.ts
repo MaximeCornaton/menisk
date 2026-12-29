@@ -1,5 +1,6 @@
 import { type MachineRules, RulesFileError, readRules } from "../adapters/rules-file.ts";
 import { PROGRAM } from "../domain/hook-file.ts";
+import { MENISK, queuedCaller } from "../domain/queued-form.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { type Block, b, v } from "./terminal/blocks.ts";
 
@@ -7,7 +8,7 @@ import { type Block, b, v } from "./terminal/blocks.ts";
  * What an agent puts before a command must work where it is read: `menisk` when this PATH finds it,
  * else the program where the install put it, which the shell expands. A caller in your own rules stays.
  */
-const defaultCaller = () => `${Bun.which("menisk") ? "menisk" : PROGRAM} run --`;
+const defaultCaller = () => queuedCaller(Bun.which(MENISK) ? MENISK : PROGRAM);
 
 /** Where the rules of this machine are written. */
 export const rulesFile = () => meniskFile("rules.json");

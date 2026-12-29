@@ -1,4 +1,5 @@
 import { LIGHT } from "./machine.ts";
+import { MENISK, QUEUE_VERB } from "./queued-form.ts";
 import type { Pattern, Rule } from "./rule.ts";
 import { readTool, type ToolReading } from "./tool-reading.ts";
 import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
@@ -152,8 +153,8 @@ const NO_OTHER = String.raw`(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
 const ALONE = String.raw`^(?=(?:\S*sh ${SHELL_OPTION})?${MOVE}${NO_OTHER})`;
 
 /** With no pipe either. `run` starts a command of its own, which keeps its own rule. */
-const MENISK = new RegExp(
-  String.raw`${ALONE}(?=[^|]*$)${MOVE}(?:\S*/)?menisk(?: (?!run(?: |$))|$)`,
+const OWN_COMMAND = new RegExp(
+  String.raw`${ALONE}(?=[^|]*$)${MOVE}(?:\S*/)?${MENISK}(?: (?!${QUEUE_VERB}(?: |$))|$)`,
 );
 
 const MANAGER_NAMES = "npm|pnpm|yarn|bun";
@@ -188,7 +189,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "menisk",
     why: "a command of Menisk reads its own files and starts no other command",
-    match: MENISK,
+    match: OWN_COMMAND,
     cost: LIGHT,
     ...QUICK,
     cached: false,

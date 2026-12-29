@@ -8,7 +8,7 @@ import type { Estimate, Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import type { Silence } from "../domain/needs-queue.ts";
 import type { Refusal } from "../domain/person-rules.ts";
-import { askedOf } from "../domain/queued-form.ts";
+import { askedOf, QUEUE_COMMAND } from "../domain/queued-form.ts";
 import { isRefused } from "../domain/rule.ts";
 import { commandStart, simpleCommands } from "../domain/shell-line.ts";
 import { quoted } from "../domain/words.ts";
@@ -137,7 +137,7 @@ function verdict(
       : [
           "Your agent is told to write ",
           v.command(line),
-          " without menisk run: your ",
+          ` without ${QUEUE_COMMAND}: your `,
           ...ruleWords(ruledBy),
           " may speak of it.",
         ];
