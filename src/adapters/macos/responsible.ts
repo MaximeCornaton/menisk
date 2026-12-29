@@ -1,4 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
+import { bundleOf } from "../../domain/bundle.ts";
 import { pathOf } from "./libproc.ts";
 import { LIB_SYSTEM } from "./library.ts";
 
@@ -33,8 +34,8 @@ export function answersFor(pid: number): number | undefined {
 export const appOf = (pid: number): string | undefined => appAbove(pid, answersFor(pid), pathOf);
 
 /**
- * The name a person knows an application by: that of the outermost bundle, since an application holds others. None for
- * a program that answers for itself, which nothing above can free.
+ * The name a person knows the application above by (`bundleOf`). None for a program that answers for itself, which
+ * nothing above can free.
  */
 export function appAbove(
   pid: number,
@@ -42,5 +43,5 @@ export function appAbove(
   pathOf: (pid: number) => string,
 ): string | undefined {
   if (responsible === undefined || responsible === pid) return undefined;
-  return /\/([^/]+)\.app\//.exec(pathOf(responsible))?.[1];
+  return bundleOf(pathOf(responsible))?.name;
 }

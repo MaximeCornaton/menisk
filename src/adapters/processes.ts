@@ -1,5 +1,6 @@
 import type { Container, Running } from "../domain/container.ts";
 import { Exit, PassedThrough } from "../domain/exits.ts";
+import type { Resident } from "../domain/holder.ts";
 import { type JobMemory, memoryOfProcesses, together } from "../domain/memory.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
@@ -44,6 +45,16 @@ export function processes(): Process[] {
   return system.pids().flatMap((pid) => {
     const parent = system.parentOf(pid);
     return parent === undefined ? [] : [{ pid, parent }];
+  });
+}
+
+export const memoryOf = (pid: number) => system.memoryOf(pid);
+
+/** Every process that is told to hold memory, by its cheap figure. Throws `NoAnswer` when they are not listed. */
+export function residents(): Resident[] {
+  return system.pids().flatMap((pid) => {
+    const memory = memoryOfProcesses([pid], system.ownMemoryOf);
+    return memory.gb > 0 ? [{ pid, path: system.pathOf(pid), ...memory }] : [];
   });
 }
 

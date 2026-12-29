@@ -2,8 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
-import { bannerOf, passingStep, stationWords, waitWords } from "../../src/cli/wait-reason-text.ts";
-import type { WaitReason } from "../../src/domain/queue.ts";
+import {
+  passingStep,
+  shortageBlocks,
+  stationWords,
+  waitWords,
+} from "../../src/cli/wait-reason-text.ts";
+import type { Pressure, WaitReason } from "../../src/domain/queue.ts";
 import { at } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
@@ -20,12 +25,30 @@ describe("the words of a refusal", () => {
   test("the banner of a pressure is the clause of its reason as a sentence, the words `menisk status` always had", () => {
     const sentence = (reason: WaitReason) =>
       `${head(reason).charAt(0).toUpperCase()}${head(reason).slice(1)}.`;
-    expect(text(bannerOf("warning") ?? [])).toBe(sentence({ why: "short of memory" }));
-    expect(text(bannerOf("critical") ?? [])).toBe(sentence({ why: "out of memory" }));
-    expect(text(bannerOf("warning") ?? [])).toBe(
-      "The machine is short of memory: large jobs run one at a time.",
+    const banner = (pressure: Pressure) => piped(shortageBlocks(pressure));
+    expect(banner("warning")).toBe(sentence({ why: "short of memory" }));
+    expect(banner("critical")).toBe(sentence({ why: "out of memory" }));
+    expect(banner("warning")).toBe("The machine is short of memory: large jobs run one at a time.");
+    expect(shortageBlocks("normal")).toEqual([]);
+  });
+
+  const WITHOUT_IT =
+    "more than all the queue's jobs together. Menisk does not stop it, and nobody should but whoever started it.";
+  const whoHolds = (name: string | null, processes: number) =>
+    piped(shortageBlocks("warning", { name, pid: 41230, processes, used: 19.5 })).split("\n")[1];
+
+  test("under the banner of a shortage, the program outside the queue that holds more than its jobs", () => {
+    expect(whoHolds("node", 3)).toBe(
+      `Outside the queue, "node" holds 19.5GB in 3 processes (largest: pid 41230), ${WITHOUT_IT}`,
     );
-    expect(bannerOf("normal")).toBeUndefined();
+    expect(whoHolds("node", 1)).toBe(
+      `Outside the queue, "node" holds 19.5GB in 1 process (pid 41230), ${WITHOUT_IT}`,
+    );
+    expect(whoHolds(null, 10)).toBe(
+      `Outside the queue, a program with no name to show holds 19.5GB in 10 processes (largest: pid 41230), ${WITHOUT_IT}`,
+    );
+    const holder = { name: "node", pid: 41230, processes: 1, used: 19.5 };
+    expect(shortageBlocks("normal", holder)).toEqual([]);
   });
 
   test("the line of an agent says the clause of a head, the same words as the banner", () => {

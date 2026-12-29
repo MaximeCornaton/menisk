@@ -48,6 +48,12 @@ export function parseStatus(text: string): number {
   return (kilobytes(text, "VmRSS") ?? 0) + (kilobytes(text, "VmSwap") ?? 0);
 }
 
+/** The anonymous pages of /proc/<pid>/status, swapped ones too: those shared since a fork count for each process. */
+export function parseAnonymous(text: string): number | undefined {
+  const resident = kilobytes(text, "RssAnon");
+  return resident === undefined ? undefined : resident + (kilobytes(text, "VmSwap") ?? 0);
+}
+
 export function parseMeminfo(text: string): { total: number; available: number } | undefined {
   const total = kilobytes(text, "MemTotal");
   const available = kilobytes(text, "MemAvailable");

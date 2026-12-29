@@ -22,6 +22,8 @@ export interface System {
   cwdOf(pid: number): string | undefined;
   /** What it needs. Says what it does not know, and throws for none of it. */
   memoryOf(pid: number): ProcessMemory;
+  /** A figure cheap enough to ask of every process: `memoryOf`, else its own pages alone. It bounds what `holderOf` keeps. */
+  ownMemoryOf(pid: number): ProcessMemory;
   /**
    * The programs of this user on their way out, which run nothing any more and still have their memory: most for an
    * instant, and on macOS for ever one that crashed under a reporter that never answers (see `leaveCrashHandler`).

@@ -1,7 +1,8 @@
 import type { Station } from "../domain/decide.ts";
+import type { Holder } from "../domain/holder.ts";
 import type { Big, Pressure, Refused, WaitReason } from "../domain/queue.ts";
 import { HEAD_PATIENCE, pressureReason } from "../domain/queue.ts";
-import { type Inline, type Step, v } from "./terminal/blocks.ts";
+import { type Block, b, type Inline, type Step, v } from "./terminal/blocks.ts";
 
 /** What a job behind says before the refusal of the head it waits for, given the place of that head in the lane. */
 const behindWords = (place: number) => `behind place ${place}, which cannot start yet: `;
@@ -109,8 +110,25 @@ function sentenceOf(reason: WaitReason): Inline {
   ];
 }
 
-/** What a machine under pressure tells before anything else, none when it is normal. */
-export function bannerOf(pressure: Pressure): Inline | undefined {
+/** The one sentence on who holds the memory, for a person and an agent alike: it gives no order to stop anything. */
+function holderWords({ name, pid, processes, used }: Holder): Inline {
+  const where =
+    processes === 1 ? `1 process (pid ${pid})` : `${processes} processes (largest: pid ${pid})`;
+  const who = name === null ? "a program with no name to show" : `"${name}"`;
+  return [
+    `Outside the queue, ${who} holds `,
+    v.size(used),
+    ` in ${where}`,
+    ", more than all the queue's jobs together. Menisk does not stop it, and nobody should but whoever started it.",
+  ];
+}
+
+/**
+ * What a machine under pressure tells before anything else, nothing when it is normal: the shortage, then who holds
+ * the memory when someone does.
+ */
+export function shortageBlocks(pressure: Pressure, holder?: Holder): Block[] {
   const reason = pressureReason(pressure);
-  return reason ? sentenceOf(reason) : undefined;
+  if (!reason) return [];
+  return [b.warning(sentenceOf(reason)), ...(holder ? [b.warning(holderWords(holder))] : [])];
 }

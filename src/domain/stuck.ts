@@ -13,6 +13,9 @@ export interface Leaving extends ProcessIdentity {
  */
 export const LONGEST_REPORT = 2 * SECOND;
 
+/** How long between two looks of one who waits for them to be gone. */
+export const LOOK_AGAIN = SECOND / 10;
+
 /** Those on their way out at `at`: one that was so already keeps its moment, and a reused pid is another program. */
 export function leavingAt(
   before: readonly Leaving[],
