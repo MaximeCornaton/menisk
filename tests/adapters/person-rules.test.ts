@@ -8,7 +8,7 @@ import { geminiRefusals } from "../../src/adapters/agents/gemini.ts";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { sessionFolders } from "../../src/adapters/session-folders.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
-import { askedOf } from "../../src/domain/person-rules.ts";
+import { askedOf } from "../../src/domain/queued-form.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 
 const VARIABLES = AGENTS.map(({ folderVariable }) => folderVariable);

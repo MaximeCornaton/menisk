@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { askedOf, refusalsOf, speakingOf } from "../../src/domain/person-rules.ts";
+import { refusalsOf, speakingOf } from "../../src/domain/person-rules.ts";
+import { askedOf } from "../../src/domain/queued-form.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 
 /** Where the queued form is written in a line of a row, before the command the row is about. */

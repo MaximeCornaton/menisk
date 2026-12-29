@@ -4,8 +4,8 @@ import { lineOf } from "../app/line-of.ts";
 import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { parseJson } from "../domain/json.ts";
-import { askedOf } from "../domain/person-rules.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
+import { askedOf } from "../domain/queued-form.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
 
