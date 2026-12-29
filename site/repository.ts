@@ -12,3 +12,10 @@ export const SITE = "https://maximecornaton.github.io/menisk/";
 export const INSTALL_SCRIPT = `${SOURCE}/releases/latest/download/install.sh`;
 /** The line a reader types to install it. */
 export const INSTALL_LINE = `curl -fsSL ${INSTALL_SCRIPT} | sh`;
+/**
+ * The two lines that show a command wait, typed in two terminals. The cost, in GB, is more than any machine holds,
+ * so each runs alone: the second waits for the first, with much memory as with little.
+ */
+const ALONE = "menisk run --cost 1000 --";
+export const DEMO_HOLDS = `${ALONE} sleep 30`;
+export const DEMO_WAITS = `${ALONE} echo done`;

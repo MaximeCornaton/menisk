@@ -41,7 +41,7 @@ Menisk works on macOS (Apple silicon or Intel), on Linux (x64 or arm64), and on 
 Four things, and nothing else.
 
 - **One program.** `~/.local/bin/menisk`, a single file.
-- **One line per coding agent.** A hook that runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
+- **One hook per coding agent.** A command it runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
 - **One data folder.** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key` (the key that hides secrets), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.** There is no daemon. Git is used only when it is there.
 
@@ -53,6 +53,8 @@ The only network calls are the download of the install and the two of [Updating]
 | Codex              | `~/.codex/hooks.json`          |
 | Gemini CLI         | `~/.gemini/settings.json`      |
 | GitHub Copilot CLI | `~/.copilot/hooks/menisk.json` |
+
+Menisk has been tried in Claude Code only: the three others are written from their documentation and not yet run ([limits](#limits)).
 
 An agent is hooked only when its folder exists. Without any agent, the hook is skipped and the queue still works.
 

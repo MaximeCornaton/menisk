@@ -14,10 +14,13 @@ Menisk weighs your coding agents' heavy commands and starts each one when there 
 
 Type-checks, test suites and builds of several agents at once can fill the memory of a machine, and everything slows down.
 Menisk queues them by the memory each is expected to need, and shows where your Claude Code tokens go. One
-hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
+hook (a command the agent runs before each of its own), in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI,
+tells the agent to put `menisk run --` before a heavy command. It has been tried in Claude Code only: the three others
+are written from their documentation and not yet run.
 
 It is for machines whose memory runs short. When there is enough, it makes nothing faster: see
-[what was measured on three public projects](docs/usage.md#when-it-helps-and-when-it-does-not).
+[what was measured on three public projects](docs/usage.md#when-it-helps-and-when-it-does-not), on Linux machines.
+Several agents on a Mac have not been measured yet.
 
 ## Install
 
@@ -35,6 +38,20 @@ It downloads the program for your machine, checks its sha256 against the one pub
 To update, run `menisk update`: it brings the program to the latest release with the same checks as the line above,
 or says that it is there already. Running the line again works too. `menisk status` tells you, once a day at most,
 when a newer version is out ([what is sent, and how to turn it off](docs/usage.md#updating-and-removing)).
+
+## See it in a minute
+
+In one terminal:
+
+    menisk run --cost 1000 -- sleep 30
+
+In a second one, while the first runs:
+
+    menisk run --cost 1000 -- echo done
+
+The second says that it is waiting, and prints `done` when the first ends. `menisk status`, in a third, shows both.
+`--cost 1000` says that a command needs 1000 GB, more than these machines have: each runs alone, with little memory
+or much. If your shell does not find `menisk`, the installer printed the line that puts it in your PATH.
 
 How a command goes through Menisk, step by step: [under the hood](https://maximecornaton.github.io/menisk/#hood).
 

@@ -12,7 +12,7 @@ import {
 } from "../site/kit/build/markdown.ts";
 import { TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
-import { AUTHOR } from "../site/repository.ts";
+import { AUTHOR, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
@@ -277,6 +277,10 @@ describe("docs", () => {
     ];
     for (const [name, all] of texts)
       expect([name, all.map(prose).filter((text) => STRAIGHT.test(text))]).toEqual([name, []]);
+  });
+
+  test("README.md shows a wait with the two lines the site shows", () => {
+    for (const line of [DEMO_HOLDS, DEMO_WAITS]) expect(read(README)).toContain(`\n    ${line}\n`);
   });
 
   test("the link that install gives for permission rules leads to a section of the guide", () => {

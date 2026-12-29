@@ -14,7 +14,7 @@ curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/ins
 2. **Il branche vos agents.** Il ajoute un crochet à chaque agent de code qu’il trouve.
 3. **Il vous le dit.** Une ligne pour le programme, une par agent, et une aide si `~/.local/bin` n’est pas dans votre PATH.
 
-Vérifiez que ça marche, dans n’importe quel dossier :
+Le programme ne parle qu’anglais. Vérifiez que ça marche, dans n’importe quel dossier :
 
 ```console
 $ menisk --version
@@ -41,7 +41,7 @@ Menisk fonctionne sur macOS (Apple silicon ou Intel), sur Linux (x64 ou arm64) e
 Quatre choses, et rien d’autre.
 
 - **Un programme.** `~/.local/bin/menisk`, un seul fichier.
-- **Une ligne par agent de code.** Un crochet qui s’exécute avant chaque commande du shell. Il est ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.
+- **Un crochet par agent de code.** Une commande qu’il lance avant chaque commande du shell. Il est ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.
 - **Un dossier de données.** `~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, `digest.key` (la clé qui masque les secrets), et des comptes du temps que ses commandes ont mis à verrouiller la file et cet index, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.
 - **Rien dans vos dépôts.** Il n’y a pas de démon. Git n’est utilisé que s’il est là.
 
@@ -53,6 +53,8 @@ Les seuls appels réseau sont le téléchargement de l’installation et les deu
 | Codex              | `~/.codex/hooks.json`          |
 | Gemini CLI         | `~/.gemini/settings.json`      |
 | GitHub Copilot CLI | `~/.copilot/hooks/menisk.json` |
+
+Menisk n’a été essayé que dans Claude Code : les trois autres sont écrits d’après leur documentation et n’ont pas encore tourné ([limites](#limites)).
 
 Un agent n’est branché que si son dossier existe. Sans aucun agent, le crochet est ignoré et la file marche quand même.
 
@@ -160,6 +162,8 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
 `Hooked` nomme les agents de code à qui il est demandé de mettre leurs commandes lourdes en file. Un agent dont les crochets sont coupés, ou dont le fichier ne se lit pas, est nommé à part, et `status --json` les donne tous dans `agents`. Pour Codex, il faut aussi que vous ayez approuvé le crochet, ce que `status` ne peut pas voir.
+
+### `menisk mode`
 
 La mémoire que les grosses commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
 
@@ -634,4 +638,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 172945a2bbdd -->
+<!-- From docs/usage.md, 2743ed242151 -->

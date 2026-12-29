@@ -6,6 +6,8 @@ Each version has its section; the release of a tag takes its notes from here.
 
 - On a phone, the install line of the site is whole in both places: the Copy button stands under it.
 - `menisk status` says in one line which agents are hooked, or that none is; `status --json` gives each agent in `agents`.
+- The README and the site give two lines that make a command wait, to see Menisk work in a minute.
+- The README, the site and the guide say beside the names of the agents that Menisk was tried in Claude Code only, and the README that the measure was made on Linux.
 - A second `menisk uninstall` says that no agent had the hook, instead of that it was not in them.
 - `--help` and `-h` answer for every command: what it does and its options, and nothing runs.
 - A command line that Menisk does not take says where the help is. An unknown command says so in one line, without the whole help under it.
