@@ -1204,8 +1204,9 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
   the reporter was: the one of a healthy editor is left as well, since what an agent runs is not a crash of the editor.
   What was started without Menisk still stays, so `status` tells of it (`app/stuck-programs.ts`): the programs that macOS
   marks as leaving (`PROC_FLAG_INEXIT`) for `LONGEST_REPORT` or more (`domain/stuck.ts`), from 1 GB together. A crash that
-  is reported is over long before. Printed once, `status` waits for that time only when what leaves now holds that much;
-  the live screen counts it from its own looks. The application is the one macOS holds responsible for them, and none is
+  is reported is over long before. Printed once, `status` waits only when what leaves then holds that much: it looks again
+  every `LOOK_AGAIN`, ends as soon as those it saw first hold less, and waits `LONGEST_REPORT` at most. The live screen
+  counts that time from its own looks. The application is the one macOS holds responsible for them, and none is
   named unless each has one, since to quit it would leave the others. That they go when the process that should answer
   ends was seen on a real crash, which every Mac of the project makes again in its full check
   (`tests/adapters/system-live.test.ts`). They are told and never signalled: no signal ends them.
