@@ -6,5 +6,5 @@ import { join } from "node:path";
  * machine the tests run on holds.
  */
 mock.module(join(import.meta.dir, "..", "..", "src", "app", "memory-holder.ts"), () => ({
-  lookForHolder: () => undefined,
+  lookForHolder: <V>(read: () => V): V => read(),
 }));

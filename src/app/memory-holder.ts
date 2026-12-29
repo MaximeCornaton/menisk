@@ -1,46 +1,52 @@
+import { readPressure } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import {
-  isLiving,
-  leavingPrograms,
-  memoryOf,
-  memoryOfThese,
-  residents,
-} from "../adapters/processes.ts";
+import { leavingPrograms, memoryOf, residents } from "../adapters/processes.ts";
 import { type Holder, holderOf } from "../domain/holder.ts";
+import type { JobMemory } from "../domain/memory.ts";
 import type { Pressure } from "../domain/queue.ts";
 import { followed, pidsHeld } from "./end-places.ts";
-import type { Looked } from "./queue-status.ts";
+import type { QueueRows } from "./queue-status.ts";
+
+/** What a view of the queue gives this look. */
+export interface SeenQueue {
+  status: { pressure: Pressure };
+  rows: QueueRows;
+  /** What all the running jobs hold. */
+  held: JobMemory;
+}
 
 /**
- * The one door to "who holds the memory", asked only under pressure: else no other process is measured. Nobody is
- * named where the processes or the memory of a job cannot be told: a job is never called an outsider.
+ * The one door to "who holds the memory". Under pressure only, else no other process is measured, the processes are
+ * listed and then `read` reads the queue: a job that starts meanwhile is known as ours, and one that ends is dropped
+ * at the exact reading. Nobody is named where the processes or the memory of a job cannot be told: a job is never
+ * called an outsider.
  */
-export function lookForHolder(pressure: Pressure, looked: Looked): Holder | undefined {
-  if (pressure === "normal") return undefined;
+export function lookForHolder<V extends SeenQueue>(read: () => V): V & { holder?: Holder } {
+  const listed = answered(() => (readPressure() === "normal" ? undefined : residents()));
+  const view = read();
+  const { status, rows, held } = view;
+  if (!listed || status.pressure === "normal" || !held.complete) return view;
+  const holder = answered(() => holderOf(listed, familyOf(rows), held.gb, memoryOf));
+  return holder ? { ...view, holder } : view;
+}
+
+/** Undefined when the system does not answer. */
+function answered<T>(look: () => T): T | undefined {
   try {
-    // In this order: what a job starts after the list is in neither, and what ended meanwhile is dropped.
-    const listed = residents();
-    const { family, jobs } = queueOf(looked);
-    if (!jobs.complete) return undefined;
-    const living = listed.filter(({ pid }) => isLiving(pid));
-    return holderOf(living, family, jobs.gb, memoryOf);
+    return look();
   } catch (error) {
     if (!(error instanceof NoAnswer)) throw error;
     return undefined;
   }
 }
 
-/**
- * The pids of the queue, of every row, counted or not, with the programs on their way out (they have ended), and the
- * memory of what the running jobs hold.
- */
-function queueOf({ waiting, running, stops }: Looked) {
+/** The pids of the queue: those of every row, counted or not, and the programs on their way out (they have ended). */
+function familyOf({ waiting, running, stops }: QueueRows): Set<number> {
   const jobs = followed(running, stops);
-  const held = [...new Set(jobs.flatMap((one) => pidsHeld(one)))];
   const own = [...jobs, ...followed(waiting, stops)].flatMap(({ job, alive }) => [
     ...(alive.wrapper ? [job.pid] : []),
     ...(alive.command && job.command ? [job.command.pid] : []),
   ]);
   const leaving = leavingPrograms().map(({ pid }) => pid);
-  return { family: new Set([...held, ...own, ...leaving]), jobs: memoryOfThese(held) };
+  return new Set([...jobs.flatMap((one) => pidsHeld(one)), ...own, ...leaving]);
 }

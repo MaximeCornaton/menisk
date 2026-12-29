@@ -44,8 +44,8 @@ describe("the words of a refusal", () => {
     expect(whoHolds("node", 1)).toBe(
       `Outside the queue, "node" holds 19.5GB in 1 process (pid 41230), ${WITHOUT_IT}`,
     );
-    expect(whoHolds(null, 1)).toBe(
-      `Outside the queue, a program the system does not name (pid 41230) holds 19.5GB, ${WITHOUT_IT}`,
+    expect(whoHolds(null, 10)).toBe(
+      `Outside the queue, a program with no name to show holds 19.5GB in 10 processes (largest: pid 41230), ${WITHOUT_IT}`,
     );
     const holder = { name: "node", pid: 41230, processes: 1, used: 19.5 };
     expect(shortageBlocks("normal", holder)).toEqual([]);

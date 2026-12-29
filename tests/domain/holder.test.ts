@@ -9,7 +9,8 @@ const BROWSER = "/Applications/Google Chrome.app/Contents";
 const resident = (pid: number, path: string, gb: number): Resident => ({
   pid,
   path,
-  bytes: gb * BYTES_PER_GB,
+  gb,
+  complete: true,
 });
 /** `count` processes of one program, the pids from `first` on, `gb` each. */
 const many = (count: number, first: number, path: string, gb: number) =>
@@ -17,22 +18,20 @@ const many = (count: number, first: number, path: string, gb: number) =>
 
 const NOBODY_OF_THE_QUEUE = new Set<number>();
 
-/** `again` is what the jobs' measure tells of a pid: else what it was listed with. */
+const exactly = (gb: number): ProcessMemory => ({ kind: "told", bytes: gb * BYTES_PER_GB });
+
+/** `exact` is what the jobs' measure tells of a pid: else what it was listed with. */
 const named = (
   processes: Resident[],
   jobsGb = 0,
   family = NOBODY_OF_THE_QUEUE,
-  again: Record<number, ProcessMemory> = {},
+  exact: Record<number, ProcessMemory> = {},
 ) =>
   holderOf(
     processes,
     family,
     jobsGb,
-    (pid) =>
-      again[pid] ?? {
-        kind: "told",
-        bytes: processes.find((one) => one.pid === pid)?.bytes ?? 0,
-      },
+    (pid) => exact[pid] ?? exactly(processes.find((one) => one.pid === pid)?.gb ?? 0),
   );
 
 test("the program that holds more than all the jobs is told with its processes and its largest", () => {
@@ -79,38 +78,72 @@ test("nothing of the queue's family counts, alone or with others of its program"
   expect(named(all, 0, new Set([1]))).toEqual({ name: "other", pid: 3, processes: 1, used: 4 });
 });
 
-test("processes of a program the system does not name are never summed", () => {
+test("processes whose file cannot be read are never summed", () => {
   expect(named([...many(3, 1, "", 2), resident(9, NODE, 3)])).toMatchObject({ name: "node" });
   expect(named(many(3, 1, "", 2))).toEqual({ name: null, pid: 1, processes: 1, used: 2 });
 });
 
-const again = (gb: number): ProcessMemory => ({ kind: "told", bytes: gb * BYTES_PER_GB });
+const VERSIONS = "/Users/someone/.local/share/claude/versions";
 
-test("the program ranked first is read again, and named only if it still holds more than the jobs", () => {
-  const forked = many(5, 1, NODE, 2);
-  const shared = Object.fromEntries(forked.map(({ pid }) => [pid, again(0.3)]));
-  expect(named(forked, 5, NOBODY_OF_THE_QUEUE, shared)).toBeUndefined();
-  expect(named(forked, 1, NOBODY_OF_THE_QUEUE, shared)).toMatchObject({ used: 1.5 });
+test("processes of one file are one program, though it has no name to show", () => {
+  const agents = many(10, 1, `${VERSIONS}/2.1.290`, 0.8);
+  const listed = [...agents, resident(20, "/usr/bin/other", 1)];
+  expect(named(listed)).toEqual({ name: null, pid: 1, processes: 10, used: expect.closeTo(8) });
+  const two = [resident(1, `${VERSIONS}/2.1.289`, 3), resident(2, `${VERSIONS}/2.1.290`, 2)];
+  expect(named(two)).toMatchObject({ pid: 1, processes: 1, used: 3 });
+});
+
+test("the largest is named, though another program has a higher bound", () => {
+  // Forked processes: each is listed with all it shares, and needs far less.
+  const forked = many(9, 1, "/usr/bin/python3", 4.1);
+  const exact = Object.fromEntries(forked.map(({ pid }) => [pid, exactly(0.55)]));
+  const listed = [...forked, resident(20, NODE, 9)];
+  for (const jobsGb of [3, 5]) {
+    expect(named(listed, jobsGb, NOBODY_OF_THE_QUEUE, exact)).toEqual({
+      name: "node",
+      pid: 20,
+      processes: 1,
+      used: 9,
+    });
+  }
+  expect(named(forked, 3, NOBODY_OF_THE_QUEUE, exact)).toMatchObject({ name: "python3" });
+  expect(named(forked, 5, NOBODY_OF_THE_QUEUE, exact)).toBeUndefined();
+});
+
+test("programs are read by falling bound, and none that cannot pass the best one or the jobs", () => {
+  const listed = [
+    resident(3, "/usr/bin/small", 4),
+    resident(1, NODE, 10),
+    resident(2, "/usr/bin/other", 8),
+  ];
+  const read = (jobsGb: number, first: number) => {
+    const asked: number[] = [];
+    const holder = holderOf(listed, NOBODY_OF_THE_QUEUE, jobsGb, (pid) => {
+      asked.push(pid);
+      return exactly(pid === 1 ? first : 5);
+    });
+    return { asked, pid: holder?.pid };
+  };
+  expect(read(0, 10)).toEqual({ asked: [1], pid: 1 });
+  expect(read(0, 8)).toEqual({ asked: [1], pid: 1 });
+  expect(read(0, 2)).toEqual({ asked: [1, 2], pid: 2 });
+  expect(read(9, 2)).toEqual({ asked: [1], pid: undefined });
 });
 
 test("a process counts for the smaller of its two figures", () => {
   const listed = [resident(1, NODE, 8)];
-  expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: again(12) })).toMatchObject({ used: 8 });
+  expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: exactly(12) })).toMatchObject({ used: 8 });
+  expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: exactly(6) })).toMatchObject({ used: 6 });
 });
 
-test("only the program ranked first is read again", () => {
-  const listed = [resident(1, NODE, 10), resident(2, "/usr/bin/other", 8)];
-  expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: again(2) })).toBeUndefined();
-});
-
-test("what ended or cannot be read the second time is left out", () => {
-  const listed = [resident(1, NODE, 9), resident(2, NODE, 6), resident(3, NODE, 4)];
-  const gone = { 1: { kind: "ended" }, 2: { kind: "untold" } } as const;
+test("what ended, needs nothing or cannot be read at the exact reading counts in nothing", () => {
+  const listed = [1, 2, 3, 4].map((pid) => resident(pid, NODE, 10 - pid));
+  const gone = { 1: { kind: "ended" }, 2: { kind: "untold" }, 3: exactly(0) } as const;
   expect(named(listed, 3, NOBODY_OF_THE_QUEUE, gone)).toEqual({
     name: "node",
-    pid: 3,
+    pid: 4,
     processes: 1,
-    used: 4,
+    used: 6,
   });
 });
 
@@ -129,13 +162,10 @@ test("a name is cut, so that a file name is never a whole speech", () => {
   expect(nameOf(speech)).toBe(speech.slice(0, 32));
 });
 
-test("a file name with no letter names no program: its processes are never summed", () => {
-  const versions = "/Users/someone/.local/share/claude/versions";
-  const two = [resident(1, `${versions}/2.1.289`, 3), resident(2, `${versions}/2.1.290`, 2)];
-  expect(named([...two, resident(3, `${versions}/2.1.290`, 1)])).toEqual({
-    name: null,
-    pid: 1,
-    processes: 1,
-    used: 3,
-  });
+test("a version, or a name with no letter that shows, is no name", () => {
+  for (const file of ["2.1.290", "v2.1.290", "2.1.290-beta.1", "1234", "\u{3164}\u{3164}"]) {
+    expect(nameOf(file)).toBeNull();
+  }
+  expect(nameOf("python3.12")).toBe("python3.12");
+  expect(nameOf("a\u{3164}b")).toBe("a?b");
 });

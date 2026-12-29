@@ -75,8 +75,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
     await say("--live needs a terminal for both input and output, and not --json. Printed once.");
-  // Asked at once, so that the processes are those of the rows just read.
-  const holder = lookForHolder(view.status.pressure, view.looked);
+  const { holder } = view;
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const stuck = person || values.json ? await stuckPrograms() : undefined;
   const hooks = hookStates();
@@ -132,7 +131,10 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
 async function readQueue(
   acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
-): Promise<{ latest: string | undefined; view: ReturnType<typeof settledView> | undefined }> {
+): Promise<{
+  latest: string | undefined;
+  view: ReturnType<typeof lookForHolder<ReturnType<typeof settledView>>> | undefined;
+}> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {
@@ -140,7 +142,7 @@ async function readQueue(
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
       const notice = readNotice(store, act, person);
       const latest = await newerThanThis(store, act, notice);
-      return { latest, view: sweep ? settledView(store, act) : undefined };
+      return { latest, view: sweep ? lookForHolder(() => settledView(store, act)) : undefined };
     });
   } finally {
     store.close();
@@ -158,9 +160,9 @@ async function lookAt(
   acts: Acts<RecordedName>,
   stuck: () => StuckPrograms | undefined,
 ): Promise<ScreenData> {
-  const view = acts.run("live", (act) => seenView(reader, act));
-  const holder = lookForHolder(view.status.pressure, view.looked);
-  return { view, sessions: groupBySession(view, await openSessions()), stuck: stuck(), holder };
+  const view = lookForHolder(() => acts.run("live", (act) => seenView(reader, act)));
+  const sessions = groupBySession(view, await openSessions());
+  return { view, sessions, stuck: stuck(), holder: view.holder };
 }
 
 async function live(

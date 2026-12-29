@@ -99,9 +99,16 @@ export interface QueueView {
 }
 
 /** The rows of one look at the queue with their stops, those whose place has ended included. */
-export type Looked = Pick<QueueJobs, "waiting" | "running"> & {
+export type QueueRows = Pick<QueueJobs, "waiting" | "running"> & {
   stops: ReadonlyMap<number, StopState>;
 };
+
+/** What a view read of the queue, for who asks which processes are its own. */
+interface Read {
+  rows: QueueRows;
+  /** The memory of all the running jobs it shows. */
+  held: JobMemory;
+}
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
 export interface SeenRunning extends RunningJobStatus {
@@ -128,10 +135,10 @@ export interface SeenView extends QueueView {
 export const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
-export function settledView(store: QueueStore, act: Act): QueueView & { looked: Looked } {
+export function settledView(store: QueueStore, act: Act): QueueView & Read {
   const hardware = readHardware();
   const read = () => readSensed(hardware);
-  const { state, machine, looked } = lookThenAct(act, store, read, {
+  const { state, machine, rows } = lookThenAct(act, store, read, {
     take: () => undefined,
     judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
     changes: (ended) => ended.size > 0,
@@ -142,7 +149,8 @@ export function settledView(store: QueueStore, act: Act): QueueView & { looked: 
     },
     leave: withoutEnded,
   });
-  return { ...viewOf(state, machine, hardware, measuredBy()), looked };
+  const view = viewOf(state, machine, hardware, measuredBy());
+  return { ...view, rows, held: heldBy(view.status.lanes.flatMap((lane) => lane.running)) };
 }
 
 /** What a judged look shows of the queue: the jobs whose place has not ended, and the machine that judged. */
@@ -150,7 +158,7 @@ function withoutEnded({ look, verdict: ended, machine }: Judged<undefined, Set<n
   const waiting = stillPlaced(look.state.waiting, ended);
   const running = stillPlaced(look.state.running, ended);
   const state = { ...look.state, waiting, running, now: look.now };
-  return { state, machine, looked: { ...look.state, stops: look.stops } };
+  return { state, machine, rows: { ...look.state, stops: look.stops } };
 }
 
 /**
@@ -164,7 +172,7 @@ export function seenView(
   reading: QueueReading,
   act: Act,
   members: typeof membersOf = membersOf,
-): SeenView & { looked: Looked } {
+): SeenView & Read {
   const hardware = readHardware();
   const sensed = readSensed(hardware);
   const state = blocking(act, (attempt) =>
@@ -179,12 +187,12 @@ export function seenView(
         running: stillPlaced(all.running, ended),
         uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
         stranded,
-        looked: { waiting: all.waiting, running: all.running, stops },
+        rows: { waiting: all.waiting, running: all.running, stops },
         finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),
       };
     }),
   );
-  const { now, finished, stranded, looked } = state;
+  const { now, finished, stranded, rows } = state;
   const machine = machineOf(sensed, state.choice);
   // What each job holds is read once, for the lanes and for the list of what lives.
   const measure = measuredBy();
@@ -196,12 +204,14 @@ export function seenView(
     counted,
     stranded: stranded.get(job.id) ?? null,
   });
+  const running = [...state.running.map(shown(true)), ...state.uncounted.map(shown(false))];
   return {
     ...viewOf(state, machine, hardware, used),
     now,
-    running: [...state.running.map(shown(true)), ...state.uncounted.map(shown(false))],
+    running,
     finished,
-    looked,
+    rows,
+    held: heldBy(running),
   };
 }
 
@@ -284,6 +294,10 @@ function usedBy(job: StoredRunningJob, all: Process[]): Used {
 
 const usedOf = (memory: JobMemory): Used =>
   tells(memory) ? { used: memory.gb, usedComplete: memory.complete } : NOTHING_TOLD;
+
+/** The memory of all that these jobs hold: incomplete where one of them is not told in full. */
+const heldBy = (jobs: readonly Used[]): JobMemory =>
+  together(jobs.map(({ used, usedComplete }) => ({ gb: used ?? 0, complete: usedComplete })));
 
 /** The memory a `Used` tells; undefined when it tells none. */
 export const toldOf = ({ used, usedComplete }: Used): JobMemory | undefined =>

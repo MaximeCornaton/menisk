@@ -48,16 +48,13 @@ export function processes(): Process[] {
   });
 }
 
-/** Whether a process lives now, one that ended and was not read by its parent apart. */
-export const isLiving = (pid: number): boolean => system.parentOf(pid) !== undefined;
-
 export const memoryOf = (pid: number) => system.memoryOf(pid);
 
-/** Every process whose memory is told, by its cheap figure. Throws `NoAnswer` when they are not listed. */
+/** Every process that is told to hold memory, by its cheap figure. Throws `NoAnswer` when they are not listed. */
 export function residents(): Resident[] {
   return system.pids().flatMap((pid) => {
-    const memory = system.ownMemoryOf(pid);
-    return memory.kind === "told" ? [{ pid, bytes: memory.bytes, path: system.pathOf(pid) }] : [];
+    const memory = memoryOfProcesses([pid], system.ownMemoryOf);
+    return memory.gb > 0 ? [{ pid, path: system.pathOf(pid), ...memory }] : [];
   });
 }
 

@@ -5,6 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - Under a memory shortage, `menisk status` says which program outside the queue holds more than all the queue's jobs together: its name, its processes, the pid of the largest and their memory, printed, live and in `status --json` (`holder`). It stops nothing.
+- On a Mac, the notice of the programs that ended and still hold memory no longer names an iOS app run on the Mac: an application is told by a `.app` that has a `Contents` folder. When one of them has none, the notice names no application to quit.
 
 ## v0.15.0
 

@@ -114,13 +114,11 @@ function sentenceOf(reason: WaitReason): Inline {
 function holderWords({ name, pid, processes, used }: Holder): Inline {
   const where =
     processes === 1 ? `1 process (pid ${pid})` : `${processes} processes (largest: pid ${pid})`;
-  const who: Inline =
-    name === null
-      ? [`a program the system does not name (pid ${pid}) holds `, v.size(used)]
-      : [`"${name}" holds `, v.size(used), ` in ${where}`];
+  const who = name === null ? "a program with no name to show" : `"${name}"`;
   return [
-    "Outside the queue, ",
-    ...who,
+    `Outside the queue, ${who} holds `,
+    v.size(used),
+    ` in ${where}`,
     ", more than all the queue's jobs together. Menisk does not stop it, and nobody should but whoever started it.",
   ];
 }
