@@ -289,6 +289,16 @@ describe("the cost of reading a line", () => {
     expect(lineCost(line(SHORT), line(LONG))).toBeLessThan(AT_MOST);
   });
 
+  test("of the options that end with a variable a wrapper gives grows with their number", () => {
+    const line = (count: number) => [
+      "env",
+      ...Array.from({ length: count }, (_, at) => `v${at}=x`),
+      "c",
+      ...Array.from({ length: count }, (_, at) => `-Xf${at}=x`),
+    ];
+    expect(lineCost(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
+  });
+
   test("of the variables env splits grows with their number", () => {
     const line = (count: number) => [
       "env",

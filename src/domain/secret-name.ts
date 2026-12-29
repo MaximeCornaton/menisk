@@ -27,11 +27,50 @@ function readingsOf(run: string): readonly string[] {
 export const saysSecret = (run: string): boolean =>
   readingsOf(run).some((name) => SAYS_SECRET.test(name) || ENDS_IN_A_PASS_WORD.test(name));
 
-const isGiven = (run: string, given: ReadonlySet<string>): boolean =>
-  given.has(run) || (SHORT_OPTION_GLUED.test(run) && [...given].some((name) => run.endsWith(name)));
+/** A letter of the names a wrapper gives, read from their end: whether a name is whole there, and what stands before. */
+interface Ending {
+  whole: boolean;
+  before: Map<string, Ending>;
+}
+
+const ending = (): Ending => ({ whole: false, before: new Map() });
+
+/** The names a wrapper gives its command: a run is one of them, or ends with one. */
+export interface GivenNames {
+  has(run: string): boolean;
+  endsOne(run: string): boolean;
+}
+
+/** Looked for from the end of a run, which costs that end, however many the names are. */
+export function givenNames(names: Iterable<string>): GivenNames {
+  const whole = new Set(names);
+  const last = ending();
+  for (const name of whole) {
+    let at = last;
+    for (let letter = name.length - 1; letter >= 0; letter--) {
+      const one = name.charAt(letter);
+      const before = at.before.get(one) ?? ending();
+      at.before.set(one, before);
+      at = before;
+    }
+    at.whole = true;
+  }
+  return {
+    has: (run) => whole.has(run),
+    endsOne: (run) => {
+      let at: Ending | undefined = last;
+      for (let letter = run.length - 1; at && !at.whole; letter--)
+        at = at.before.get(run.charAt(letter));
+      return at !== undefined;
+    },
+  };
+}
+
+const isGiven = (run: string, given: GivenNames): boolean =>
+  given.has(run) || (SHORT_OPTION_GLUED.test(run) && given.endsOne(run));
 
 /** Whether a variable may hold a secret though its name says none: in capitals, or one of `given` by a wrapper. */
-export const mayHoldSecret = (run: string, given: ReadonlySet<string>): boolean =>
+export const mayHoldSecret = (run: string, given: GivenNames): boolean =>
   isGiven(run, given) || readingsOf(run).some((name) => VARIABLE_IN_CAPITALS.test(name));
 
 /** Whether a name is written as a header is: a colon right after it then gives it a value. */
