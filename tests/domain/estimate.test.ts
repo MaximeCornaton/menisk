@@ -64,6 +64,7 @@ test("its own runs beat its kind once they are trusted", () => {
     own: [passed(1), passed(1), passed(1)],
     behind: [],
     alike: [passed(6), passed(6), passed(6)],
+    kindDecides: false,
   };
   expect(estimate(past, UNKNOWN)).toEqual({ cost: 1, from: "measured" });
 });
@@ -78,6 +79,7 @@ describe("the runs of the plain command behind the wrappers", () => {
     own,
     behind: runs,
     alike: alikeRuns,
+    kindDecides: false,
   });
   const small = [passed(0.4), passed(0.4), passed(0.4)];
 

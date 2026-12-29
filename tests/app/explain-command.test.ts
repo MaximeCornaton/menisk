@@ -43,6 +43,7 @@ const LIGHT = {
   own: [],
   behind: [],
   alike: [0.1, 0.1, 0.1].map((peak) => ({ peak, showsNeed: true })),
+  kindDecides: false,
 };
 const MACHINE = capacityOf({ memory: 16, cores: 10 }, "balanced");
 const SAYS_BIG = { class: "big", why: "w", match: /^big/, cost: 4, timeout: 30, cached: false };
