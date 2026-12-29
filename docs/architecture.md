@@ -77,7 +77,7 @@ The two systems do not tell the same things, and Menisk says so rather than gues
 
 ## Install and hooks
 
-One line in the settings of each agent connects it, and a settings file keeps every other value it had.
+One hook in the settings of each agent connects it, and a settings file keeps every other value it had.
 
 The install line downloads the program for your system, checks it, puts it in place and runs `menisk install`: see [The install line](internals.md#the-install-line).
 

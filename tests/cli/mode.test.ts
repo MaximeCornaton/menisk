@@ -31,7 +31,10 @@ const FULL = /full \(chosen [^)]+ ago\): large jobs may book [\d.]+ ?GB/;
 describe("without a terminal, as an agent runs it", () => {
   test.each(["full", "balanced"])("menisk mode %s is refused and sets nothing", async (word) => {
     const { errors, code } = await asked(["mode", word]);
-    expect([errors, code]).toEqual(["menisk: the mode is set at a terminal\n", 2]);
+    expect([errors, code]).toEqual([
+      "menisk: the mode is set at a terminal (see menisk mode --help)\n",
+      2,
+    ]);
     expect(hasQueue()).toBe(false);
   });
 
@@ -43,7 +46,10 @@ describe("without a terminal, as an agent runs it", () => {
 
   test("a word that is no mode is refused", async () => {
     const { errors, code } = await asked(["mode", "turbo"]);
-    expect([errors, code]).toEqual(["menisk: mode takes balanced or full, or nothing\n", 2]);
+    expect([errors, code]).toEqual([
+      "menisk: mode takes balanced or full, or nothing (see menisk mode --help)\n",
+      2,
+    ]);
   });
 });
 

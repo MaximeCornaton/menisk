@@ -1,19 +1,25 @@
 /**
- * How the time of every reader of a line grows with the line, on lines made of one piece over and over: what a try that
- * reads on from every piece pays for with the square of the length. Run by `tests/domain/line-cost.test.ts` in a process
+ * How the time of the general rules and of the hook's reading of a line grows with the line, on lines made of one piece
+ * over and over: what a try that reads on from every piece pays for with the square of the length. The cost of the
+ * search for secrets is held by `tests/domain/redaction.test.ts`. Run by `tests/domain/line-cost.test.ts` in a process
  * of its own, whose expressions are not compiled (`BUN_JSC_useRegExpJIT=0`): the compiled engine hands a long line to
  * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
  */
 import { lineOf } from "../src/app/line-of.ts";
+import { isDirect } from "../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
-import { hideLine } from "../src/domain/redaction.ts";
+import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
 import { readTool } from "../src/domain/tool-reading.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
-/** Characters of the short and of the long line. */
-const SHORT = 1_000;
-const LONG = 8_000;
+/**
+ * Characters of the short and of the long line. From about 500 to 1,000, the engine most likely starts to ask the
+ * system for the memory of its tries: a reader that reads each character once then takes up to 5 times longer for twice
+ * the characters, and from 2,000 on twice longer (measured on Linux, x64 and arm64).
+ */
+const SHORT = 2_000;
+const LONG = 16_000;
 /**
  * How many times longer the long line may take. Eight times the characters are eight times the work of a reader that
  * reads each once, and 64 times that of one that goes back.
@@ -29,24 +35,11 @@ const TAIL = "\n\t";
 
 const PIECES = [
   ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
-  ...["a=1 ", "a=1; ", "-a ", "-p x; ", "A=sh -c "],
+  ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
+  // Blanks to a text editor, characters of a word to a shell.
+  ...["a\u00a0", "a\r"],
 ];
 
-/** The words that patterns name: a reader is tried on them. */
-const wordsOf = (patterns: readonly ({ source: string } | undefined)[]) =>
-  new Set(
-    patterns.flatMap(
-      (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
-    ),
-  );
-/** The rules that are expressions. The others ask the one reader of the tools, which is read here once for all. */
-const EXPRESSIONS = DEFAULT_RULES.filter(({ match }) => match instanceof RegExp);
-/** The words the expressions name: a rule that names a new one is tried on it. */
-const NAMED = wordsOf(EXPRESSIONS.flatMap(({ match, onlyFiles }) => [match, onlyFiles]));
-/** The programs of the tools: a word of the table that no expression reads is tried on its reader only. */
-const TOOL_NAMES = [...wordsOf(DEFAULT_RULES.map(({ match }) => match))].filter(
-  (word) => !NAMED.has(word),
-);
 const AROUND = (word: string) => [
   `${word} `,
   `${word}@`,
@@ -56,31 +49,50 @@ const AROUND = (word: string) => [
   `${word}@x; `,
 ];
 
+/** The words a rule names, so that a rule that names a new one is tried on it. */
+const namedBy = ({ match, onlyFiles }: Rule): readonly string[] =>
+  [match, onlyFiles].flatMap(
+    (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
+  );
+
 interface Reader {
   name: string;
   read: (line: string) => unknown;
+  pieces: readonly string[];
 }
 
-const OF_THE_TOOLS: readonly Reader[] = [
-  { name: "the reader of the tools", read: (line) => readTool(line.split(" ")) },
+/** The rules that are expressions. The others ask the one reader of the tools, which is read here once for all. */
+const EXPRESSIONS = DEFAULT_RULES.filter(({ match }) => match instanceof RegExp);
+
+/** The pieces, and those around each word the rules name. */
+const piecesFor = (rules: readonly Rule[]) => [
+  ...PIECES,
+  ...[...new Set(rules.flatMap(namedBy))].flatMap(AROUND),
 ];
+
+/** What the hook does of a line before it loads anything: its commands, each read and judged direct or not. */
+const hookReading = (line: string) =>
+  simpleCommands(line, "/").filter(({ words }) => isDirect(lineOf(words)));
+
 const READERS: readonly Reader[] = [
-  ...EXPRESSIONS.map(({ class: name, match }) => ({
-    name: `the rule ${name}`,
-    read: (line: string) => match.exec(line, line.split(" ")),
+  ...EXPRESSIONS.map((rule) => ({
+    name: `the rule ${rule.class}`,
+    read: (line: string) => rule.match.exec(line, line.split(" ")),
+    pieces: piecesFor([rule]),
   })),
-  ...OF_THE_TOOLS,
-  { name: "the shell line", read: (line) => simpleCommands(line, "/") },
+  // The words of the table are among those of all the rules.
   {
-    name: "the secrets of one argument",
-    read: (line) => hideLine(lineOf(["c", line]), () => ""),
+    name: "the reader of the tools",
+    read: (line) => readTool(line.split(" ")),
+    pieces: piecesFor(DEFAULT_RULES),
   },
-  { name: "the secrets of words", read: (line) => hideLine(lineOf(line.split(" ")), () => "") },
-];
-/** Each piece, with who is tried on it. */
-const TRIED: readonly (readonly [piece: string, readers: readonly Reader[]])[] = [
-  ...[...PIECES, ...[...NAMED].flatMap(AROUND)].map((piece) => [piece, READERS] as const),
-  ...TOOL_NAMES.flatMap(AROUND).map((piece) => [piece, OF_THE_TOOLS] as const),
+  { name: "the reading of the hook", read: hookReading, pieces: PIECES },
+  // Only a command that names a known program is read to its end.
+  {
+    name: "the reading of the hook, after npx",
+    read: (line) => hookReading(`npx ${line}`),
+    pieces: PIECES,
+  },
 ];
 
 const lineOfPiece = (piece: string, length: number) =>
@@ -92,10 +104,10 @@ const lineOfPiece = (piece: string, length: number) =>
  */
 export function worstGrowth() {
   const looked = [];
-  for (const [piece, readers] of TRIED) {
-    const short = lineOfPiece(piece, SHORT);
-    const long = lineOfPiece(piece, LONG);
-    for (const { name, read } of readers) {
+  for (const { name, read, pieces } of READERS) {
+    for (const piece of pieces) {
+      const short = lineOfPiece(piece, SHORT);
+      const long = lineOfPiece(piece, LONG);
       const acts = [() => read(short), () => read(long)] as const;
       const rough = roughRatio(...acts);
       if (rough >= AT_MOST) {

@@ -29,13 +29,14 @@ describe("the cells of a bar", () => {
 });
 
 describe("the key of a bar", () => {
-  test("has each of its figures written once, for the columns and for the lines", () => {
+  test("has each of its values written once, for the columns and for the lines", () => {
     const pen = penOf({ columns: 80, color: false, unicode: true, home: "", project: (to) => to });
     const figures = [v.size(4), v.size(3), v.size(8), v.size(2)] as const;
     const [reserved, used, of, alone] = figures;
+    const [first, second] = [v.text("tsc"), v.command("vite build")] as const;
     const block = b.bar([
-      { gb: 4, look: "job", key: { name: "tsc", reserved, used, of } },
-      { gb: 2, look: "job", key: { name: "vite", reserved: alone } },
+      { gb: 4, look: "job", key: { name: first, reserved, used, of } },
+      { gb: 2, look: "job", key: { name: second, reserved: alone } },
     ]);
     if (block.kind !== "bar") throw new Error("not a bar");
     const asked: Value[] = [];
@@ -46,6 +47,6 @@ describe("the key of a bar", () => {
         return pen.written(value);
       },
     });
-    expect(asked).toEqual([...figures]);
+    expect(asked).toEqual([first, reserved, used, of, second, alone]);
   });
 });

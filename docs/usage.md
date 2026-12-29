@@ -26,6 +26,8 @@ Small jobs  up to 10 at once, 3.0 GB together
 
 Large jobs  up to 5 at once, 10.0 GB together
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
@@ -39,7 +41,7 @@ Menisk works on macOS (Apple silicon or Intel), on Linux (x64 or arm64), and on 
 Four things, and nothing else.
 
 - **One program.** `~/.local/bin/menisk`, a single file.
-- **One line per coding agent.** A hook that runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
+- **One hook per coding agent.** A command it runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
 - **One data folder.** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key` (the key that hides secrets), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.** There is no daemon. Git is used only when it is there.
 
@@ -51,6 +53,8 @@ The only network calls are the download of the install and the two of [Updating]
 | Codex              | `~/.codex/hooks.json`          |
 | Gemini CLI         | `~/.gemini/settings.json`      |
 | GitHub Copilot CLI | `~/.copilot/hooks/menisk.json` |
+
+Menisk has been tried in Claude Code only: the three others are written from their documentation and not yet run ([limits](#limits)).
 
 An agent is hooked only when its folder exists. Without any agent, the hook is skipped and the queue still works.
 
@@ -177,8 +181,12 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 
 ~ is the memory a waiting job is expected to need.
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
+
+`Hooked` names the coding agents that are asked to queue their heavy commands. An agent whose hooks are switched off, or whose file cannot be read, is named apart, and `status --json` gives all of them in `agents`. Beside a hooked agent, `Not hooked` names one that has run here and has no hook. `menisk install leaves the file of` names one whose file it will not write, with the reason: add the hook yourself. When the program that the hook runs `is not there or cannot be run`, the hook passes every command: run the install line again. For Codex, the hook also has to be trusted, which `status` cannot see: at a terminal it reminds you. It reads the file of each agent in the table of [the install](#what-it-does-to-your-machine) and no other: hooks switched off in the settings of a project, or by a policy, are not seen.
 
 ### `menisk mode`
 
@@ -217,7 +225,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-What the queue did: waits, run times, estimates. `--days` goes up to 7. The Memory line says whether a run was seen above its estimate.
+What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says whether a run was seen above its estimate.
 
 ```console
 $ menisk history
@@ -227,9 +235,9 @@ Last 24 hours: 18 commands ran.
   Memory  no run was seen above the estimate
 
 By lane
-  LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small          8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large         10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
 
 By class
 …
@@ -262,11 +270,13 @@ Adds the hook to each agent. It is safe to run twice. The install line runs it f
 - **`menisk --version`.** The version of the program.
 - **`menisk hook`.** Nothing for you to type: the agent calls it before each shell command.
 
+`--help` or `-h` right after the name of any of these commands, or of those above, says what it does and runs nothing.
+
 ### Options and exit codes of `menisk run`
 
 A command starts when the memory it needs is free. Nothing has to be set. When you need to, `menisk run` takes these options:
 
-- **`--cost GB`.** Sets the memory this command needs, in GB.
+- **`--cost GB`.** Sets the memory this command needs, in GB. One that needs more than the large jobs may book runs alone among them, once no other large job runs.
 - **`--timeout MIN`.** Sets its time limit, in minutes the machine is awake.
 - **`--priority`.** Serves it first inside its lane.
 - **`--allow-refused`.** Runs a command that one of your rules refuses with `unless-allowed`.
@@ -301,7 +311,7 @@ Cancelled and queued again within ten minutes, it keeps what was spent of them. 
 
 ### The live screen
 
-`menisk status --live` reads the queue again every second and shows it by session: what each one did lately (done), what runs for it (now) and what waits for it (next).
+`menisk status --live` reads the queue again every second and shows it by session: what each one did lately (done), what runs for it (now) and what waits for it (next). A job is named by its kind (`tests`, `build`), or by its command when no rule describes it, except once it is done.
 
 ```console
 $ menisk status --live
@@ -355,6 +365,7 @@ Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
 state	time	memory	project	session	command
 running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
 waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
@@ -485,7 +496,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `memory about 6.0 GB` and
 > [!NOTE]
 > A rule file that is wrong stops every job with a message that names the rule.
 
-Menisk does not check how long your expressions take. One is tried from every place of a line, for each command of an agent: one that reads far on from many of them, such as `deploy .*--prod`, takes about four times as long on a line that repeats `deploy` twice as often, and the hook holds the agent meanwhile. Where you can, start it with `^`, as in `^pnpm deploy .*--prod`, which is tried from the start only. On an expression that goes back too much, such as `^(a+)+$`, the engine may give up, which counts as no match: a rule that refuses then lets the command pass.
+Menisk does not check how long your expressions take, and the agent stops the hook after 2 seconds, then runs the command, one that a rule refuses included. An expression is tried from every place of a line: one that reads far on from many of them, such as `deploy .*--prod`, takes about four times as long on a line that repeats `deploy` twice as often. Where you can, start it with `^`, as in `^pnpm deploy .*--prod`, which is tried from the start only. An expression that goes back too much, such as `^(a+)+$` on thirty `a` and a `!`, keeps the engine busy and then makes it give up, which counts as no match: a rule that refuses then lets the command pass.
 
 ### A program Menisk does not know
 

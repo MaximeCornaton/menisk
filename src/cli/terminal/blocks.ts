@@ -66,7 +66,7 @@ export type Row = readonly Value[];
 
 /** One line of the key of a bar: the part it names, what is reserved for it, and what it uses now. */
 export interface BarKey {
-  name: string;
+  name: Value;
   reserved: Value;
   /** Nothing for what is not used by a process (the free memory). */
   used?: Value;
@@ -88,7 +88,8 @@ export type Mark = "passed" | "failed" | "running" | "waiting" | "you" | "more";
 /** One line of a thread: a sign, a name, and facts about it (a time, a place, what it waits for). */
 export interface Step {
   mark: Mark;
-  name: string;
+  /** A kind of command in words, or the line of a command, which is cut in its middle. */
+  name: Value;
   facts: Inline;
 }
 

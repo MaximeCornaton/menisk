@@ -5,6 +5,7 @@ import { NoAnswer } from "../adapters/no-answer.ts";
 import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
+import { hookStates } from "../app/hook-state.ts";
 import {
   type JobStatus,
   type LaneStatus,
@@ -24,6 +25,7 @@ import type { RunEnding } from "../domain/exits.ts";
 import { jobsAtOnce, type Machine } from "../domain/queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { hookedLine } from "./hooked-line.ts";
 import { rulesFile, rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
@@ -74,21 +76,26 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     await say("--live needs a terminal for both input and output, and not --json. Printed once.");
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const stuck = person || values.json ? await stuckPrograms() : undefined;
+  const hooks = hookStates();
   const json = {
     ...view.status,
+    agents: hooks,
     stuck: stuck ?? null,
     notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
-  await answer(
-    terminal.print({ doc: pages.printed(view.status, names, person ? stuck : undefined), json }),
-  );
+  const doc = pages.printed(view.status, names, {
+    stuck: person ? stuck : undefined,
+    hooks: hookedLine(hooks, person),
+  });
+  await answer(terminal.print({ doc, json }));
   return "passed";
 }
 
 /**
  * The whole of what `status` shows, printed or live: the queue, then what a person must know of the rules in `file`
  * and of a `latest` version. Programs that are stuck come first of these: they are why the memory is short.
+ * The printed page says which agents are hooked, under the queue; the live screen does not read their files.
  */
 export function statusPages(latest: string | undefined, file = rulesFile()) {
   const rules = rulesNotice(file);
@@ -102,8 +109,8 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
     printed: (
       status: QueueStatus,
       names: ReadonlyMap<number, string>,
-      stuck?: StuckPrograms,
-    ): Doc => [...statusDoc(status, names), ...notices(stuck)],
+      { stuck, hooks }: { stuck?: StuckPrograms | undefined; hooks?: Block } = {},
+    ): Doc => [...statusDoc(status, names), ...(hooks ? [hooks] : []), ...notices(stuck)],
     live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices(data.stuck), shown),
   };
 }

@@ -50,6 +50,7 @@ export const fr: Text = {
       ".",
     ],
     on: "sur",
+    tried: "Essayé dans Claude Code seulement, pas encore dans les autres.",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
     onWindows: "Sur Windows, dans WSL2.",
@@ -68,7 +69,7 @@ export const fr: Text = {
     steps: [
       [
         "L’agent demande",
-        "Votre agent appelle Menisk avant chaque commande. C’est une ligne dans ses réglages.",
+        "Votre agent appelle Menisk avant chaque commande. C’est un crochet dans ses réglages.",
       ],
       [
         "Menisk l’oriente",
@@ -104,7 +105,7 @@ export const fr: Text = {
   hood: {
     agentTool: "Votre agent",
     title: "Sous le capot.",
-    lead: "Menisk se branche sur une ligne des réglages de votre agent. Voici une commande, de votre agent jusqu’à son résultat.",
+    lead: "Menisk se branche sur les réglages de votre agent par un crochet, une commande qu’il lance avant chacune des siennes. Voici une commande, de votre agent jusqu’à son résultat.",
     claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
@@ -113,7 +114,7 @@ export const fr: Text = {
     steps: [
       [
         "avant de partir",
-        "Votre agent montre d’abord chaque commande au hook. Ça prend 15 à 40 millièmes de seconde.",
+        "Votre agent montre d’abord chaque commande au crochet. Ça prend 15 à 40 millièmes de seconde.",
       ],
       [
         "trop grosse\u00a0: la file",
@@ -149,12 +150,19 @@ export const fr: Text = {
     onWindows: "Sur Windows, collez-la dans un terminal WSL2.",
     facts: [
       [
-        "Il ajoute une ligne",
+        "Il ajoute un crochet",
         "aux réglages de chaque agent qu’il trouve. Aucun autre réglage ne change.",
       ],
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],
       ["Vos données restent chez vous.", "Aucun chiffre, aucun nom, aucune commande n’est envoyé."],
     ],
+    seeIt: {
+      title: "Voyez une commande attendre.",
+      first: "Quand aucun agent ne travaille, tapez dans un terminal",
+      second: "puis dans un second",
+      outcome:
+        "Les deux demandent 1000 Go, plus que n’en a un ordinateur portable ou de bureau, et chacune tourne donc seule\u00a0: la seconde dit qu’elle attend, et s’exécute quand la première finit.",
+    },
     guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
   },

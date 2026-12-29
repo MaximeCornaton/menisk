@@ -1,4 +1,5 @@
 import { isPositive, isTimeout, LONGEST_TIMEOUT } from "../domain/rule.ts";
+import { ownWords } from "./own-words.ts";
 import { UsageError } from "./usage-error.ts";
 
 export function positive(option: string, value: string): number {
@@ -20,7 +21,7 @@ export function splitCommand(args: string[]): { options: string[]; command: stri
   const at = args.indexOf("--");
   const command = at < 0 ? [] : args.slice(at + 1);
   if (command.length === 0) throw new UsageError("the command to run comes after --");
-  return { options: args.slice(0, at), command };
+  return { options: ownWords(args), command };
 }
 
 export function noArguments(command: string, args: string[]): void {

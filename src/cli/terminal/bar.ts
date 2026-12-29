@@ -4,8 +4,17 @@
  * one cell, and the cells always add up to the width.
  */
 import type { BarKey, Block } from "./blocks.ts";
-import { INDENT, INDENT_TEXT, type Painter, type Pen, pad, plain, shownCells } from "./pen.ts";
-import { cut } from "./wrap.ts";
+import {
+  INDENT,
+  INDENT_TEXT,
+  type Painter,
+  type Pen,
+  pad,
+  plain,
+  shownCells,
+  TEXT_COMFORT,
+} from "./pen.ts";
+import { cut, middled } from "./wrap.ts";
 
 type Bar = Extract<Block, { kind: "bar" }>;
 
@@ -26,6 +35,8 @@ const SWATCH_GAP = " ";
 const SWATCH = 1 + SWATCH_GAP.length;
 /** What a cut name of the key keeps at least. */
 const NAME_MIN = 4;
+/** A longer name is cut to this: a command line must not push the figures out of the key. */
+const NAME_MAX = 40;
 
 /** The cells of each part, in proportion to its memory, adding up to `width` when any part holds memory. */
 export function cellsOf(sizes: readonly number[], width: number): number[] {
@@ -102,6 +113,7 @@ export function barDrawing(bar: Bar, pen: Pen): { lines: string[]; drawn: Bar } 
 /** A key of a bar and its figures as the terminal writes them, each empty when the key has none. */
 interface WrittenKey {
   key: BarKey;
+  name: string;
   reserved: string;
   used: string;
   of: string;
@@ -109,6 +121,7 @@ interface WrittenKey {
 
 const writtenKey = (key: BarKey, pen: Pen): WrittenKey => ({
   key,
+  name: cut(pen.written(key.name), NAME_MAX, middled(key.name), pen.dots),
   reserved: pen.written(key.reserved),
   used: key.used ? pen.written(key.used) : "",
   of: key.of ? `of ${pen.written(key.of)}` : "",
@@ -131,13 +144,20 @@ function keyColumns(keys: readonly WrittenKey[], pen: Pen) {
   // A narrow window drops what explains least, in turn: the share a part belongs to, then the use, and only
   // then cuts the names.
   const swatch = INDENT + SWATCH;
-  const longest = Math.max(0, ...keys.map(({ key }) => shownCells(key.name)));
+  const longest = Math.max(0, ...keys.map(({ name }) => shownCells(name)));
+  // A command can be cut and still be told: it never costs a column. A name of a kind is kept whole before that.
+  const owed = Math.max(
+    0,
+    ...keys.map(({ key, name }) =>
+      middled(key.name) ? Math.min(TEXT_COMFORT, shownCells(name)) : shownCells(name),
+    ),
+  );
   const after = (used: boolean, of: boolean) =>
     KEY_GAP.length +
     reservedWidth +
     (used ? KEY_GAP.length + usedWidth : 0) +
     (of ? KEY_GAP.length + ofWidth : 0);
-  const fits = (used: boolean, of: boolean) => swatch + longest + after(used, of) <= pen.columns;
+  const fits = (used: boolean, of: boolean) => swatch + owed + after(used, of) <= pen.columns;
   const showOf = ofWidth > 0 && fits(true, true);
   const showUsed = showOf || fits(true, false);
   const names = Math.min(
@@ -172,11 +192,11 @@ function keyLines(
     "",
     INDENT_TEXT + pen.dim(heads),
     ...named.map(
-      ({ written: { key, reserved, used, of }, glyph, paint, tone }) =>
+      ({ written: { key, name, reserved, used, of }, glyph, paint, tone }) =>
         INDENT_TEXT +
         paint(glyph) +
         SWATCH_GAP +
-        paint(pad(cut(key.name, names, false, pen.dots), names, false)) +
+        paint(pad(cut(name, names, middled(key.name), pen.dots), names, false)) +
         KEY_GAP +
         tone(pad(reserved, reservedWidth, true)) +
         (key.used ? KEY_GAP + pad(used, usedWidth, true) : "") +

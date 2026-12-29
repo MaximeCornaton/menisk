@@ -159,7 +159,6 @@ const MENISK = new RegExp(
   String.raw`${ALONE}(?=[^|]*$)${MOVE}(?:\S*/)?menisk(?: (?!run(?: |$))|$)`,
 );
 
-/** The package managers. */
 const MANAGER_NAMES = "npm|pnpm|yarn|bun";
 /** A manager as the word that options follow, with the version it may be given. */
 const MANAGER = String.raw`\b(?:${MANAGER_NAMES})${version(MANAGER_NAMES, String.raw`[^\w\s]`, String.raw`\w`)} `;

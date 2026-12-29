@@ -14,7 +14,7 @@ curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/ins
 2. **Il branche vos agents.** Il ajoute un crochet à chaque agent de code qu’il trouve.
 3. **Il vous le dit.** Une ligne pour le programme, une par agent, et une aide si `~/.local/bin` n’est pas dans votre PATH.
 
-Vérifiez que ça marche, dans n’importe quel dossier :
+Le programme ne parle qu’anglais. Vérifiez que ça marche, dans n’importe quel dossier :
 
 ```console
 $ menisk --version
@@ -25,6 +25,8 @@ Idle. Nothing runs and nothing waits.
 Small jobs  up to 10 at once, 3.0 GB together
 
 Large jobs  up to 5 at once, 10.0 GB together
+
+Hooked: Claude Code.
 
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
@@ -39,7 +41,7 @@ Menisk fonctionne sur macOS (Apple silicon ou Intel), sur Linux (x64 ou arm64) e
 Quatre choses, et rien d’autre.
 
 - **Un programme.** `~/.local/bin/menisk`, un seul fichier.
-- **Une ligne par agent de code.** Un crochet qui s’exécute avant chaque commande du shell. Il est ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.
+- **Un crochet par agent de code.** Une commande qu’il lance avant chaque commande du shell. Il est ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.
 - **Un dossier de données.** `~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, `digest.key` (la clé qui masque les secrets), et des comptes du temps que ses commandes ont mis à verrouiller la file et cet index, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.
 - **Rien dans vos dépôts.** Il n’y a pas de démon. Git n’est utilisé que s’il est là.
 
@@ -51,6 +53,8 @@ Les seuls appels réseau sont le téléchargement de l’installation et les deu
 | Codex              | `~/.codex/hooks.json`          |
 | Gemini CLI         | `~/.gemini/settings.json`      |
 | GitHub Copilot CLI | `~/.copilot/hooks/menisk.json` |
+
+Menisk n’a été essayé que dans Claude Code : les trois autres sont écrits d’après leur documentation et n’ont pas encore tourné ([limites](#limites)).
 
 Un agent n’est branché que si son dossier existe. Sans aucun agent, le crochet est ignoré et la file marche quand même.
 
@@ -79,7 +83,7 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 
 ## Les commandes qu’il met en file
 
-Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
+Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
 
 | Langage | Programmes |
 | ------- | ---------- |
@@ -92,13 +96,13 @@ Le crochet demande la file quand votre agent lance directement un de ces program
 | Swift | `swift` (`test`, `build`) |
 | C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
 
-Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
+Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
 
 - **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
 - **Les questions passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
-- **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
+- **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
 - **Les fichiers de test nommés passent.** Une exécution qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
-- **Une exécution filtrée coûte comme une autre.** `pytest -k a` est censée demander ce que dit la règle de son outil, souvent 4 Go, tant que ses propres exécutions n’ont pas été mesurées : une ligne de ces outils n’apprend d’aucune autre.
+- **Une exécution filtrée coûte comme une autre.** `pytest -k a` est censée demander ce que dit la règle de son outil, souvent 4 Go, tant que ses propres exécutions n’ont pas été mesurées : une ligne de ces outils n’apprend d’aucune autre.
 
 Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
 
@@ -177,8 +181,12 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 
 ~ is the memory a waiting job is expected to need.
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
+
+`Hooked` nomme les agents de code à qui il est demandé de mettre leurs commandes lourdes en file. Un agent dont les crochets sont coupés, ou dont le fichier ne se lit pas, est nommé à part, et `status --json` les donne tous dans `agents`. À côté d’un agent branché, `Not hooked` nomme celui qui a tourné ici et n’a pas de crochet. `menisk install leaves the file of` nomme celui dont il n’écrira pas le fichier, avec la raison : ajoutez le crochet vous-même. Quand le programme que lance le crochet `is not there or cannot be run`, le crochet laisse passer toutes les commandes : relancez la ligne d’installation. Pour Codex, il faut aussi que vous ayez approuvé le crochet, ce que `status` ne peut pas voir : dans un terminal, il vous le rappelle. Il lit le fichier de chaque agent du tableau de [l’installation](#ce-quil-fait-à-votre-machine) et aucun autre : des crochets coupés dans les réglages d’un projet, ou par une politique, ne sont pas vus.
 
 ### `menisk mode`
 
@@ -217,7 +225,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
+Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
 
 ```console
 $ menisk history
@@ -227,9 +235,9 @@ Last 24 hours: 18 commands ran.
   Memory  no run was seen above the estimate
 
 By lane
-  LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small          8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large         10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
 
 By class
 …
@@ -262,11 +270,13 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 - **`menisk --version`.** La version du programme.
 - **`menisk hook`.** Vous n’avez rien à taper : l’agent l’appelle avant chaque commande du shell.
 
+`--help` ou `-h` juste après le nom de n’importe laquelle de ces commandes, ou de celles du dessus, dit ce qu’elle fait et ne lance rien.
+
 ### Options et codes de sortie de `menisk run`
 
 Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
 
-- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go.
+- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
 - **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
 - **`--priority`.** La sert en premier dans sa voie.
 - **`--allow-refused`.** Lance une commande qu’une de vos règles refuse avec `unless-allowed`.
@@ -301,7 +311,7 @@ Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en 
 
 ### L’écran vivant
 
-`menisk status --live` relit la file chaque seconde et la montre par session : ce que chacune a fait dernièrement (done), ce qui tourne pour elle (now) et ce qui l’attend (next).
+`menisk status --live` relit la file chaque seconde et la montre par session : ce que chacune a fait dernièrement (done), ce qui tourne pour elle (now) et ce qui l’attend (next). Une commande y est nommée par sa sorte (`tests`, `build`), ou par sa ligne quand aucune règle ne la décrit, sauf une fois finie.
 
 ```console
 $ menisk status --live
@@ -355,6 +365,7 @@ Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
 state	time	memory	project	session	command
 running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
 waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
@@ -485,11 +496,11 @@ Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` 
 > [!NOTE]
 > Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.
 
-Menisk ne vérifie pas le temps que prennent vos expressions. Chacune est essayée depuis chaque position d’une ligne, pour chaque commande d’un agent : une expression qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus, et le hook retient l’agent pendant ce temps. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Sur une expression qui revient trop en arrière, comme `^(a+)+$`, le moteur peut abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
+Menisk ne vérifie pas le temps que prennent vos expressions, et l’agent arrête le hook au bout de 2 secondes puis lance la commande, y compris une qu’une règle refuse. Une expression est essayée depuis chaque position d’une ligne : une qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Une expression qui revient trop en arrière, comme `^(a+)+$` sur trente `a` et un `!`, occupe le moteur puis le fait abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
 
 ### Un programme que Menisk ne connaît pas
 
-Une règle à vous fait aussi demander la file par le crochet, pour tout programme par lequel la ligne commence. Pour `tox` :
+Une règle à vous fait aussi demander la file par le crochet, pour tout programme par lequel la ligne commence. Pour `tox` :
 
 ```json
 {
@@ -503,7 +514,7 @@ Une règle à vous fait aussi demander la file par le crochet, pour tout program
 
 Une règle lit la commande derrière ses enveloppes (`env`, `timeout`, `nice`, `xargs`, `find -exec` et les autres) : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière, comme `^env FORCE=1 npx tsc` ou `^timeout \d+ bun`, parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre.
 
-Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Un lanceur comme `uv run` ou `python -m` est lu de la même façon, mais ce qu’il lance est une autre commande : elle ne prend aucune mesure de la commande seule. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
+Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Un lanceur comme `uv run` ou `python -m` est lu de la même façon, mais ce qu’il lance est une autre commande : elle ne prend aucune mesure de la commande seule. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
 
 <details>
 <summary>Sauter une vérification déjà réussie</summary>
@@ -666,4 +677,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, d1e1bf7be5cd -->
+<!-- From docs/usage.md, 3261de6c3a84 -->
