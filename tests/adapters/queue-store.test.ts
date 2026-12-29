@@ -65,7 +65,7 @@ const BOUNDED_SEARCH = /^SEARCH .*\((rowid=\?|.*\b(id|rowid|at)>\?.*)\)$/;
 /** A line of a plan on the schema itself, which is as small as the program that made it. */
 const SCHEMA_READ = /sqlite_(master|schema)|pragma_/;
 
-const NOTHING: Past = { own: [], behind: [], alike: [] };
+const NOTHING: Past = { own: [], behind: [], alike: [], kindDecides: false };
 const HERE = { repository: "/r/.git", folder: "" };
 const lint = (...files: string[]) => taskFor(["scripts/lint.sh", ...files], HERE);
 const lintText = (...files: string[]) => lint(...files).text;
@@ -311,6 +311,7 @@ describe("the runs of commands of one kind", () => {
         { peak: 2, showsNeed: true },
         { peak: 1, showsNeed: true },
       ],
+      kindDecides: false,
     });
     expect(inAct(store, () => store.past(lintText("a.ts"))).own).toEqual([
       { peak: 1, showsNeed: true },
@@ -365,6 +366,7 @@ describe("the runs of commands of one kind", () => {
       own: [{ peak: 3, showsNeed: true }],
       behind: [],
       alike: [],
+      kindDecides: false,
     });
     expect(readFileSync(path).equals(before)).toBe(true);
     rmSync(folder, { recursive: true });
@@ -382,6 +384,7 @@ describe("the runs of commands of one kind", () => {
       own: [],
       behind: [],
       alike: [{ peak: 1, showsNeed: true }],
+      kindDecides: false,
     });
     expect(inAct(onDisk, () => onDisk.past(lintText("a.ts"))).own).toEqual([
       { peak: 3, showsNeed: true },

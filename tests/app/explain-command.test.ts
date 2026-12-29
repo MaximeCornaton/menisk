@@ -6,7 +6,7 @@ import type { Past } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { FAKE_DIGEST } from "../support.ts";
 
-const NOTHING: Past = { own: [], behind: [], alike: [] };
+const NOTHING: Past = { own: [], behind: [], alike: [], kindDecides: false };
 
 test("a command outside of a repository is explained with the whole path as its folder", async () => {
   const { location } = await explainCommand(
@@ -80,7 +80,7 @@ test.each([
     lineOf(line),
     "/",
     [{ ...SAYS_BIG, match, cost: 9 }],
-    () => ({ own: [], behind: light, alike: [] }),
+    () => ({ own: [], behind: light, alike: [], kindDecides: false }),
     MACHINE,
     FAKE_DIGEST,
   );

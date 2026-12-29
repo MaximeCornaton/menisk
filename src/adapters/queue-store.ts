@@ -22,7 +22,7 @@ import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/proce
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
 import { merged, type StopState } from "../domain/stop-record.ts";
-import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
+import { kindDecides, plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   type BusyAdvice,
   type Connection,
@@ -785,6 +785,7 @@ function pastIn(db: Handle, task: string): Past {
     own: runsIn(db, task),
     behind: plain === undefined ? [] : runsIn(db, plain),
     alike: hasShape(db) ? alikeIn(db, task) : [],
+    kindDecides: kindDecides(task),
   };
 }
 

@@ -28,10 +28,15 @@ export interface Past {
   behind: readonly Run[];
   /** The remembered runs of commands of its kind: the same program on other files (`shapeOf`). */
   alike: readonly Run[];
+  /**
+   * The class of the command is the guess of its tool, which its kind may lower (`kindDecides` of `task.ts`): a filter
+   * changes at each call, and its own line never has the runs to be trusted.
+   */
+  kindDecides: boolean;
 }
 
 /** What is known of a command that has never run, or of one whose history cannot be told. */
-export const NO_PAST: Past = { own: [], behind: [], alike: [] };
+export const NO_PAST: Past = { own: [], behind: [], alike: [], kindDecides: false };
 
 export interface Estimate {
   /** Memory in GB. */
@@ -80,8 +85,8 @@ function measured({ own }: Past, cost: number): Estimate {
  * The memory a job will need: the highest peak of the remembered runs of the same command in the same place.
  * Until enough of them show the need, they may raise what its rule says and never lower it, and the runs of the
  * command behind its wrappers stand with them. Those stand for them once trusted, unless the rule speaks of the
- * wrappers. A command no rule describes (`unknown`) has no rule to lean on: its kind decides, never below the runs
- * before it.
+ * wrappers. A command no rule describes (`unknown`) has no rule to lean on, and the class of a tool is a first guess:
+ * their kind decides, never below the runs before it.
  */
 export function estimate(past: Past, { fallback, given, unknown, ofWrapper }: Basis): Estimate {
   if (given !== null) return { cost: given, from: "given" };
@@ -91,7 +96,8 @@ export function estimate(past: Past, { fallback, given, unknown, ofWrapper }: Ba
   const highest = Math.max(own.highest, behind.highest);
   if (behind.trusted && !ofWrapper) return measured(past, highest);
   const alike = summary(past.alike);
-  if (unknown && alike.trusted) return measured(past, Math.max(highest, alike.highest));
+  if ((unknown || past.kindDecides) && alike.trusted)
+    return measured(past, Math.max(highest, alike.highest));
   if (highest > fallback) return measured(past, highest);
   return { cost: fallback, from: "default" };
 }

@@ -43,7 +43,7 @@ export function weigh(
  */
 function pastOfOlder(store: StateReads, task: string): Past {
   const { own, alike } = store.past(task);
-  return { own, behind: [], alike: isWrapped(task) ? [] : alike };
+  return { own, behind: [], alike: isWrapped(task) ? [] : alike, kindDecides: false };
 }
 
 /**

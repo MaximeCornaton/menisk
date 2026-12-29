@@ -368,6 +368,7 @@ test("a run the old one writes has no kind: it stays its own, and teaches no com
     own: [],
     behind: [],
     alike: [{ peak: 1, showsNeed: true }],
+    kindDecides: false,
   });
   expect(inAct(fresh, () => fresh.past(task.text).own)).toHaveLength(2);
   expect(old.runs(task.text)).toHaveLength(2);

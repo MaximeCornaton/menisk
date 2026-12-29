@@ -7,7 +7,7 @@ import { type Machine, type TurnKey, turnId } from "../src/domain/queue.ts";
 import { type HeldRefusal, refusalId } from "../src/domain/refusal.ts";
 
 /** No run of a task is remembered. */
-export const NO_PAST: Past = { own: [], behind: [], alike: [] };
+export const NO_PAST: Past = { own: [], behind: [], alike: [], kindDecides: false };
 const LIVES = { wrapper: true, command: false, contained: false };
 
 /** A fixed sequence of whole numbers below a bound: a failure names its seed, which gives it again. */
