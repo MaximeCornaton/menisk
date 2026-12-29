@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
+import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import type { Estimate } from "../../src/domain/estimate.ts";
 import { needsQueue } from "../../src/domain/needs-queue.ts";
 import type { Rule } from "../../src/domain/rule.ts";
-import { ANY_COMMAND } from "../../src/domain/rule.ts";
 
 const RULE: Rule = { class: "a", why: "b", match: /c/, cost: 4, timeout: 30, cached: false };
 const DEFAULT: Estimate = { cost: 4, from: "default" };

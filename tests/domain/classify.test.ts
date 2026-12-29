@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
-import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
+import { ANY_COMMAND, DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { LIGHT } from "../../src/domain/machine.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
-import { ANY_COMMAND, isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
+import { isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 
 const REPOSITORY = "/repository/.git";

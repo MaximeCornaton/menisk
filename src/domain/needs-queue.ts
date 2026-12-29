@@ -1,6 +1,7 @@
+import { describesNothing } from "./default-rules.ts";
 import type { Estimate } from "./estimate.ts";
 import type { Lane } from "./queue.ts";
-import { describesNothing, isRefused, type Rule } from "./rule.ts";
+import { isRefused, type Rule } from "./rule.ts";
 
 /** Too large to run outside of the queue, or not to be run at all. */
 export function needsQueue(rule: Rule, { from }: Estimate, lane: Lane): boolean {

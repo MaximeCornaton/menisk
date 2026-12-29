@@ -65,7 +65,7 @@ const BOUNDED_SEARCH = /^SEARCH .*\((rowid=\?|.*\b(id|rowid|at)>\?.*)\)$/;
 /** A line of a plan on the schema itself, which is as small as the program that made it. */
 const SCHEMA_READ = /sqlite_(master|schema)|pragma_/;
 
-const NOTHING: Past = { own: [], behind: [], alike: [], kindDecides: false };
+const NOTHING: Past = { own: [], behind: [], alike: [] };
 const HERE = { repository: "/r/.git", folder: "" };
 const lint = (...files: string[]) => taskFor(["scripts/lint.sh", ...files], HERE);
 const lintText = (...files: string[]) => lint(...files).text;
@@ -95,23 +95,6 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   queuedAt: ORIGIN.wall + 10,
   queuedAwake: ORIGIN.awake + 10,
   ...given,
-});
-
-// The path a price takes: the runs of the store, the past it reads of them, the figure.
-test("three runs of one filter price another filter, and no wider run", () => {
-  const task = (line: string) => taskFor(line.split(" "), HERE);
-  for (const line of ["pytest tests -k a", "pytest tests -k b", "pytest tests -k c"])
-    inAct(store, () => store.saveRun(task(line), { peak: 0.25, showsNeed: true }));
-  const figure = (line: string) => {
-    const basis = { fallback: 4, given: null, unknown: false, ofWrapper: false };
-    return estimate(
-      inAct(store, () => store.past(task(line).text)),
-      basis,
-    );
-  };
-  expect(figure("pytest tests -k d")).toEqual({ cost: 0.25, from: "alike" });
-  for (const wider of ["pytest tests", "pytest -k d", "pytest tests/unit -k d"])
-    expect([wider, figure(wider).cost]).toEqual([wider, 4]);
 });
 
 describe("jobs", () => {
@@ -328,7 +311,6 @@ describe("the runs of commands of one kind", () => {
         { peak: 2, showsNeed: true },
         { peak: 1, showsNeed: true },
       ],
-      kindDecides: false,
     });
     expect(inAct(store, () => store.past(lintText("a.ts"))).own).toEqual([
       { peak: 1, showsNeed: true },
@@ -383,7 +365,6 @@ describe("the runs of commands of one kind", () => {
       own: [{ peak: 3, showsNeed: true }],
       behind: [],
       alike: [],
-      kindDecides: false,
     });
     expect(readFileSync(path).equals(before)).toBe(true);
     rmSync(folder, { recursive: true });
@@ -401,7 +382,6 @@ describe("the runs of commands of one kind", () => {
       own: [],
       behind: [],
       alike: [{ peak: 1, showsNeed: true }],
-      kindDecides: false,
     });
     expect(inAct(onDisk, () => onDisk.past(lintText("a.ts"))).own).toEqual([
       { peak: 3, showsNeed: true },

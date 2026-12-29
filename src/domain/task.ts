@@ -1,7 +1,6 @@
 import { isFedByWrapper, NormalLine } from "./command-line.ts";
 import { isList, parseJson } from "./json.ts";
 import { type HiddenLine, holdsHidden } from "./redaction.ts";
-import { kindOf } from "./tool-reading.ts";
 
 /** Where a command runs. */
 export interface Location {
@@ -74,25 +73,15 @@ function readTask(task: string) {
  * The kind of a command, a guess that only sets a first figure: where it runs, the variables, the program and the
  * arguments of the command behind its wrappers, each argument that names a path replaced by `null`, which no word is.
  * So `tsc a.ts b.ts` is the kind of `nice tsc c.ts d.ts`, `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an
- * inline script with a space in it never is the kind of another. For a tool whose class the table says, only the values
- * that filter by name are replaced, and a path stays (`kindOf`). A wrapper that makes it another command keeps its words. A command that its wrapper feeds,
- * one inside a word of such a wrapper, and a text that is not a task, are their own kind.
+ * inline script with a space in it never is the kind of another. A command that its wrapper feeds, and a text that is
+ * not a task, are their own kind.
  */
 export function shapeOf(task: string): string {
   const read = readTask(task);
   if (!read || isFedByWrapper(read.line)) return task;
   const { repository, folder, line } = read;
-  const { raw, words, assignments, otherCommand, span } = line;
-  if (otherCommand && !span) return task;
-  const before = otherCommand ? raw.slice(0, raw.length - words.length) : [];
-  const kind = kindOf(words) ?? words.map((word, at) => (at > 0 && namesAPath(word) ? null : word));
-  return textOf(repository, folder, [...before, ...assignments, ...kind]);
-}
-
-/** Whether the kind of a command may set its figure under its rule: its class is the one its tool gives. */
-export function kindDecides(task: string): boolean {
-  const read = readTask(task);
-  return read !== undefined && kindOf(read.line.words) !== undefined;
+  const words = line.words.map((word, at) => (at > 0 && namesAPath(word) ? null : word));
+  return textOf(repository, folder, [...line.assignments, ...words]);
 }
 
 /**

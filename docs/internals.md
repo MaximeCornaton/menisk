@@ -46,12 +46,6 @@ never the kind of another. Once 3 runs of its kind showed the need (remembered t
 estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
 itself; the runs of its own still decide once they are trusted.
 
-A line that the table of the tools finds heavy reads its kind too (`kindDecides` in `src/domain/task.ts`), where only
-the values that filter by name are replaced (`filters`, `filterArgs`), and a path, a package, a project or a target
-stays: `pytest -k a` teaches `pytest -k b`, and neither says anything of `pytest`. The first figure of its class is a guess for
-the tool, not for this repository, and a filter that changes at each call never earns a figure of its own line. What it
-risks: a heavy package passes after three light ones of its kind, until a run of it in the queue raises the kind.
-
 No other class reads its kind: the cost of its
 rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
 would book the light ones large. `menisk explain` says "measured on commands like it", and only
@@ -816,17 +810,23 @@ corrected; a wrong "large" is, by its first measures.
 ### The tools of the table
 
 The general rules of JavaScript are expressions that read a whole line. The other tools are data, `src/domain/tools.ts`:
-for each, the words that are heavy and their class, the options that take a value or filter by name, the words that make
-a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, once
+for each, the words that are heavy and their class, the options that take a value, those whose value is a text that may
+hold spaces (`texts`, as `-k`), the words that make a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, once
 measured, its price (`cost`; none is set, so a heavy line starts at the figure of its class). One reader,
 `src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
-of a line (its class, whether it ends, the targets it names, what its kind keeps of each word), so no other code reads
-the words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`). Its rules reach `ruleFor` through the
+of a line (its class, whether it ends, the targets it names, which of its words are texts), so no other code reads the
+words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), whose words the expressions share (`JS`). Its rules reach `ruleFor` through the
 `Pattern` port of `src/domain/rule.ts` (`default-rules.ts`), before the expressions, so `go help build` is no build. From
 the table come the programs the hook knows and the rows of the guides (`tests/docs.test.ts`); the lines of
 `tests/domain/tools.test.ts` are written by hand. The entries marked `general` are programs of the expressions: the
-table says what of them stays and which of their options filter, and the expressions say their classes and questions.
-A missing word is a line of data. In doubt a question or a watcher is read from any word of the line, so it passes.
+table says what of them stays and which of their options take a text, and the expressions say their classes and
+questions. A missing word is a line of data. In doubt a question or a watcher is read from any word of the line, so it
+passes.
+
+A heavy line of these tools learns from its own runs only. No name of an option proves that two lines need the same, so
+a filtered line costs the figure of its tool until it has run. A run that names test files and nothing else is light: at
+least one word is a test file, and no other word is a target. An option the table does not know takes no value, so a file
+given to one counts as named.
 
 A tool is in the table when it is the usual test, build or check of its language and loads a whole program; no figure of
 use was measured for any. What is not there is a rule of the person, which speaks of it from its first word only
@@ -843,7 +843,7 @@ the place of the command in the raw words. A form the table cannot read with cer
 The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run` and the others) are in
 the same table. One is placed only when what it starts is a program of the tools, since any other word may be a script of
 the project. It says that the command behind is another one (`NormalLine.otherCommand`): `uv run --package web pytest`
-takes no measure of `pytest`, and its kind keeps the words of the launcher.
+is not given the measures of `pytest`.
 
 The refusal says the line as it was written, the words of the shell left out, and the queue gives the job its priority and its limit. A word the shell
 computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
@@ -1066,7 +1066,7 @@ pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes
   reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
   (`~/.menisk/rules.json`) turn it on for a check they know. A rule looks at the command, never at any other
   word of the line.
-- The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
+- The command is direct (`isDirect` in `src/domain/command-line.ts`): a program of the tools, with or
   without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
   outside of where it runs, no argument that holds a whole command. Anything else runs each time.
 - The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked

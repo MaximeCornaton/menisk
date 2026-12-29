@@ -51,7 +51,6 @@ const passes = (peak: number): Past => ({
   own: Array.from({ length: PASSES }, () => ({ peak, showsNeed: true })),
   behind: [],
   alike: [],
-  kindDecides: false,
 });
 
 /**

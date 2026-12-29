@@ -149,7 +149,7 @@ const UV_RUN: Options = {
   flags: [
     ...["-q", "--quiet", "-v", "--verbose", "-n", "--no-cache", "--frozen", "--locked"],
     ...["--offline", "--isolated", "--exact", "--no-sync", "--no-project", "--no-dev"],
-    ...["--all-extras", "--all-packages", "--all-groups"],
+    ...["--all-extras", "--all-packages", "--all-groups", "--dev", "--active"],
   ],
   valued: [
     ...["-p", "--python", "--package", "--env-file", "-w", "--with", "--with-editable"],

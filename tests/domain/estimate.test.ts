@@ -8,8 +8,8 @@ const DESCRIBED = { fallback: 4, given: null, unknown: false, ofWrapper: false }
 const UNKNOWN = { ...DESCRIBED, unknown: true };
 /** A rule that names the wrapper itself, as `^env -i npx tsc`. */
 const OF_WRAPPER = { ...DESCRIBED, fallback: 9, ofWrapper: true };
-const own = (...runs: Run[]): Past => ({ own: runs, behind: [], alike: [], kindDecides: false });
-const alike = (...runs: Run[]): Past => ({ own: [], behind: [], alike: runs, kindDecides: false });
+const own = (...runs: Run[]): Past => ({ own: runs, behind: [], alike: [] });
+const alike = (...runs: Run[]): Past => ({ own: [], behind: [], alike: runs });
 const NOTHING = own();
 
 test("a command never measured costs what its rule says", () => {
@@ -55,7 +55,7 @@ test("a command a rule describes never learns from its kind: its rule is the pri
 });
 
 test("a kind never prices a command below the highest of its own runs", () => {
-  const past = { own: [failed(3)], behind: [], alike: LIGHT_KIND.alike, kindDecides: false };
+  const past = { own: [failed(3)], behind: [], alike: LIGHT_KIND.alike };
   expect(estimate(past, UNKNOWN)).toEqual({ cost: 3, from: "measured" });
 });
 
@@ -64,7 +64,6 @@ test("its own runs beat its kind once they are trusted", () => {
     own: [passed(1), passed(1), passed(1)],
     behind: [],
     alike: [passed(6), passed(6), passed(6)],
-    kindDecides: false,
   };
   expect(estimate(past, UNKNOWN)).toEqual({ cost: 1, from: "measured" });
 });
@@ -79,7 +78,6 @@ describe("the runs of the plain command behind the wrappers", () => {
     own,
     behind: runs,
     alike: alikeRuns,
-    kindDecides: false,
   });
   const small = [passed(0.4), passed(0.4), passed(0.4)];
 

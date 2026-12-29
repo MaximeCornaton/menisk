@@ -1,6 +1,6 @@
 import { areNamedFiles, type NormalLine, targetsAfter } from "./command-line.ts";
-import { DEFAULT_RULES } from "./default-rules.ts";
-import { ANY_COMMAND, type ChosenRule, type Rule, refusesMore, type Where } from "./rule.ts";
+import { ANY_COMMAND, DEFAULT_RULES } from "./default-rules.ts";
+import { type ChosenRule, type Rule, refusesMore, type Where } from "./rule.ts";
 
 /**
  * The rule of a line, which has two readings: as written, and the command behind its wrappers. The rule of the command

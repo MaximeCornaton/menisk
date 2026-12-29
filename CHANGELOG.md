@@ -5,8 +5,10 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift and C, and for `node --test`, `webpack`, `vite`, `next` and `turbo`, behind `uv run`, `python -m` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). Questions (`make -n`, `pytest --co`) and what would not end (`webpack serve`, `--watch`) pass, the JavaScript ones too.
-- For those tools, three runs of one kind that needed little are enough for another filter: `pytest -k b` no longer asks for 4 GB after `pytest -k a` was measured.
+- A run that names test files and nothing else (`pytest -xvs tests/test_a.py`) is light. Any other line of those tools asks what its class says, often 4 GB, until its own runs have been measured.
+- A filter of the JavaScript tools that holds a space (`npx jest -t "a b"`) is now heard too: before, the hook let the line pass.
 - The hook also hears a rule of yours for any program, such as `tox`: before, it looked at JavaScript programs only.
+- A line with many commands to judge started one `git` for each of them: the hook now looks once at each folder.
 
 - A very long command line no longer holds the agent. Some general rules took a time that grew with the square of the length of a line: on 256,000 characters of `a=1; `, telling whether it is a type-check took more than a minute, and now takes a few hundredths of a second. So did the search for secrets after a wrapper that gives many variables. Commands are classed as before. An expression of your own is not checked: see [your own rules](docs/usage.md#your-own-rules).
 

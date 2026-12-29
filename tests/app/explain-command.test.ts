@@ -6,7 +6,7 @@ import type { Past } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { FAKE_DIGEST } from "../support.ts";
 
-const NOTHING: Past = { own: [], behind: [], alike: [], kindDecides: false };
+const NOTHING: Past = { own: [], behind: [], alike: [] };
 
 test("a command outside of a repository is explained with the whole path as its folder", async () => {
   const { location } = await explainCommand(
@@ -43,7 +43,6 @@ const LIGHT = {
   own: [],
   behind: [],
   alike: [0.1, 0.1, 0.1].map((peak) => ({ peak, showsNeed: true })),
-  kindDecides: false,
 };
 const MACHINE = capacityOf({ memory: 16, cores: 10 }, "balanced");
 const SAYS_BIG = { class: "big", why: "w", match: /^big/, cost: 4, timeout: 30, cached: false };
@@ -81,7 +80,7 @@ test.each([
     lineOf(line),
     "/",
     [{ ...SAYS_BIG, match, cost: 9 }],
-    () => ({ own: [], behind: light, alike: [], kindDecides: false }),
+    () => ({ own: [], behind: light, alike: [] }),
     MACHINE,
     FAKE_DIGEST,
   );

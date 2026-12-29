@@ -77,12 +77,13 @@ export const isFedByWrapper = ({ words }: NormalLine): boolean => words.includes
  * own is no line for a shell, and an option that starts with a slash is no path.
  */
 export function staysHere({ words, assignments }: NormalLine): boolean {
-  const read = readTool(words)?.words;
+  const read = readTool(words);
+  const isText = (at: number) => read?.texts.has(at) === true;
   const leads = (word: string, at: number) =>
-    leadsElsewhere(read?.[at]?.slashed ? word.slice(1) : word) ||
-    (!read?.[at]?.text && isShellLine(word));
+    leadsElsewhere(read?.slashed.has(at) ? word.slice(1) : word) ||
+    (!isText(at) && isShellLine(word));
   return !(
-    throughShell(words.filter((_, at) => !read?.[at]?.text)) ||
+    throughShell(words.filter((_, at) => !isText(at))) ||
     words.some((word, at) => at > 0 && leads(word, at)) ||
     assignments.some((word) => leadsElsewhere(word) || isShellLine(word))
   );

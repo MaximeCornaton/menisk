@@ -82,22 +82,6 @@ export interface Where extends Location {
   place: Place;
 }
 
-/** The figures of a heavy command before it is measured: GB, and minutes. */
-export const LONG = { cost: 4, timeout: 30 } as const;
-
-/** A command no rule describes. */
-export const ANY_COMMAND: Rule = {
-  class: "other",
-  why: "nothing is known of this command",
-  match: /^/,
-  ...LONG,
-  cached: false,
-};
-
-/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
-export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
-  name === ANY_COMMAND.class;
-
 export function isRefused(rule: Rule, allowed: boolean): boolean {
   return rule.refused === "always" || (rule.refused === "unless-allowed" && !allowed);
 }

@@ -1,11 +1,25 @@
 import { LIGHT } from "./machine.ts";
-import { ANY_COMMAND, LONG, type Pattern, type Rule } from "./rule.ts";
+import type { Pattern, Rule } from "./rule.ts";
 import { readTool, type ToolReading } from "./tool-reading.ts";
 import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
 import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
 const QUICK = { timeout: 10 } as const;
+const LONG = { cost: 4, timeout: 30 } as const;
+
+/** A command no rule describes. */
+export const ANY_COMMAND: Rule = {
+  class: "other",
+  why: "nothing is known of this command",
+  match: /^/,
+  ...LONG,
+  cached: false,
+};
+
+/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
+export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
+  name === ANY_COMMAND.class;
 
 /** What each heavy class is, whether an expression or the table of the tools says a line is of it. */
 const HEAVY: { readonly [Name in HeavyClass]: Omit<Rule, "match"> & { class: Name } } = {
@@ -58,9 +72,20 @@ const toolPattern = (is: (reading: ToolReading) => boolean): Pattern => ({
 });
 const toolSays = (what: ToolReading["what"]) => toolPattern((reading) => reading.what === what);
 
-/** The figure of a heavy line of a tool before it is measured. */
-const costOf = ({ cost = LONG.cost }: Tool) => cost;
-const TOOL_COSTS = [...new Set(TOOLS.map(costOf))];
+/**
+ * The rules of the heavy lines of these tools, one for each class and each figure that one of them has: its own, or that
+ * of its class, until the line is measured.
+ */
+export function heavyRules(tools: readonly Tool[]): Rule[] {
+  const figures = new Map(tools.map(({ programs, cost = LONG.cost }) => [programs, cost]));
+  return HEAVY_CLASSES.flatMap((name) =>
+    [...new Set(figures.values())].map((cost) => ({
+      ...HEAVY[name],
+      cost,
+      match: toolPattern(({ tool, what }) => what === name && figures.get(tool.programs) === cost),
+    })),
+  );
+}
 
 /*
  * A rule is tried from every place of a line, so no try may read on past a place where another starts: what stands
@@ -75,11 +100,11 @@ const SHELL_OPTION = String.raw`-\w*c `;
 const START = `(?:^|[${SEPARATORS}] |sh ${SHELL_OPTION})`;
 /** A word after which no command starts: it ends none, and is not a shell before a line of its own. */
 const OPEN_WORD = String.raw`(?!\S*sh ${SHELL_OPTION})\S*[^\s${SEPARATORS}]`;
-const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
+const TAKES_A_VALUE = `(?:${JS.runnerValued.join("|")}) `;
 /** What may stand before the name of a command: variables, runners and their options. No command starts after one. */
 const BEFORE = [
   `${ASSIGNS}(?:${OPEN_WORD})? `,
-  `(?:${JS.runners.join("|")}|run|exec|dlx|x)(?:@${OPEN_WORD})? `,
+  `(?:${[...JS.runners, ...JS.runVerbs].join("|")})(?:@${OPEN_WORD})? `,
   `${TAKES_A_VALUE}${OPEN_WORD} `,
   `(?!${TAKES_A_VALUE})-${OPEN_WORD} `,
 ];
@@ -177,16 +202,13 @@ export const DEFAULT_RULES: readonly Rule[] = [
   { ...QUESTION, match: toolSays("question") },
   ...[...new Set(TOOLS.flatMap(({ named }) => (named ? [named] : [])))].map((named) => ({
     ...NAMED_TESTS,
-    match: toolPattern(({ tool, what }) => what === "tests" && tool.named === named),
+    match: toolPattern(
+      ({ tool, what, targets }) =>
+        what === "tests" && tool.named === named && targets.every((target) => named.test(target)),
+    ),
     onlyFiles: named,
   })),
-  ...HEAVY_CLASSES.flatMap((name) =>
-    TOOL_COSTS.map((cost) => ({
-      ...HEAVY[name],
-      cost,
-      match: toolPattern(({ tool, what }) => what === name && costOf(tool) === cost),
-    })),
-  ),
+  ...heavyRules(TOOLS),
   { ...ANY_COMMAND, match: toolSays("quiet") },
   {
     class: "lint of named files",

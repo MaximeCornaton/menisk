@@ -3,10 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
-import { estimate, NO_PAST, type Past } from "../../src/domain/estimate.ts";
+import { heavyRules } from "../../src/domain/default-rules.ts";
 import { hears } from "../../src/domain/heard.ts";
 import type { Rule, Where } from "../../src/domain/rule.ts";
-import { kindDecides, plainOf, shapeOf } from "../../src/domain/task.ts";
+import { plainOf } from "../../src/domain/task.ts";
 import { readTool } from "../../src/domain/tool-reading.ts";
 import { TOOLS } from "../../src/domain/tools.ts";
 
@@ -87,7 +87,9 @@ test.each([
   ["pytest --deselect tests/test_a.py::test_x", "tests"],
   ["pytest --ignore tests/test_slow.py", "tests"],
   ["pytest --ignore=tests/test_slow.py", "tests"],
-  ["pytest --unknown-option tests/test_a.py", "tests"],
+  ["pytest --timeout 30 tests/test_a.py", "tests"],
+  ["pytest tests/test_a.py tests/unit", "tests"],
+  ["pytest tests/test_a.py tests", "tests"],
   ["pytest -c tests/pytest.ini", "tests"],
   ["node --test --import ./setup.test.js", "tests"],
   ["node --test --experimental-strip-types", "tests"],
@@ -100,6 +102,33 @@ test.each([
   ["gradle test --tests FooTest", "tests"],
   ["mvn -Dtest=FooTest test", "tests"],
   ["swift test --filter FooTests", "tests"],
+  ["dotnet build /m", "build"],
+  ["dotnet build /nologo", "build"],
+  ["dotnet test /m:4", "tests"],
+  ["gradle connectedCheck", "tests"],
+  ["gradle connectedDebugAndroidTest", "tests"],
+  ["uv run --dev pytest", "tests"],
+  ["uv run --active pytest", "tests"],
+  ["yarn run webpack", "build"],
+  ["bun run webpack", "build"],
+  ["pnpm -w add -D webpack", "install"],
+  ["pnpm -w add vite", "install"],
+  ["pnpm -w add turbo", "install"],
+  ["yarn -w add next", "install"],
+  ["pnpm add -w vite", "install"],
+  ["npm -w web exec webpack", "build"],
+  ["npm --workspace web exec webpack", "build"],
+  ["npx --filter web webpack", "build"],
+  ["pnpm -F web exec webpack", "build"],
+  ["npx --package webpack-cli webpack", "build"],
+  ["npx -p webpack-cli webpack", "build"],
+  ["pnpm dlx webpack", "build"],
+  ["npm x webpack", "build"],
+  ["npm exec -- webpack", "build"],
+  ["cargo nextest run", "tests"],
+  ["cargo nextest list", "tests"],
+  ["cmake --build build --target clean app", "compile"],
+  ["cmake --build build --target clean all", "compile"],
   ["go test -run TestA ./...", "tests"],
   ["vitest --project dev", "tests"],
   ["webpack --env v", "build"],
@@ -124,6 +153,20 @@ test.each([
   ["python -m unittest -v test_a.py", "tests of named files"],
   ["python -m unittest --durations 5 test_a.py", "tests of named files"],
   ["python -m unittest -k a test_a.py", "tests of named files"],
+  ["python -m unittest -vf test_a.py", "tests of named files"],
+  ["pytest -xvs tests/test_a.py", "tests of named files"],
+  ["pytest -sv tests/test_a.py", "tests of named files"],
+  ["pytest -xq tests/test_a.py", "tests of named files"],
+  ["pytest -vvv tests/test_a.py", "tests of named files"],
+  ["pytest -ra tests/test_a.py", "tests of named files"],
+  ["pytest --disable-warnings tests/test_a.py", "tests of named files"],
+  ["pytest --no-cov tests/test_a.py", "tests of named files"],
+  ["pytest --cache-clear tests/test_a.py", "tests of named files"],
+  ["pytest tests/test_a.py tests/test_b.py", "tests of named files"],
+  ["node --test --test-reporter spec a.test.js", "tests of named files"],
+  ["node --test --test-reporter-destination out a.test.js", "tests of named files"],
+  ["node --test --test-concurrency 2 a.test.js", "tests of named files"],
+  ["node --test --test-timeout 100 a.test.js", "tests of named files"],
 ])("`%s` is a run on named files: light", (line, name) => {
   expect(ruleFor(lineOf(line), [], TOP).rule).toMatchObject({ class: name, cost: 0.5 });
 });
@@ -140,6 +183,8 @@ test.each([
   ...["mvn -v", "ctest -N", "ctest --show-only", "cmake --build build --help"],
   ...["next build --help", "vite build -h", "node --test --help", "manage.py test --help"],
   ...["python -m unittest -h", "dotnet test -t", "go build -n ./...", "mvn verify -h"],
+  ...["cargo nextest show-config", "ctest --help-full", "ctest --list-presets"],
+  ...["cmake --build --list-presets", "swift test --show-codecov-path", "make -kqC build test"],
 ])("`%s` asks a question: not heard", (line) => {
   const [name, heard] = read(line);
   expect(["question", "other"]).toContain(name);
@@ -169,6 +214,27 @@ test.each([
   [["jest", "-t", "renders the page"], "tests"],
   [["npx", "playwright", "test", "-g", "renders the page"], "tests"],
   [["dotnet", "test", "--filter", "Name~a | Name~b"], "tests"],
+  [["dotnet", "test", "--collect:XPlat Code Coverage"], "tests"],
+  [["dotnet", "test", "--collect", "Code Coverage"], "tests"],
+  [["pytest", "-o", "addopts=-x -q"], "tests"],
+  [["gradle", "-Dorg.gradle.jvmargs=-Xmx4g -XX:+UseG1GC", "build"], "build"],
+  [["gradle", "-Pargs=a b", "build"], "build"],
+  [["mvn", "-Dtest=A, B", "test"], "tests"],
+  [["go", "test", "-skip", "a b"], "tests"],
+  [["go", "build", "-tags", "a b"], "build"],
+  [["go", "build", "-gcflags", "-N -l"], "build"],
+  [["cargo", "build", "-F", "a b"], "build"],
+  [["cargo", "test", "--", "--skip", "a b"], "tests"],
+  [["ctest", "-R", "a b"], "tests"],
+  [["ctest", "-E", "a b"], "tests"],
+  [["ctest", "-L", "a b"], "tests"],
+  [["ctest", "-LE", "a b"], "tests"],
+  [["swift", "test", "--skip", "a b"], "tests"],
+  [["python", "manage.py", "test", "--tag", "a b"], "tests"],
+  [["python", "manage.py", "test", "-k", "a b"], "tests"],
+  [["python", "-m", "unittest", "-k", "a b"], "tests"],
+  [["node", "--test", "--test-name-pattern", "a b"], "tests"],
+  [["node", "--test", "--test-skip-pattern", "a b"], "tests"],
   [["swift", "test", "--filter", "a b"], "tests"],
 ])("%j holds a text with a space: it is of the class %s, and heard", (words, name) => {
   const line = NormalLine.of(words);
@@ -197,6 +263,8 @@ test.each([
   ...["make -C test clean"],
   ...["gradle -q dependencies --configuration testRuntimeClasspath"],
   ...["gradle dependencyInsight --dependency test", "turbo run dev", "next start"],
+  ...["gradle tasks --group build", "gradle outgoingVariants --variant testRuntimeElements"],
+  ...["cargo run -- test", "cmake --build build --target clean help"],
 ])("`%s` is no heavy command", (line) => {
   expect(read(line)).toEqual(["other", false]);
 });
@@ -231,6 +299,17 @@ test.each([
   "jest --watchAll",
   "cargo watch -x test",
   "dotnet watch test",
+  "go test -fuzz=FuzzX",
+  "go test -fuzz FuzzX ./a",
+  "pytest --pdb",
+  "pytest --trace tests",
+  "node --test --inspect-brk",
+  "gradle test --debug-jvm",
+  "turbo run test:watch",
+  "turbo run web#test:watch",
+  "mvn package tomcat7:run-war",
+  "mvn install jetty:run-exploded",
+  "gradle build quarkusDev",
 ])("`%s` would not end: not heard", (line) => {
   expect(read(line)[1]).toBe(false);
 });
@@ -284,6 +363,12 @@ describe("the table", () => {
     expect(programs.filter((one, at) => programs.indexOf(one) !== at)).toEqual([]);
   });
 
+  test("a tool that has a figure of its own gives it to its heavy lines", () => {
+    const priced = heavyRules(TOOLS.map((tool) => ({ ...tool, cost: 2 })));
+    const rule = priced.find(({ match }) => match.exec("cargo test", ["cargo", "test"]));
+    expect(rule).toMatchObject({ class: "tests", cost: 2 });
+  });
+
   test("the reader names no tool: what differs between two of them is data", () => {
     const reader = readFileSync(join(import.meta.dir, "../../src/domain/tool-reading.ts"), "utf8");
     const runners = TOOLS.find((tool) => tool.programs.includes("npm"))?.programs ?? [];
@@ -321,64 +406,10 @@ test.each([
 });
 
 const task = (line: string) => JSON.stringify(["/r/.git", "", ...line.split(" ")]);
-const passes = (peak: number) => Array.from({ length: 3 }, () => ({ peak, showsNeed: true }));
 
-describe("the price of a kind", () => {
-  test.each([
-    ["cargo test name_a", "cargo test name_b"],
-    ["cargo test -- --nocapture name_a", "cargo test -- --nocapture name_b"],
-    ["pytest -k a", "pytest -k b"],
-    ["pytest -ka", "pytest -kb"],
-    ["go test -run=TestA ./a", "go test -run=TestB ./a"],
-    ["mvn -Dtest=A test", "mvn -Dtest=B test"],
-    ["gradle test --tests A", "gradle test --tests B"],
-    ["ctest -R a", "ctest -R b"],
-    ["node --test --test-name-pattern a", "node --test --test-name-pattern b"],
-    ["cargo test -- --skip a", "cargo test -- --skip b"],
-    ["python -m unittest -k a", "python -m unittest -k b"],
-    ["python manage.py test --tag slow", "python manage.py test --tag fast"],
-    ["dotnet test --filter A", "dotnet test --filter B"],
-    ["swift test --filter A", "swift test --filter B"],
-  ])("`%s` teaches `%s`", (before, after) => {
-    expect(shapeOf(task(after))).toBe(shapeOf(task(before)));
-    expect(kindDecides(task(after))).toBe(true);
-  });
-
-  test.each([
-    ["pytest tests/unit/test_a.py", "pytest tests"],
-    ["pytest -k a", "pytest"],
-    ["mypy a.py", "mypy ."],
-    ["pyright a.py", "pyright"],
-    ["dotnet test A.csproj", "dotnet test All.sln"],
-    ["cargo build -p tiny", "cargo build -p huge"],
-    ["cargo test --test small", "cargo test --test all"],
-    ["turbo run build --filter=a", "turbo run build --filter=*"],
-    ["cmake --build b --target tiny", "cmake --build b --target all"],
-    ["go test ./pkg/a", "go test ./pkg/b"],
-    ["go test ./pkg/a", "go test ./..."],
-    ["cargo test name_a", "cargo test"],
-    ["cargo test --unknown value", "cargo test --unknown other"],
-    ["cargo nextest run a", "cargo nextest list a"],
-    ["cargo build", "cargo test"],
-    ["cargo build", "cargo build --release"],
-    ["uv run --package web pytest -k a", "pytest -k a"],
-    ["uv run --package web pytest -k a", "uv run --package api pytest -k a"],
-  ])("`%s` says nothing of `%s`", (before, after) => {
-    expect(shapeOf(task(after))).not.toBe(shapeOf(task(before)));
-  });
-
-  test("a trusted kind lowers the figure of a tool, and of no expression of JavaScript", () => {
-    const basis = { fallback: 4, given: null, unknown: false, ofWrapper: false };
-    const past: Past = { ...NO_PAST, alike: passes(0.2), kindDecides: true };
-    expect(estimate(past, basis)).toEqual({ cost: 0.2, from: "alike" });
-    expect(estimate({ ...past, kindDecides: false }, basis).cost).toBe(4);
-    expect(kindDecides(task("npx vitest run -t a"))).toBe(false);
-  });
-
-  test("a launcher makes another command, which borrows nothing of the plain one", () => {
-    expect(plainOf(task("uv run --package web pytest"))).toBeUndefined();
-    expect(plainOf(task("timeout 60 pytest"))).toBe(task("pytest"));
-  });
+test("a launcher makes another command, which borrows nothing of the plain one", () => {
+  expect(plainOf(task("uv run --package web pytest"))).toBeUndefined();
+  expect(plainOf(task("timeout 60 pytest"))).toBe(task("pytest"));
 });
 
 test("a command is read once by the reader, past any number of runners", () => {

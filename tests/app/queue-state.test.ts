@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
+import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { ANY_COMMAND } from "../../src/domain/rule.ts";
 import { HOUR } from "../../src/domain/units.ts";
 import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 

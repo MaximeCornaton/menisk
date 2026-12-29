@@ -8,7 +8,7 @@ import { lineOf } from "../src/app/line-of.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
-import { kindOf, readTool } from "../src/domain/tool-reading.ts";
+import { readTool } from "../src/domain/tool-reading.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
 /** Characters of the short and of the long line. */
@@ -21,8 +21,11 @@ const LONG = 8_000;
 export const AT_MOST = 24;
 /** The worst of the first look that are judged: more than the noise of a busy machine puts ahead of a true one. */
 const JUDGED = 12;
-/** Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. */
-const TAIL = "\t";
+/**
+ * Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. The line
+ * break is one that `.` does not read and `$` does not pass: a try that ends with `.*$` then starts again further on.
+ */
+const TAIL = "\n\t";
 
 const PIECES = [
   ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
@@ -60,7 +63,6 @@ interface Reader {
 
 const OF_THE_TOOLS: readonly Reader[] = [
   { name: "the reader of the tools", read: (line) => readTool(line.split(" ")) },
-  { name: "the kind of a tool line", read: (line) => kindOf(line.split(" ")) },
 ];
 const READERS: readonly Reader[] = [
   ...EXPRESSIONS.map(({ class: name, match }) => ({

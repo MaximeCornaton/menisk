@@ -87,7 +87,7 @@ The hook asks for the queue when your agent runs one of these programs directly:
 | Python | `pytest`; `unittest`; `manage.py` (`test`); `mypy`; `pyright` |
 | Rust | `cargo` (`test`, `t`, `nextest`, `bench`, `build`, `b`, `check`, `c`, `clippy`, `doc`, `d`, `install`) |
 | Go | `go` (`test`, `build`, `vet`, `install`) |
-| Java | `mvn`, `mvnw` (`test`, `verify`, `integration-test`, `install`, `deploy`, `compile`, `test-compile`, `package`); `gradle`, `gradlew` (`test`, `check`, `connectedCheck`, `connectedAndroidTest`, `integrationTest`, `build`, `assemble`, `compile`, `jar`, `bootJar`, `war`, `bootWar`, `bundle`) |
+| Java | `mvn`, `mvnw` (`test`, `verify`, `integration-test`, `install`, `deploy`, `compile`, `test-compile`, `package`); `gradle`, `gradlew` (`test`, `check`, `connected`, `integrationTest`, `build`, `assemble`, `compile`, `jar`, `bootJar`, `war`, `bootWar`, `bundle`) |
 | .NET | `dotnet` (`test`, `build`, `publish`, `pack`) |
 | Swift | `swift` (`test`, `build`) |
 | C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
@@ -97,8 +97,8 @@ Installs of JavaScript packages are queued too. `tsc`, `vitest`, `jest`, `playwr
 - **Behind a launcher.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run` and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
 - **Questions pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
 - **What would not end passes.** A watcher such as `webpack serve`, `vite build --watch` or `gradle test -t` would hold a place until its limit, so the hook leaves it alone.
-- **A test file passes.** A run on named test files is light.
-- **A filter learns.** A command Menisk has not measured is expected to need what its rule says, often 4 GB. For the programs listed with their own words or bare forms (`node --test`, `webpack`, `vite`, `next`, `turbo` and those of the other languages), `pytest -k a` and `pytest -k b` are of one kind: once 3 runs of the kind passed and needed little, the hook stops asking. Only the value of a filter is left out: a path, a package, a project or a target stays, so a run of everything, such as `go test ./...` or a bare `cargo test`, is of another kind.
+- **Named test files pass.** A run that names test files and nothing else is light. An option Menisk does not know is taken to have no value, so a file given to one counts as named.
+- **A filtered run is priced like any other.** `pytest -k a` is expected to need what a rule says for its tool, often 4 GB, until its own runs have been measured: a line learns from no other line of these tools.
 
 It does not know `docker`, whose memory is outside the processes Menisk measures, nor `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` or `uv sync`. For those, [a rule of your own](#a-program-menisk-does-not-know) does it. `menisk explain -- <command>` says the class of any line.
 
@@ -289,7 +289,7 @@ A command that cannot be started is said in one line on stderr, and its place is
 
 ### How much memory a command needs
 
-Menisk measures it on the past runs of the same command in the same folder, and guesses it from a rule until enough of them passed. Menisk remembers the last 10 runs, and the last 3 that counted, however old: until 3 of them count, what the rule says is the least that is expected. For the programs of the other languages, `node --test`, `webpack`, `vite`, `next` and `turbo`, 3 counted runs of the same kind, the same line but for the values of its filters, can lower it. What the machine can take is computed from its memory and its cores.
+Menisk measures it on the past runs of the same command in the same folder, and guesses it from a rule until enough of them passed. Menisk remembers the last 10 runs, and the last 3 that counted, however old: until 3 of them count, what the rule says is the least that is expected. What the machine can take is computed from its memory and its cores.
 
 A run whose memory the system did not fully tell does not count as one that passed, and can only raise what is expected. [How memory is expected](internals.md#how-memory-is-expected) says more.
 
