@@ -1,0 +1,127 @@
+import { describe, expect, test } from "bun:test";
+import {
+  commandReading,
+  commandWords,
+  maySpeakOf,
+  pipelineReading,
+  plainText,
+  refusalsOf,
+  unqueued,
+} from "../../src/domain/person-rules.ts";
+import { type SimpleCommand, simpleCommands } from "../../src/domain/shell-line.ts";
+
+const last = (line: string): SimpleCommand => {
+  const command = simpleCommands(line, "/here").at(-1);
+  if (!command) throw new Error(`no command in ${line}`);
+  return command;
+};
+
+const speaks = (pattern: string, line: string) => {
+  const { stage, pipeline } = last(line);
+  return refusalsOf(pattern, "f").some(
+    (rule) =>
+      maySpeakOf(rule, commandReading(stage)) || maySpeakOf(rule, pipelineReading(pipeline)),
+  );
+};
+
+describe("the text a rule and a command are read as", () => {
+  test.each([
+    ["spaces and tabs made one", "a   b\tc", "a b c"],
+    ["a line that goes on", "a \\\nb", "a b"],
+    ["quotes and backslashes", `echo 'a' "b" c\\;`, "echo a b c;"],
+    ["a star kept for a star", "echo \\* x", "echo * x"],
+    ["the old form of any arguments", "npm run:*", "npm run *"],
+    ["a colon elsewhere", "npm run a:b", "npm run a:b"],
+  ])("%s", (_, written, read) => {
+    expect(plainText(written)).toBe(read);
+  });
+});
+
+describe("a rule", () => {
+  test.each(["*", "", "  ", "* *", "''"])("without any literal is not kept: %p", (pattern) => {
+    expect(refusalsOf(pattern, "f")).toEqual([]);
+  });
+
+  test("keeps the text the person wrote and the file", () => {
+    expect(refusalsOf("npm  'x':*", "f")).toEqual([{ pattern: "npm  'x':*", source: "f" }]);
+  });
+});
+
+describe("whether a rule may speak of a command", () => {
+  test.each([
+    ["npm test", "npm test"],
+    ["npm test", "npm test --force"],
+    ["npm run build", "npm run build:docs"],
+    ["npm *", "npm test"],
+    ["npm * --force", "npm test --force-exit"],
+    ["* --force", "npm test --force"],
+    ["npm * x * y", "npm a x b y"],
+    ["npm test *", "npm test"],
+    ["npm test", "A=1 npm test"],
+    ["A=1 npm *", "A=1 npm test"],
+    ["npm test", "time npm test"],
+    ["npm test", "timeout 5 npm test"],
+    ["timeout *", "timeout 5 npm test"],
+    ["npm test", "nice -n 5 env B=2 npm test"],
+    ["npm test", "/usr/local/bin/npm test"],
+    ["/usr/local/bin/npm *", "/usr/local/bin/npm test"],
+    ["npm test", "xargs npm test"],
+    ["npm * | tail*", "npm a | tail -1"],
+    ["a | b | c", "a | b | c"],
+    ["a | b", "a |\nb"],
+    ["npm test", "npm test 2>&1"],
+    ["npm test > log", "npm test > log"],
+    ["npm test", "menisk run -- npm test"],
+    ["npm test", "menisk run --cost 2 --fresh -- npm test"],
+    ["npm test", "/opt/bin/menisk run -- npm test"],
+    ["npm test", "menisk run -- menisk run -- npm test"],
+    ["npm * | tail*", "menisk run -- npm a | tail -1"],
+    ["A=1 npm test", "A=1 menisk run -- npm test"],
+    ["time npm test", "time menisk run -- npm test"],
+    ["menisk status", "menisk status"],
+  ])("%p speaks of %p", (pattern, line) => {
+    expect(speaks(pattern, line)).toBe(true);
+  });
+
+  test.each([
+    ["npm test", "npm run test"],
+    ["npm test *", "npm testing"],
+    ["npm test", "cargo test npm"],
+    ["test", "npm test"],
+    ["npm y * x", "npm x y"],
+    ["npm * x * x", "npm a x"],
+    ["npm a && npm b", "npm a && npm b"],
+    ["npm a ; npm b", "npm a; npm b"],
+    ["a | b", "a || b"],
+    ["menisk run -- npm *", "menisk run -- npm test"],
+  ])("%p does not speak of %p", (pattern, line) => {
+    expect(speaks(pattern, line)).toBe(false);
+  });
+
+  test("a program inside one word has no place, so every word may be its start", () => {
+    expect(speaks("npx jest", "env -S 'npx jest'")).toBe(true);
+  });
+});
+
+describe("the queued form", () => {
+  const without = (line: string) => commandWords(unqueued(last(line).stage)).join(" ");
+
+  test.each([
+    ["menisk run -- npm test", "npm test"],
+    ["menisk run --cost 2 -- npm test", "npm test"],
+    ["nice menisk run -- npm test", "npm test"],
+  ])("%p runs %p", (line, run) => {
+    expect(without(line)).toContain(run);
+  });
+
+  test.each([
+    "npm test",
+    "menisk status",
+    "menisk run npm test",
+    "other run -- npm test",
+    "menisk wait -- npm test",
+  ])("is not in %p, whose stage is left as it is", (line) => {
+    const { stage } = last(line);
+    expect(unqueued(stage)).toBe(stage);
+  });
+});
