@@ -1,27 +1,101 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { alive } from "./support.ts";
+import { until } from "./until.ts";
+import { writtenLines } from "./written.ts";
 
 const ROOT = join(import.meta.dir, "..");
+const DOOR = join(ROOT, "scripts", "test.ts");
 
 let folder: string;
+/** What a door started by a test is given as the folder for temporary files: the run makes its own in it. */
+let given: string;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-door-"));
+  given = join(folder, "given");
+  mkdirSync(given);
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
+/** A test file of one test, which does `body`: with `node:fs`, `tmpdir` and `join` at hand. */
+function testFile(body: string): string {
+  const file = join(folder, "one.test.ts");
+  writeFileSync(
+    file,
+    `import { test } from "bun:test";
+import * as fs from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+test("one", async () => { ${body} });
+`,
+  );
+  return file;
+}
+
+/** A program started by a test of this run, which is a worker of the door: one started by hand is told nothing of it. */
+const byHand = (program: string[]) => ({
+  cmd: [process.execPath, ...program],
+  cwd: ROOT,
+  env: { ...process.env, BUN_TEST_WORKER_ID: undefined, TMPDIR: given },
+});
+
 test("bun test run by hand is refused at once, with the command to use", () => {
   // A file of its own, which passes: without the refusal the run would succeed.
-  const file = join(folder, "passes.test.ts");
-  writeFileSync(file, 'import { test } from "bun:test";\ntest("passes", () => {});\n');
-  const run = Bun.spawnSync([process.execPath, "test", file], {
-    cwd: ROOT,
-    // This run is a worker of the door: one started by hand is told nothing of the kind.
-    env: { ...process.env, BUN_TEST_WORKER_ID: undefined },
-  });
+  const run = Bun.spawnSync(byHand(["test", testFile("")]));
   expect(run.stderr.toString()).toContain("menisk: run the tests with bun scripts/test.ts");
   expect(run.exitCode).toBe(1);
+});
+
+/** A test that leaves a folder of its own behind, with a folder in it that nobody may open. */
+const LEAVES_SEALED = `
+const left = fs.mkdtempSync(join(tmpdir(), "left-"));
+fs.mkdirSync(join(left, "sealed"));
+fs.writeFileSync(join(left, "sealed", "file"), "");
+fs.chmodSync(join(left, "sealed"), 0);`;
+
+test("a run that fails leaves nothing of what its tests left, sealed folders included", () => {
+  const run = Bun.spawnSync(byHand([DOOR, testFile(`${LEAVES_SEALED} throw new Error("fails");`)]));
+  expect(run.exitCode).toBe(1);
+  expect(readdirSync(given)).toEqual([]);
+});
+
+test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
+  "%s ends the run with its tests, and nothing of them is left",
+  async (signal) => {
+    const told = join(folder, "told");
+    const body = `${LEAVES_SEALED}
+fs.writeFileSync(${JSON.stringify(told)}, process.pid + "\\n");
+await Bun.sleep(60_000);`;
+    const door = Bun.spawn({
+      ...byHand([DOOR, testFile(body)]),
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    const [pid = 0] = (await until(() => writtenLines(told).length > 0 && writtenLines(told))).map(
+      Number,
+    );
+    try {
+      door.kill(signal);
+      await door.exited;
+      await until(() => alive([pid]).length === 0);
+      expect(readdirSync(given)).toEqual([]);
+    } finally {
+      if (alive([pid]).length > 0) process.kill(pid, "SIGKILL");
+    }
+  },
+);
+
+test("a folder of the run that cannot be removed is said, and the verdict stays that of the tests", () => {
+  // Nothing can be taken out of a folder that is read only: here the one that holds the run's.
+  const run = Bun.spawnSync(byHand([DOOR, testFile("fs.chmodSync(dirname(tmpdir()), 0o500);")]));
+  try {
+    expect(run.stderr.toString()).toContain("menisk: the temporary folder of the run is left");
+    expect(run.exitCode).toBe(0);
+  } finally {
+    chmodSync(given, 0o700);
+  }
 });
 
 /** Past the 5 s that `bun test` gives a test: only the limit of the preload lets it end. */
