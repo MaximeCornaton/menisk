@@ -5,7 +5,8 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - `menisk tokens` writes its index in batches, no longer one transcript at a time: its first run over many transcripts is shorter.
-- A transcript or a folder that cannot be read no longer stops `menisk tokens`: it is passed over, a warning names it, and the rest is counted.
+- A transcript or a folder that cannot be read no longer stops `menisk tokens`: it is passed over, a warning names it (`unread` in `tokens --json`), and the rest is counted.
+- A count of tokens that is no whole number counts as 0 in `menisk tokens`, no longer ending it.
 
 ## v0.16.0
 

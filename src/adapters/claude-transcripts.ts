@@ -1,12 +1,4 @@
-import {
-  closeSync,
-  existsSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  readSync,
-  statSync,
-} from "node:fs";
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
 import { isObject, parseJson } from "../domain/json.ts";
@@ -78,17 +70,19 @@ function fromDisk<T>(path: string, call: () => T): T {
   }
 }
 
-/** Whether a link leads to a folder; one that leads nowhere does not, and one that goes round is refused. */
-function leadsToFolder(link: string): boolean {
-  return fromDisk(link, () => {
-    try {
-      return statSync(link).isDirectory();
-    } catch (error) {
-      if (endsNowhere(error)) return false;
-      throw error;
-    }
-  });
+/** The same for what may not be there: nothing when it is not. Never asked first, as a refusal would read as absent. */
+function ifThere<T>(path: string, call: () => T): T | undefined {
+  try {
+    return fromDisk(path, call);
+  } catch (error) {
+    if (error instanceof Unread && error.gone) return undefined;
+    throw error;
+  }
 }
+
+/** Whether a link leads to a folder; one that leads nowhere does not, and one that goes round is refused. */
+const leadsToFolder = (link: string): boolean =>
+  ifThere(link, () => statSync(link).isDirectory()) ?? false;
 
 /**
  * The names, from `root`, of every transcript under it, links followed. Walked folder by folder: a recursive `readdir`
@@ -112,7 +106,6 @@ function transcriptNames(root: string, unread: Set<string>, within = ""): string
 
 /** Every transcript under a Claude Code `projects` folder that can be read, in a stable order. */
 export function findTranscripts(root: string, unread: Set<string>): TranscriptFile[] {
-  if (!existsSync(root)) return [];
   return transcriptNames(root, unread)
     .sort()
     .flatMap((name) => {
@@ -134,9 +127,8 @@ function conversationOf(name: string, path: string): Conversation {
 }
 
 function subagentMeta(path: string): { agentType: string; description: string } {
-  const meta = existsSync(path)
-    ? parse(fromDisk(path, () => readFileSync(path, "utf8")))
-    : undefined;
+  const written = ifThere(path, () => readFileSync(path, "utf8"));
+  const meta = written === undefined ? undefined : parse(written);
   return { agentType: text(meta?.agentType), description: text(meta?.description) };
 }
 

@@ -124,6 +124,21 @@ test.each<[string, (project: string) => string]>([
   }),
 );
 
+test.skipIf(process.getuid?.() === 0)("a sealed folder of Claude Code is not an empty one", () =>
+  inNewRoot(async (root) => {
+    const folder = join(root, "elsewhere");
+    mkdirSync(join(folder, "projects"), { recursive: true });
+    chmodSync(folder, 0);
+    try {
+      const { code, output } = await tokens(root);
+      expect(code).toBe(EXIT_CODES.passed);
+      expect(output).toContain(`${join(folder, "projects")} cannot be read (EACCES).`);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  }),
+);
+
 test("a folder of transcripts that is a link is read as one", () =>
   inNewRoot(async (root) => {
     const projects = join(root, "elsewhere", "projects");

@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   rmSync,
   statSync,
+  truncateSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -189,6 +190,19 @@ describe("the batches of indexTranscripts", () => {
     expect(written()).toBe(2 * BATCH_ROWS);
   });
 
+  test("a chunk is read once the batch before it is written, so that a transcript is never held whole", () => {
+    const filler = `${"x".repeat(CHUNK)}\n`;
+    const full = answers("first", BATCH_ROWS);
+    writeFileSync(session, full + filler + filler + answers("last", 1));
+    // Cut while the first batch is written: a run that had read all of it before would write the last answer too.
+    watched.atAct = (nth) => {
+      if (nth === FIRST_WRITE) truncateSync(session, full.length);
+    };
+    run();
+    watched.atAct = () => {};
+    expect(written()).toBe(BATCH_ROWS);
+  });
+
   test("an act writes no more than a batch holds, but a small transcript is never split", () => {
     writeLarge();
     expect(run()).toBe(1 + paths.length);
@@ -275,6 +289,19 @@ describe("what indexTranscripts cannot read", () => {
     expect(indexTranscripts(root, watched, acts)).toEqual([]);
     watched.atAct = () => {};
     expect(read()).toEqual(["m2"]);
+  });
+
+  test.skipIf(process.getuid?.() === 0)("what a later pass could read is not told", () => {
+    chmodSync(first, 0);
+    // Another run moves the other transcript, which brings a second pass, and the permission comes back.
+    watched.atAct = (nth) => {
+      if (nth !== FIRST_WRITE) return;
+      watched.saveNextRead(later, 1);
+      chmodSync(first, 0o600);
+    };
+    expect(indexTranscripts(root, watched, acts)).toEqual([]);
+    watched.atAct = () => {};
+    expect(read()).toContain("m1");
   });
 
   test.skipIf(process.getuid?.() === 0)(

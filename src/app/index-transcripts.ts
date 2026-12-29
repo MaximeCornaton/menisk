@@ -57,13 +57,16 @@ function save(store: UsageStore, { transcript, known, next, records }: Addition)
   return true;
 }
 
-/** One pass over the transcripts. Whether another process moved one of those it read, so that some were not written. */
-function indexPass(
-  root: string,
-  store: UsageStore,
-  inIndex: <T>(work: () => T) => T,
-  unread: Set<string>,
-): boolean {
+interface Pass {
+  /** Another process moved a transcript that this pass had read: what it read of it was not written. */
+  moved: boolean;
+  /** What could not be read, one line each. */
+  unread: ReadonlySet<string>;
+}
+
+/** Goes once over all the transcripts. */
+function indexPass(root: string, store: UsageStore, inIndex: <T>(work: () => T) => T): Pass {
+  const unread = new Set<string>();
   let batch: Addition[] = [];
   let rows = 0;
   let moved = false;
@@ -92,7 +95,7 @@ function indexPass(
     });
   }
   writeBatch();
-  return moved;
+  return { moved, unread };
 }
 
 /**
@@ -100,7 +103,7 @@ function indexPass(
  * is free, then written together, a batch in one act: what is committed stays when the run is stopped. Two processes
  * that index at once take turns to write, and neither writes from a place the other has moved. A transcript still moved
  * at the last pass keeps what the other process wrote: what was appended after that is read by the next run. What
- * cannot be read is passed over, and answered: one line each.
+ * cannot be read is passed over, and answered, one line each, as the last pass found it.
  */
 export function indexTranscripts(
   root: string,
@@ -109,9 +112,9 @@ export function indexTranscripts(
 ): string[] {
   const inIndex = <T>(work: () => T): T =>
     acts.run("usage", (act) => blocking(act, (attempt) => store.act(attempt, work)));
-  const unread = new Set<string>();
-  for (let pass = 0; pass < MOST_PASSES; pass++) {
-    if (!indexPass(root, store, inIndex, unread)) break;
+  let pass = indexPass(root, store, inIndex);
+  for (let passes = 1; pass.moved && passes < MOST_PASSES; passes++) {
+    pass = indexPass(root, store, inIndex);
   }
-  return [...unread];
+  return [...pass.unread];
 }
