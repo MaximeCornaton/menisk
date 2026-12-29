@@ -790,7 +790,9 @@ sleeps; `local` is the time this process has run (`performance.now()`), never st
 `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)` on macOS and `clock_gettime(CLOCK_MONOTONIC)` on Linux, through
 `bun:ffi`, chosen by `adapters/awake.ts` (a second chooser of the system next to `adapters/system.ts`, since the
 code that starts a job waits on this clock and `system.ts` is loaded by that code; both ask
-`adapters/platform.ts` which system this is). It reads nothing when it is loaded: the hook loads it and never
+`adapters/platform.ts` which system this is). Its one chooser, `chooseSystem`, takes what each system has and refuses
+any other with `Unsupported`, in a sentence, so no system is taken for macOS; the awake clock refuses at its reading,
+which the hook never does. It reads nothing when it is loaded: the hook loads it and never
 reads it. A clock that cannot be read (a Linux without its C library) fails once, is read as failed for the rest
 of the process, and every reading after has `awake: null`: nothing is invented, and nothing fails. `menisk run`
 says so once.

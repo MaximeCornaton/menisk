@@ -139,3 +139,28 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
     expect(passed).toEqual({ output: "", errors: "", code: 0 });
   });
 });
+
+describe("a system Menisk does not know", () => {
+  const unknown = join(import.meta.dir, "unknown-platform.ts");
+  const withIt = (args: string[], options = {}) =>
+    stranger.run([process.execPath, "--preload", unknown, "--no-env-file", MAIN, ...args], options);
+
+  test.each([["status"], ["run", "--", "/bin/echo", "x"]].map((args) => ({ args })))(
+    "is refused in a sentence, never taken for macOS: $args",
+    async ({ args }) => {
+      const { output, errors } = await withIt(args);
+      expect([output, errors]).toEqual([
+        "",
+        "menisk: Menisk runs on macOS and Linux, and on Windows inside WSL2: not on freebsd\n",
+      ]);
+    },
+  );
+
+  test("the hook lets everything pass, without a word", async () => {
+    expect(await withIt(["hook"], { input: call("pnpm type-check") })).toEqual({
+      output: "",
+      errors: "",
+      code: 0,
+    });
+  });
+});
