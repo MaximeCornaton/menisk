@@ -91,10 +91,10 @@ Laissez-la telle quelle. Le crochet lit les règles `deny` et `ask` des fichiers
 
 Ne déplacez jamais une telle règle vers la forme en file : une commande légère, ou toute commande quand Menisk échoue, se lancerait alors sans règle.
 
-Menisk ne juge pas une règle comme le fait votre agent, il les lit large à dessein : une commande qui porte tous les mots d’une de vos règles est laissée hors de la file. Des commandes qu’aucune règle ne vise en restent donc hors, elles aussi : avec `Bash(npm test)`, c’est le cas de `npm run test:unit`. Une telle commande se lance tout de suite, quelle que soit la mémoire qu’elle demande. `menisk explain` nomme la règle et les dossiers qu’il a lus.
+Menisk ne juge pas une règle comme le fait votre agent, il les lit large à dessein : une commande qui porte tous les mots d’une de vos règles est laissée hors de la file. Des commandes qu’aucune règle ne vise en restent donc hors, elles aussi : avec `Bash(npm test)`, c’est le cas de `npm run test:unit`, et avec `Bash(> /dev/*)` de toute commande d’une ligne qui porte `2>/dev/null`. Une telle commande se lance tout de suite, quelle que soit la mémoire qu’elle demande. `menisk explain` nomme la règle et les dossiers qu’il a lus.
 
 > [!WARNING]
-> Une commande en file contourne les règles que Menisk ne lit pas : celles de Gemini CLI et de GitHub Copilot CLI, un profil de macOS, un fichier qu’il ne peut pas lire ou ne comprend pas (`menisk status`, `explain` et `install` nomment les fichiers), les `disallowed-tools` d’un skill, les règles d’une session, de `--settings` ou d’un programme bâti sur le SDK d’un agent. Elle contourne aussi les règles `Read` et `Edit` que Claude Code applique à `cat`, `head`, `sed` ou `tee` : elles ne sont pas suivies derrière `menisk run`. Pour celles-là, gardez votre règle et ajoutez-en une seconde pour la forme en file. Comme toute règle d’un agent, ce que Menisk lit est du texte, et n’est pas une barrière de sécurité.
+> Une commande en file contourne les règles que Menisk ne lit pas : celles de Gemini CLI et de GitHub Copilot CLI, un profil de macOS, un fichier qu’il ne peut pas lire ou ne comprend pas (`menisk status`, `explain` et `install` nomment les fichiers), les `disallowed-tools` d’un skill, les règles d’une session, de `--settings` ou d’un programme bâti sur le SDK d’un agent. Elle contourne aussi les règles `Read` et `Edit` que Claude Code applique à `cat`, `head`, `sed` ou `tee` : elles ne sont pas suivies derrière `menisk run`. Il en va de même de vos propres hooks que Claude Code filtre par `if: Bash(...)` (d’après sa documentation, non essayé ici). Pour celles-là, gardez votre règle et ajoutez-en une seconde pour la forme en file. Comme toute règle d’un agent, ce que Menisk lit est du texte, et n’est pas une barrière de sécurité.
 
 ### Une règle qui autorise
 
@@ -650,4 +650,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 0562e1715b34 -->
+<!-- From docs/usage.md, 91cc114e530d -->

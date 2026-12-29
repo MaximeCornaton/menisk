@@ -113,6 +113,7 @@ describe("a rule keeps quiet, plain and queued,", () => {
     ["echo *| ./*", "echo x | {}./gradlew test"],
     ["cd sub && ./*", "cd sub && {}./gradlew test"],
     ["(./*", "({}./gradlew test)"],
+    ["> /dev/*", "{}npm test 2>/dev/null"],
     // Wider than the agent on purpose: the words of the rule are all in the line.
     ["npm run build", "{}npm run build:docs"],
     ["npm run deploy*", "{}npm run build && ./deploy.sh"],
