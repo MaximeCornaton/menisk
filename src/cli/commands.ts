@@ -107,7 +107,8 @@ const helpOf = (name: string) =>
 
 /**
  * What a command line runs: the command of that name, or its help when the word right after the name asks for it
- * (further on it may be a word of a command to run, with the `--` forgotten); undefined when there is no such command. The guard is not for people: it has no help.
+ * (further on it may be a word of a command to run, with the `--` forgotten); undefined when there is no such
+ * command. The guard is not for people: it has no help.
  */
 export function entryOf(name: string, args: string[]): Entry | undefined {
   const known = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
