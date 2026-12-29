@@ -18,7 +18,7 @@ import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import { readyScript } from "../ready-script.ts";
 import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { MAIN, MEASURED, TestMachine, untilThere } from "./machine.ts";
+import { MAIN, TestMachine, untilThere } from "./machine.ts";
 
 /** GB no machine has: such a job runs alone in its lane, and those behind it wait. */
 const ALL = "1000";
@@ -252,14 +252,14 @@ describe("a queue that is lost", () => {
   test("nothing of the command beside is written in a queue made anew while it runs", async () => {
     await makeQueue();
     machine.damageQueue();
-    const beside = run(gated("beside"));
+    const { wrapper: beside, measured } = machine.underWatch("--", ...gated("beside"));
     await started("beside");
     repair();
     await makeQueue();
     const kept = () => [machine.rows("select * from run"), machine.rows("select * from history")];
     const before = kept();
     // Its end has a peak to teach: only that the queue is not told keeps it out.
-    await Bun.sleep(MEASURED);
+    await measured();
     open("beside");
     expect((await machine.result(beside)).code).toBe(0);
     expect(kept()).toEqual(before);

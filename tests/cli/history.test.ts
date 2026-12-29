@@ -23,8 +23,19 @@ afterEach(() => machine.stop());
 
 /** Milliseconds a job is kept waiting, once it is seen to wait: what its history has to show. */
 const HELD_BEHIND = 2 * SECOND;
-/** Holds 60 MB for a second: long enough to be measured, whatever the load. */
-const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
+/** Milliseconds the job that holds memory runs, at least: what its history has to show. */
+const RAN_AT_LEAST = SECOND;
+/** Holds 60 MB until its test says, and says that it does. */
+const HOLDS = `${process.execPath} -e 'const fs = require("node:fs"); globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); fs.appendFileSync(process.env.LOG, "held\\n"); await Bun.sleep(${RAN_AT_LEAST}); while (!fs.existsSync(process.env.LOG + ".end")) await Bun.sleep(50);'`;
+
+/** `menisk run` of a job that holds memory, to its end, which comes once what it holds has been measured. */
+async function runMeasured(...args: string[]) {
+  const { wrapper, measured } = machine.underWatch(...args);
+  await until(() => machine.logged().length === 1);
+  await measured();
+  machine.endJob();
+  return machine.result(wrapper);
+}
 const day = async (...args: string[]) => {
   const told = parseJson(
     (await machine.result(machine.menisk("history", "--json", ...args))).output,
@@ -52,11 +63,11 @@ const refuseHistory = () =>
 describe("what a finished job leaves", () => {
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
     const before = Date.now();
-    await machine.run("--cost", "0.2", ...sh(HOLDS));
+    await runMeasured("--cost", "0.2", ...sh(HOLDS));
     const after = Date.now();
     const row = at(table("select * from history"), 0);
     expect(row).toMatchObject({ class: "plain", lane: "small", outcome: "passed", estimate: 0.2 });
-    expect(jsonAt(row, "ran")).toBeGreaterThanOrEqual(1000);
+    expect(jsonAt(row, "ran")).toBeGreaterThanOrEqual(RAN_AT_LEAST);
     expect(jsonAt(row, "peak")).toBeGreaterThan(0.05);
     // Its wait and its run are two parts of the one call, and it ended within it.
     const { waited, ran, at: ended } = row;
@@ -144,7 +155,7 @@ describe("a history that cannot be written, as on a full disk", () => {
   });
 
   test("the end of a job still frees its place and teaches its estimate", async () => {
-    const { code, errors } = await machine.run(...sh(`${HOLDS}; exit 4`));
+    const { code, errors } = await runMeasured(...sh(`${HOLDS}; exit 4`));
     expect(code).toBe(4);
     expect(errors).toContain("not recorded this job in its history");
     const { lanes } = await machine.status();

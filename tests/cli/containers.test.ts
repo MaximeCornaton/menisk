@@ -9,15 +9,7 @@ import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
 import { alive, TOLD_BY_WEIGHT } from "../support.ts";
 import { until } from "../until.ts";
-import {
-  HAS_TERMINAL_TOOL,
-  MAIN,
-  MEASURED,
-  sh,
-  TestMachine,
-  UNTIL_ENDED,
-  untilThere,
-} from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, sh, TestMachine, UNTIL_ENDED, untilThere } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
@@ -34,10 +26,7 @@ const run = (...args: string[]) => machine.menisk("run", ...args);
 const running = async () =>
   (await machine.status()).lanes.flatMap((lane) => lane.running.map(() => lane.lane));
 /** Its place is freed by the next sweep after the last of it ended, which a status makes. */
-async function freed(): Promise<void> {
-  for (let tries = 0; tries < 200 && (await running()).length > 0; tries++) await Bun.sleep(50);
-  expect(await running()).toEqual([]);
-}
+const freed = () => until(async () => (await running()).length === 0);
 /** Where the jobs that run keep their processes: written before a contained command starts, removed when its job ends. */
 const containers = () => machine.rows<{ value: string }>("select value from job_container");
 /** One job runs in the queue, and no container was made for it. */
@@ -55,12 +44,6 @@ const queue = () => new Database(join(machine.home, ".menisk", "queue.db"));
 // what it needs. So a job says it is ready, by a line it logs, and the test decides when it ends.
 /** The pids logged, once there are `lines` of them. */
 const ready = (lines: number) => until(() => machine.logged().length >= lines && logged());
-/** As `ready`, then long enough for the memory of what is ready to have been measured. */
-async function measured(lines: number): Promise<number[]> {
-  const pids = await ready(lines);
-  await Bun.sleep(MEASURED);
-  return pids;
-}
 /** The one of these pids that lives and runs `perl`: a pid logged by a shell that has ended may be a stranger's by now. */
 const livePerl = (pids: number[]) =>
   namedProcesses().find(({ pid, path }) => pids.includes(pid) && basename(path) === "perl")?.pid;
@@ -105,7 +88,7 @@ describe("a command in a container", () => {
     // The child is alone in a session nobody leads now: only the row of the stop still names it.
     expect(await running()).toEqual(["large"]);
     // Each status is a sweep: the KILL is due a grace after the TERM the wrapper gave.
-    await until(async () => (await running()).length === 0);
+    await freed();
     expect(alive([child])).toEqual([]);
   });
 
@@ -226,8 +209,10 @@ describe("a command in a container", () => {
   const LEAVES = `perl -MPOSIX -e '$parent = $$; exit if fork; POSIX::setsid(); select(undef, undef, undef, 0.01) while getppid() == $parent; ${TAKES_MEMORY}' >/dev/null 2>&1 </dev/null`;
 
   test("counts a child that started a session of its own while its parent lives, and stops it with the job", async () => {
-    const holder = run("--cost", "1", ...sh(`${CHILD} echo $! >> $LOG; wait`));
-    const [child = 0] = await measured(2);
+    const script = `${CHILD} echo $! >> $LOG; wait`;
+    const { wrapper: holder, measured } = machine.underWatch("--cost", "1", ...sh(script));
+    const [child = 0] = await ready(2);
+    await measured();
     holder.kill("SIGTERM");
     const { code } = await machine.result(holder);
     expect(code).not.toBe(0);
@@ -263,8 +248,10 @@ describe("a command in a container", () => {
   });
 
   test("lets a daemon that left by a double fork go, and does not count it", async () => {
-    const holder = run("--cost", "1", ...sh(`${LEAVES}; ${UNTIL_ENDED}`));
-    const [daemon = 0] = await measured(1);
+    const script = `${LEAVES}; ${UNTIL_ENDED}`;
+    const { wrapper: holder, measured } = machine.underWatch("--cost", "1", ...sh(script));
+    const [daemon = 0] = await ready(1);
+    await measured();
     machine.endJob();
     expect((await machine.result(holder)).code).toBe(0);
     expect(alive([daemon])).toEqual([daemon]);

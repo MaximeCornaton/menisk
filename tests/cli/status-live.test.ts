@@ -410,14 +410,14 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
   );
 
   test("ends on q with the code of a person who left, within the one wait, and writes no picture to it", async () => {
-    const waits = machine.toldWaits();
+    const waits = machine.told();
     const { screen, program } = await stalled(0, waits);
     // What is typed reaches the process even when its output does not go out.
     screen.type(QUIT);
     await endsWith(screen, program);
     expect(screen.exit()).toBe(0);
     // The last picture is not offered to a terminal that took nothing: it would be a second wait as long.
-    expect(waits.asked("within").filter((wait) => wait === GIVE_BACK_WAIT)).toHaveLength(1);
+    expect(waits.figures("within").filter((wait) => wait === GIVE_BACK_WAIT)).toHaveLength(1);
   });
 
   test.each([
