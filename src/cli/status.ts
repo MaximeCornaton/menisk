@@ -9,16 +9,11 @@ import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
 import { lookForHolder, type WithHolder } from "../app/memory-holder.ts";
 import {
-  type JobStatus,
-  type LaneStatus,
   memoryShares,
   type QueueStatus,
   type ReadView,
-  reservedBy,
   seenView,
   settledView,
-  toldOf,
-  usedTogether,
 } from "../app/queue-status.ts";
 import { refusalsOn } from "../app/refusals-on.ts";
 import { groupBySession } from "../app/session-view.ts";
@@ -26,10 +21,10 @@ import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/st
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import type { Holder } from "../domain/holder.ts";
-import { jobsAtOnce, type Machine } from "../domain/queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { hookedLine } from "./hooked-line.ts";
+import { laneBlocks } from "./lane-blocks.ts";
 import { rulesFile, rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
@@ -38,7 +33,7 @@ import { processActs, processConnections } from "./process-acts.ts";
 import { unreadBlocks } from "./refusal-words.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { stuckNotice } from "./stuck-notice.ts";
-import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
+import { type Block, b, type Doc } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf, readNotice } from "./update-notice.ts";
@@ -244,17 +239,6 @@ export const liveLines = (
     at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
   );
 
-const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };
-
-export const COLUMNS: readonly Column[] = [
-  { head: "STATE", key: "state", of: "state" },
-  { head: "TIME", key: "time", of: "duration" },
-  { head: "MEMORY", key: "memory", of: "size", drop: 1 },
-  { head: "PROJECT", key: "project", of: "folder", drop: 2 },
-  { head: "SESSION", key: "session", of: "session", drop: 3 },
-  { head: "COMMAND", key: "command", of: "command", flex: true },
-];
-
 export function statusDoc(
   { capacity, pressure, mode, lanes }: QueueStatus,
   names: ReadonlyMap<number, string>,
@@ -266,54 +250,5 @@ export function statusDoc(
     ...shortageBlocks(pressure, holder),
     ...lanes.flatMap((lane) => laneBlocks(lane, { capacity, pressure }, names)),
     b.signs(),
-  ];
-}
-
-function laneBlocks(
-  lane: LaneStatus,
-  machine: Machine,
-  names: ReadonlyMap<number, string>,
-): Block[] {
-  const title = LANE_TITLE[lane.lane];
-  const limit = machine.capacity[lane.lane];
-  const jobs = jobsAtOnce(lane.lane, machine);
-  if (lane.running.length + lane.waiting.length === 0) {
-    return [b.section(title, [`up to ${jobs} at once, `, v.size(limit.memory), " together"])];
-  }
-  // More may run than the machine takes now: they started before it ran short, and are not stopped.
-  const running =
-    lane.running.length > jobs
-      ? `${lane.running.length} running, ${jobs} at once now`
-      : `${lane.running.length} of ${jobs} running`;
-  const unknown = lane.running.filter((job) => job.used === null).length;
-  const session = (job: JobStatus) => v.session(job.session, names.get(job.session));
-  const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];
-  return [
-    b.section(title, [
-      `${running}, ${lane.waiting.length} waiting, `,
-      v.size(reservedBy(lane.running)),
-      " reserved of ",
-      v.size(limit.memory),
-      ", ",
-      v.used(usedTogether(lane.running)),
-      unknown > 0 ? ` used, ${unknown} unknown` : " used",
-    ]),
-    b.table(COLUMNS, [
-      ...lane.running.map((job) => {
-        const told = toldOf(job);
-        return [
-          v.state("running"),
-          v.duration(job.ran),
-          told ? v.used(told) : v.unknown(),
-          ...common(job),
-        ];
-      }),
-      ...lane.waiting.map((job) => [
-        v.state(job.priority ? "priority" : "waiting", job.place),
-        v.duration(job.waited),
-        v.expected(job.estimate),
-        ...common(job),
-      ]),
-    ]),
   ];
 }

@@ -77,3 +77,6 @@ const AGENT: Surroundings = {
 /** One line for an agent, as the pipe renderer writes it: its units, and no control character. */
 export const forAgent = (text: string | Inline): string =>
   terminalOf(AGENT).render([b.note(typeof text === "string" ? [text] : text)]);
+
+/** A line of the program's own, said to an agent: it names itself. */
+export const ownLine = (text: string | Inline): string => `menisk: ${forAgent(text)}`;

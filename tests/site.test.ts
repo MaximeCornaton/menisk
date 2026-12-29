@@ -134,16 +134,16 @@ describe("site", () => {
   );
 
   // The page shows what the program does because it runs its rules, and what it prints through the one module the
-  // build makes of it (build/shown.ts); it depends on nothing else.
+  // build makes of it (build/shown.ts) or its own pure modules of cli/, which architecture.test.ts holds pure.
   // The build runs on Bun beside the page, it is not part of it; what the kit gives it is held by site-kit.test.ts.
   test.each(files.filter(({ name }) => !/^(kit\/)?build[./]/.test(name)))(
-    "$name imports only the site and the domain",
+    "$name imports only the site, the domain and the drawing of the program",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
         if (target === MADE_OF_THE_PROGRAM) continue;
         const path = normalize(join("site", dirname(name), target));
         // The manifest of the program: its version is the one the site shows (repository.ts).
-        const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
+        const owned = /^(site|src\/(domain|cli))\//.test(path) || path === "package.json";
         expect(target.startsWith(".") && owned).toBe(true);
       }
     },

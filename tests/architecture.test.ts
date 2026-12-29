@@ -101,6 +101,19 @@ function reached(start: string, follows: (taken: Import) => boolean = () => true
   return seen;
 }
 
+/** The modules of the program's `cli/` that the pages of the site import, by their name in `src`. */
+const takenByPages = () => {
+  const site = join(import.meta.dir, "..", "site");
+  // What builds the site runs on Bun beside the pages, and is no part of them.
+  const pages = readSourceTree(site, "site", (name) => /^(?!(kit\/)?build[./]).*\.ts$/.test(name));
+  return pages.files.flatMap(({ name, source }) =>
+    importsIn(name, source).flatMap(({ specifier }) => {
+      const path = normalize(join("site", dirname(name), specifier));
+      return path.startsWith("src/cli/") ? [path.slice("src/".length)] : [];
+    }),
+  );
+};
+
 /** The names of the files whose code, comments left out, holds what `pattern` says. */
 const holding = (pattern: RegExp) =>
   files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
@@ -112,6 +125,22 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
   app: { layers: ["domain", "adapters"], runtime: false },
   cli: { layers: ["domain", "adapters", "app"], runtime: true },
 };
+
+// A page runs in a browser: what it takes of `cli/` to write what the program prints reaches, at run time, the rules and
+// the drawing alone, never the outside world.
+test("what the pages of the site take of cli/ is pure", () => {
+  const doors = [...new Set(takenByPages())];
+  expect(doors).toContain("cli/lane-blocks.ts");
+  const run = ({ clause }: Import) => !clause?.startsWith("type");
+  const reachedByPages = doors.flatMap((door) => [...reached(door, run)]);
+  const impure = [...new Set(reachedByPages)].filter(
+    (name) =>
+      !/^(cli|domain)\//.test(name) ||
+      importsOf(name).some((taken) => run(taken) && taken.path === undefined) ||
+      /\b(?:Bun|process)\./.test(withoutComments(sourceOf(name))),
+  );
+  expect(impure).toEqual([]);
+});
 
 describe("the reader of imports", () => {
   const specifiersOf = (source: string) =>

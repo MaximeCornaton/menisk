@@ -1,16 +1,16 @@
 import type { Place } from "../domain/decide.ts";
-import { v } from "./terminal/blocks.ts";
+import { type Inline, v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 import { waitWords } from "./wait-reason-text.ts";
+
+/** Where a job waits, which begins the line: the page of the site shows that much of it. */
+export const placeWords = ({ place, of, lane }: Pick<Place, "place" | "of" | "lane">): Inline => [
+  `waiting, place ${place} of ${of} in the ${lane} jobs`,
+];
 
 /**
  * What an agent reads each time its command waits, so one short line that never grows:
  * `waiting, place 1 of 3 in the large jobs, needs about 4.0GB, 3 jobs already run at once in this lane`.
  */
-export const waitLine = ({ place, of, lane, cost, station }: Place): string =>
-  forAgent([
-    `waiting, place ${place} of ${of} in the ${lane} jobs, needs about `,
-    v.size(cost),
-    ", ",
-    ...waitWords(station),
-  ]);
+export const waitLine = ({ station, cost, ...at }: Place): string =>
+  forAgent([...placeWords(at), ", needs about ", v.size(cost), ", ", ...waitWords(station)]);

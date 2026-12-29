@@ -4,6 +4,8 @@ import shown, { programShows } from "../site/build/shown.ts";
 import { LONGEST_FRAME } from "../site/kit/dom.ts";
 import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
+import { MORE } from "../site/shown.ts";
+import { COLUMNS } from "../src/cli/lane-blocks.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
@@ -124,22 +126,29 @@ describe("the home page", () => {
     wish.turn(true);
     const places = placesOfHow();
     await open("main.ts", "/menisk/");
-    const { install, statusColumns } = programShows();
+    const { install } = programShows();
     for (const line of install) expect(elementOf("install").textContent).toContain(line);
 
     const [table] = places.get(".over")?.children[0]?.having("rows") ?? [];
     const [head, body] = table?.children ?? [];
     const rows = [...(head?.children ?? []), ...(body?.children ?? [])];
     expect(head?.children.map((row) => row.children.map((cell) => cell.textContent))).toEqual([
-      statusColumns.map(({ head }) => head),
+      COLUMNS.map(({ head }) => head),
     ]);
-    const spared = statusColumns.map(({ spare }) => spare);
+    const spared = COLUMNS.map(({ drop }) => drop !== undefined);
     for (const row of rows)
       expect(row.children.map((cell) => cell.classes.has("spare"))).toEqual(spared);
     const waiting = (body?.children ?? []).filter((row) => row.classes.has("waiting"));
     expect(waiting.length).toBeGreaterThan(0);
     expect(waiting.map((row) => row.children[0]?.textContent)).toEqual(
       waiting.map((_, at) => `waiting ${at + 1}`),
+    );
+    // The heading of the lane and the line a waiting agent reads are the program's own.
+    const textOf = (place: string) => places.get(place)?.children.map((one) => one.textContent);
+    expect(textOf(".over")?.join()).toContain("Large jobs");
+    expect(textOf(".over")?.join()).toContain(`${waiting.length} waiting, `);
+    expect(textOf(".agents")?.join()).toContain(
+      `menisk: waiting, place 1 of ${waiting.length} in the large jobs, ${MORE}`,
     );
   });
 

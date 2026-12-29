@@ -1,4 +1,5 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
+import type { Used } from "../src/domain/memory.ts";
 import { serve } from "../src/domain/queue.ts";
 import { SECOND } from "../src/domain/units.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
@@ -42,6 +43,9 @@ export interface Simulation {
   /** Lets time pass, in seconds of the agents. */
   advance: (seconds: number) => void;
 }
+
+/** What a running job holds: a made-up command takes what it was expected to. */
+export const usedBy = ({ cost }: { cost: number }): Used => ({ used: cost, usedComplete: true });
 
 /** Lets a frame of `elapsed` milliseconds pass for the agents, who live `speed` times faster than the reader. */
 export const advanceByFrame = (simulation: Simulation, elapsed: number, speed: number): void =>
