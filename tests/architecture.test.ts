@@ -355,10 +355,11 @@ describe("architecture", () => {
   });
 
   test("the queued form is written in one place", () => {
-    expect(holding(/ run --[`"']|["'`]menisk run\b|without menisk run|behind menisk run/)).toEqual(
-      [],
-    );
+    expect(
+      holding(/ run --[\s`"']|["'`]menisk run\b|without menisk run|behind menisk run/),
+    ).toEqual([]);
     expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
+    expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
   });
 
   // `install.sh` is held to them by its own test.
