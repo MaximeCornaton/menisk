@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
-import { indexTranscripts } from "../../src/app/index-transcripts.ts";
+import { BATCH_ROWS, indexTranscripts } from "../../src/app/index-transcripts.ts";
 import { tokenReport } from "../../src/app/token-report.ts";
+import type { Attempt } from "../../src/domain/acts.ts";
 import { DAY } from "../../src/domain/units.ts";
 import { inUsageAct, simulatedProcess, testActs } from "../support.ts";
 
@@ -106,5 +108,91 @@ describe("indexTranscripts", () => {
     expect(labels("session")).toEqual(["Night work"]);
     expect(labels("agent")).toEqual(["Break the plan", "Night work"]);
     expect(labels("type")).toEqual(["red-team", "main session"]);
+  });
+});
+
+/** An index that counts its acts, and lets a test do something as one begins, inside its transaction. */
+class WatchedStore extends UsageStore {
+  acts = 0;
+  atAct: (nth: number) => void = () => {};
+
+  override act<T>(attempt: Attempt, work: () => T): T {
+    return super.act(attempt, () => {
+      this.atAct(++this.acts);
+      return work();
+    });
+  }
+}
+
+/** The first act of a run reads where each transcript was left: the writes come after it. */
+const FIRST_WRITE = 2;
+
+describe("the batches of indexTranscripts", () => {
+  let watched: WatchedStore;
+  let paths: string[];
+  beforeEach(() => {
+    watched = new WatchedStore(":memory:", simulatedProcess());
+    paths = ["t1", "t2", "t3"].map((name) => join(root, "project", `${name}.jsonl`));
+  });
+  afterEach(() => watched.close());
+
+  const answers = (name: string, count: number) =>
+    Array.from({ length: count }, (_, at) => answer(`${name}-${at}`)).join("");
+  /** Each transcript holds more than half a batch: no two fit in one. */
+  const writeLarge = () => {
+    for (const [at, path] of paths.entries()) writeFileSync(path, answers(`${at}`, BATCH_ROWS / 2));
+  };
+  const written = () => inUsageAct(watched, () => watched.callsSince(0).length);
+  /** The acts of one run of the index. */
+  const run = () => {
+    watched.acts = 0;
+    indexTranscripts(root, watched, acts);
+    return watched.acts;
+  };
+
+  test("many transcripts are written in one act, and none when nothing was added", () => {
+    for (const path of paths) writeFileSync(path, answer(path));
+    expect(run()).toBe(FIRST_WRITE);
+    expect(run()).toBe(1);
+    expect(written()).toBe(paths.length);
+  });
+
+  test("an act writes no more than a batch holds, but a transcript is never split", () => {
+    writeLarge();
+    expect(run()).toBe(1 + paths.length);
+    writeFileSync(session, answers("large", BATCH_ROWS + 1));
+    expect(run()).toBe(FIRST_WRITE);
+  });
+
+  test("a run stopped in the middle keeps the batches it wrote, and the next one goes on", () => {
+    writeLarge();
+    const stopped = new Error("stopped");
+    watched.atAct = (nth) => {
+      if (nth === FIRST_WRITE + 1) throw stopped;
+    };
+    expect(run).toThrow(stopped);
+    watched.atAct = () => {};
+    expect(written()).toBe(BATCH_ROWS / 2);
+    expect(run()).toBe(FIRST_WRITE + 1);
+    expect(written()).toBe((paths.length * BATCH_ROWS) / 2);
+  });
+
+  test("a transcript that cannot be read does not lose those read before it", () => {
+    for (const path of paths) writeFileSync(path, answer(path));
+    chmodSync(paths.at(-1) ?? "", 0);
+    expect(run).toThrow(NoAnswer);
+    expect(written()).toBe(paths.length - 1);
+  });
+
+  test("a transcript another run has moved since it was read is left to that run", () => {
+    writeFileSync(session, answer("m1"));
+    const elsewhere = 1;
+    watched.atAct = (nth) => {
+      if (nth === FIRST_WRITE) watched.saveNextRead(session, elsewhere);
+    };
+    run();
+    watched.atAct = () => {};
+    expect(written()).toBe(0);
+    expect(inUsageAct(watched, () => watched.nextRead(session))).toBe(elsewhere);
   });
 });

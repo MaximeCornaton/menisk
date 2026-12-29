@@ -59,6 +59,14 @@ export class UsageStore {
     return this.#connection.said(() => this.#connection.write(attempt, work));
   }
 
+  /** Where the next read of each transcript the index holds starts. */
+  positions(): Map<string, number> {
+    const rows = this.#db
+      .query<{ path: string; next: number }, []>("select path, next from transcript")
+      .all();
+    return new Map(rows.map((row) => [row.path, row.next]));
+  }
+
   /** Where the next read of this transcript starts. */
   nextRead(path: string): number {
     const row = this.#db

@@ -1184,6 +1184,12 @@ repository.
 Transcripts stay the source of truth. `~/.menisk/usage.db` is an index of counts and titles, built by
 reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.
 
+A commit costs far more than the rows of one transcript, so they are written in batches (`indexTranscripts`): one act
+writes at most `BATCH_ROWS` rows, and a transcript is never split, so one that holds more is written alone. Transcripts
+are read while the index is free, so the lock is held for the write alone. Each write first checks that the transcript
+is still left where it was read from: when another run moved it, that run indexed it. A run that is stopped keeps the
+batches it committed, and a transcript that cannot be read ends the run after what was read before it is written.
+
 A rebuild is context the cache already held and that is paid again at the write price, many times
 the read price. A subagent's cache lives 5 minutes, a main session's one hour, so an agent that waits longer
 than its cache pays its whole context again. Each model has a cache of its own, and one for each speed: what is
