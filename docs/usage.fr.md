@@ -460,6 +460,8 @@ Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` 
 > [!NOTE]
 > Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.
 
+Menisk ne vérifie pas le temps que prennent vos expressions. Chacune est essayée depuis chaque position d’une ligne, pour chaque commande d’un agent : une expression qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus, et le hook retient l’agent pendant ce temps. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Sur une expression qui revient trop en arrière, comme `^(a+)+$`, le moteur peut abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
+
 ### Les enveloppes
 
 Une règle lit la commande derrière ses enveloppes (`env`, `timeout`, `nice`, `xargs`, `find -exec` et les autres) : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière, comme `^env FORCE=1 npx tsc` ou `^timeout \d+ bun`, parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre.
@@ -627,4 +629,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, d57b6b761e4a -->
+<!-- From docs/usage.md, 275f315d840c -->

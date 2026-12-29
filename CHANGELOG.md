@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A very long command line no longer holds the agent. Some general rules took a time that grew with the square of the length of a line: on 256,000 characters of `a=1; `, telling whether it is a type-check took more than a minute, and now takes a few hundredths of a second. So did the search for secrets after a wrapper that gives many variables. Commands are classed as before. An expression of your own is not checked: see [your own rules](docs/usage.md#your-own-rules).
+
 ## v0.14.0
 
 On a Mac you choose how far the large commands may go: `menisk mode full` starts more of them at once.
