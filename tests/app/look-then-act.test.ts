@@ -20,10 +20,10 @@ import {
   GONE_RUN,
   HEAVY,
   inAct,
-  MACHINE,
   NO_STRAIN,
   newJob,
   readingAgo,
+  SENSED,
   simulatedProcess,
   storedJobs,
   taskNamed,
@@ -185,7 +185,7 @@ async function pollOf(run: ProcessIdentity) {
     store,
     arrival,
     key: null,
-    read: () => MACHINE,
+    read: () => SENSED,
     describe: () => "",
   };
   return testActs().run("runPoll", (act) => poll(act, asking));
@@ -307,7 +307,7 @@ test.each([
         machine.run(2 * PATIENCE.lastWait);
       };
       const arrival = await arrivalOf();
-      const asking = { store, arrival, key: null, read: () => MACHINE };
+      const asking = { store, arrival, key: null, read: () => SENSED };
       testActs().run("runPoll", (act) => poll(act, { ...asking, describe: () => "" }));
       expect(ids()).toContain(id);
       expect(identityOf(command.pid)).toEqual(command);
@@ -351,7 +351,7 @@ test.each([
   });
   end(command);
   const arrival = await arrivalOf({ content: "k" });
-  const asking = { store, arrival, key: "k", read: () => MACHINE };
+  const asking = { store, arrival, key: "k", read: () => SENSED };
   const got = testActs().run("runPoll", (act) => poll(act, { ...asking, describe: () => "" }));
   expect(got).toMatchObject({ outcome: "started" });
 });

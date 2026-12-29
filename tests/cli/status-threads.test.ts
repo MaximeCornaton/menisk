@@ -21,6 +21,14 @@ const mobile = at(screen.sessions, 1);
 const blog = at(screen.sessions, 2);
 
 describe("the threads of the live screen", () => {
+  test("says a full mode under its head, and nothing of a mode in balanced", () => {
+    const mode = { name: "full", since: 0, age: 3 * MINUTE } as const;
+    const view = { ...screen.view, status: { ...screen.view.status, mode } };
+    const text = piped(threadsDoc({ ...screen, view }));
+    expect(text).toContain("full (chosen 3m00s ago): large jobs may book 10.0GB");
+    expect(piped(threadsDoc(screen))).not.toContain("large jobs may book");
+  });
+
   test("marks what a job holds at least, under its thread and in the bar of its lane", () => {
     const partial = {
       ...screen.view,

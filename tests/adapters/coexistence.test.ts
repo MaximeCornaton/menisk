@@ -288,6 +288,21 @@ test("a queue written by the old one only gets the table when the new one asks f
   fresh.close();
 });
 
+test("the table of the mode is one the old one does not know, and it works with it beside", () => {
+  const old = new OldMenisk(path);
+  const id = old.queue("old task", 10);
+  const fresh = new QueueStore(path, simulatedProcess());
+  expect(inAct(fresh, () => fresh.chosenMode())).toBeUndefined();
+  inAct(fresh, () => fresh.chooseMode("full", 15));
+  old.start(id, 20);
+  old.finish(id, "old task", 2, true, "content");
+  old.finish(old.queue("old task", 30), "old task", 2, true);
+  expect(old.runs("old task")).toHaveLength(2);
+  expect(inAct(fresh, () => fresh.chosenMode())).toEqual({ mode: "full", chosenAt: 15 });
+  old.close();
+  fresh.close();
+});
+
 const held = (command = { pid: 7, born: "then" }) => ({
   container: { kind: "session" as const, id: 7, born: "then" },
   wrapper: { pid: 1, born: "then" },

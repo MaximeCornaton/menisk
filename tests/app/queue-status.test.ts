@@ -18,12 +18,12 @@ import {
   GONE_RUN,
   inAct,
   leftJob,
-  MACHINE,
   OVER_ITS_LIMIT_AGO,
   PAST_LAST_WAIT_AGO,
   readingAgo,
   readingSlept,
   runOfItsOwn,
+  SENSED,
   shownAs,
   simulatedProcess,
   storedJobs,
@@ -310,11 +310,24 @@ test("a status says who holds a lane, and begins no patience", async () => {
 
 test("the pressure a status shows is the one it judged with", async () => {
   // The first reading gives the capacity of the look, the second judges: none is made for the screen.
-  const reading = spyOn(machine, "readMachine")
-    .mockReturnValueOnce(MACHINE)
-    .mockReturnValueOnce({ ...MACHINE, pressure: "warning" })
-    .mockReturnValue({ ...MACHINE, pressure: "critical" });
+  const reading = spyOn(machine, "readSensed")
+    .mockReturnValueOnce(SENSED)
+    .mockReturnValueOnce({ ...SENSED, pressure: "warning" })
+    .mockReturnValue({ ...SENSED, pressure: "critical" });
   const view = await testActs().run("status", (act) => settledView(store, act));
   reading.mockRestore();
   expect(view.status.pressure).toBe("warning");
+});
+
+test("the view of the live screen says full, with the memory it gives, when the queue holds it", () => {
+  const sensed = spyOn(machine, "readSensed").mockReturnValue(SENSED);
+  const hardware = spyOn(machine, "readHardware").mockReturnValue(SENSED.hardware);
+  const now = spyOn(clock, "now").mockReturnValue(readingAgo(0));
+  try {
+    inAct(store, () => store.chooseMode("full", clock.now().wall));
+    const { capacity, mode } = seen(store).status;
+    expect([capacity.large.memory, mode?.name]).toEqual([13, "full"]);
+  } finally {
+    for (const one of [sensed, hardware, now]) one.mockRestore();
+  }
 });

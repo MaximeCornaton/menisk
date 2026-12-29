@@ -45,8 +45,9 @@ How a command goes through Menisk, step by step: [under the hood](https://maxime
     menisk explain -- pnpm test     # its class and the memory it needs; runs nothing
     menisk history                  # what the queue did: waits, run times, estimates
     menisk tokens                   # where the tokens of Claude Code went
+    menisk mode                     # how much the large jobs may book; on a Mac, "menisk mode full" raises it
 
-Nothing to set: what a command needs is measured on its past runs (a rule guesses it until enough of them passed), and
+Nothing has to be set: what a command needs is measured on its past runs (a rule guesses it until enough of them passed), and
 what the machine can take is computed from its memory and cores. Options and your own rules are in [docs/usage.md](docs/usage.md).
 
 ## Remove it

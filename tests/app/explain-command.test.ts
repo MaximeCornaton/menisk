@@ -14,7 +14,7 @@ test("a command outside of a repository is explained with the whole path as its 
     tmpdir(),
     [],
     () => NOTHING,
-    capacityOf({ memory: 16, cores: 10 }),
+    capacityOf({ memory: 16, cores: 10 }, "balanced"),
     FAKE_DIGEST,
   );
   expect(location).toEqual({ repository: undefined, folder: tmpdir() });
@@ -25,7 +25,7 @@ test.each([
   [0.4, "large"],
 ] as const)("where a small job needs at most %d GB, a job of 0.5 GB is %s", async (each, lane) => {
   const capacity = {
-    ...capacityOf({ memory: 16, cores: 10 }),
+    ...capacityOf({ memory: 16, cores: 10 }, "balanced"),
     small: { memory: 3, jobs: 2, each },
   };
   const explained = await explainCommand(
@@ -44,7 +44,7 @@ const LIGHT = {
   behind: [],
   alike: [0.1, 0.1, 0.1].map((peak) => ({ peak, showsNeed: true })),
 };
-const MACHINE = capacityOf({ memory: 16, cores: 10 });
+const MACHINE = capacityOf({ memory: 16, cores: 10 }, "balanced");
 const SAYS_BIG = { class: "big", why: "w", match: /^big/, cost: 4, timeout: 30, cached: false };
 
 test("a command no rule describes takes the memory of commands like it, and its lane", async () => {

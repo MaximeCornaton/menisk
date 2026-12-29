@@ -3,6 +3,7 @@ import type { HelpEntry } from "./help-entry.ts";
 import { HISTORY_HELP } from "./history.ts";
 import { HOOK_HELP } from "./hook.ts";
 import { INSTALL_HELP } from "./install.ts";
+import { MODE_HELP } from "./mode.ts";
 import { RUN_HELP } from "./run.ts";
 import { STATUS_HELP } from "./status.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
@@ -15,7 +16,7 @@ import { VERSION_HELP, versionNumber } from "./version.ts";
 export const HELP_GROUPS: readonly { title: string; entries: readonly HelpEntry[] }[] = [
   { title: "Look", entries: [STATUS_HELP, HISTORY_HELP, EXPLAIN_HELP, TOKENS_HELP] },
   { title: "Run", entries: [RUN_HELP] },
-  { title: "Set up", entries: [INSTALL_HELP, UPDATE_HELP, UNINSTALL_HELP] },
+  { title: "Set up", entries: [INSTALL_HELP, MODE_HELP, UPDATE_HELP, UNINSTALL_HELP] },
   { title: "Other", entries: [HOOK_HELP, VERSION_HELP] },
 ];
 

@@ -1,5 +1,5 @@
 import type { KeyError } from "../adapters/key-error.ts";
-import { readCapacity } from "../adapters/machine.ts";
+import { readLimits } from "../adapters/machine.ts";
 import { type HeavyCommand, heavyCommands, type Started } from "../app/heavy-commands.ts";
 import { isRefused } from "../domain/rule.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
@@ -25,12 +25,12 @@ const NOTHING_RAN = "Nothing of this call ran.";
  */
 export async function refusalOf(commands: readonly Started[]): Promise<string | undefined> {
   const { rules, caller } = machineRules();
-  const capacity = readCapacity();
+  const limits = readLimits();
   const damage: KeyError[] = [];
   const digest = machineReadingDigest((error) => damage.push(error));
   const acts = await processActs("hook");
   const heavy = await acts.run("hook", (act) =>
-    heavyCommands(commands, rules, pastRuns(act), capacity, digest),
+    heavyCommands(commands, rules, pastRuns(act), limits, digest),
   );
   if (heavy.length === 0) return undefined;
   const reason = heavy.map((command) => render(command, caller));

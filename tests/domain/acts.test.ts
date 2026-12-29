@@ -29,6 +29,7 @@ const ACT_NAMES = [
   "hook",
   "history",
   "explain",
+  "mode",
 ];
 
 describe("the table of waits", () => {

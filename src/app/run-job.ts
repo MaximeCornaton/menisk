@@ -111,8 +111,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   }
   if (turn.outcome === "beside") say(`${turn.reason}, so the command runs beside the queue`);
 
-  const { capacity } = turn;
-  const limited = capacity ? limitedEnvironment(env, capacity) : env;
+  const { limits } = turn;
+  const limited = limits ? limitedEnvironment(env, limits) : env;
   // A job inside another has no place of its own: it keeps the mark it has, and stays in its parent's container.
   const takesPlace = turn.outcome !== "inside";
   const placed =
@@ -120,7 +120,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
       ? { id: turn.id, startedAt: turn.started.wall, job: taken.job }
       : undefined;
   const environment = takesPlace ? marked(limited, { run: ownRun(), id: placed?.id }) : limited;
-  const argv = capacity ? limitedCommand(normal, capacity) : [...normal.raw];
+  const argv = limits ? limitedCommand(normal, limits) : [...normal.raw];
   // The ceiling is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
   const followed = follow(

@@ -45,7 +45,7 @@ Il n’y a pas de démon. Chaque `menisk run` lit un fichier partagé et décide
 
 Les petits et les gros travaux attendent dans deux voies, et un gros travail qui ne tient pas n’est pas doublé pour toujours. Les sessions passent à tour de rôle, un agent très actif n’affame donc pas les autres : voir [Les tours entre sessions](internals.md#turns-between-sessions).
 
-L’estimation vient de ce que la même commande a demandé avant, et des commandes du même genre tant qu’elle n’a pas de passé à elle : voir [Comment la mémoire est attendue](internals.md#how-memory-is-expected). La place vient de la machine elle-même, sans rien à régler : voir [Ce qu’une machine peut porter](internals.md#what-a-machine-takes).
+L’estimation vient de ce que la même commande a demandé avant, et des commandes du même genre tant qu’elle n’a pas de passé à elle : voir [Comment la mémoire est attendue](internals.md#how-memory-is-expected). La place vient de la machine elle-même et, sur un Mac, du [mode](usage.fr.md#menisk-mode) : voir [Ce qu’une machine peut porter](internals.md#what-a-machine-takes).
 
 La personne voit pourquoi un travail attend, et un agent lit la même raison dans une ligne plus courte : voir [L’écran vivant et la sortie simple](internals.md#the-live-screen-and-the-plain-output).
 
@@ -159,4 +159,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, 5e8ec51f8b3b -->
+<!-- From docs/architecture.md, a9953d5cb225 -->

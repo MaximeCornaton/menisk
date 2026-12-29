@@ -1,7 +1,7 @@
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import { basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
-import type { Capacity } from "../domain/machine.ts";
+import type { Limits } from "../domain/machine.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
@@ -22,7 +22,7 @@ export async function explainCommand(
   path: string,
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
-  capacity: Capacity,
+  limits: Limits,
   digest: Digest,
 ): Promise<Explanation> {
   const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules);
@@ -32,7 +32,7 @@ export async function explainCommand(
     rule,
     location,
     estimate: expected,
-    lane: laneOf(expected.cost, capacity),
+    lane: laneOf(expected.cost, limits),
     keepsPass: checks !== undefined,
   };
 }

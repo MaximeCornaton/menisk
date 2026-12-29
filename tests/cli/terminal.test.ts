@@ -298,7 +298,7 @@ test("a lane says what is reserved beside what is used, so that a job can lack m
 test("an idle small lane says the count and the memory the machine gives it", () => {
   const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
   const lane = (memory: number) =>
-    piped(statusDoc({ ...idle, capacity: capacityOf({ memory, cores: 4 }) }, names));
+    piped(statusDoc({ ...idle, capacity: capacityOf({ memory, cores: 4 }, "balanced") }, names));
   expect(lane(4)).toContain("Small jobs: up to 4 at once, 0.8GB together");
   expect(lane(16)).toContain("Small jobs: up to 4 at once, 3.0GB together");
 });
@@ -307,7 +307,7 @@ test.each([
   ["warning", 10, 1],
   ["critical", 1, 1],
 ] as const)("with %s pressure, a lane says the jobs it takes now", (pressure, small, large) => {
-  const capacity = capacityOf({ memory: 16, cores: 10 });
+  const capacity = capacityOf({ memory: 16, cores: 10 }, "balanced");
   const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
   const shown = piped(statusDoc({ ...idle, capacity, pressure }, names));
   expect(shown).toContain(`Small jobs: up to ${small} at once`);

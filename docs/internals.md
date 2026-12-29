@@ -63,7 +63,9 @@ chose the rule, and weighs it then (`weigh`); only a row of an older menisk, wei
 ## What a machine takes
 
 What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
-and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. There are as
+and its physical cores, and of one choice, the mode. In `balanced` large jobs use five eighths of the memory; in
+`full`, all that the small lane leaves (13 GB of 16). Nothing else changes with the mode, so who reads no queue
+asks `limitsOf`, whose type holds no memory of the large lane. There are as
 many at once as fill the cores about once, a job keeping
 about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts; measured on a type-check held to three threads, not since they are free), and two at least from two cores on. Replayed on 24 hours of
 work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
@@ -84,8 +86,16 @@ on average, 48 s for one in ten, while two thirds of their share stayed unused; 
 of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
 `tests/domain/machine.test.ts` those of real Macs.
 
-The system has the last word. Short of memory, large jobs run one at a time. Out of memory, a job starts
-only when none runs.
+The mode is one row of `queue.db` (`mode`), set at a terminal (`menisk mode`): without one it is refused,
+which is how agents usually run a command, though an agent that is given a terminal can set it. It is read in the
+act of each look, under the shared lock and again under the exclusive one, so that the choice that is judged is the
+one the file holds then: `machineOf` (`src/adapters/machine.ts`) is the one maker of a machine, from what the
+system tells and that choice. `full` counts only where the system lends memory rather than kill a process
+(`System.lendsMemory`: macOS); elsewhere, and for a word this menisk does not know, the mode is `balanced`. A
+change applies to the next starts: what runs is neither stopped nor booked anew, even above the new figure.
+
+The system has the last word, after the mode. Short of memory, large jobs run one at a time. Out of memory, a job
+starts only when none runs.
 
 ## Who starts, and who passes
 
@@ -178,7 +188,7 @@ What the lane refuses whatever the pressure is said first (`bookingRefusal`), an
 
 The reasons are: out of memory, short of memory, alone (a job larger than its lane, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the lane takes, and a lane short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules written again in the test, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
 
-A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, and for one its lane now waits for, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that does not fit, with `smaller jobs may pass it for up to 10m00s` for the first; a job behind one the lane waits for is told its place (`behind place 2, which cannot start yet`), and what that job waits for.
+A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that cannot start, and for one its lane now waits for, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that cannot start, with `smaller jobs may pass it for up to 10m00s` for the first; a job behind one the lane waits for is told its place (`behind place 2, which cannot start yet`), and what that job waits for.
 
 ## The live screen and the plain output
 
@@ -223,7 +233,7 @@ Both write through `writeWhole` (`adapters/whole-write.ts`, a plain function), t
 
 The queue uses the default rollback journal, not WAL, so that reading holds a shared lock for its few milliseconds and a writer waits for it (a reader waits at most 500 ms for a writer, the act `live`, and the screen keeps its last picture while it does).
 
-No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once a `menisk run` makes it; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again.
+No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once one is made; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again.
 
 One reading is one transaction and one clock: the jobs, the steps (`QueueStore.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane.
 
@@ -235,7 +245,7 @@ Measured on a temporary home, on a Mac under load (load average 18 to 21): one l
 
 The screen keeps nothing awake. It writes nothing in the queue, but, outside it, the counts of its own waits. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
-A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it picks the queue up when a `menisk run` makes it: no command but `menisk run` makes the queue, and `status` tidies one that exists. Before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended. A queue is one user's: a process of another user reads as ended on macOS.
+A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it picks the queue up once one is made (see [Who makes the queue](#who-makes-the-queue)), and `status` tidies one that exists. Before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended. A queue is one user's: a process of another user reads as ended on macOS.
 
 The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does. A place is freed when the last wait passed after the KILL of its stop.
 
@@ -696,7 +706,7 @@ also compares the file at its path with the one it opened.
 
 ### Who makes the queue
 
-No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection.
+No command but `menisk run` makes `queue.db`, and `menisk mode` when one is set, so that no choice is lost. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`; `mode` only tells there, and `tests/cli/mode.test.ts` holds what setting makes), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection.
 
 A folder that cannot be written is a queue that cannot be used (`Unusable`; no folder is no queue), checked first, and so is any other refusal of that check (links that go round, a file on the way). So is a folder that cannot be made, whatever refuses it: no list of codes.
 
@@ -748,7 +758,7 @@ of schema only adds: a table the old one does not know, or a nullable column tha
 names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
 it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
 with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
-statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
+statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions. The row of the mode is a table of its own, made by the first choice: a queue that has none, or a word this menisk does not know, is `balanced`, and an older menisk books what `balanced` gives.
 
 ## Time
 
@@ -932,7 +942,7 @@ function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), versions are
 created by the first write that needs it, as `history` is, so an older menisk is not affected
 (`tests/adapters/coexistence.test.ts`).
 
-It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`QueueStore.hasQueue`, asked once in `readUpdateCheck`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if a `menisk run` makes it during the `status`.
+It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`QueueStore.hasQueue`, asked once in `readUpdateCheck`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if one is made during the `status`.
 
 A question that fails counts as asked and keeps the last answer. The
 question waits 1.5 s and any failure is silent. A person at a terminal gets the line and the question;
@@ -1139,7 +1149,7 @@ It can be wrong when one type is defined in two projects, since their calls are 
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program, its working folder, its memory and the application it was started from; which programs are on their way out (`leaving`);
-for the machine its memory, its physical cores and its memory pressure; for a run, to
+for the machine its memory, its physical cores and its memory pressure, and whether it lends memory rather than kill a process (`lendsMemory`); for a run, to
 keep the machine awake (`keepAwake`), to leave the crash reporter of the program above (`leaveCrashHandler`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 

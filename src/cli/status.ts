@@ -27,6 +27,7 @@ import type { HelpEntry } from "./help-entry.ts";
 import { rulesFile, rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
+import { modeHead } from "./mode.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { stuckNotice } from "./stuck-notice.ts";
@@ -57,7 +58,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
       live: { type: "boolean", default: false },
     },
   });
-  // The queue is made by `menisk run`, never here: one that is there is opened for writing, once, which brings an
+  // The queue is never made here: one that is there is opened for writing, once, which brings an
   // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.
   const acts = await processActs("status");
   const { person } = terminal;
@@ -227,12 +228,13 @@ export const COLUMNS: readonly Column[] = [
 ];
 
 export function statusDoc(
-  { capacity, pressure, lanes }: QueueStatus,
+  { capacity, pressure, mode, lanes }: QueueStatus,
   names: ReadonlyMap<number, string>,
 ): Doc {
   const alert = bannerOf(pressure);
   return [
     b.summary([summaryLine(lanes)]),
+    ...modeHead({ capacity, mode }),
     ...(alert ? [b.warning(alert)] : []),
     ...lanes.flatMap((lane) => laneBlocks(lane, { capacity, pressure }, names)),
     b.signs(),

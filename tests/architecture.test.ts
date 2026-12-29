@@ -1197,6 +1197,37 @@ test("only the ladder of a stop asks or forces what a look found", () => {
   expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
 });
 
+// A mode applies to the next starts: what runs is never stopped or booked anew for it.
+describe("the mode of a queue", () => {
+  const naming = (pattern: RegExp) =>
+    files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+
+  test("is unknown to what stops a process", () => {
+    const stops = files.filter(
+      ({ name, source }) =>
+        /\.kill\(|\bsteps\.(?:ask|force)\(/.test(source) || loads(name, "../adapters/stop.ts"),
+    );
+    expect(stops.length).toBeGreaterThan(0);
+    const knowing = stops.filter(
+      ({ name, source }) =>
+        importsOf(name).some(({ path }) => path?.endsWith("/mode.ts")) ||
+        /\b(?:chosenMode|budgetOf|machineOf|capacityOf)\b/.test(withoutComments(source)),
+    );
+    expect(knowing.map(({ name }) => name)).toEqual([]);
+  });
+
+  test("is read with a look of the queue, and to be told", () => {
+    expect(naming(/\.chosenMode\(/).sort()).toEqual(["app/mode.ts", "app/queue-look.ts"]);
+  });
+
+  test("makes a machine only where it is judged or shown", () => {
+    expect(naming(/(?<!function )\bmachineOf\(/).sort()).toEqual([
+      "app/look-then-act.ts",
+      "app/queue-status.ts",
+    ]);
+  });
+});
+
 describe("a trap set by a script of a test", () => {
   test("is read wherever it is, save in the `setUp` of a ready script", () => {
     for (const refused of [

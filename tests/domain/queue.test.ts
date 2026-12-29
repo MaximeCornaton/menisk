@@ -418,7 +418,7 @@ describe("nobody waits for ever", () => {
    * in both lanes already, and each job that starts is replaced at once by one of a new session.
    */
   function turnsOf(jobs: Partial<WaitingJob>[], hardware: Hardware, pressure: Pressure): number {
-    const capacity = capacityOf(hardware);
+    const capacity = capacityOf(hardware, "balanced");
     const job = jobOn(capacity);
     let waiting: Arrived[] = [];
     let running: (Job & { ends: number })[] = [];
