@@ -66,16 +66,25 @@ const READERS: readonly Reader[] = [
 const lineOfPiece = (piece: string, length: number) =>
   piece.repeat(Math.ceil(length / piece.length)) + TAIL;
 
-/** The worst of the readers on the worst of the lines: how many times longer the long one takes it. */
+/**
+ * The worst of the readers on the worst of the lines: how many times longer the long one takes it. The first one found
+ * over the limit is told at once: looking on at readers that go back would outlast the limit of the test.
+ */
 export function worstGrowth() {
-  const looked = [...PIECES, ...[...NAMED].flatMap(AROUND)].flatMap((piece) => {
+  const looked = [];
+  for (const piece of [...PIECES, ...[...NAMED].flatMap(AROUND)]) {
     const short = lineOfPiece(piece, SHORT);
     const long = lineOfPiece(piece, LONG);
-    return READERS.map(({ name, read }) => {
+    for (const { name, read } of READERS) {
       const acts = [() => read(short), () => read(long)] as const;
-      return { name, piece, acts, rough: roughRatio(...acts) };
-    });
-  });
+      const rough = roughRatio(...acts);
+      if (rough >= AT_MOST) {
+        const ratio = costRatio(...acts, AT_MOST);
+        if (ratio >= AT_MOST) return { name, piece, ratio };
+      }
+      looked.push({ name, piece, acts, rough });
+    }
+  }
   const judged = looked
     .sort((a, b) => b.rough - a.rough)
     .slice(0, JUDGED)
