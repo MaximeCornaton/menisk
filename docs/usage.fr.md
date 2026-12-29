@@ -404,6 +404,8 @@ Ils partent quand l’application qui devait répondre se ferme. Fermer ses fen�
 
 `Paid again` compte le contexte que le cache tenait déjà : `after an expired cache` quand la pause a duré plus que sa vie, `after a changed context` sinon. Les chiffres sont des prix d’API, pas votre facture : sur un abonnement, ils mesurent la consommation. Un montant marqué `~` prend le prix d’un autre modèle de sa famille, et un modèle sans prix connu est laissé hors des montants : un montant fait de ses seuls appels affiche `-`. Une ligne nomme les deux.
 
+Un transcript ou un dossier qui ne peut pas être lu est laissé de côté : un avertissement le nomme, et le reste est compté.
+
 Sur sept jours ou plus, `menisk tokens` dit aussi quels types d’agents, et si vos conversations principales, auraient coûté moins avec un cache qui vit une heure au lieu de 5 minutes. La fin de sa sortie se lit alors :
 
 ```console

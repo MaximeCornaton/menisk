@@ -35,6 +35,9 @@ interface CallRow {
   output: number;
 }
 
+/** A transcript the index does not hold is read from its start. */
+const startOf = (next: number | undefined): number => next ?? 0;
+
 /** The local index of past calls. It holds counts and titles, never the text of a conversation. */
 export class UsageStore {
   readonly #connection: Connection;
@@ -59,12 +62,21 @@ export class UsageStore {
     return this.#connection.said(() => this.#connection.write(attempt, work));
   }
 
+  /** Where the next read of each transcript the index holds starts. */
+  nextReads(): (path: string) => number {
+    const rows = this.#db
+      .query<{ path: string; next: number }, []>("select path, next from transcript")
+      .all();
+    const held = new Map(rows.map((row) => [row.path, row.next]));
+    return (path) => startOf(held.get(path));
+  }
+
   /** Where the next read of this transcript starts. */
   nextRead(path: string): number {
     const row = this.#db
       .query<{ next: number }, [string]>("select next from transcript where path = ?")
       .get(path);
-    return row?.next ?? 0;
+    return startOf(row?.next);
   }
 
   saveNextRead(path: string, next: number): void {

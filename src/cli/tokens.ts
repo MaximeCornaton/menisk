@@ -49,10 +49,10 @@ export async function tokens(args: string[]): Promise<Report> {
   const acts = await processActs("usage");
   const store = new UsageStore(meniskFile("usage.db"), processConnections);
   try {
-    indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store, acts);
+    const unread = indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store, acts);
     const until = clock.now().wall;
     const report = tokenReport(store, acts, { since: until - days * DAY, until }, split);
-    return { doc: tokensDoc(report, { days, split, top }), json: report };
+    return { doc: tokensDoc(report, { days, split, top }, unread), json: { ...report, unread } };
   } finally {
     store.close();
   }
@@ -60,8 +60,8 @@ export async function tokens(args: string[]): Promise<Report> {
 
 const isSplit = (value: string): value is Split => Object.hasOwn(SPLITS, value);
 
-/** How many models without a price are named: the line stays one to read. */
-const UNPRICED_NAMED = 3;
+/** How many models or files a warning names: the line stays one to read. */
+const NAMED_AT_MOST = 3;
 
 /** An amount of some calls. When none of them has a price there is none to show: never $0.00, as if free. */
 const amount = ({ calls, unpriced }: Usage, usd: number, estimated: boolean) =>
@@ -78,18 +78,25 @@ const againValue = (usage: Usage) => {
   );
 };
 
-function unpricedNames(models: readonly string[]): string {
-  const sorted = [...models].sort((a, z) => a.localeCompare(z));
-  const more = sorted.length - UNPRICED_NAMED;
-  const named = sorted.slice(0, UNPRICED_NAMED).join(", ");
+function fewNamed(names: readonly string[]): string {
+  const sorted = [...names].sort((a, z) => a.localeCompare(z));
+  const more = sorted.length - NAMED_AT_MOST;
+  const named = sorted.slice(0, NAMED_AT_MOST).join(", ");
   return more > 0 ? `${named} and ${more} more` : named;
 }
+
+/** What was passed over, said once, whatever the days hold. */
+const unreadWarning = (unread: readonly string[]): Doc =>
+  unread.length > 0
+    ? [b.warning([`${fewNamed(unread)}. These amounts may lack what was not read.`])]
+    : [];
 
 export function tokensDoc(
   { total, groups, oneHourCache }: TokenReport,
   { days, split, top }: { days: number; split: Split; top: number },
+  unread: readonly string[] = [],
 ): Doc {
-  if (!total) return [b.summary([`No call in the last ${days} days.`])];
+  if (!total) return [b.summary([`No call in the last ${days} days.`]), ...unreadWarning(unread)];
   const cost = totalCost(total.cost);
   const share = (part: number) => v.percent(part, cost);
   const { cacheRead, cacheWrite, output, input } = total.cost;
@@ -137,11 +144,12 @@ export function tokensDoc(
           ]),
         ]
       : []),
+    ...unreadWarning(unread),
     ...(total.unpriced > 0
       ? [
           b.warning([
             v.count(total.unpriced),
-            ` calls have no known price and are not in these amounts: ${unpricedNames(total.unpricedModels)}.`,
+            ` calls have no known price and are not in these amounts: ${fewNamed(total.unpricedModels)}.`,
           ]),
         ]
       : []),

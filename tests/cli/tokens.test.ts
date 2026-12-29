@@ -80,37 +80,64 @@ test("a held index is told in one sentence, with the exit code of a message for 
     }
   }));
 
-test("a transcript that cannot be read is named, in one line, and the index is not blamed", () =>
+/** One call of now, on the line of a transcript. */
+const callNow = `${JSON.stringify({
+  type: "assistant",
+  timestamp: new Date().toISOString(),
+  message: { id: "m1", model: "claude-opus-5-5", usage: { input_tokens: 1, output_tokens: 1 } },
+})}\n`;
+
+test.each<[string, (project: string) => string]>([
+  [
+    "a transcript",
+    (project) => {
+      const transcript = join(project, "a.jsonl");
+      writeFileSync(transcript, "{}\n", { mode: 0 });
+      return transcript;
+    },
+  ],
+  [
+    "a folder of transcripts",
+    (project) => {
+      const sealed = join(project, "sealed");
+      mkdirSync(sealed, { mode: 0 });
+      return sealed;
+    },
+  ],
+])("%s that cannot be read is named in a warning, and the rest is counted", (_, seal) =>
   inNewRoot(async (root) => {
     if (process.getuid?.() === 0) return;
     const project = join(root, "elsewhere", "projects", "p");
     mkdirSync(project, { recursive: true });
-    const transcript = join(project, "s1.jsonl");
-    writeFileSync(transcript, "{}\n");
-    chmodSync(transcript, 0o000);
-    const { code, errors } = await tokens(root);
-    expect([code, errors]).toEqual([
-      EXIT_CODES.forThePerson,
-      `menisk: ${transcript} cannot be read (EACCES)\n`,
-    ]);
-  }));
-
-test("a folder of transcripts that cannot be read is named by its own path", () =>
-  inNewRoot(async (root) => {
-    if (process.getuid?.() === 0) return;
-    const sealed = join(root, "elsewhere", "projects", "p", "sealed");
-    mkdirSync(sealed, { recursive: true });
-    chmodSync(sealed, 0o000);
+    const sealed = seal(project);
+    writeFileSync(join(project, "s1.jsonl"), callNow);
     try {
-      const { code, errors } = await tokens(root);
-      expect([code, errors]).toEqual([
-        EXIT_CODES.forThePerson,
-        `menisk: ${sealed} cannot be read (EACCES)\n`,
-      ]);
+      const { code, output } = await tokens(root);
+      expect(code).toBe(EXIT_CODES.passed);
+      expect(output).toContain(`${sealed} cannot be read (EACCES).`);
+      const json = parseJson((await tokens(root, "--json")).output);
+      expect(jsonAt(json, "total", "calls")).toBe(1);
+      expect(jsonAt(json, "unread")).toEqual([`${sealed} cannot be read (EACCES)`]);
     } finally {
       chmodSync(sealed, 0o700);
     }
-  }));
+  }),
+);
+
+test.skipIf(process.getuid?.() === 0)("a sealed folder of Claude Code is not an empty one", () =>
+  inNewRoot(async (root) => {
+    const folder = join(root, "elsewhere");
+    mkdirSync(join(folder, "projects"), { recursive: true });
+    chmodSync(folder, 0);
+    try {
+      const { code, output } = await tokens(root);
+      expect(code).toBe(EXIT_CODES.passed);
+      expect(output).toContain(`${join(folder, "projects")} cannot be read (EACCES).`);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  }),
+);
 
 test("a folder of transcripts that is a link is read as one", () =>
   inNewRoot(async (root) => {
