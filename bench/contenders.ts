@@ -138,7 +138,8 @@ export function menisk(
       if (name === FULL) choose(program, name);
       const told = execFileSync(program, ["mode"], { encoding: "utf8" }).trim();
       console.log(told);
-      if (!told.includes(`${name}:`)) throw new Error(`void: the mode is not ${name}: ${told}`);
+      // Its answer starts with the mode, then its age for one set earlier.
+      if (!told.startsWith(name)) throw new Error(`void: the mode is not ${name}: ${told}`);
       return through(program);
     },
   };
