@@ -27,7 +27,7 @@ import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { capacityOf, SHARE_OF_LARGE_JOBS } from "../src/domain/machine.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
-import { PASS_LIFE } from "../src/domain/pass.ts";
+import { PASS_LIFE } from "../src/domain/pass-life.ts";
 import { GUIDE_PARTS } from "../src/domain/project.ts";
 import { HEAD_PATIENCE, LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
 import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";

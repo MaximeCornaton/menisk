@@ -1,5 +1,5 @@
 import { writeWhole } from "../adapters/whole-write.ts";
-import { ownLine } from "./terminal/terminal.ts";
+import { ownLine } from "./terminal/agent-line.ts";
 
 /** Settles once every message said so far was taken. It never fails. */
 let taken: Promise<void> = Promise.resolve();

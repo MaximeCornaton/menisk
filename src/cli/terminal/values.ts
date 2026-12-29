@@ -269,7 +269,7 @@ const cleanValue = (value: Value): Value => {
       return value;
   }
 };
-const cleanInline = (parts: Inline): Inline =>
+export const cleanInline = (parts: Inline): Inline =>
   parts.map((part) => (typeof part === "string" ? clean(part) : cleanValue(part)));
 
 function cleanBlock(block: Block): Block {

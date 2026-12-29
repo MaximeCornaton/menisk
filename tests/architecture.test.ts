@@ -804,7 +804,7 @@ describe("architecture", () => {
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
-  // The folder of the terminal has four doors. Every other module of it is its own, a new one without a word here.
+  // The folder of the terminal has five doors. Every other module of it is its own, a new one without a word here.
   test("from outside the terminal, only its doors are imported", () => {
     const folder = "cli/terminal/";
     const taken = files
@@ -812,6 +812,7 @@ describe("architecture", () => {
       .flatMap(({ name }) => importsOf(name).map(({ path }) => path ?? ""))
       .filter((path) => path.startsWith(folder));
     expect([...new Set(taken)].sort()).toEqual([
+      "cli/terminal/agent-line.ts", // the line an agent reads
       "cli/terminal/blocks.ts", // what a command builds
       "cli/terminal/screen.ts", // the live screen
       "cli/terminal/terminal.ts", // what draws

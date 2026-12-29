@@ -17,7 +17,7 @@ import {
 } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import type { Choice, Mode } from "../domain/mode.ts";
-import { PASS_LIFE } from "../domain/pass.ts";
+import { PASS_LIFE } from "../domain/pass-life.ts";
 import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";

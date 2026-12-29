@@ -1,5 +1,5 @@
 import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
-import { PASS_LIFE } from "../../src/domain/pass.ts";
+import { PASS_LIFE } from "../../src/domain/pass-life.ts";
 import { POLL } from "../../src/domain/queue.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";

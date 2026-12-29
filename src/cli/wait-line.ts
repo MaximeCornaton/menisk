@@ -1,6 +1,6 @@
 import type { Place } from "../domain/decide.ts";
+import { forAgent } from "./terminal/agent-line.ts";
 import { type Inline, v } from "./terminal/blocks.ts";
-import { forAgent } from "./terminal/terminal.ts";
 import { waitWords } from "./wait-reason-text.ts";
 
 /** Where a job waits, which begins the line: the page of the site shows that much of it. */

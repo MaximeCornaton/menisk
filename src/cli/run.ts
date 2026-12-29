@@ -18,8 +18,8 @@ import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
 import { processActs, processConnections } from "./process-acts.ts";
+import { forAgent } from "./terminal/agent-line.ts";
 import { v } from "./terminal/blocks.ts";
-import { forAgent } from "./terminal/terminal.ts";
 import { waitLine } from "./wait-line.ts";
 
 export const RUN_HELP: HelpEntry = {

@@ -1,6 +1,7 @@
 import { laneBlocks, type ShownLane } from "../../src/cli/lane-blocks.ts";
-import { type Block, b, type Value } from "../../src/cli/terminal/blocks.ts";
-import { ownLine } from "../../src/cli/terminal/terminal.ts";
+import { ownLine } from "../../src/cli/terminal/agent-line.ts";
+import type { Block, Inline } from "../../src/cli/terminal/blocks.ts";
+import { inline, projectNames } from "../../src/cli/terminal/values.ts";
 import { placeWords } from "../../src/cli/wait-line.ts";
 import { LANES, type Lane, placesIn } from "../../src/domain/queue.ts";
 import { SECOND } from "../../src/domain/units.ts";
@@ -10,7 +11,7 @@ import { comeIn, land } from "../kit/coming.ts";
 import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
-import { MORE, PAGE_TERMINAL } from "../shown.ts";
+import { MORE } from "../shown.ts";
 import { type Agent, advanceByFrame, simulate, usedBy } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -224,30 +225,46 @@ function queueWindow(
   const content = LANES.flatMap((lane) => {
     const { shown, rows } = laneOfAgents(lane, agents, placeOf);
     const blocks = laneBlocks(shown, { capacity, pressure: "normal" }, names);
-    return blocks.map((block) => blockDrawn(block, rows));
+    const written = writerOf(blocks);
+    return blocks.map((block) => blockDrawn(block, rows, written));
   });
   const window = terminal(words.how.queue, "menisk status", ...content);
   window.classList.add("dark");
   return window;
 }
 
-/** A block of a lane (lane-blocks.ts) as HTML: its values are written by the program's own renderer. */
-function blockDrawn(block: Block, rows: readonly Agent[]): HTMLElement {
+/** Writes the values of a lane as the program does for a person, without colours. */
+function writerOf(blocks: readonly Block[]): (parts: Inline) => string {
+  const context = {
+    columns: Number.POSITIVE_INFINITY,
+    color: false,
+    unicode: true,
+    home: "",
+    project: projectNames(blocks),
+  };
+  return (parts) => inline(parts, "person", context);
+}
+
+/** A block of a lane (lane-blocks.ts) as HTML. */
+function blockDrawn(
+  block: Block,
+  rows: readonly Agent[],
+  written: (parts: Inline) => string,
+): HTMLElement {
   if (block.kind === "section")
-    return make("p", make("b", block.title), ` ${PAGE_TERMINAL.render([b.note(block.aside)])}`);
+    return make("p", make("b", block.title), ` ${written(block.aside)}`);
   if (block.kind !== "table") throw new Error(`a lane holds no ${block.kind} on the page`);
   const { columns } = block;
   /** A cell of the column at `at`, marked when a narrow window does without it. */
   const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) =>
     make(columns[at]?.drop === undefined ? tag : `${tag}.spare`, ...content);
   const head = make("tr", ...columns.map((column, at) => cell("th", at, column.head)));
-  const written = (value: Value) => PAGE_TERMINAL.render([b.note([value])]);
   const lines = block.rows.map((values, index) => {
     const agent = rows[index];
     const cells = values.map((value, at) =>
       value.t === "command" && agent
-        ? cell("td", at, cubeAlone(agent.job.command, 15, false), written(value))
-        : cell("td", at, written(value)),
+        ? cell("td", at, cubeAlone(agent.job.command, 15, false), written([value]))
+        : cell("td", at, written([value])),
     );
     const line = make("tr", ...cells);
     if (agent) line.classList.add(agent.state);

@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import frame from "../site/build/frame.ts";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
 import { PUBLISHED } from "../site/build/pages.ts";
+import shown from "../site/build/shown.ts";
 import { textPageOf } from "../site/build/texts.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
@@ -1061,3 +1063,28 @@ describe("a count in a sentence", () => {
     );
   });
 });
+
+/** What no page has a use for: the program's reading of a command line, and what draws a whole screen of a terminal. */
+const NOT_FOR_A_PAGE =
+  /src\/(domain\/(command-line|options|tools|wrappers)|cli\/terminal\/(person|pipe|terminal))\.ts$/;
+
+// A constant taken from a module that reads command lines brings the whole reading into the script of every page.
+test.each(["index.html", "reading.html"])(
+  "the script of %s carries only what it draws with",
+  async (shell) => {
+    const built = await Bun.build({
+      entrypoints: [join(ROOT, "site", shell)],
+      plugins: [frame, shown],
+      minify: true,
+      metafile: true,
+      throw: true,
+    });
+    const carried = Object.values(built.metafile?.outputs ?? {}).flatMap(({ inputs }) =>
+      Object.entries(inputs).flatMap(([name, { bytesInOutput }]) =>
+        bytesInOutput > 0 ? [name] : [],
+      ),
+    );
+    expect(carried.filter((name) => name.endsWith("src/domain/queue.ts"))).toHaveLength(1);
+    expect(carried.filter((name) => NOT_FOR_A_PAGE.test(name))).toEqual([]);
+  },
+);
