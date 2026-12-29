@@ -398,7 +398,15 @@ describe("architecture", () => {
       "app/end-places.ts",
       "app/job-mark.ts",
     ]);
-    expect(naming(/(?<!function )\brunLives\(/)).toEqual(["app/beside.ts", "app/poll.ts"]);
+    expect(naming(/(?<!function )\brunLives\(/)).toEqual([
+      "app/beside.ts",
+      "app/job-mark.ts",
+      "app/poll.ts",
+    ]);
+    // A command of the program that read a variable itself would have a rule of its own for being inside a job.
+    expect(naming(/\b(?:JOB|RUN)_VARIABLE\b/).filter((name) => name.startsWith("cli/"))).toEqual(
+      [],
+    );
   });
 
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job

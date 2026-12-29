@@ -602,7 +602,11 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   that an older version below it still finds its parent. A job is inside another when the named run lives
   (`runLives`, `src/app/job-mark.ts`), or when the named row is still among the running ones after the sweep of the
   poll (`decide`): whether a row lives has one judge, the sweep, members of its container included. With no queue,
-  only the run can be asked about. The hook only looks for `MENISK_JOB`.
+  only the run can be asked about. The hook and `explain` ask about the run alone (`insideJob`), the hook only of a
+  command it would otherwise tell of. A variable says nothing by itself: a program that outlives its job (a terminal
+  server, an editor, a daemon it started) keeps it for good, and every agent opened from it. A job whose mark names no
+  run, or a run that the system does not describe, is told to queue: the run it types finds the row of its parent and
+  starts at once, and where the system describes no process it ends on an error, as it does outside a job.
 - A command beside the queue has no row, and the queue is told nothing about it. A job that waited with a row
   takes it out (`src/app/leave-queue.ts`, the act `leave`), at each poll until the queue answers or its command
   ends: left there, a waiting row holds back the jobs behind it. A `menisk run` has at most one row in a queue, told

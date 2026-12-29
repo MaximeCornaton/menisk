@@ -1,8 +1,11 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { thisProcess } from "../../src/adapters/processes.ts";
 import { JOB_VARIABLE } from "../../src/domain/queue.ts";
-import { deny, told } from "./hook-door.ts";
+import type { Environment } from "../../src/domain/workers.ts";
+import { GONE_RUN } from "../support.ts";
+import { deny, INSIDE_A_JOB, markedBy, told } from "./hook-door.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /*
@@ -37,8 +40,12 @@ beforeAll(() => {
 });
 afterAll(() => machine.stop());
 
-const OUTSIDE: Record<string, string> = {};
-const INSIDE = { [JOB_VARIABLE]: "1" };
+const OUTSIDE: Environment = {};
+/** A run that has no row, as one beside the queue. */
+const BESIDE = markedBy(thisProcess(), undefined);
+/** A program that outlived its job, as a terminal server a job started. */
+const OUTLIVED = markedBy(GONE_RUN, 1);
+const NO_RUN: Environment = { [JOB_VARIABLE]: "1" };
 
 const left = (command: string) => `Your agent is not told to queue ${command}: your rule `;
 const silent = (command: string, why: string) =>
@@ -47,7 +54,7 @@ const refused = (command: string) => `Your agent is told that ${command} is refu
 const plain = (command: string) => `Your agent is told to write ${command} without menisk run`;
 
 /** The kind, the command, where it is asked from, what the hook says in part (nothing for silence), and `explain`. */
-type Row = [string, string, Record<string, string>, string | undefined, string];
+type Row = [string, string, Environment, string | undefined, string];
 
 test.each<Row>([
   ["queue", "npm test", OUTSIDE, "needs 4.0GB: put", "Your agent is told to queue npm test:"],
@@ -84,18 +91,33 @@ test.each<Row>([
     undefined,
     silent(`${CALLER} npm test`, `it is already written behind ${CALLER}.`),
   ],
-  ["inside a job", "npm test", INSIDE, undefined, silent("npm test", "it runs inside a job")],
+  ["inside a job", "npm test", INSIDE_A_JOB, undefined, silent("npm test", "it runs inside a job")],
+  ["inside a job with no row", "npm test", BESIDE, undefined, silent("npm test", "it runs inside")],
+  [
+    "a mark whose run is dead",
+    "npm test",
+    OUTLIVED,
+    "needs 4.0GB: put",
+    "Your agent is told to queue",
+  ],
+  [
+    "a mark that names no run",
+    "npm test",
+    NO_RUN,
+    "needs 4.0GB: put",
+    "Your agent is told to queue",
+  ],
   [
     "inside a job, refused",
     "npm publish --tag x",
-    INSIDE,
+    INSIDE_A_JOB,
     undefined,
     silent("npm publish --tag x", "it runs inside a job"),
   ],
   [
     "written plain inside a job",
     "menisk run -- git push origin",
-    INSIDE,
+    INSIDE_A_JOB,
     "write it without menisk run",
     plain("menisk run -- git push origin"),
   ],

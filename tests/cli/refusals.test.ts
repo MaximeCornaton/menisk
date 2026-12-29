@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { deny, told as toldOn } from "./hook-door.ts";
+import type { Environment } from "../../src/domain/workers.ts";
+import { deny, INSIDE_A_JOB, told as toldOn } from "./hook-door.ts";
 import { TestMachine } from "./machine.ts";
 import { reasonLines } from "./reason-lines.ts";
 
@@ -64,7 +65,7 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-const told = (command: string, cwd?: string, env?: Record<string, string>) =>
+const told = (command: string, cwd?: string, env?: Environment) =>
   toldOn(machine, command, cwd, env);
 
 const AROUND = "may go around a deny or ask rule of yours: write it without menisk run";
@@ -103,7 +104,7 @@ test("a queued form is refused though the file of the queue cannot be read", asy
 
 test("inside a job a queued form is refused, and no command is told to be queued", async () => {
   deny(machine.home, "git push *");
-  const inside = (command: string) => told(command, machine.repository, { MENISK_JOB: "1" });
+  const inside = (command: string) => told(command, machine.repository, INSIDE_A_JOB);
   expect(await inside("npm root && menisk run -- git push origin")).toContain(AROUND);
   expect(await inside("npm root")).toBeUndefined();
 });

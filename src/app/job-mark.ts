@@ -12,9 +12,12 @@ export function runLives({ run }: JobMark): boolean {
   return run !== undefined && told(() => livingAmong([run])(run)) === true;
 }
 
-/** Whether an agent with these variables is inside a job. */
+/**
+ * Whether what carries these variables is inside a job, by the run they name alone: they stay for good in a program that
+ * outlives its job, and in all that is started from it. The hook and `explain` ask it; `menisk run` also has the row.
+ */
 export function insideJob(env: Environment): boolean {
-  return markOf(env).id !== undefined;
+  return runLives(markOf(env));
 }
 
 /** This `menisk run` as a mark names it, undefined where the system does not describe it. */
