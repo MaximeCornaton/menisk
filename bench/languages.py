@@ -167,7 +167,7 @@ class Job:
 
     def change_one_file(self):
         with (self.folder / self.project["touch"]).open("a") as file:
-            file.write(f"\n{self.ecosystem['comment']} changed by the bench\n")
+            file.write(f"\n{self.ecosystem['comment']}\n")
 
     def measure(self, group):
         argv = ["bash", "-c", self.command["run"]]

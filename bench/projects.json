@@ -2,37 +2,37 @@
   "ecosystems": {
     "python": {
       "sources": [".py"],
-      "comment": "#",
+      "comment": "# changed by the bench",
       "env": { "PATH": "$HOME/venv/bin:$PATH" },
       "versions": "python --version; pytest --version; mypy --version",
       "prepare": ["python3 -m venv $HOME/venv", "pip install -q --upgrade pip"]
     },
     "rust": {
       "sources": [".rs"],
-      "comment": "//",
+      "comment": "// changed by the bench",
       "versions": "cargo --version; rustc --version; cargo clippy --version",
       "prepare": ["rustup component add clippy", "cargo fetch -q"]
     },
     "go": {
       "sources": [".go"],
-      "comment": "//",
+      "comment": "// changed by the bench",
       "versions": "go version",
       "prepare": ["go mod download", "go clean -cache -testcache"]
     },
     "maven": {
       "sources": [".java", ".kt"],
-      "comment": "//",
+      "comment": "// changed by the bench",
       "env": { "JAVA_HOME": "$JAVA_HOME_21_X64", "PATH": "$JAVA_HOME_21_X64/bin:$PATH" },
       "versions": "java -version; mvn --version",
       "prepare": []
     },
     "gradle": {
       "sources": [".java", ".kt"],
-      "comment": "//",
+      "comment": "// changed by the bench",
       "env": { "JAVA_HOME": "$JAVA_HOME_21_X64", "PATH": "$JAVA_HOME_21_X64/bin:$PATH" },
       "versions": "java -version; ./gradlew --version",
       "prepare": [
-        "./gradlew -q build || true",
+        "./gradlew -q testClasses || true",
         "./gradlew -q clean",
         "./gradlew --stop",
         "pkill -f '[G]radleDaemon|[K]otlinCompileDaemon' || true",
@@ -41,20 +41,20 @@
     },
     "dotnet": {
       "sources": [".cs"],
-      "comment": "//",
+      "comment": "// changed by the bench",
       "env": { "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1" },
       "versions": "dotnet --version",
       "prepare": []
     },
     "swift": {
       "sources": [".swift"],
-      "comment": "//",
+      "comment": "// changed by the bench",
       "versions": "swift --version",
       "prepare": ["swift package resolve"]
     },
     "c": {
       "sources": [".c", ".h", ".cpp", ".hpp", ".cc"],
-      "comment": "//",
+      "comment": "/* changed by the bench */",
       "versions": "gcc --version; g++ --version; cmake --version; make --version",
       "prepare": []
     }
@@ -185,9 +185,9 @@
       ]
     },
     {
-      "ecosystem": "gradle", "size": "middle", "name": "ktlint",
-      "repo": "pinterest/ktlint", "sha": "c26a4ffd277863086538ec8befd1cb20fd0b63e0",
-      "touch": "ktlint-rule-engine/src/main/kotlin/com/pinterest/ktlint/rule/engine/api/KtLintRuleEngine.kt",
+      "ecosystem": "gradle", "size": "middle", "name": "moshi",
+      "repo": "square/moshi", "sha": "fda59acd68a0fc884c16f659fcaa899d67d3e7ec",
+      "touch": "moshi/src/main/java/com/squareup/moshi/Moshi.kt",
       "commands": [
         { "id": "gradle-build", "run": "./gradlew build" },
         { "id": "gradle-test", "run": "./gradlew test" }
