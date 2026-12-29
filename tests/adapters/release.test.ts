@@ -12,8 +12,15 @@ import {
   type Web,
 } from "../../src/adapters/release.ts";
 import * as timing from "../../src/adapters/within.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 
 const HTTP = ["http:"];
+/**
+ * The timeout of a request that is to be answered: no local answer comes near it, however busy the machine, and it is
+ * under the limit of a test.
+ */
+const AMPLE = MINUTE;
+const LOCAL = { timeout: AMPLE, allowed: HTTP };
 let server: ReturnType<typeof Bun.serve>;
 let seen: Request[] = [];
 const at = (path: string) => `http://127.0.0.1:${server.port}${path}`;
@@ -81,7 +88,7 @@ async function limitsOf(requests: () => Promise<void>): Promise<number[]> {
 describe("the tag of the latest release page", () => {
   test("is read from its redirect, which is not followed", async () => {
     seen = [];
-    expect(await tagOfRedirect(at("/latest"), { timeout: 2000, allowed: HTTP })).toBe("v0.3.0");
+    expect(await tagOfRedirect(at("/latest"), LOCAL)).toBe("v0.3.0");
     expect(seen.map((request) => [request.method, new URL(request.url).pathname])).toEqual([
       ["HEAD", "/latest"],
     ]);
@@ -102,10 +109,7 @@ describe("the tag of the latest release page", () => {
     const address = socket.address();
     if (address === null || typeof address === "string") throw new Error("the server has no port");
     const { port } = address;
-    await tagOfRedirect(`http://127.0.0.1:${port}/o/r/releases/latest`, {
-      timeout: 2000,
-      allowed: HTTP,
-    });
+    await tagOfRedirect(`http://127.0.0.1:${port}/o/r/releases/latest`, LOCAL);
     socket.close();
     const [line, ...headers] = (await received.promise).trimEnd().split("\r\n");
     expect(line).toBe("HEAD /o/r/releases/latest HTTP/1.1");
@@ -121,9 +125,7 @@ describe("the tag of the latest release page", () => {
 
   test("a page that does not redirect to a tag is an error", async () => {
     for (const path of ["/no-redirect", "/latest-elsewhere", "/missing"]) {
-      await expect(tagOfRedirect(at(path), { timeout: 2000, allowed: HTTP })).rejects.toThrow(
-        ReleaseError,
-      );
+      await expect(tagOfRedirect(at(path), LOCAL)).rejects.toThrow(ReleaseError);
     }
   });
 
@@ -136,15 +138,13 @@ describe("the tag of the latest release page", () => {
   });
 
   test("a closed port is an error, not a crash", async () => {
-    await expect(
-      tagOfRedirect("http://127.0.0.1:1/latest", { timeout: 1000, allowed: HTTP }),
-    ).rejects.toThrow(ReleaseError);
+    await expect(tagOfRedirect("http://127.0.0.1:1/latest", LOCAL)).rejects.toThrow(ReleaseError);
   });
 
   test("an address that is not allowed is not asked", async () => {
     seen = [];
     await expect(
-      tagOfRedirect(at("/latest"), { timeout: 1000, allowed: ["https:"] }),
+      tagOfRedirect(at("/latest"), { timeout: AMPLE, allowed: ["https:"] }),
     ).rejects.toThrow("not an address");
     expect(seen).toEqual([]);
   });
@@ -152,25 +152,19 @@ describe("the tag of the latest release page", () => {
 
 describe("a file of a release", () => {
   test("is read, through redirects of the allowed protocols", async () => {
-    expect(await fetchText(at("/file"), { timeout: 2000, allowed: HTTP })).toBe("the file");
-    expect(await fetchText(at("/to-file"), { timeout: 2000, allowed: HTTP })).toBe("the file");
+    expect(await fetchText(at("/file"), LOCAL)).toBe("the file");
+    expect(await fetchText(at("/to-file"), LOCAL)).toBe("the file");
   });
 
   test("is not read from a redirect that leaves the allowed protocols", async () => {
     seen = [];
-    await expect(fetchText(at("/to-https"), { timeout: 2000, allowed: HTTP })).rejects.toThrow(
-      "not an address",
-    );
+    await expect(fetchText(at("/to-https"), LOCAL)).rejects.toThrow("not an address");
     expect(seen).toHaveLength(1);
   });
 
   test("an answer that is not a success, a loop and no answer are errors", async () => {
-    await expect(fetchText(at("/nothing"), { timeout: 2000, allowed: HTTP })).rejects.toThrow(
-      "404",
-    );
-    await expect(fetchText(at("/loop"), { timeout: 2000, allowed: HTTP })).rejects.toThrow(
-      "too many",
-    );
+    await expect(fetchText(at("/nothing"), LOCAL)).rejects.toThrow("404");
+    await expect(fetchText(at("/loop"), LOCAL)).rejects.toThrow("too many");
     const silent = fetchText(at("/silent"), { timeout: 300, allowed: HTTP });
     expect(await failureOf(silent)).toBeInstanceOf(ReleaseError);
   });
@@ -188,9 +182,9 @@ describe("a folder named by MENISK_BASE_URL", () => {
 
   test("a file address gives the version and the files of the release", async () => {
     const release = releaseOf({ MENISK_BASE_URL: `file://${join(folder, "r")}` });
-    expect(await release.latestVersion(1000)).toBe("0.4.0");
-    expect(await release.file("install.sh", 1000)).toBe("echo hi\n");
-    await expect(release.file("missing", 1000)).rejects.toThrow(ReleaseError);
+    expect(await release.latestVersion(AMPLE)).toBe("0.4.0");
+    expect(await release.file("install.sh", AMPLE)).toBe("echo hi\n");
+    await expect(release.file("missing", AMPLE)).rejects.toThrow(ReleaseError);
   });
 
   test("http is refused, and so is anything that is not an address", () => {
@@ -223,7 +217,7 @@ describe("the release of GitHub, as it runs in production", () => {
 
   test("the version is one HEAD on the release page, not followed, with the timeout it was given", async () => {
     const { asked, doFetch } = web(() => redirect("/MaximeCornaton/menisk/releases/tag/v0.3.0"));
-    expect(await githubRelease(doFetch).latestVersion(1500)).toBe("v0.3.0");
+    expect(await githubRelease(doFetch).latestVersion(AMPLE)).toBe("v0.3.0");
     expect(asked.map(({ url, init }) => [url, init.method, init.redirect])).toEqual([
       [PAGE, "HEAD", "manual"],
     ]);
@@ -252,7 +246,7 @@ describe("the release of GitHub, as it runs in production", () => {
           ? redirect("https://release-assets.githubusercontent.com/x?sig=1")
           : new Response("#!/bin/sh\n"),
     );
-    expect(await githubRelease(doFetch).file("install.sh", 5000)).toBe("#!/bin/sh\n");
+    expect(await githubRelease(doFetch).file("install.sh", AMPLE)).toBe("#!/bin/sh\n");
     expect(asked.map(({ url }) => new URL(url).protocol)).toEqual(["https:", "https:", "https:"]);
     expect(asked.map(({ init }) => init?.redirect)).toEqual(["manual", "manual", "manual"]);
     expect(asked[0]?.url).toBe(`${PAGE}/download/install.sh`);
@@ -261,20 +255,20 @@ describe("the release of GitHub, as it runs in production", () => {
   test("a redirect to http, or to anything that is not https, is not followed", async () => {
     for (const location of ["http://example.com/install.sh", "file:///etc/passwd", "ftp://x/y"]) {
       const { asked, doFetch } = web(() => redirect(location));
-      await expect(githubRelease(doFetch).file("install.sh", 5000)).rejects.toThrow(ReleaseError);
+      await expect(githubRelease(doFetch).file("install.sh", AMPLE)).rejects.toThrow(ReleaseError);
       expect(asked).toHaveLength(1);
     }
   });
 
   test("a tag that cannot be decoded is a ReleaseError, not a URIError", async () => {
     const { doFetch } = web(() => redirect("/MaximeCornaton/menisk/releases/tag/%E0"));
-    await expect(githubRelease(doFetch).latestVersion(1500)).rejects.toThrow(ReleaseError);
+    await expect(githubRelease(doFetch).latestVersion(AMPLE)).rejects.toThrow(ReleaseError);
   });
 
   test("a redirect that names no address is a ReleaseError", async () => {
     const { doFetch } = web(() => redirect("http://[::1"));
-    await expect(githubRelease(doFetch).latestVersion(1500)).rejects.toThrow(ReleaseError);
-    await expect(githubRelease(doFetch).file("install.sh", 1500)).rejects.toThrow(ReleaseError);
+    await expect(githubRelease(doFetch).latestVersion(AMPLE)).rejects.toThrow(ReleaseError);
+    await expect(githubRelease(doFetch).file("install.sh", AMPLE)).rejects.toThrow(ReleaseError);
   });
 
   test("a body that is cut is a ReleaseError", async () => {
@@ -286,7 +280,7 @@ describe("the release of GitHub, as it runs in production", () => {
       }),
     );
     const { doFetch } = web(() => cut);
-    await expect(githubRelease(doFetch).file("install.sh", 1500)).rejects.toThrow(ReleaseError);
+    await expect(githubRelease(doFetch).file("install.sh", AMPLE)).rejects.toThrow(ReleaseError);
   });
 });
 
