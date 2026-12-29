@@ -925,7 +925,15 @@ values in the same order is left alone, as is any file-system error, and the mes
 A write goes through a unique temporary file created exclusively with the mode of the old file, always removed;
 the old file is moved aside in ONE rename (it becomes the copy `settings.json.menisk-<time>`), its bytes are compared with those read, and if they differ it goes back whole (a few re-reads, then the file is left): a late write of the person is never lost; indentation, CRLF and the last newline stay.
 
-`menisk hook` loads only what reading the question needs (the `PreToolUse` reader first, the other agents lazily); folders and shapes load with install and uninstall.
+`menisk hook` loads only what reading the question needs (the `PreToolUse` reader first, the other agents lazily); folders and shapes load with install, uninstall and status.
+
+`menisk status` says which agents are hooked (`app/hook-state.ts`), and judges each as `install` does, by one function
+(`app/hook-in.ts`): ours is there when install would have nothing to add. It reads with `viewHookFile`, which follows
+links, as the agent does, and opens only a plain file; `install` reads with `readHookFile`, which leaves what Menisk may
+not write. An agent that is not hooked and whose file install would leave is said with the reason. An agent that asks
+something more of the person (`onceWritten`) has it said beside its name, and the line says when the program that the
+hook runs is not where the installer puts it. Only the file of the hooks is read: a project or a policy that switches
+hooks off elsewhere is not seen.
 
 ### Updates
 
