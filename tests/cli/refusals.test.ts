@@ -172,6 +172,12 @@ test("explain says which rule keeps a command from the queue, and never to queue
   expect(await said("explain", "--", "npm", "ci")).not.toContain("may speak of it");
 });
 
+test("explain takes no text among the words of a command for a queued form", async () => {
+  deny(machine.home, "git push *");
+  const words = ["git", "commit", "-m", "doc; menisk run -- git push origin"];
+  expect(await said("explain", "--", ...words)).not.toContain("is told to write");
+});
+
 test("explain says of a queued form what the hook tells of it", async () => {
   deny(machine.home, "npm *");
   expect(await said("explain", "--", "menisk", "run", "--", "npm", "root")).toContain(

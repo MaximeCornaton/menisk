@@ -57,6 +57,7 @@ describe("isDirect", () => {
     ["an absolute path", ["npx", "tsc", "-p", "/other/tsconfig.json"]],
     ["an absolute path in an option", ["npx", "tsc", "--project=/other"]],
     ["an absolute path glued to a letter", ["npx", "tsc", "-p/other"]],
+    ["a path that goes up glued to a letter", ["npx", "tsc", "-p../other"]],
     ["a path that goes up", ["npx", "eslint", "src/../../other"]],
     ["a tool found elsewhere", ["env", "PATH=/other/bin", "tsc"]],
     ["a tool found elsewhere, in a text env splits", ["env", "-S", "PATH=/other/bin tsc"]],

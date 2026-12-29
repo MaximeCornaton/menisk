@@ -11,6 +11,7 @@ import type { Refusal } from "../domain/person-rules.ts";
 import { askedOf } from "../domain/queued-form.ts";
 import { isRefused } from "../domain/rule.ts";
 import { commandStart, simpleCommands } from "../domain/shell-line.ts";
+import { quoted } from "../domain/words.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
@@ -67,9 +68,9 @@ export async function explainReport(
 ): Promise<Report> {
   const machine = machineRules(file);
   const written = command.join(" ");
-  const queued = askedOf(written, simpleCommands(written, path)).find(
-    ({ queued }) => queued,
-  )?.queued;
+  // One command, whatever its words hold: a text that names a queued form is none.
+  const line = command.map(quoted).join(" ");
+  const queued = askedOf(line, simpleCommands(line, path)).find(({ queued }) => queued)?.queued;
   const around = queued && person.speakOf(queued.asked);
   const ruledBy = around ?? person.speakOf({ line: written, command: written });
   const explanation = await explainCommand(

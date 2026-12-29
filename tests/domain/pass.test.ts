@@ -24,6 +24,8 @@ describe("a pass is kept for a key that says what was checked", () => {
     "timeout 600 bun run check",
     "uv run --with-requirements a.txt pytest",
     "nice /opt/bin/pytest",
+    "timeout 600 /opt/bin/uv run pytest",
+    "env CI=1 /usr/bin/nice bun run check",
   ])("%s", (line) => {
     expect(keeps(line)).toBe(true);
   });
@@ -46,6 +48,8 @@ describe("a pass is kept for a key that says what was checked", () => {
     ["a shell", "sh -c check"],
     ["a file its launcher reads elsewhere", "uv run --with-requirements ../a.txt pytest"],
     ["one after `=`", "uv run --with-requirements=/a.txt pytest"],
+    ["one glued to a letter", "uv run -w../a pytest"],
+    ["one that a wrapper inside another reads", "nice uv run --with-requirements ../a.txt pytest"],
   ])("never for %s", (_, line) => {
     expect(keeps(line)).toBe(false);
   });
@@ -53,6 +57,11 @@ describe("a pass is kept for a key that says what was checked", () => {
   test("never for a variable that holds a line of options", () => {
     expect(keeps(["env", "PYTEST_ADDOPTS=--rootdir /x", "pytest"])).toBe(false);
     expect(keeps(["env", "PYTEST_ADDOPTS=-q", "pytest"])).toBe(true);
+  });
+
+  test("never for a launcher in the text env splits, that reads elsewhere", () => {
+    expect(keeps(["env", "-S", "uv run --with-requirements ../a.txt pytest"])).toBe(false);
+    expect(keeps(["env", "-S", "uv run --with-requirements a.txt pytest"])).toBe(true);
   });
 
   test("never for a variable that env expands in the text it splits", () => {

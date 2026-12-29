@@ -7,7 +7,7 @@ const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 export const DEEPEST_WRAPPERS = 16;
 const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
 /** An absolute path, one of a home, or one that goes up: alone, after `=`, or glued to `-p`. */
-const LEADS_OUTSIDE = /(^(-\w)?|=)[/~]|(^|[/=])\.\.(\/|$)/;
+const LEADS_OUTSIDE = /(^(-\w)?|=)[/~]|(^(-\w)?|[/=])\.\.(\/|$)/;
 const CONFIG_FILE = /\.config(\.|$)/;
 /** The option of a checker or a test runner whose value is its configuration, whatever the name of the file. */
 const CONFIG_OPTION = /^(?:-c|--config)$/;
@@ -31,6 +31,8 @@ export class NormalLine {
     readonly assigned: ReadonlySet<number>,
     /** The indexes in `raw` of the arguments of the command; none when they are inside a word, as in `env -S 'npx jest'`. */
     readonly span: Span | undefined,
+    /** What the wrappers were given for themselves: their options and variables, and none of their programs. */
+    readonly wrapping: readonly string[],
     /** A wrapper picks what the command runs in, as `uv run` does: it is then not the command its words are alone. */
     readonly otherCommand: boolean,
   ) {}
@@ -41,11 +43,16 @@ export class NormalLine {
     let assignments: readonly string[] = [];
     const assigned = new Set<number>();
     let span: Span | undefined = { from: 1, to: raw.length };
+    let wrapping: readonly string[] = [];
     let otherCommand = false;
     for (let depth = 0; ; depth++) {
       const inner = depth < DEEPEST_WRAPPERS ? wrapperOf(words)?.(words) : undefined;
-      if (!inner) return new NormalLine(raw, words, assignments, assigned, span, otherCommand);
+      if (!inner) {
+        return new NormalLine(raw, words, assignments, assigned, span, wrapping, otherCommand);
+      }
       otherCommand ||= inner.otherCommand === true;
+      // Up to the program of the command, or all of it when the command is inside a word.
+      wrapping = [...wrapping, ...words.slice(1, inner.span && inner.span.from - 1)];
       assignments = [...assignments, ...inner.assignments];
       if (span && inner.assignedAt !== undefined) {
         for (let place = 1; place <= inner.assignments.length; place++) {
@@ -88,10 +95,9 @@ export function staysHere({ words, assignments }: NormalLine): boolean {
   );
 }
 
-/** No option of the wrappers names a place outside, as `uv run --with-requirements ../a.txt`: `words` holds none of them. */
-export function wrappersStayHere({ raw, span }: NormalLine): boolean {
-  return !raw.slice(1, span && span.from - 1).some(leadsElsewhere);
-}
+/** No option of the wrappers names a place outside, as `uv run --with-requirements ../a.txt` does. */
+export const wrappersStayHere = ({ wrapping }: NormalLine): boolean =>
+  !wrapping.some(leadsElsewhere);
 
 /** A program Menisk knows (`tools.ts`), and a command that stays here. */
 export function isDirect(line: NormalLine): boolean {

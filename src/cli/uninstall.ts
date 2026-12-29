@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { copiesOf } from "../adapters/hook-file.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
+import { quoted } from "../domain/words.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookLine, leftAsIs } from "./hook-words.ts";
@@ -103,9 +104,4 @@ function factOf({ agent, file, done }: Result): Fact {
     text: [v.path(file)],
     detail: [...(done.status === "absent" ? [["no hook there"]] : []), ...copyKept(done.copy)],
   };
-}
-
-/** One word for a shell, whatever the path holds (a space in the folder of an agent). */
-function quoted(path: string): string {
-  return `'${path.replaceAll("'", "'\\''")}'`;
 }
