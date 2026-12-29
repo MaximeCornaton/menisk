@@ -23,6 +23,8 @@ export interface SessionFacts {
  */
 export interface Agent {
   name: string;
+  /** The variable of the environment that says where it keeps its folder, instead of the home. */
+  folderVariable: string;
   /** Its folder, which exists once the agent has run. */
   folder: () => string;
   /** The file of the hooks, from `folder`; it may be in a folder that does not exist yet. */

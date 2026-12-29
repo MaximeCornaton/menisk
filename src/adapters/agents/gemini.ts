@@ -4,6 +4,8 @@ import { groupedShape } from "../../domain/hook-file.ts";
 import { isObject } from "../../domain/json.ts";
 import { type Agent, rulesLeftBehind } from "./agent.ts";
 
+const FOLDER_VARIABLE = "GEMINI_CLI_HOME";
+
 /**
  * Gemini CLI, from https://geminicli.com/docs/hooks/ : the file is `~/.gemini/settings.json`, the event
  * `BeforeTool`, the shell tool `run_shell_command`, the timeout in milliseconds. A refusal is
@@ -11,7 +13,8 @@ import { type Agent, rulesLeftBehind } from "./agent.ts";
  */
 export const GEMINI: Agent = {
   name: "Gemini CLI",
-  folder: () => join(process.env.GEMINI_CLI_HOME || homedir(), ".gemini"),
+  folderVariable: FOLDER_VARIABLE,
+  folder: () => join(process.env[FOLDER_VARIABLE] || homedir(), ".gemini"),
   file: "settings.json",
   shape: groupedShape({
     event: "BeforeTool",

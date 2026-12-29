@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
+import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { clock } from "../../src/adapters/clock.ts";
 import { readLimits } from "../../src/adapters/machine.ts";
 import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
@@ -183,12 +184,9 @@ const SET_BY_A_JOB = Object.fromEntries(
 );
 
 /** Where an agent may keep its folder instead of the home: a test never reaches the one of who runs it. */
-const NO_AGENT_ELSEWHERE = {
-  CLAUDE_CONFIG_DIR: undefined,
-  CODEX_HOME: undefined,
-  COPILOT_HOME: undefined,
-  GEMINI_CLI_HOME: undefined,
-};
+const NO_AGENT_ELSEWHERE = Object.fromEntries(
+  AGENTS.map((agent) => [agent.folderVariable, undefined]),
+);
 
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
 interface Given {
