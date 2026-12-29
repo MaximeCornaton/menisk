@@ -4,7 +4,7 @@ name: site
 on:
   push:
     branches: [main]
-    # What the build reads (tests/site-workflow.test.ts): the page shows what src/ and install.sh print, and its
+    # What the build reads (tests/workflows.test.ts): the page shows what src/ and install.sh print, and its
     # version is package.json's.
     paths:
       [
@@ -16,6 +16,7 @@ on:
         "bun.lock",
         ".bun-version",
         ".github/workflows/site.yml",
+        ".github/actions/**",
       ]
   workflow_dispatch:
 
@@ -32,9 +33,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
+      - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - run: bun run site:build
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
