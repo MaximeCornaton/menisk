@@ -8,7 +8,7 @@ import { PROGRAM_FOLDER, PROGRAM_IN_HOME } from "../domain/places.ts";
 import { MENISK, SOURCE } from "../domain/project.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
-import { copyKept, hookByHand, leftAsIs } from "./hook-words.ts";
+import { copyKept, hookByHand, hookSummary, leftAsIs } from "./hook-words.ts";
 import { unreadBlocks } from "./refusal-words.ts";
 import { b, type Doc, type Fact, type Inline, type Report, v } from "./terminal/blocks.ts";
 
@@ -18,7 +18,7 @@ export const INSTALL_HELP: HelpEntry = {
 };
 
 type Done = ReturnType<typeof installHook>;
-export type Result = { agent: Agent; file: string; done: Exclude<Done, { status: "no-agent" }> };
+type Result = { agent: Agent; file: string; done: Exclude<Done, { status: "no-agent" }> };
 
 /** The hook in each agent found, whether menisk is in the PATH, one command to try. */
 export function install(args: string[], agents: readonly Agent[] = AGENTS): Report {
@@ -32,8 +32,6 @@ export function install(args: string[], agents: readonly Agent[] = AGENTS): Repo
   const unread = refusalsOn(folderIfThere(), agents).unread();
   return { doc: [...installDoc(results, agents, home, inPath), ...unreadBlocks(unread)] };
 }
-
-const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
 
 export function installDoc(
   results: Result[],
@@ -78,18 +76,13 @@ const nobody = (agents: readonly Agent[]): Doc => [
 ];
 
 function found(results: Result[]): Doc {
-  const count = (status: string) => results.filter(({ done }) => done.status === status).length;
-  const said: [string, (n: number) => string][] = [
-    ["added", (n) => `Added the Menisk hook to ${agentsOf(n)}.`],
-    ["updated", (n) => `Updated the Menisk hook in ${agentsOf(n)}.`],
-    ["already", (n) => `The Menisk hook was already in ${agentsOf(n)}.`],
-    ["left", (n) => `Left ${agentsOf(n)} as ${n === 1 ? "it is" : "they are"}.`],
-  ];
-  const sentences = said.flatMap(([status, sentence]) =>
-    count(status) ? [sentence(count(status))] : [],
-  );
+  const summary = hookSummary(results, [
+    ["added", (agents) => `Added the Menisk hook to ${agents}.`],
+    ["updated", (agents) => `Updated the Menisk hook in ${agents}.`],
+    ["already", (agents) => `The Menisk hook was already in ${agents}.`],
+  ]);
   const doing = results.some(({ done }) => done.status === "left" || ("off" in done && done.off));
-  return [b.summary([sentences.join(" ")], doing ? "plain" : "good"), b.facts(results.map(factOf))];
+  return [b.summary([summary], doing ? "plain" : "good"), b.facts(results.map(factOf))];
 }
 
 function factOf({ agent, file, done }: Result): Fact {

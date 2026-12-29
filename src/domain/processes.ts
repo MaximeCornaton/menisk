@@ -6,7 +6,7 @@ export interface ProcessIdentity {
 }
 
 /** Whether two name the same process: a pid alone may already be another one. */
-export const sameProcess = (one: ProcessIdentity, other: ProcessIdentity): boolean =>
+const sameProcess = (one: ProcessIdentity, other: ProcessIdentity): boolean =>
   one.pid === other.pid && one.born === other.born;
 
 /**

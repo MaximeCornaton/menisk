@@ -52,7 +52,7 @@ function summary(runs: readonly Run[]): Summary {
 }
 
 /** What is known of a job apart from its past runs. */
-export interface Basis {
+interface Basis {
   /** What its rule says, in GB. */
   fallback: number;
   /** What the person asked, in GB. */

@@ -5,7 +5,7 @@ import { LANES, type Lane } from "../domain/queue.ts";
 import type { RunningJobStatus, SeenView, WaitingJobStatus } from "./queue-status.ts";
 
 /** A job of a session, in its lane. A waiting one has its place there. */
-export type SessionJob<J> = J & { lane: Lane; place: number };
+type SessionJob<J> = J & { lane: Lane; place: number };
 
 /** One thread of work: a session of an agent, what it said of itself, and what Menisk saw of it. */
 export interface SessionView {

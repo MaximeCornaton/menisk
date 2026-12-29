@@ -15,7 +15,7 @@ import {
  * synchronous wait. `yielding`: tries of `TRY_WAIT` milliseconds one after the other, with a pause between them (the
  * executor `whileBusy` makes them), for a write that must be done and may take a minute.
  */
-export type Executor = "blocking" | "yielding";
+type Executor = "blocking" | "yielding";
 
 /** How an act ended, for its record: it took a lock, or a refused one spent what was left of its budget. */
 export type Outcome = "served" | "gave-up";

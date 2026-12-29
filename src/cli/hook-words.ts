@@ -30,5 +30,28 @@ export function leftAsIs(change: Left, file: string): { path: string; why: Inlin
   return { path: file, why: [`Left as it is, because ${change.because}.`], where: ["it"] };
 }
 
+const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
+
+type Sentence = (agents: string, told: { count: number; all: boolean }) => string;
+
+/**
+ * The sentences of install and uninstall: one for each thing that became of the hook, with the agents it became so
+ * in, in the order of `said`; those left as they were come last.
+ */
+export function hookSummary<Status extends string>(
+  results: readonly { done: { status: Status | "left" } }[],
+  said: readonly (readonly [Status, Sentence])[],
+): string {
+  const left: Sentence = (agents, { count }) =>
+    `Left ${agents} as ${count === 1 ? "it is" : "they are"}.`;
+  const every: readonly (readonly [Status | "left", Sentence])[] = [...said, ["left", left]];
+  return every
+    .flatMap(([status, sentence]) => {
+      const count = results.filter(({ done }) => done.status === status).length;
+      return count ? [sentence(agentsOf(count), { count, all: count === results.length })] : [];
+    })
+    .join(" ");
+}
+
 export const copyKept = (copy: string | undefined): Inline[] =>
   copy ? [["copy kept as ", v.path(copy)]] : [];

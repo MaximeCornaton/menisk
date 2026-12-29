@@ -1,7 +1,7 @@
 import type { Pressure } from "../../domain/queue.ts";
 import { BYTES_PER_KB } from "../../domain/units.ts";
 
-export interface Stat {
+interface Stat {
   state: string;
   parent: number;
   /** Its process group and its session: their numbers are those of a pid, of the leader. */
@@ -67,7 +67,7 @@ function kilobytes(text: string, name: string): number | undefined {
 }
 
 /** Percent of the last 10 seconds in which some tasks, then all of them, waited for memory. */
-export interface Stall {
+interface Stall {
   some: number;
   full: number;
 }

@@ -42,7 +42,7 @@ export const WAIT_BOUNDS = [
 /** The bucket of a served wait above the last bound. */
 export const OVER = "over";
 
-export type Bucket = (typeof WAIT_BOUNDS)[number] | typeof OVER;
+type Bucket = (typeof WAIT_BOUNDS)[number] | typeof OVER;
 
 const BUCKETS: readonly Bucket[] = [...WAIT_BOUNDS, OVER];
 

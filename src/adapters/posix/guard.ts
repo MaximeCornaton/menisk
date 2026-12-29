@@ -16,8 +16,8 @@ const CHANNEL = 3;
  * protocol is proven, so that a program that is not a guard (an older menisk, which prints its help) never
  * writes on the job's output. Its input is the job's, which it never reads.
  */
-export const JOB_OUTPUT = 4;
-export const JOB_ERRORS = 5;
+const JOB_OUTPUT = 4;
+const JOB_ERRORS = 5;
 
 /**
  * The process that leads the session of a job, behind `menisk run`. It reads one socket, starts one command

@@ -17,7 +17,7 @@ export function isTimeout(value: unknown): value is number {
 export const REFUSALS = ["always", "unless-allowed"] as const;
 
 /** Where a rule found its command in the line, and the files the line may run when the rule reads them itself. */
-export interface Found {
+interface Found {
   index: number;
   0: string;
   targets?: readonly string[];
@@ -72,7 +72,7 @@ export interface ChosenRule {
 }
 
 /** What the folder a command runs in can say about paths. */
-export interface Place {
+interface Place {
   isFolder(path: string): boolean;
   repositoryHas(path: string): boolean;
 }

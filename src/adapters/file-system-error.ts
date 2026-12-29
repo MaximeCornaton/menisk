@@ -22,7 +22,7 @@ const NOTHING_CAN_LIE: readonly string[] = [...NOWHERE, "ELOOP"];
 export const endsNowhere = (error: unknown): boolean =>
   isFileSystemError(error) && NOWHERE.includes(error.code);
 
-export const isImpossiblePath = (error: unknown): boolean =>
+const isImpossiblePath = (error: unknown): boolean =>
   isFileSystemError(error) && NOTHING_CAN_LIE.includes(error.code);
 
 /** Whether nothing at all lies at `path`: a link that leads nowhere, or round, is something a person put there. */

@@ -5,7 +5,7 @@
  */
 import { Unsupported } from "./no-answer.ts";
 
-export type SystemName = "linux" | "macos";
+type SystemName = "linux" | "macos";
 
 const NAMES: ReadonlyMap<string, SystemName> = new Map([
   ["linux", "linux"],

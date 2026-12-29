@@ -24,7 +24,7 @@ import {
 import { type HeldRefusal, type RefusalKey, type Refusals, refusalChanges } from "./refusal.ts";
 
 /** A job of the queue, as a decision looks at it. */
-export interface Queued extends TimedJob {
+interface Queued extends TimedJob {
   id: number;
   pid: number;
   commandId: string;
@@ -41,7 +41,7 @@ export type Asker =
   | { kind: "arriving"; parent: Parent; content: string | null; passed: boolean };
 
 /** The job that started the one that arrives, as far as it is named: its row, and whether its `menisk run` lives. */
-export interface Parent {
+interface Parent {
   id: number | undefined;
   runs: boolean;
 }
@@ -78,7 +78,7 @@ export interface Place {
 }
 
 /** A job that starts now: its row is marked. */
-export interface Start {
+interface Start {
   id: number;
   lane: Lane;
   cost: number;
@@ -98,7 +98,7 @@ export interface Changes {
 }
 
 /** What the asker is told. */
-export type Told =
+type Told =
   | { outcome: "passed" }
   | { outcome: "inside" }
   | { outcome: "follows"; pid: number }

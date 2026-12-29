@@ -6,7 +6,7 @@ import { type Block, b, v } from "./terminal/blocks.ts";
 import { versionNumber } from "./version.ts";
 
 /** Set to anything but nothing, `menisk status` never asks which version is the latest. */
-export const NO_CHECK = "MENISK_NO_UPDATE_CHECK";
+const NO_CHECK = "MENISK_NO_UPDATE_CHECK";
 
 /**
  * What `status` knows of the update check, none when it is turned off. Only a person at a terminal makes it ask the

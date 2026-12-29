@@ -35,13 +35,13 @@ const FORK = "fork";
 export const canBeDefined = ({ kind, agentType }: Conversation): boolean =>
   kind === "subagent" && agentType !== "" && agentType !== FORK;
 
-export interface TranscriptFile {
+interface TranscriptFile {
   path: string;
   size: number;
   conversation: Conversation;
 }
 
-export type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
+type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
 
 /** One call of the file system on what Claude Code keeps: what it refuses is said in one line, with the path. */
 function fromDisk<T>(path: string, call: () => T): T {

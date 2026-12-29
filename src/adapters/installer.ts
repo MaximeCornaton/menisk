@@ -12,7 +12,7 @@ import { runnable } from "./start-program.ts";
  * its output through. Another system (Windows, with its own script) adds its entry here, chosen by
  * the platform, and nowhere else.
  */
-export interface Installer {
+interface Installer {
   /** The file of a release that holds it. */
   asset: string;
   /** Where it puts the program. */

@@ -142,7 +142,7 @@ export const memoryOfThese = (pids: readonly number[]): JobMemory =>
 export const appOf = (pid: number): string | undefined => system.appOf(pid);
 
 /** A command beside any container; `pid` is undefined when it could not be started. */
-export interface Launched {
+interface Launched {
   running: Running;
   pid: number | undefined;
 }

@@ -24,7 +24,7 @@ export interface SessionReads {
 }
 
 /** A process of a container, as a stop signals it: by its group, or alone when the system does not tell it. */
-export interface Inside {
+interface Inside {
   pid: number;
   group: number | undefined;
 }
@@ -101,7 +101,7 @@ export function leaderOnly({ id }: Container): number[] {
 }
 
 /** What a stop of a container adds to the one stop. */
-export interface SessionStop {
+interface SessionStop {
   /** The process that stops its own session, the guard: it is spared until nothing else is left. */
   own?: number;
   roster?: Roster;
