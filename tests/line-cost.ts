@@ -28,7 +28,7 @@ const LONG = 16_000;
  * reads each once, and 64 times that of one that goes back.
  */
 export const AT_MOST = 24;
-/** The worst of the first look that are judged: more than the noise of a busy machine puts ahead of a true one. */
+/** The worst of the first look of a part that are judged: more than the noise of a busy machine puts ahead of a true one. */
 const JUDGED = 12;
 /**
  * Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. The line
@@ -132,24 +132,29 @@ const OWN: Rule = {
 const lineOfPiece = (piece: string, length: number) =>
   piece.repeat(Math.ceil(length / piece.length)) + TAIL;
 
+/** Every reader on every piece of its own, dealt out in turn: a part holds as much of each reader as the others. */
+const LOOKS = READERS.flatMap(({ name, read, pieces }) =>
+  pieces.map((piece) => ({ name, read, piece })),
+);
+/** The parts the looks are cut in, each for a process of its own: one that did them all would outlast a slow machine. */
+export const PARTS = 3;
+
 /**
- * The worst of the readers on the worst of the lines: how many times longer the long one takes it. The first one found
- * over the limit is told at once: looking on at readers that go back would outlast the limit of the test.
+ * The worst of the readers on the worst of the lines of a part: how many times longer the long one takes it. The first
+ * one found over the limit is told at once: looking on at readers that go back would outlast the limit of the test.
  */
-export function worstGrowth() {
+function worstGrowth(part: number) {
   const looked = [];
-  for (const { name, read, pieces } of READERS) {
-    for (const piece of pieces) {
-      const short = lineOfPiece(piece, SHORT);
-      const long = lineOfPiece(piece, LONG);
-      const acts = [() => read(short), () => read(long)] as const;
-      const rough = roughRatio(...acts);
-      if (rough >= AT_MOST) {
-        const ratio = costRatio(...acts, AT_MOST);
-        if (ratio >= AT_MOST) return { name, piece, ratio };
-      }
-      looked.push({ name, piece, acts, rough });
+  for (const { name, read, piece } of LOOKS.filter((_, place) => place % PARTS === part)) {
+    const short = lineOfPiece(piece, SHORT);
+    const long = lineOfPiece(piece, LONG);
+    const acts = [() => read(short), () => read(long)] as const;
+    const rough = roughRatio(...acts);
+    if (rough >= AT_MOST) {
+      const ratio = costRatio(...acts, AT_MOST);
+      if (ratio >= AT_MOST) return { name, piece, ratio };
     }
+    looked.push({ name, piece, acts, rough });
   }
   const judged = looked
     .sort((a, b) => b.rough - a.rough)
@@ -158,4 +163,4 @@ export function worstGrowth() {
   return judged.reduce((worst, one) => (one.ratio > worst.ratio ? one : worst));
 }
 
-if (import.meta.main) console.log(JSON.stringify(worstGrowth()));
+if (import.meta.main) console.log(JSON.stringify(worstGrowth(Number(Bun.argv[2]))));

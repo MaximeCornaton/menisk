@@ -6,8 +6,9 @@ import { isList, parseJson } from "../../src/domain/json.ts";
 import { jsonAt } from "../support.ts";
 import { MAIN, PIPE_HOLDS, TestMachine } from "./machine.ts";
 
-/** Sessions enough for their list to be several times that. */
-const SESSIONS = 1000;
+/** Sessions enough for their list to be several times that. Each is written to the disk alone: few, with a long name. */
+const SESSIONS = 250;
+const nameOf = (at: number) => `s${at}`.padEnd(200, "-");
 
 /** Reads one byte, so that the answer has begun, and leaves the pipe full for a while before it reads the rest. */
 const SLOW = "{ dd bs=1 count=1 2>/dev/null; sleep 0.5; cat; }";
@@ -31,7 +32,7 @@ beforeEach(() => {
         usage: { input_tokens: 1, output_tokens: 10, speed: "standard" },
       },
     };
-    writeFileSync(join(project, `s${at}.jsonl`), `${JSON.stringify(call)}\n`);
+    writeFileSync(join(project, `${nameOf(at)}.jsonl`), `${JSON.stringify(call)}\n`);
   }
 });
 afterEach(() => machine.stop());
