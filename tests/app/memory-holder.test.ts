@@ -10,6 +10,7 @@ import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
+import { sessionOf } from "../cli/machine.ts";
 import {
   endRuns,
   GONE_RUN,
@@ -101,13 +102,34 @@ test("what holds more than the jobs is named, and a job's command is never an ou
   expect(holder("critical")).toEqual(ORPHAN);
 });
 
-test("what a job holds below its command is of the queue", async () => {
+test("what a job holds below its command is of the queue, even as one program with an outsider", async () => {
   queued(10_000);
   const child = Bun.spawn(["sleep", "30"]);
-  listing({ [process.pid]: told(1), [child.pid]: told(20) });
-  expect(holder()).toBeUndefined();
+  spyOn(system, "pathOf").mockReturnValue(NODE);
+  listing({ [process.pid]: told(1), [child.pid]: told(20), [OUTSIDER]: told(25) });
+  expect(holder()).toEqual({ ...ORPHAN, used: 25 });
   child.kill();
   await child.exited;
+});
+
+test("the guard of a job with a container is of the queue, though not a member of it", () => {
+  const now = clock.now();
+  if (!own) throw new Error("this process has no identity");
+  inAct(store, () => {
+    store.start(store.add(leftJob(10_000, now)), 1, readingAgo(10_000, now));
+    store.holdFor(GONE_RUN, own);
+    store.holdContainer({
+      container: sessionOf(own),
+      wrapper: GONE_RUN,
+      command: own,
+      startedAt: now.wall,
+    });
+  });
+  spyOn(system.containers, "members").mockReturnValue([]);
+  spyOn(system.containers, "memory").mockReturnValue({ gb: 1, complete: true });
+  listing({ [process.pid]: told(20) });
+  const seen = testActs().run("live", (act) => seenView(store, act));
+  expect(lookForHolder("warning", seen.looked)).toBeUndefined();
 });
 
 test("the menisk run of a job that waits is of the queue", () => {
