@@ -25,7 +25,9 @@ import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { GUIDE_PARTS } from "../src/domain/project.ts";
 import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
+import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
+import { LAUNCHERS } from "../src/domain/wrappers.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -121,24 +123,23 @@ const GEMINI_RULE = [
 
 /**
  * Every rule the guide writes, with the queued commands it matches: what a person must add, what must
- * never be allowed, and their own rules, which no longer match any.
+ * never be allowed, and their own rules, which match no queued command.
  */
 const GUIDE_RULES: Record<string, string[]> = {
   "Bash(npm test *)": [],
   "Bash(npm install *)": [],
   "Bash(menisk run -- npm test *)": NARROW,
-  "Bash(menisk run * npm install*)": queued(REFUSED),
+  "Bash(npm test)": [],
   "Bash(menisk run *)": LINES,
   "Bash(menisk run -- *)": PLAIN,
   [GEMINI_RULE]: queued(REFUSED),
 };
 /** Codex reads words, not text: its example is held as written. */
 const CODEX_RULE =
-  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")';
+  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "allow")';
 /** The lists of the block a person pastes in their Claude Code settings. */
 const PASTED = {
   allow: ["Bash(menisk run -- npm test *)"],
-  deny: ["Bash(menisk run * npm install*)"],
 };
 
 /**
@@ -163,6 +164,7 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
   en: [
     "does not match `menisk run -- npm test`",
     "refuses or asks too",
+    "Never move such a rule",
     "can always be written in a way they do not see",
     "security boundary",
     "Deny wins over ask",
@@ -172,6 +174,7 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
   fr: [
     "ne correspond pas à `menisk run -- npm test`",
     "refuse ou qui demande",
+    "Ne déplacez jamais",
     "peut toujours s’écrire d’une façon qu’elles ne voient pas",
     "barrière de sécurité",
     "Le refus l’emporte sur la demande",
@@ -214,20 +217,12 @@ describe("docs", () => {
     },
   );
 
-  test.each(permissionSections)(
-    "%s gives a block that allows one command and refuses another",
-    (_, __, block) => {
-      const pasted = parseJson(`{${block}}`);
-      expect(pasted).toEqual({ permissions: PASTED });
-      const matched = (rules: string[]) =>
-        LINES.filter((line) => rules.some((rule) => ruleMatches(rule, line)));
-      const [allowed, denied] = [matched(PASTED.allow), matched(PASTED.deny)];
-      expect(allowed).not.toEqual([]);
-      expect(denied).not.toEqual([]);
-      // A refusal wins: an allowed command the block also refuses is a dead line, and no way is left.
-      expect(allowed.filter((line) => denied.includes(line))).toEqual([]);
-    },
-  );
+  // A rule that refuses is never written for the queued form of Claude Code: the person's own holds.
+  test.each(permissionSections)("%s gives a block that allows one command", (_, __, block) => {
+    expect(parseJson(`{${block}}`)).toEqual({ permissions: PASTED });
+    const allowed = LINES.filter((line) => PASTED.allow.some((rule) => ruleMatches(rule, line)));
+    expect(allowed).toEqual(NARROW.filter((line) => LINES.includes(line)));
+  });
 
   // Both ways: a form of the table is quoted by the page, and the page quotes nothing the table does not hold.
   test("docs/usage.md says what stays in clear as CLEAR_FORMS does", () => {
@@ -371,6 +366,30 @@ describe("docs", () => {
       expect(shown).toContain(word);
   });
 
+  // The rows of the guides are written from the table: a tool added, or a word of one, is in both or fails here.
+  test.each(["docs/usage.md", "docs/usage.fr.md"])("%s lists the tools of the table", (file) => {
+    const shown = ({ programs, heavy = {} }: Tool) => {
+      const names = programs.map((name) => `\`${name}\``).join(", ");
+      const words = HEAVY_CLASSES.flatMap((name) => heavy[name] ?? []).map((word) => `\`${word}\``);
+      return words.length > 0 ? `${names} (${words.join(", ")})` : names;
+    };
+    const rows = [...new Set(TOOLS.map(({ language }) => language))].map((language) => {
+      const tools = TOOLS.filter((tool) => tool.language === language);
+      return `| ${language} | ${tools.map(shown).join("; ")} |`;
+    });
+    expect(read(file)).toContain(rows.join("\n"));
+  });
+
+  test.each(["docs/usage.md", "docs/usage.fr.md"])(
+    "%s names every launcher of the table",
+    (file) => {
+      const page = read(file);
+      for (const { program, verbs } of LAUNCHERS) {
+        expect(page).toContain(`\`${[program, ...verbs].join(" ")}`);
+      }
+    },
+  );
+
   test("the fields of a rule are in the docs, and the files of the agents in the guide", () => {
     const fieldsIn = (table: string) =>
       [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
@@ -379,9 +398,8 @@ describe("docs", () => {
     const fields = Object.keys(FIELDS).toSorted();
     expect(fieldsIn(architecture ?? "")).toEqual(fields);
     expect(fieldsIn(usage ?? "")).toEqual(fields);
-    const agents = [...read("docs/usage.md").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)].map(
-      (one) => one[1] ?? "",
-    );
+    const machine = read("docs/usage.md").split("## What it does to your machine")[1] ?? "";
+    const agents = [...(machine.split("\n## ")[0] ?? "").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)];
     expect(agents.length).toBe(4);
   });
 

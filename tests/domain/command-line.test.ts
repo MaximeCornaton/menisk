@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { isDirect, NormalLine, namesOnlyFiles } from "../../src/domain/command-line.ts";
+import {
+  areNamedFiles,
+  isDirect,
+  NormalLine,
+  targetsAfter,
+} from "../../src/domain/command-line.ts";
 import { isComputed } from "../../src/domain/words.ts";
 import { XARGS_TARGETS } from "../../src/domain/wrappers.ts";
 
@@ -41,7 +46,7 @@ describe("isDirect", () => {
     ["a shell behind a runner", ["pnpm", "exec", "bash", "check"]],
     ["a whole command in one word", ["npx", "-c", "cd other && tsc"]],
     ["env that moves", ["env", "-C", "other", "tsc"]],
-    ["another program", ["make", "lint"]],
+    ["another program", ["docker", "build", "."]],
     ["nothing to run", ["env", "A=1"]],
     ["no command", []],
     ["-C", ["pnpm", "-C", "other", "lint"]],
@@ -52,6 +57,7 @@ describe("isDirect", () => {
     ["an absolute path", ["npx", "tsc", "-p", "/other/tsconfig.json"]],
     ["an absolute path in an option", ["npx", "tsc", "--project=/other"]],
     ["an absolute path glued to a letter", ["npx", "tsc", "-p/other"]],
+    ["a path that goes up glued to a letter", ["npx", "tsc", "-p../other"]],
     ["a path that goes up", ["npx", "eslint", "src/../../other"]],
     ["a tool found elsewhere", ["env", "PATH=/other/bin", "tsc"]],
     ["a tool found elsewhere, in a text env splits", ["env", "-S", "PATH=/other/bin tsc"]],
@@ -255,7 +261,7 @@ describe("namesOnlyFiles", () => {
   const isFolder = (path: string) => ["src", ".", "./"].includes(path);
   const named = (line: string) => {
     const words = line.split(" ");
-    return namesOnlyFiles(words, words[0]?.length ?? 0, /\.tsx?$/, isFolder);
+    return areNamedFiles(targetsAfter(words, words[0]?.length ?? 0), /\.tsx?$/, isFolder);
   };
 
   test.each([

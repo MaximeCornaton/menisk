@@ -37,7 +37,7 @@ An agent has a heavy command to run: a full test suite, a type check, a build. H
 
 The hook only refuses, it never rewrites a command and never allows one, so the agent keeps the last word on what it may run. When the hook is in doubt, the command passes: see [Hooks and agents](internals.md#hooks-and-agents).
 
-Naming a command is not reading a line of text. Menisk looks behind the wrappers in front of it and finds the rule that speaks of it: see [What a command is](internals.md#what-a-command-is). Your own rules live in `~/.menisk/rules.json`, and their fields are listed in [A rule of `rules.json`](internals.md#a-rule-of-rulesjson).
+Naming a command is not reading a line of text. Menisk looks behind the wrappers in front of it and finds the rule that speaks of it: see [What a command is](internals.md#what-a-command-is). Your own rules live in `~/.menisk/rules.json`, and their fields are listed in [A rule of `rules.json`](internals.md#a-rule-of-rulesjson). For the tools of the other languages, what is heavy is data (`src/domain/tools.ts`) with one reader (`src/domain/tool-reading.ts`), and `src/domain/heard.ts` says which lines the hook has to judge: see [The tools of the table](internals.md#the-tools-of-the-table).
 
 ### In the queue
 
@@ -100,6 +100,8 @@ The hook runs before every shell command of every agent, so it is the part that 
 It has no list of heavy commands of its own. It asks the rules and the history of the queue, so a command that the queue would treat as large is the one that is refused, and a refusal carries what the agent needs to type it again: see [What the hook does](internals.md#what-the-hook-does).
 
 It is built to get out of the way. What it cannot read, or cannot decide in time, passes: see [In doubt the command passes](internals.md#in-doubt-the-command-passes).
+
+A person's rule that refuses a command must hold although the queue puts words before it. So the hook asks one more question of a command it is about to refuse, and of a queued form typed by the agent: can a deny or ask rule of the person speak of it? One pure module answers (`src/domain/person-rules.ts`), behind one door (`src/app/refusals-on.ts`); each agent's file gives its rules through one port, and `src/adapters/session-folders.ts` says where to look: see [The rules of a person](internals.md#the-rules-of-a-person).
 
 It also never fetches anything. The hook and `menisk run` cannot reach the network, and a test holds that.
 

@@ -1,28 +1,36 @@
 import { expect, test } from "bun:test";
+import { NormalLine } from "../../src/domain/command-line.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import type { Estimate } from "../../src/domain/estimate.ts";
-import { needsQueue } from "../../src/domain/needs-queue.ts";
+import { silenceOf } from "../../src/domain/needs-queue.ts";
 import type { Rule } from "../../src/domain/rule.ts";
 
 const RULE: Rule = { class: "a", why: "b", match: /c/, cost: 4, timeout: 30, cached: false };
+const REFUSED: Rule = { ...RULE, refused: "unless-allowed" };
 const DEFAULT: Estimate = { cost: 4, from: "default" };
 const MEASURED: Estimate = { cost: 4, from: "measured" };
 const ALIKE: Estimate = { cost: 4, from: "alike" };
 
 test.each([
-  ["a large job", RULE, DEFAULT, "large", true],
-  ["one measured small", RULE, MEASURED, "small", false],
-  ["a small one that is refused", { ...RULE, refused: "unless-allowed" }, DEFAULT, "small", true],
-  ["one no rule describes, never measured", ANY_COMMAND, DEFAULT, "large", false],
-  ["one no rule describes, measured large", ANY_COMMAND, MEASURED, "large", true],
-  ["one no rule describes, large like those like it", ANY_COMMAND, ALIKE, "large", true],
+  ["a large job", "npm test", RULE, DEFAULT, "large", undefined],
+  ["one measured small", "npm test", RULE, MEASURED, "small", "small"],
+  ["a small one that is refused", "npm test", REFUSED, DEFAULT, "small", undefined],
+  ["one through a shell", "sh -c x", REFUSED, DEFAULT, "large", "unread"],
+  ["one of a program the hook does not know", "docker build .", RULE, DEFAULT, "large", "unread"],
+  ["one no rule describes, never measured", "npm x", ANY_COMMAND, DEFAULT, "large", "unmeasured"],
+  ["one no rule describes, measured large", "npm x", ANY_COMMAND, MEASURED, "large", undefined],
+  ["one no rule describes, large like its kind", "npm x", ANY_COMMAND, ALIKE, "large", undefined],
   [
-    "one no rule describes, small like those like it",
+    "one no rule describes, small like its kind",
+    "npm x",
     ANY_COMMAND,
     { ...ALIKE, cost: 0.1 },
     "small",
-    false,
+    "small",
   ],
-] as const)("%s", (_, rule, estimate, lane, expected) => {
-  expect(needsQueue(rule, estimate, lane)).toBe(expected);
+  ["a large one a rule of the person may speak of", "npm test", RULE, DEFAULT, "large", "ruled"],
+] as const)("%s", (_, command, rule, estimate, lane, expected) => {
+  const line = NormalLine.of(command.split(" "));
+  const ruled = () => expected === "ruled";
+  expect(silenceOf({ line, own: [], rule, estimate, lane, ruled })).toBe(expected);
 });

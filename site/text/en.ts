@@ -50,11 +50,8 @@ export const en = {
       ".",
     ],
     on: "on",
-    /** Said beside the names of the agents: which of them it ran in. */
-    tried: "Tried in Claude Code only: the others are not run yet.",
     once: "Installed once per machine, nothing in your repositories.",
-    systemNames: ["macOS", "Linux"],
-    onWindows: "On Windows, inside WSL2.",
+    systemNames: ["macOS", "Linux", "Windows (WSL2)"],
   },
   how: {
     title: "Menisk queues them for you.",

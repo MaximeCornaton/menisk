@@ -6,6 +6,7 @@
  */
 
 import type { FinishedStep } from "../adapters/queue-store.ts";
+import type { WithHolder } from "../app/memory-holder.ts";
 import type { MemoryShares, QueueView, SeenView, Used } from "../app/queue-status.ts";
 import { memoryShares, toldOf } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
@@ -17,7 +18,7 @@ import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { modeHead } from "./mode.ts";
 import { type Block, b, type Doc, type Step, type Value, v } from "./terminal/blocks.ts";
-import { bannerOf, passingStep, stationWords } from "./wait-reason-text.ts";
+import { passingStep, shortageBlocks, stationWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
@@ -194,7 +195,7 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
 
 /** What one reading gives the layout: nothing more, so that a layout can be changed without touching how it is read. */
 export interface ScreenData {
-  view: SeenView;
+  view: WithHolder<SeenView>;
   sessions: readonly SessionView[];
   stuck?: StuckPrograms | undefined;
 }
@@ -211,8 +212,7 @@ export function threadsDoc(
   extra: readonly Block[] = [],
   shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
-  const { status, hardware, heads, now } = view;
-  const alert = bannerOf(status.pressure);
+  const { status, hardware, heads, now, holder } = view;
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
@@ -221,7 +221,7 @@ export function threadsDoc(
       `, ${hardware.cores} cores`,
     ]),
     ...modeHead(status),
-    ...(alert ? [b.warning(alert)] : []),
+    ...shortageBlocks(status.pressure, holder),
     memoryBar(shares, shown.jobs),
     ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, heads, now.wall)),
     ...(hidden > 0

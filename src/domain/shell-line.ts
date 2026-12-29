@@ -7,12 +7,18 @@ export interface SimpleCommand {
   words: readonly string[];
   /** Where it starts, undefined after a `cd` that cannot be told, as in `cd "$x"`. */
   folder: Folder;
+  /** Where it stands in the line, `to` left out: its variables, the words of the shell and its redirections included. */
+  from: number;
+  to: number;
+  /** Where each of its words starts in the line. */
+  starts: readonly number[];
 }
 
 type Folder = string | undefined;
 
 interface Word {
   text: string;
+  from: number;
 }
 
 /** They stand before a command, and are not one. */
@@ -58,8 +64,21 @@ export function simpleCommands(line: string, folder: string): SimpleCommand[] {
 
 function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder {
   if (!to || isComputed(to) || to.startsWith("-") || others.length > 0) return undefined;
-  if (to.startsWith("/")) return to;
-  return folder && `${folder}/${to}`;
+  const from = to.startsWith("/") ? "/" : folder;
+  return from === undefined ? undefined : pathAfter(from, to);
+}
+
+/**
+ * The path as `cd` follows it, by its words: no `.`, no `..`, no empty part, so that one folder has one name. `from` is
+ * such a path already, and only `to` is read.
+ */
+function pathAfter(from: string, to: string): string {
+  let path = from === "/" ? "" : from;
+  for (const part of to.split("/")) {
+    if (part === "..") path = path.slice(0, path.lastIndexOf("/"));
+    else if (part !== "" && part !== ".") path = `${path}/${part}`;
+  }
+  return path || "/";
 }
 
 /**
@@ -70,6 +89,9 @@ function afterStarter(words: readonly string[], at: number): number | undefined 
   const starter = STARTERS.get(words[at] ?? "");
   return starter && optionsFrom(words, at + 1, starter)?.at;
 }
+
+/** Where the command of these words starts, past its variables, its keywords and the words of the shell. */
+export const commandStart = (words: readonly string[]): number => startOf(words).at;
 
 /** Where the command starts, past what stands before it, and whether a `cd` there may not move the shell. */
 function startOf(words: readonly string[]): { at: number; unsureOfCd: boolean } {
@@ -105,8 +127,9 @@ class Reader {
   list(start: Folder, end: ")" | undefined): void {
     let words: Word[] = [];
     let folder = start;
+    let from = this.#at;
     const endCommand = () => {
-      folder = this.#command(words, folder);
+      folder = this.#command(from, words, folder);
       words = [];
     };
     for (;;) {
@@ -124,17 +147,18 @@ class Reader {
         endCommand();
         this.#at++;
         this.#skipHeredocs();
+        from = this.#at;
       } else if (next === "<" || next === ">" || this.#sees("&>")) {
         // The digit of `2>` was read as a word.
         if (LONE_DIGIT.test(this.#line.slice(Math.max(0, this.#at - 2), this.#at))) words.pop();
         this.#redirection(folder);
       } else if (SEPARATORS.includes(next)) {
         endCommand();
-        this.#at++;
+        from = ++this.#at;
       } else if (next === "(") {
         this.#at++;
-        // After a word, it is a function or a list of values.
-        if (words.length === 0) this.list(folder, ")");
+        // After a word of a command, it is a function or a list of values.
+        if (commandStart(words.map(({ text }) => text)) === words.length) this.list(folder, ")");
         else this.#ignored(folder);
       } else {
         const start = this.#at;
@@ -146,18 +170,19 @@ class Reader {
   }
 
   /** Keeps a command, and tells the folder of the next one. */
-  #command(words: readonly Word[], folder: Folder): Folder {
+  #command(from: number, words: readonly Word[], folder: Folder): Folder {
     const texts = words.map(({ text }) => text);
     const { at, unsureOfCd } = startOf(texts);
     const command = texts.slice(at);
     if (command.length === 0) return folder;
     if (command[0] === "cd") return unsureOfCd ? undefined : folderAfter(folder, command.slice(1));
-    this.found.push({ words: command, folder });
+    const starts = words.slice(at).map((word) => word.from);
+    this.found.push({ words: command, folder, from, to: this.#at, starts });
     return folder;
   }
 
   #word(folder: Folder): Word {
-    const word = { text: "" };
+    const word = { text: "", from: this.#at };
     for (;;) {
       const next = this.#line[this.#at];
       const start = this.#at;

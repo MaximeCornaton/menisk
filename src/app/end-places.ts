@@ -127,17 +127,23 @@ export function sweep(
   return { jobs: found, held, outdated };
 }
 
+/** The pids a job holds now beside its `menisk run`, what its stop found included. Throws `NoAnswer`. */
+export function pidsHeld(
+  { job, roster }: Followed,
+  members: typeof membersOf = membersOf,
+): number[] {
+  return job.container ? members(job.container, job, roster) : heldOfCommand(job.command, roster);
+}
+
 /** The one look of a sweep at each job that nobody watches, kept in its roster. */
 function holdingsOf(jobs: readonly Followed[], members: typeof membersOf, now: Reading): Held {
   const held = new Map<string, Holding>();
   for (const one of jobs) {
-    const { job, alive, roster } = one;
+    const { job, alive } = one;
     if (isWatched(job, alive, now)) continue;
     if (!isTracked(one) && !isLeftBehind(job, alive, now)) continue;
     try {
-      const found = job.container
-        ? members(job.container, job, roster)
-        : heldOfCommand(job.command, roster);
+      const found = pidsHeld(one, members);
       held.set(textOf(job), found.length > 0 ? "holds" : "empty");
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;

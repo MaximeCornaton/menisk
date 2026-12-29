@@ -143,9 +143,9 @@ beforeEach(async () => {
   time.mockImplementation(() => world?.now() ?? readingAt(0));
   world = await World.busy();
 });
-afterEach(() => {
+afterEach(async () => {
   world.store.close();
-  endRuns();
+  await endRuns();
   time.mockRestore();
 });
 

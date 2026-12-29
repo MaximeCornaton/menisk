@@ -2,6 +2,20 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.16.0
+
+The hook hears the tests, builds and checks of other languages, and your deny and ask rules hold behind the queue without a second form of each. `menisk status` names a program outside the queue that holds more than all the queue's jobs together.
+
+- Under a memory shortage, `menisk status` says which program outside the queue holds more than all the queue's jobs together: its name, its processes, the pid of the largest and their memory, printed, live and in `status --json` (`holder`). It stops nothing.
+- On a Mac, the notice of the programs that ended and still hold memory no longer names an iOS app run on the Mac: an application is told by a `.app` that has a `Contents` folder. When one of them has none, the notice names no application to quit.
+- `menisk status` no longer waits its full two seconds for programs on their way out that are gone sooner.
+- Your deny and ask rules hold behind the queue, with Claude Code and Codex, without a second form. A command that shares all the words of one of your rules is left out of the queue: the hook does not tell the agent to queue it, and it refuses the queued form of it, saying to write it without `menisk run`. So some commands no rule is about stay out of the queue too: `menisk explain` names the rule. A queued command still goes around the rules Menisk does not read: those of Gemini CLI and GitHub Copilot CLI among them, and those that Claude Code applies from `Read` and `Edit` to commands such as `cat` or `tee`. `menisk status`, `explain` and `install` name the files of rules found and not read, none of them for Copilot. See [permission rules](docs/usage.md#permission-rules).
+- The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift and C, and for `node --test`, `webpack`, `vite`, `next` and `turbo`, behind `uv run`, `python -m`, `bash gradlew` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). The questions (`make -n`, `pytest --co`) and what would not end that Menisk knows pass, those of JavaScript too: `webpack serve`, and `tsc -w`, `jest --watch` or `npm run test:watch`, which were queued.
+- A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else (`pytest -xvs tests/test_a.py`) is light. Any other line of the tools of the other languages starts from a figure until its own runs replace it: measured on public projects up to 4.5 GB (Gradle), 2 GB for `pytest`, `mypy`, `swift` and `dotnet`, the least above a small job and not a measure, or often 4 GB where nothing was measured.
+- A filter of the JavaScript tools that holds a space (`npx jest -t "a b"`) is now heard too: before, the hook let the line pass.
+- The hook also hears a rule of yours for any program, such as `tox`: before, it looked at JavaScript programs only.
+- A line with many commands to judge started one `git` for each of them: the hook now looks once at each folder, one `git` at a time.
+
 ## v0.15.0
 
 Update this one: a command line with a no-break space or a carriage return in it could hold the hook, and a processor, without end. Menisk also says what it could not before: which agents are hooked, and which commands hold your memory.

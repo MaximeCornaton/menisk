@@ -18,6 +18,7 @@ describe("simpleCommands", () => {
     ["a number that is an argument", "a 2 >out", ["a 2"]],
     ["redirections before a separator", "a 2>&1|b", ["a", "b"]],
     ["parentheses", "(a; b) && c", ["a", "b", "c"]],
+    ["parentheses after a word of the shell", "time (a); ! (b)", ["a", "b"]],
     ["the output of a command", 'x=$(a | b) c "$(d)"', ["a", "b", "d", "c $(d)"]],
     ["the files of a command", "a <(b)", ["b", "a"]],
     ["words that only structure", "if ! a; then b; else c; fi", ["a", "b", "c", "fi"]],
@@ -104,6 +105,11 @@ describe("the folder of a command", () => {
     ["(cd a && x); tsc", "/here"],
     ["cd a && (tsc)", "/here/a"],
     ["time cd a && tsc", "/here/a"],
+    ["cd . && tsc", "/here"],
+    ["cd a/ && cd ../a/./b//.. && tsc", "/here/a"],
+    ["cd /a/../b/ && tsc", "/b"],
+    ["cd ../../.. && tsc", "/"],
+    ["cd / && cd a && tsc", "/a"],
   ])("%s", (line, expected) => {
     expect(folder(line)).toBe(expected);
   });
@@ -120,8 +126,23 @@ describe("the folder of a command", () => {
     "cd a b",
     "cd $x && cd a",
   ])("cannot be told after %s", (line) => {
-    expect(simpleCommands(`${line}; tsc`, "/here")).toEqual([
+    expect(simpleCommands(`${line}; tsc`, "/here")).toMatchObject([
       { words: ["tsc"], folder: undefined },
+    ]);
+  });
+});
+
+describe("where a command stands in its line", () => {
+  const read = (line: string) =>
+    simpleCommands(line, "/here").map(({ from, to, starts }) => ({
+      written: line.slice(from, to).trim(),
+      words: starts.map((start) => line.slice(start).split(" ")[0]),
+    }));
+
+  test("is told with its variables, the words of the shell and its redirections", () => {
+    expect(read("A=1 time npm test >o 2>&1; >log ls")).toEqual([
+      { written: "A=1 time npm test >o 2>&1", words: ["npm", "test"] },
+      { written: ">log ls", words: ["ls"] },
     ]);
   });
 });

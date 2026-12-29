@@ -1,4 +1,5 @@
 import { COMMAND, NO_OPTIONS, type Options, optionsFrom } from "./options.ts";
+import { isTool } from "./tool-reading.ts";
 import { isShellLine, nameOf } from "./words.ts";
 
 /** What xargs, find and parallel give their command in place of the words they read: unknown, and computed. */
@@ -45,6 +46,11 @@ interface Unwrapped {
   assignedAt: number | undefined;
   /** Where the arguments of the command lie in the words the wrapper was given; none when they are inside one word. */
   span: Span | undefined;
+  /**
+   * The wrapper picks what the program runs in, as `uv run` picks an environment: it is not the command its words are
+   * alone.
+   */
+  otherCommand?: true;
 }
 
 /**
@@ -132,6 +138,84 @@ const ENV: Options = {
 /** A word `env -S` splits on spaces: one that holds a quote or a backslash is read by `env` with rules of its own. */
 const NEEDS_ITS_RULES = /['"\\]/;
 
+/** After `-m`, the module is the program. */
+const MODULE = ["-m", "--module"];
+const PYTHON: Options = {
+  flags: ["-B", "-E", "-I", "-O", "-P", "-b", "-q", "-s", "-u", "-v"],
+  valued: ["-W", "-X"],
+  ends: ["-m"],
+};
+const UV_RUN: Options = {
+  flags: [
+    ...["-q", "--quiet", "-v", "--verbose", "-n", "--no-cache", "--frozen", "--locked"],
+    ...["--offline", "--isolated", "--exact", "--no-sync", "--no-project", "--no-dev"],
+    ...["--all-extras", "--all-packages", "--all-groups", "--dev", "--active"],
+  ],
+  valued: [
+    ...["-p", "--python", "--package", "--env-file", "-w", "--with", "--with-editable"],
+    ...["--with-requirements", "--extra", "--group", "--only-group", "--no-group", "--index-url"],
+  ],
+  ends: MODULE,
+};
+const UVX: Options = {
+  flags: ["-q", "-v", "--isolated", "--offline"],
+  valued: ["-p", "--python", "--from", "--with"],
+};
+const COVERAGE_RUN: Options = {
+  flags: ["-a", "--append", "--branch", "--parallel-mode", "-p"],
+  valued: ["--source", "--omit", "--include", "--data-file", "--rcfile"],
+  ends: ["-m"],
+};
+const POETRY_RUN: Options = { flags: ["-q", "-v", "-vv", "--no-ansi"], valued: [] };
+const PDM_RUN: Options = { flags: ["-v"], valued: ["--venv"] };
+interface Launcher {
+  program: string;
+  /** Its program may be named with a version, as `python3.12`. */
+  versioned?: true;
+  /** The words that must follow the program, as `run` of `uv run`. */
+  verbs: readonly string[];
+  options: Options;
+}
+
+/** The programs that start a tool in an environment of their own, a shell given a script included. */
+export const LAUNCHERS: readonly Launcher[] = [
+  { program: "python", versioned: true, verbs: [], options: PYTHON },
+  { program: "uv", verbs: ["run"], options: UV_RUN },
+  { program: "uv", verbs: ["tool", "run"], options: UVX },
+  { program: "uvx", verbs: [], options: UVX },
+  { program: "poetry", verbs: ["run"], options: POETRY_RUN },
+  { program: "pdm", verbs: ["run"], options: PDM_RUN },
+  { program: "hatch", verbs: ["run"], options: NO_OPTIONS },
+  { program: "pipenv", verbs: ["run"], options: NO_OPTIONS },
+  { program: "coverage", verbs: ["run"], options: COVERAGE_RUN },
+  { program: "bash", verbs: [], options: NO_OPTIONS },
+  { program: "sh", verbs: [], options: NO_OPTIONS },
+];
+
+const VERSION = /^[\d.]*$/;
+const isNamed = ({ program, versioned }: Launcher, name: string) =>
+  versioned
+    ? name.startsWith(program) && VERSION.test(name.slice(program.length))
+    : name === program;
+
+/**
+ * The one reader of the launchers of a program, after their verbs. A launcher is placed only before a program Menisk
+ * knows: any other word may be a script of the project's own, and the line is then judged as written. An option that
+ * moves the folder is in no table.
+ */
+const launching =
+  (launchers: readonly Launcher[]): Wrapper =>
+  (words) => {
+    const found = launchers.find(({ verbs }) => verbs.every((verb, at) => words[at + 1] === verb));
+    if (!found) return undefined;
+    const read = optionsFrom(words, 1 + found.verbs.length, found.options);
+    const program = words[read?.at ?? words.length];
+    if (!read || program === undefined || !(isTool(program) || wrapperOf([program])))
+      return undefined;
+    const inner = behind(words, read.at);
+    return inner && { ...inner, otherCommand: true };
+  };
+
 const env: Wrapper = (words) => {
   const read = optionsFrom(words, 1, ENV);
   if (!read) return undefined;
@@ -205,8 +289,7 @@ const find: Wrapper = (words) => {
 
 /**
  * Normaliser table: the programs that start another one and leave what it does as it is, each a file of its name (a word
- * that only the shell reads is `shell-line.ts`'s). Each reads its own options and
- * answers `undefined` for what it cannot place. The only place that knows their names.
+ * that only the shell reads is `shell-line.ts`'s). Each reads its own options and answers `undefined` for what it cannot place. With `LAUNCHERS`, the only place that knows their names.
  */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["nice", plain(NICE)],
@@ -224,5 +307,8 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
 ]);
 
 /** The wrapper a line starts with, if any. */
-export const wrapperOf = (words: readonly string[]): Wrapper | undefined =>
-  WRAPPERS.get(nameOf(words[0]));
+export function wrapperOf(words: readonly string[]): Wrapper | undefined {
+  const name = nameOf(words[0]);
+  const launchers = LAUNCHERS.filter((launcher) => isNamed(launcher, name));
+  return launchers.length > 0 ? launching(launchers) : WRAPPERS.get(name);
+}

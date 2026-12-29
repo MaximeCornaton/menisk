@@ -1,10 +1,91 @@
 import { LIGHT } from "./machine.ts";
-import type { Rule } from "./rule.ts";
+import type { Pattern, Rule } from "./rule.ts";
+import { readTool, type ToolReading } from "./tool-reading.ts";
+import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
 import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
+
+/** A command no rule describes. */
+export const ANY_COMMAND: Rule = {
+  class: "other",
+  why: "nothing is known of this command",
+  match: /^/,
+  ...LONG,
+  cached: false,
+};
+
+/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
+export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
+  name === ANY_COMMAND.class;
+
+/** What each heavy class is, whether an expression or the table of the tools says a line is of it. */
+const HEAVY: { readonly [Name in HeavyClass]: Omit<Rule, "match"> & { class: Name } } = {
+  tests: { class: "tests", why: "a test run starts several workers", ...LONG, cached: false },
+  build: { class: "build", why: "a build loads a whole program in memory", ...LONG, cached: false },
+  compile: {
+    class: "compile",
+    why: "a compile loads a whole program in memory, and writes files",
+    ...LONG,
+    cached: false,
+  },
+  "type-check": {
+    class: "type-check",
+    why: "a type-check loads a whole program in memory",
+    ...LONG,
+    cached: false,
+  },
+  lint: {
+    class: "lint",
+    why: "a lint of a whole folder may load the whole program",
+    ...LONG,
+    cached: false,
+  },
+};
+const QUESTION = {
+  class: "question",
+  why: "it loads no program of the repository and runs no test",
+  cost: LIGHT,
+  ...QUICK,
+  cached: false,
+} as const;
+const NAMED_TESTS = {
+  class: "tests of named files",
+  why: "a test run on named files takes seconds and little memory",
+  cost: LIGHT,
+  ...QUICK,
+  cached: false,
+} as const;
+
+/**
+ * A pattern that asks the reader of the tools, which reads the words themselves. It tells the files the line may run, so
+ * no other reader looks for them.
+ */
+const toolPattern = (is: (reading: ToolReading) => boolean): Pattern => ({
+  source: TOOLS.flatMap(({ programs }) => programs).join(" "),
+  exec(_line, command) {
+    const reading = readTool(command);
+    return reading && is(reading) ? { index: 0, 0: "", targets: reading.targets } : null;
+  },
+});
+const toolSays = (what: ToolReading["what"]) => toolPattern((reading) => reading.what === what);
+
+/**
+ * The rules of the heavy lines of these tools, one for each class and each figure that one of them has: its own, or that
+ * of its class, until the line is measured.
+ */
+function heavyRules(tools: readonly Tool[]): Rule[] {
+  const figures = new Map(tools.map(({ programs, cost = LONG.cost }) => [programs, cost]));
+  return HEAVY_CLASSES.flatMap((name) =>
+    [...new Set(figures.values())].map((cost) => ({
+      ...HEAVY[name],
+      cost,
+      match: toolPattern(({ tool, what }) => what === name && figures.get(tool.programs) === cost),
+    })),
+  );
+}
 
 /*
  * A rule is tried from every place of a line, so no try may read on past a place where another starts: what stands
@@ -19,11 +100,11 @@ const SHELL_OPTION = String.raw`-\w*c `;
 const START = `(?:^|[${SEPARATORS}] |sh ${SHELL_OPTION})`;
 /** A word after which no command starts: it ends none, and is not a shell before a line of its own. */
 const OPEN_WORD = String.raw`(?!\S*sh ${SHELL_OPTION})\S*[^\s${SEPARATORS}]`;
-const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
+const TAKES_A_VALUE = `(?:${JS.runnerValued.join("|")}) `;
 /** What may stand before the name of a command: variables, runners and their options. No command starts after one. */
 const BEFORE = [
   `${ASSIGNS}(?:${OPEN_WORD})? `,
-  `(?:corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@${OPEN_WORD})? `,
+  `(?:${[...JS.runners, ...JS.runVerbs].join("|")})(?:@${OPEN_WORD})? `,
   `${TAKES_A_VALUE}${OPEN_WORD} `,
   `(?!${TAKES_A_VALUE})-${OPEN_WORD} `,
 ];
@@ -53,10 +134,12 @@ const script = (names: string) => `${COMMAND}(?:${names})${END}`;
  */
 const afterFirst = (names: string, rest: string) =>
   String.raw`(?:^|[\n\r\u2028\u2029])(?=(?<first>.*?${COMMAND}?${named(names)}))\k<first>.*${rest}`;
+/** The programs of the table that the expressions name, as alternatives of one. */
+const TYPE_CHECKERS = JS.typeCheckers.join("|");
+const LINTERS = JS.linters.join("|");
+const UNIT_RUNNERS = `${JS.vitest}|${JS.jest}`;
+const TEST_RUNNERS = `${UNIT_RUNNERS}|${JS.playwright}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
-
-/** How the name of a file of JavaScript or TypeScript ends. */
-const CODE = String.raw`\.[cm]?[jt]sx?$`;
 
 /** What may lead to the folder of the one command of a line. */
 const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
@@ -88,9 +171,9 @@ const CHANGES_DEPENDENCIES = new RegExp(
 /** Loads no program of the repository and runs no test. */
 const QUESTIONS = [
   `.* --(?:version|help|listTests|showConfig|print-config|clearCache)${END}`,
-  `${program("tsc|tsgo")} (?:-v|--init)${END}`,
-  `${program("vitest")} list${END}`,
-  `${program("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
+  `${program(TYPE_CHECKERS)} (?:-v|--init)${END}`,
+  `${program(JS.vitest)} list${END}`,
+  `${program(JS.playwright)} (?:install|show-report|codegen|screenshot)${END}`,
   String.raw`(?:corepack )?(?:npm|pnpm|yarn)(?:@\S+)? (?:-\S+ )*(?:ls|list)${END}`,
   `(?=.*${CHANGES_DEPENDENCIES.source}).* --dry-run${END}`,
 ];
@@ -110,19 +193,24 @@ export const DEFAULT_RULES: readonly Rule[] = [
     ...QUICK,
     cached: false,
   },
-  {
-    class: "question",
-    why: "it loads no program of the repository and runs no test",
-    match: new RegExp(`${ALONE}(?:${QUESTIONS.join("|")})`),
-    cost: LIGHT,
-    ...QUICK,
-    cached: false,
-  },
+  { ...QUESTION, match: new RegExp(`${ALONE}(?:${QUESTIONS.join("|")})`) },
+  // The tools of the table, which no expression below speaks of: `go help build` is no build.
+  { ...QUESTION, match: toolSays("question") },
+  ...[...new Set(TOOLS.flatMap(({ named }) => (named ? [named] : [])))].map((named) => ({
+    ...NAMED_TESTS,
+    match: toolPattern(
+      ({ tool, what, targets }) =>
+        what === "tests" && tool.named === named && targets.every((target) => named.test(target)),
+    ),
+    onlyFiles: named,
+  })),
+  ...heavyRules(TOOLS),
+  { ...ANY_COMMAND, match: toolSays("quiet") },
   {
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
-    match: new RegExp(program("eslint|oxlint")),
-    onlyFiles: new RegExp(CODE),
+    match: new RegExp(program(LINTERS)),
+    onlyFiles: new RegExp(JS.code),
     cost: 3,
     ...QUICK,
     cached: false,
@@ -144,70 +232,26 @@ export const DEFAULT_RULES: readonly Rule[] = [
     cached: false,
   },
   {
-    class: "tests of named files",
-    why: "a test run on named files takes seconds and little memory",
-    match: new RegExp(`${program("vitest|jest")}|${TEST_SCRIPT}`),
-    onlyFiles: new RegExp(String.raw`\.(?:test|spec)${CODE}`),
-    cost: LIGHT,
-    ...QUICK,
-    cached: false,
+    ...NAMED_TESTS,
+    match: new RegExp(`${program(UNIT_RUNNERS)}|${TEST_SCRIPT}`),
+    onlyFiles: JS.testFile,
   },
-  {
-    class: "build",
-    why: "a build loads a whole program in memory",
-    match: /(^|[ :])build($|[ :-])/,
-    ...LONG,
-    cached: false,
-  },
+  { ...HEAVY.build, match: /(^|[ :])build($|[ :-])/ },
   {
     class: "biome",
     why: "biome takes seconds and little memory",
-    match: new RegExp(`${ALONE}.*?${program("biome")}`),
+    match: new RegExp(`${ALONE}.*?${program(JS.biome)}`),
     cost: LIGHT,
     ...QUICK,
     cached: false,
   },
+  { ...HEAVY.tests, match: new RegExp(`${program(TEST_RUNNERS)}|${TEST_SCRIPT}`) },
   {
-    class: "tests",
-    why: "a test run starts several workers",
-    match: new RegExp(`${program("vitest|jest|playwright")}|${TEST_SCRIPT}`),
-    ...LONG,
-    cached: false,
-  },
-  {
-    class: "type-check",
-    why: "a type-check loads a whole program in memory",
+    ...HEAVY["type-check"],
     match: new RegExp(
-      `${afterFirst("tsc|tsgo", ` --noEmit(?! false)${END}`)}|${script("type-?check")}`,
+      `${afterFirst(TYPE_CHECKERS, ` --noEmit(?! false)${END}`)}|${script("type-?check")}`,
     ),
-    ...LONG,
-    cached: false,
   },
-  {
-    class: "compile",
-    why: "a compile loads a whole program in memory, and writes files",
-    match: new RegExp(program("tsc|tsgo")),
-    ...LONG,
-    cached: false,
-  },
-  {
-    class: "lint",
-    why: "a lint of a whole folder may load the whole program",
-    match: new RegExp(`${program("eslint|oxlint")}|${script("lint")}`),
-    ...LONG,
-    cached: false,
-  },
+  { ...HEAVY.compile, match: new RegExp(program(TYPE_CHECKERS)) },
+  { ...HEAVY.lint, match: new RegExp(`${program(LINTERS)}|${script("lint")}`) },
 ];
-
-/** A command no rule describes. */
-export const ANY_COMMAND: Rule = {
-  class: "other",
-  why: "nothing is known of this command",
-  match: /^/,
-  ...LONG,
-  cached: false,
-};
-
-/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
-export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
-  name === ANY_COMMAND.class;

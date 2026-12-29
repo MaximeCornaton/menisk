@@ -65,6 +65,10 @@ test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", asy
     for (let round = 0; round < rounds; round++) system.memoryOf(holder.pid);
     const each = (performance.now() - began) / rounds;
     console.log(`memoryOf(a process of 2 GB): ${each.toFixed(3)} ms`);
+    const all = performance.now();
+    const own = system.pids().map((pid) => system.ownMemoryOf(pid));
+    console.log(`ownMemoryOf(${own.length} processes): ${(performance.now() - all).toFixed(3)} ms`);
+    expect(system.ownMemoryOf(holder.pid).kind).toBe("told");
     const memory = system.memoryOf(holder.pid);
     if (memory.kind !== "told") throw new Error("the system does not tell of the holder");
     expect(memory.bytes).toBeGreaterThan(1.9 * BYTES_PER_GB);

@@ -1,27 +1,31 @@
 import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
+import { folderIfThere } from "../adapters/folder.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
+import { lookForHolder, type WithHolder } from "../app/memory-holder.ts";
 import {
   type JobStatus,
   type LaneStatus,
   memoryShares,
   type QueueStatus,
-  type QueueView,
+  type ReadView,
   reservedBy,
   seenView,
   settledView,
   toldOf,
   usedTogether,
 } from "../app/queue-status.ts";
+import { refusalsOn } from "../app/refusals-on.ts";
 import { groupBySession } from "../app/session-view.ts";
 import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/stuck-programs.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
+import type { Holder } from "../domain/holder.ts";
 import { jobsAtOnce, type Machine } from "../domain/queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -31,13 +35,14 @@ import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
 import { modeHead } from "./mode.ts";
 import { processActs, processConnections } from "./process-acts.ts";
+import { unreadBlocks } from "./refusal-words.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { stuckNotice } from "./stuck-notice.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf, readNotice } from "./update-notice.ts";
-import { bannerOf } from "./wait-reason-text.ts";
+import { shortageBlocks } from "./wait-reason-text.ts";
 
 export const STATUS_HELP: HelpEntry = {
   name: "status",
@@ -69,11 +74,15 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     // The screen sweeps nothing: it only looks, every second.
     sweep: !(values.live && terminal.interactive),
   });
-  const pages = statusPages(person ? latest : undefined);
+  // Read once: the screen looks every second, and these files change when a person changes them.
+  const pages = person
+    ? statusPages(latest, rulesFile(), refusalsOn(folderIfThere()).unread())
+    : statusPages(undefined);
   if (!view) return await live(terminal, pages, acts);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
     await say("--live needs a terminal for both input and output, and not --json. Printed once.");
+  const { holder } = view;
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const stuck = person || values.json ? await stuckPrograms() : undefined;
   const hooks = hookStates();
@@ -81,11 +90,13 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     ...view.status,
     agents: hooks,
     stuck: stuck ?? null,
+    holder: holder ?? null,
     notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
   const doc = pages.printed(view.status, names, {
     stuck: person ? stuck : undefined,
+    holder,
     hooks: hookedLine(hooks, person),
   });
   await answer(terminal.print({ doc, json }));
@@ -97,11 +108,16 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
  * and of a `latest` version. Programs that are stuck come first of these: they are why the memory is short.
  * The printed page says which agents are hooked, under the queue; the live screen does not read their files.
  */
-export function statusPages(latest: string | undefined, file = rulesFile()) {
+export function statusPages(
+  latest: string | undefined,
+  file = rulesFile(),
+  unread: readonly string[] = [],
+) {
   const rules = rulesNotice(file);
   const notices = (stuck: StuckPrograms | undefined): Block[] => [
     ...(stuck ? [stuckNotice(stuck)] : []),
     ...(rules ? [rules] : []),
+    ...unreadBlocks(unread),
     ...(latest ? [noticeOf(latest)] : []),
   ];
   return {
@@ -109,8 +125,12 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
     printed: (
       status: QueueStatus,
       names: ReadonlyMap<number, string>,
-      { stuck, hooks }: { stuck?: StuckPrograms | undefined; hooks?: Block } = {},
-    ): Doc => [...statusDoc(status, names), ...(hooks ? [hooks] : []), ...notices(stuck)],
+      {
+        stuck,
+        holder,
+        hooks,
+      }: { stuck?: StuckPrograms | undefined; holder?: Holder | undefined; hooks?: Block } = {},
+    ): Doc => [...statusDoc(status, names, holder), ...(hooks ? [hooks] : []), ...notices(stuck)],
     live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices(data.stuck), shown),
   };
 }
@@ -123,7 +143,7 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
 async function readQueue(
   acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
-): Promise<{ latest: string | undefined; view: QueueView | undefined }> {
+): Promise<{ latest: string | undefined; view: WithHolder<ReadView> | undefined }> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {
@@ -131,7 +151,7 @@ async function readQueue(
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
       const notice = readNotice(store, act, person);
       const latest = await newerThanThis(store, act, notice);
-      return { latest, view: sweep ? settledView(store, act) : undefined };
+      return { latest, view: sweep ? lookForHolder(() => settledView(store, act)) : undefined };
     });
   } finally {
     store.close();
@@ -149,8 +169,9 @@ async function lookAt(
   acts: Acts<RecordedName>,
   stuck: () => StuckPrograms | undefined,
 ): Promise<ScreenData> {
-  const view = acts.run("live", (act) => seenView(reader, act));
-  return { view, sessions: groupBySession(view, await openSessions()), stuck: stuck() };
+  const view = lookForHolder(() => acts.run("live", (act) => seenView(reader, act)));
+  const sessions = groupBySession(view, await openSessions());
+  return { view, sessions, stuck: stuck() };
 }
 
 async function live(
@@ -237,12 +258,12 @@ export const COLUMNS: readonly Column[] = [
 export function statusDoc(
   { capacity, pressure, mode, lanes }: QueueStatus,
   names: ReadonlyMap<number, string>,
+  holder?: Holder,
 ): Doc {
-  const alert = bannerOf(pressure);
   return [
     b.summary([summaryLine(lanes)]),
     ...modeHead({ capacity, mode }),
-    ...(alert ? [b.warning(alert)] : []),
+    ...shortageBlocks(pressure, holder),
     ...lanes.flatMap((lane) => laneBlocks(lane, { capacity, pressure }, names)),
     b.signs(),
   ];

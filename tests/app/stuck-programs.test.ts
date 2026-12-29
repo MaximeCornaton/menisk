@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { system } from "../../src/adapters/system.ts";
 import { stuckPrograms, watchStuckPrograms } from "../../src/app/stuck-programs.ts";
-import { LONGEST_REPORT } from "../../src/domain/stuck.ts";
+import { LONGEST_REPORT, LOOK_AGAIN } from "../../src/domain/stuck.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
 
 /** GB of each program on its way out, by pid. */
@@ -45,10 +45,52 @@ test("nothing is waited for when nothing worth a word is on its way out", async 
 test("a large program whose crash is reported in the meantime is not told", async () => {
   leaving = { 1: 8 };
   meanwhile = () => {
-    leaving = {};
+    if (at >= 3 * LOOK_AGAIN) leaving = {};
   };
   expect(await stuckPrograms(time)).toBeUndefined();
-  expect(time.pause.mock.calls).toEqual([[LONGEST_REPORT]]);
+  expect(at).toBe(3 * LOOK_AGAIN);
+});
+
+test("what begins to leave during the wait is not waited for: it cannot be stuck by its end", async () => {
+  leaving = { 1: 8 };
+  meanwhile = () => {
+    leaving = { 2: 8 };
+  };
+  expect(await stuckPrograms(time)).toBeUndefined();
+  expect(at).toBe(LOOK_AGAIN);
+});
+
+test("those that stay are waited for as long as a report may take, and no longer", async () => {
+  leaving = { 1: 8 };
+  expect((await stuckPrograms(time))?.programs).toBe(1);
+  expect(at).toBe(LONGEST_REPORT);
+});
+
+test("a pause that ends early is made up, so that those that stay are still told", async () => {
+  leaving = { 1: 8 };
+  const early = { ...time, pause: async (ms: number) => time.pause(Math.ceil(ms / 2)) };
+  expect((await stuckPrograms(early))?.programs).toBe(1);
+  expect(at).toBe(LONGEST_REPORT);
+});
+
+test("a look that takes long does not end the wait before a look could see them stuck", async () => {
+  leaving = { 1: 8 };
+  meanwhile = () => {
+    spyOn(system, "leaving").mockImplementation(() => {
+      at += LONGEST_REPORT;
+      return [1];
+    });
+    meanwhile = () => {};
+  };
+  expect((await stuckPrograms(time))?.programs).toBe(1);
+});
+
+test("the last pause is only what is left of the wait", async () => {
+  leaving = { 1: 8 };
+  const late = { ...time, pause: async (ms: number) => time.pause(ms + 1) };
+  await stuckPrograms(late);
+  const whole = Math.floor(LONGEST_REPORT / (LOOK_AGAIN + 1));
+  expect(time.pause.mock.calls.at(-1)).toEqual([LONGEST_REPORT - whole * (LOOK_AGAIN + 1) + 1]);
 });
 
 test("those that stay are told with their memory, and each application once", async () => {

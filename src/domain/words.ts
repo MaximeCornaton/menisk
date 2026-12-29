@@ -23,3 +23,6 @@ const SPACE = /\s/;
 
 /** The one home of "a word holding a space is a line for a shell": the shell splits it, and Menisk does not. */
 export const isShellLine = (word: string): boolean => SPACE.test(word);
+
+/** One word for a shell, whatever it holds: a space, a quote, a sign. */
+export const quoted = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;

@@ -50,10 +50,8 @@ export const fr: Text = {
       ".",
     ],
     on: "sur",
-    tried: "Essayé dans Claude Code seulement, pas encore dans les autres.",
     once: "Une seule installation par machine, rien dans vos dépôts.",
-    systemNames: ["macOS", "Linux"],
-    onWindows: "Sur Windows, dans WSL2.",
+    systemNames: ["macOS", "Linux", "Windows (WSL2)"],
   },
   how: {
     title: "Menisk fait la queue à leur place.",

@@ -29,7 +29,7 @@ stopped on request is not counted.
 
 A command of Menisk itself (`menisk status`, not `menisk run`) has a
 rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
-program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
+program (`hears` in `src/domain/heard.ts`), whatever the size of the machine.
 
 On macOS a run is not told in full when a command is sampled while it calls `ps` or another setuid program.
 
@@ -55,7 +55,8 @@ estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` an
 ### Behind a wrapper
 
 A line with a wrapper keeps its own task, so its own pass. For memory only, while its own runs are not trusted, it reads
-those of the plain command behind it (`plainOf` in `src/domain/task.ts`: no variable, nothing fed by the wrapper), for
+those of the plain command behind it (`plainOf` in `src/domain/task.ts`: no variable, nothing fed by the wrapper, no
+launcher), for
 any class and before its kind: `timeout 60 npx tsc` keeps the measure of `npx tsc`. Under a rule that speaks of the wrapper
 they only raise its cost, never lower it (`estimate`). The one that enters a job holds that fact, from the reading that
 chose the rule, and weighs it then (`weigh`); only a row of an older menisk, weighed later, cannot know it.
@@ -182,7 +183,7 @@ turns. Priority jobs are the exception, they pass as long as they come.
 
 Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the first job each lane refuses (`heads`), whose patience runs. A job the lane refuses is `refused`, with its own `WaitReason` and, for the first one while it may still be passed, the time left (`passable`, computed by `serve` alone). A job after the one that closes the lane is `behind`, with the id of that job and its reason as `ahead`, recorded where the lane closes. The screen shows the reasons of the first refused job of each lane and of the job that closes it (`QueueView.heads`); the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the closing job into its place in the lane).
 
-A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs of a lane in the order it serves them and is read by `decide` and by `viewOf`, so the place the line names for a head is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `bannerOf` (every banner): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (smaller jobs may pass it for up to ten minutes); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `bannerOf` only.
+A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs of a lane in the order it serves them and is read by `decide` and by `viewOf`, so the place the line names for a head is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (smaller jobs may pass it for up to ten minutes); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
 
 What the lane refuses whatever the pressure is said first (`bookingRefusal`), and the pressure only of a job that would fit, but for it, beside what runs and what starts before it: a job that does not fit says why it does not. It does not follow that the job would start under normal pressure, since another could then start before it and take the room. Which jobs are refused does not depend on which is said first, the lane's own reason or the pressure: each refuses alone. The banner of the machine says the pressure whatever any job says.
 
@@ -248,6 +249,19 @@ The screen keeps nothing awake. It writes nothing in the queue, but, outside it,
 A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it picks the queue up once one is made (see [Who makes the queue](#who-makes-the-queue)), and `status` tidies one that exists. Before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended. A queue is one user's: a process of another user reads as ended on macOS.
 
 The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does. A place is freed when the last wait passed after the KILL of its stop.
+
+### Who holds the memory
+
+`status` asks it, printed or live, only when the pressure is not normal: no other process is measured otherwise. A waiting agent, `explain` and the hook are told nothing of it. `lookForHolder` (`app/memory-holder.ts`) is the one door; `holderOf` (`domain/holder.ts`) is the pure rule.
+
+- **The order.** The processes are listed first, then the queue is read: a job that starts meanwhile is known as ours, and a process that ended meanwhile reads as needing nothing at the second reading below, so it counts in nothing.
+- **The family** of the queue is, for every row of that reading, those whose place has ended included, its `menisk run`, its guard or command and what it holds, what its stop found included, with every program on its way out, which the notice of stuck programs tells of. The `caffeinate` of a `menisk run` on macOS is not in it: it holds 2 MB. A daemon that left its job by a double fork counts as outside. A process that outlives its KILL past the last wait loses its row once a sweep frees its place, and may then be told as outside; macOS still keeps it in the family while it is on its way out, Linux has no such mark.
+- **A program** is every other process that runs the same program file, or a file of the same outermost `.app` (`domain/bundle.ts`: a `.app` with its `Contents`), whatever its name and its parent: an orphan has none. Only a process whose file cannot be read stands alone.
+- **The holder** is the program that holds most, if it holds more than all the running jobs together, as the same `status` read them. There is no threshold: it answers "is it the queue?". That sum is what each job holds in its container, or below its command: what only the record of a stop found is of the family, and counts in no sum. If the memory of a job cannot be told in full, or the processes cannot be listed, nobody is named.
+- **Always the largest.** Every process is listed with a cheap figure, and a process counts for the smaller of that one and of the measure of the jobs: the listed sum of a program so bounds what is kept of it. Programs are read with the measure of the jobs by falling bound, until none left can pass the best one read, or the jobs, and a program is left as soon as what is read of it, with the bound of the rest, cannot pass them.
+- **Its name** is worked out last, for showing: that of the bundle, else of the file. It keeps only letters that show, digits, spaces and `._+-`, the rest is `?`, and is cut at 32 characters: it is a text from outside that a person and an agent read. A version, as an installer names a file (`versions/2.1.290`), or a name with no letter is not shown. No path, argument or folder is told.
+
+The cheap figure is `System.ownMemoryOf`: the physical footprint on macOS, as Menisk reads it elsewhere, and on Linux `RssAnon` plus `VmSwap` of `status`, one small file that any user reads, with no walk of the page tables, which leaves out shared memory and tmpfs. The second reading is `System.memoryOf`, and the sum of a program is `gbOf`, that of the jobs `together` (`domain/memory.ts`). A figure is not exact either way: memory that processes share since a fork is counted for each of them by the footprint of macOS (200 MB and 4 children that only read it show 1.07 GB), and what cannot be read is left out. What `status` costs more under a shortage is not measured since the programs are read this way. The cost of the cheap figure on Linux is printed by `tests/adapters/linux-live.test.ts` on the machines of GitHub.
 
 ### Layout and what is shown
 
@@ -812,6 +826,34 @@ and more, and neither its words nor the files around it say it for sure (a flag,
 manager that installs nothing in the folder). A command that the hook lets through is never measured, so a wrong "small" is never
 corrected; a wrong "large" is, by its first measures.
 
+### The tools of the table
+
+The general rules of JavaScript are expressions that read a whole line. The other tools are data, `src/domain/tools.ts`:
+for each, the words that are heavy and their class, the options that take a value (`valued`), the words that make a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, where it was
+measured, the first figure of a heavy line (`cost`; a tool without one starts at the figure of its class). One reader,
+`src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
+of a line (its class, whether it ends, the targets it names), so no other code reads the
+words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), whose words the expressions share (`JS`). Its rules reach `ruleFor` through the
+`Pattern` port of `src/domain/rule.ts` (`default-rules.ts`), before the expressions, so `go help build` is no build. From
+the table come the programs the hook knows and the rows of the guides (`tests/docs.test.ts`); the lines of
+`tests/domain/tools.test.ts` are written by hand. The entries marked `general` are programs of the expressions: the
+table says what of them stays and which of their options take a value, and the expressions say their classes and
+questions. A missing word is a line of data. In doubt a question or a watcher is read from any word of the line that is no
+option's value, so it passes.
+
+The words of a tool of the table are its own, so a space in one is none for a shell (`make CFLAGS="-O2 -g"`). The words
+of a runner of JavaScript may be such a line (`npx -c`, `shellLines`), as those of any program outside the table: the
+hook does not hear it.
+
+A heavy line of these tools learns from its own runs only. No name of an option proves that two lines need the same, so
+a filtered line starts at the figure of its tool until it has run. A run that names test files and nothing else is light: at
+least one word is a test file, and no other word is a target. An option the table does not know takes no value, so a file
+given to one counts as named.
+
+A tool is in the table when it is the usual test, build or check of its language and loads a whole program; no figure of
+use was measured for any. What is not there is a rule of the person, which speaks of it from its first word only
+(`hears`).
+
 ### Wrappers, and the two readings of a line
 
 The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,
@@ -819,6 +861,11 @@ The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one
 (`src/domain/command-line.ts`) peels them to the command, with the words as written (`raw`), the leading assignments and
 the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
 `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
+
+The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run` and the others), and `bash` and `sh`
+given a script, are in the same table. One is placed only when what it starts is a program of the tools, since any other word may be a script of
+the project. It says that the command behind is another one (`NormalLine.otherCommand`): `uv run --package web pytest`
+is not given the measures of `pytest`.
 
 The refusal says the line as it was written, the words of the shell left out, and the queue gives the job its priority and its limit. A word the shell
 computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
@@ -857,13 +904,19 @@ to put before a heavy command, `menisk run --` by default.
 
 `menisk hook` is the hook of each agent before a shell command, for sessions and their subagents. It never takes a flag: the agent that recognises what was sent (each reads its own fields, and no two read the same) is the one answered in its words, and a call that is not a shell command passes. What it receives from none of them is an error, which the line turns into a pass.
 
-It has no list of
-its own: `heavyCommands` asks the queue's rules and history.
+It has no list of heavy commands of
+its own: `heavyCommands` asks the queue's rules and history. What it spares is the price of asking: `hears`
+(`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
+nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
+the person speaks of. To judge what it heard, and the queued forms a rule of the person speaks
+of, it looks once with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
+is followed by its words, so that one folder has one name.
 
-- It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
-  never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
+- It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
+  refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
-  measured it large.
+  measured it large. It says nothing of a command that a deny or ask rule of the person may speak of
+  ([the rules of a person](#the-rules-of-a-person)).
 - The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it
   is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
   of the call ran, since every agent refuses a shell call whole.
@@ -872,7 +925,25 @@ its own: `heavyCommands` asks the queue's rules and history.
 
 The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
 `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
-in your own rules wins.
+in your own rules wins; one that a deny rule of yours refuses leaves an agent no way to queue.
+
+### The rules of a person
+
+A queued command starts with `menisk run`, so a deny or ask rule that reads a command from its start does not stop it. Menisk therefore keeps such a command out of the queue. It never asks what the agent would decide, only whether one of the person's deny or ask rules may speak of the command (`domain/person-rules.ts`). Being wrong one way costs the queue for one command, the other way goes around a refusal.
+
+It is asked of words, not of texts. An agent rewrites a line before it compares a rule, by its own logic, which changes with its versions: redirections, pipes, wrappers, parentheses, here strings. A copy of that logic always has one case less than the agent. What holds of all of it: an agent only takes away from a line or changes its spaces, it adds no word and breaks none.
+
+- A word is a run of letters, digits and `_`. Quotes, backslashes and a backslash before a line break are taken out first; a line is also read with its quotes as spaces, and the words of both count.
+- A rule may speak of a command when every word of the rule is a word of the whole line, and one of them is a word of the command as written, its variables, wrappers and redirections included. A word next to a `*` is only the start, or the end, of a word (`bui*`, `*test`).
+- A rule in which a command starts with neither a word nor a `*`, at its start or after what parts two commands (`./*`, `(npm*`, `echo *| ./*`), may speak of any command of a line that holds its words, and so does a rule without any word (`* && *`), whose signs must be in the line: so the fork bomb of published lists (`:(){ :|:& };:`) says nothing of an ordinary line. A pattern of stars and spaces (`Bash(*)`) is not kept: it holds for the queued form too. Nor is one of stars, spaces and quotes (`"*`), though it does not hold for the queued form: a queued command goes around it.
+- Why nothing goes around it: a rule that matches what an agent compares has all its words in the line. `menisk run --` before a command can then only undo a match that holds a piece of that command, or that is anchored where it starts; elsewhere the rule still matches, a `*` covering what was added. Two shapes are left, which nobody was seen to write: a rule whose `*` stands for what parts two commands, where the second starts with a sign, and that names no word of it (`cd sub*./*`), and one with a quote or a backslash right before a `*` that follows a sign (`a && "*`).
+- The price: a rule speaks of its words wherever they stand, in any order. With `Bash(npm run deploy*)`, `npm run build && ./deploy.sh` runs outside the queue, as without Menisk. `npm test && git push` with a rule on `git push` stays told: `npm test` holds none of its words.
+- A queued form is asked about on the line without `menisk run`, its options, its `--` and the blanks behind it, each one of the line (`domain/queued-form.ts`). A command as written holds no fewer words than that, so the hook never says to queue a command whose queued form it then refuses. A rule on `menisk` itself needs that word, which such a line no longer holds: it is the agent that answers it. One that a rule may speak of is refused alone, before the file of the queue is read, which may be busy or damaged: the rest of the line is judged when it is written again. It is refused inside a job too, where no command is told to be queued.
+- Each agent gives its rules through one port, `Agent.refusals`: the rules, and the files not read. They are the union over every agent, whichever asks. The folders are the one the call starts in, not the one a `cd` leads to, and the one the session was started in (`CLAUDE_PROJECT_DIR`), each up to the top of its repository, with its main checkout (`adapters/session-folders.ts`, without git).
+- Of the `.rules` files of Codex only literals are read. A `prefix_rule` named without a call, as for an alias, or given arguments spread from a value, makes its file told as not read; a rule that a loop or a function of the file builds is read as its words are written, any word for a computed one. Of the settings of Gemini CLI, only those whose `tools.exclude` or policy paths hold something are told: `tools.core`, a list of what is allowed, refuses `menisk run` too.
+- `refusalsOn` (`app/refusals-on.ts`) is the one door for the hook, `explain`, `status` and `install`. The hook reads the files only for a command it is about to tell of, or a queued form that was typed.
+
+A refusal of `rules.json` is answered first, plain or queued. The queued form is recognised at any word of a command by its program, `menisk`, its verb and the `--` that ends its options: a `caller` of your own in `rules.json` is not, so a rule then only keeps the plain form from being told. Nor is a queued form that the reader of a line does not see, for example one inside one word, as in `env -S 'menisk run -- x'` or a string given to another shell, inside backticks, inside `${x:-$(...)}` or a list of values, in a here-document given to a shell, on a line after `$((1<<2))`, in a `case` whose patterns have no opening parenthesis, or in a function whose body is between parentheses.
 
 ### In doubt the command passes
 
@@ -1047,9 +1118,11 @@ pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes
   reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
   (`~/.menisk/rules.json`) turn it on for a check they know. A rule looks at the command, never at any other
   word of the line.
-- The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
-  without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
-  outside of where it runs, no argument that holds a whole command. Anything else runs each time.
+- The command is direct (`isDirect` in `src/domain/command-line.ts`): a program of the tools, with or
+  without `env`, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path outside of where it runs, and,
+  for a runner of JavaScript, no shell anywhere and no argument that holds a whole command. Nor is a pass kept of a line
+  with a word the shell computes, or with a variable whose value holds a space, as `PYTEST_ADDOPTS` may. Anything else
+  runs each time.
 - The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked
   file with its mode and its text. They cannot when a submodule differs from its commit, when another
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
@@ -1191,8 +1264,9 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
   the reporter was: the one of a healthy editor is left as well, since what an agent runs is not a crash of the editor.
   What was started without Menisk still stays, so `status` tells of it (`app/stuck-programs.ts`): the programs that macOS
   marks as leaving (`PROC_FLAG_INEXIT`) for `LONGEST_REPORT` or more (`domain/stuck.ts`), from 1 GB together. A crash that
-  is reported is over long before. Printed once, `status` waits for that time only when what leaves now holds that much;
-  the live screen counts it from its own looks. The application is the one macOS holds responsible for them, and none is
+  is reported is over long before. Printed once, `status` waits only when what leaves then holds that much: it looks again
+  every `LOOK_AGAIN`, ends as soon as those it saw first hold less, and waits `LONGEST_REPORT` at most. The live screen
+  counts that time from its own looks. The application is the one macOS holds responsible for them, and none is
   named unless each has one, since to quit it would leave the others. That they go when the process that should answer
   ends was seen on a real crash, which every Mac of the project makes again in its full check
   (`tests/adapters/system-live.test.ts`). They are told and never signalled: no signal ends them.

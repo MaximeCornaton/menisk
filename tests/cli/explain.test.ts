@@ -105,3 +105,13 @@ test("a command no rule describes learns its memory from the same program on oth
   expect(output).toContain("measured on commands like it");
   expect(output).toContain("lane: small jobs");
 });
+
+test.each([
+  ["npm test", "Your agent is told to queue npm test: it goes to the large jobs"],
+  ["docker build .", "Your agent is not told to queue docker build .: its hook does not look"],
+  ["npm frobnicate", "Your agent is not told to queue npm frobnicate: no rule describes it"],
+  ["bun test a.test.ts", "Your agent is not told to queue bun test a.test.ts: it needs little"],
+])("explain says first what the hook answers to %s", async (command, first) => {
+  const told = await machine.result(machine.menisk("explain", "--", ...command.split(" ")));
+  expect(told.output.startsWith(first)).toBe(true);
+});

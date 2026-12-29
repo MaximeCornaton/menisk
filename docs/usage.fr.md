@@ -81,23 +81,55 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 
 </details>
 
+## Les commandes qu’il met en file
+
+Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
+
+| Langage | Programmes |
+| ------- | ---------- |
+| JavaScript | `tsc`, `tsgo`; `vitest`; `jest`; `playwright`; `eslint`, `oxlint`, `biome`; `npm`, `npx`, `pnpm`, `yarn`, `bun`, `bunx`, `corepack`; `node` (`--test`); `webpack`; `vite` (`build`); `next` (`build`, `lint`); `turbo` (`test`, `build`, `type-check`, `typecheck`, `check-types`, `lint`) |
+| Python | `pytest`; `unittest`; `manage.py` (`test`); `mypy`; `pyright` |
+| Rust | `cargo` (`test`, `t`, `nextest`, `bench`, `build`, `b`, `check`, `c`, `clippy`, `doc`, `d`, `install`) |
+| Go | `go` (`test`, `build`, `vet`, `install`) |
+| Java | `mvn`, `mvnw` (`test`, `verify`, `integration-test`, `install`, `deploy`, `compile`, `test-compile`, `package`); `gradle`, `gradlew` (`test`, `check`, `connected`, `integrationTest`, `build`, `assemble`, `compile`, `jar`, `bootJar`, `war`, `bootWar`, `bundle`) |
+| .NET | `dotnet` (`test`, `build`, `publish`, `pack`) |
+| Swift | `swift` (`test`, `build`) |
+| C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
+
+Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `biome` est léger : le crochet le laisse passer. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
+
+- **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bash` ou `sh` à qui on donne un script (`bash gradlew test`) et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Les questions qu’il connaît passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
+- **Ce qu’il sait ne jamais finir passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch`, `gradle test -t` ou `npm run test:watch`, garderait une place jusqu’à sa limite : le crochet la laisse. Tous les serveurs ne sont pas vus : `turbo run lint dev` et `cmake --build build --target run` sont mis en file.
+- **Les fichiers de test nommés passent.** Une exécution de `pytest`, `unittest`, `node --test`, `vitest` ou `jest` qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
+- **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies. Les 2 Go de `pytest`, `mypy`, `swift` et `dotnet` ne sont pas une mesure : c’est le moins qui dépasse une petite commande.
+
+Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
+
 ## Règles de permission
 
-Les règles de permission de votre agent lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --` : `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`.
+Les règles de permission de votre agent lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --` : `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Ce que cela change dépend de ce que fait la règle.
+
+### Une règle qui refuse ou qui demande
+
+Laissez-la telle quelle. Le crochet lit les règles `deny` et `ask` des fichiers de Claude Code et les règles de Codex. Quand l’une d’elles peut parler d’une commande, il ne dit pas à l’agent de la mettre en file : la commande se lance hors de la file, où votre règle s’applique. Quand l’agent écrit de lui-même la forme en file d’une telle commande, le crochet la refuse et demande de l’écrire sans `menisk run`, sauf si elle est écrite là où Menisk ne regarde pas, comme entre guillemets ou entre accents graves. Avec `Bash(npm install *)` dans `deny`, `npm install` est laissée à cette règle et `menisk run -- npm install` est refusée.
+
+Ne déplacez jamais une telle règle vers la forme en file : une commande légère, ou toute commande quand Menisk échoue, se lancerait alors sans règle.
+
+Menisk ne juge pas une règle comme le fait votre agent, il les lit large à dessein : une commande qui porte tous les mots d’une de vos règles est laissée hors de la file. Des commandes qu’aucune règle ne vise en restent donc hors, elles aussi : avec `Bash(npm test)`, c’est le cas de `npm run test:unit`, et avec une règle sur `> /dev/*` de toute commande d’une ligne qui porte `2>/dev/null`. Une telle commande se lance tout de suite, quelle que soit la mémoire qu’elle demande. `menisk explain` nomme la règle et les dossiers qu’il a lus.
 
 > [!WARNING]
-> Cela vaut aussi pour une règle qui refuse ou qui demande : avec `Bash(npm install *)` dans `deny`, `npm install` est arrêtée et `menisk run -- npm install` ne l’est pas.
+> Une commande en file contourne les règles que Menisk ne lit pas : celles de Gemini CLI et de GitHub Copilot CLI, un profil de macOS, un fichier qu’il ne peut pas lire ou ne comprend pas (`menisk status`, `explain` et `install` nomment les fichiers), les `disallowed-tools` d’un skill, les règles d’une session, de `--settings` ou d’un programme bâti sur le SDK d’un agent. Elle contourne aussi les règles `Read` et `Edit` que Claude Code applique à `cat`, `head`, `sed` ou `tee` : elles ne sont pas suivies derrière `menisk run`. Il en va de même de vos propres hooks que Claude Code filtre par commande avec leur champ `if` (d’après sa documentation, non essayé ici). Pour celles-là, gardez votre règle et ajoutez-en une seconde pour la forme en file. Comme toute règle d’un agent, ce que Menisk lit est du texte, et n’est pas une barrière de sécurité.
 
-Mettez d’abord `~/.local/bin` dans votre PATH. Sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer.
+### Une règle qui autorise
 
-Ces règles comparent du texte. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) : aucune n’est donc une barrière de sécurité ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.
+Il lui faut une seconde forme, étroite, pour la commande en file. Mettez d’abord `~/.local/bin` dans votre PATH : sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.
 
-**Claude Code** ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander. Le refus l’emporte sur la demande, et la demande sur l’autorisation. Dans `~/.claude/settings.json` :
+**Claude Code** ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Le refus l’emporte sur la demande, et la demande sur l’autorisation. Dans `~/.claude/settings.json` :
 
 ```json
 "permissions": {
-  "allow": ["Bash(menisk run -- npm test *)"],
-  "deny": ["Bash(menisk run * npm install*)"]
+  "allow": ["Bash(menisk run -- npm test *)"]
 }
 ```
 
@@ -107,12 +139,12 @@ Ces règles comparent du texte. Une commande peut toujours s’écrire d’une f
 **Codex** compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)). Dans `~/.codex/rules/default.rules` :
 
 ```text
-prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")
+prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "allow")
 ```
 
-`decision` vaut `allow`, `prompt` ou `forbidden`. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.
+Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.
 
-**Gemini CLI** accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Dans `~/.gemini/policies/menisk.toml` :
+**Gemini CLI** accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Menisk ne lit pas ses règles : pour refuser aussi la forme en file, ajoutez à côté de votre règle, dans `~/.gemini/policies/menisk.toml` :
 
 ```toml
 [[rule]]
@@ -122,7 +154,7 @@ decision = "deny"
 priority = 100
 ```
 
-**GitHub Copilot CLI** : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Vérifiez les vôtres.
+**GitHub Copilot CLI** : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Menisk ne lit pas ses règles : vérifiez les vôtres.
 
 ## Les commandes du quotidien
 
@@ -163,6 +195,8 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 `Hooked` nomme les agents de code à qui il est demandé de mettre leurs commandes lourdes en file. Un agent dont les crochets sont coupés, ou dont le fichier ne se lit pas, est nommé à part, et `status --json` les donne tous dans `agents`. À côté d’un agent branché, `Not hooked` nomme celui qui a tourné ici et n’a pas de crochet. `menisk install leaves the file of` nomme celui dont il n’écrira pas le fichier, avec la raison : ajoutez le crochet vous-même. Quand le programme que lance le crochet `is not there or cannot be run`, le crochet laisse passer toutes les commandes : relancez la ligne d’installation. Pour Codex, il faut aussi que vous ayez approuvé le crochet, ce que `status` ne peut pas voir : dans un terminal, il vous le rappelle. Il lit le fichier de chaque agent du tableau de [l’installation](#ce-quil-fait-à-votre-machine) et aucun autre : des crochets coupés dans les réglages d’un projet, ou par une politique, ne sont pas vus.
 
+Quand la machine manque de mémoire, `status` dit aussi qui la tient quand ce n’est pas la file : le programme hors de la file qui tient plus que toutes les commandes en cours réunies, sous la forme `Outside the queue, "node" holds 19.5GB in 3 processes (largest: pid 41230), more than all the queue's jobs together. Menisk does not stop it, and nobody should but whoever started it.` Un programme, ce sont tous les processus hors de la file qui exécutent le même fichier, ou un fichier de la même `.app` la plus englobante. Un processus dont le fichier ne peut pas être lu (sous Linux, celui d’un autre utilisateur) compte seul. Rien d’autre n’en est dit, ni dossier, ni âge, ni argument, ni ligne de commande, et `status --json` donne les mêmes faits dans `holder`. Personne n’est nommé sans manque de mémoire, quand aucun programme n’en tient autant, ou quand la mémoire d’une commande ne peut pas être dite. La mémoire que des processus partagent peut être comptée pour chacun, et ce que le système ne dit pas est laissé de côté : le chiffre peut donc être au-dessus ou au-dessous de la vérité. Un nom de fichier qui est un numéro de version, ou qui n’a aucune lettre, n’est pas montré : le programme est alors `a program with no name to show`, avec ses processus et leur mémoire. Sous WSL2, ce que tient Windows n’est pas vu.
+
 ### `menisk mode`
 
 La mémoire que les grosses commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
@@ -181,19 +215,20 @@ full: large jobs may book 13.0 GB
 
 ### `menisk explain`
 
-La classe d’une commande et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
+Si votre agent est prié de mettre la commande en file, sa classe et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
 
 ```console
 $ menisk explain -- pnpm type-check
-pnpm type-check goes to the large jobs and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
 
-  class   type-check
-  why     a type-check loads a whole program in memory
-  folder  the top of the repository
-  memory  about 4.0 GB, from its rule: not measured enough yet
-  lane    large jobs
-  limit   30 min
-  pass    not kept
+  class       type-check
+  why         a type-check loads a whole program in memory
+  folder      the top of the repository
+  memory      about 4.0 GB, from its rule: not measured enough yet
+  lane        large jobs
+  limit       30 min
+  pass        not kept
+  rules read  of this machine, of you and of ~/web
 
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
@@ -473,11 +508,23 @@ Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` 
 
 Menisk ne vérifie pas le temps que prennent vos expressions, et l’agent arrête le hook au bout de 2 secondes puis lance la commande, y compris une qu’une règle refuse. Une expression est essayée depuis chaque position d’une ligne : une qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Une expression qui revient trop en arrière, comme `^(a+)+$` sur trente `a` et un `!`, occupe le moteur puis le fait abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
 
+### Un programme que Menisk ne connaît pas
+
+Une règle à vous fait aussi demander la file par le crochet, pour tout programme par lequel la ligne commence. Pour `tox` :
+
+```json
+{
+  "rules": [
+    { "class": "tox", "why": "tox runs every environment", "match": "^tox\\b", "cost": 4, "timeout": 30, "cached": false }
+  ]
+}
+```
+
 ### Les enveloppes
 
 Une règle lit la commande derrière ses enveloppes (`env`, `timeout`, `nice`, `xargs`, `find -exec` et les autres) : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière, comme `^env FORCE=1 npx tsc` ou `^timeout \d+ bun`, parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre.
 
-Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
+Une règle qui parle d’une enveloppe est lue depuis le début de la ligne : `^timeout 60 npx` ne voit pas `env A=1 timeout 60 npx`. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Les règles générales ne lisent que la commande derrière. Un lanceur comme `uv run` ou `python -m` est lu de la même façon, mais ce qu’il lance est une autre commande : elle ne prend aucune mesure de la commande seule. Dans une ligne de shell, `exec`, `command` et `time` (écrit ainsi, pas `/usr/bin/time`) sont des mots du shell : aucune règle ne les lit, et après `command cd` le dossier est inconnu, car bash s’y déplace et zsh non. Deux lignes qui finissent dans `xargs npx eslint`, l’une avec un fichier et l’autre avec un dépôt entier, sont une seule commande pour Menisk, avec un seul historique.
 
 <details>
 <summary>Sauter une vérification déjà réussie</summary>
@@ -640,4 +687,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 3469433346cb -->
+<!-- From docs/usage.md, 9b488f33d45e -->

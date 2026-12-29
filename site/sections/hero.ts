@@ -11,7 +11,7 @@ import { cameFromOutside } from "../language.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import { drawScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
-import { saidToVisitor, VISITOR } from "../visitor.ts";
+import { VISITOR } from "../visitor.ts";
 import { climb, LAST, LEVELS, ON_THE_REEL } from "./climb.ts";
 
 /** The start of a text, up to the first space a line may break on. */
@@ -110,7 +110,7 @@ async function play(title: Title, signal: AbortSignal): Promise<void> {
 
 /** What Menisk works with, then where it goes: the agents stand out, the language joins the names. */
 function supports(words: Words): HTMLElement {
-  const { on, tried, once, systemNames, onWindows } = words.hero;
+  const { on, once, systemNames } = words.hero;
   const list = new Intl.ListFormat(words.language, { type: "conjunction" });
   // A line breaks between names, never inside one, and never inside what is said of the systems.
   const whole = (text: string) => text.replaceAll(" ", "\u00a0");
@@ -118,8 +118,7 @@ function supports(words: Words): HTMLElement {
     .formatToParts(AGENT_NAMES.map(whole))
     .map((part) => (part.type === "element" ? make("b", part.value) : part.value));
   const systems = whole(`${on} ${list.format(systemNames)}.`);
-  const where = saidToVisitor(`, ${systems}`, whole(onWindows));
-  return make("p.small", ...agents, where, make("br"), tried, make("br"), once);
+  return make("p.small", ...agents, `, ${systems}`, make("br"), once);
 }
 
 // The glass is drawn once for the visit; it comes in with the first screen, on the same condition.

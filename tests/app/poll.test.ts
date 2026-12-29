@@ -47,10 +47,10 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   path = join(folder, "queue.db");
 });
-afterEach(() => {
+afterEach(async () => {
   for (const store of opened) store.close();
   opened = [];
-  endRuns();
+  await endRuns();
   time.mockRestore();
   rmSync(folder, { recursive: true });
 });
@@ -319,7 +319,7 @@ describe("on a queue that did not move, the look asks for the act exactly when t
       seen[changed ? "acted" : "quiet"] += 1;
       store.close();
       opened = opened.filter((one) => one !== store);
-      endRuns();
+      await endRuns();
     }
     // Both sides of the property are met, or it proves nothing.
     expect({ ...seen, both: Math.min(seen.acted, seen.quiet) > CASES / 10 }).toMatchObject({

@@ -1,7 +1,7 @@
 import { type Clock, clock } from "../adapters/clock.ts";
 import { appOf, leavingPrograms, memoryOfThese } from "../adapters/processes.ts";
-import { elapsedHere } from "../domain/awake.ts";
-import { isStuck, type Leaving, LONGEST_REPORT, leavingAt } from "../domain/stuck.ts";
+import { elapsedHere, type Reading } from "../domain/awake.ts";
+import { isStuck, type Leaving, LONGEST_REPORT, LOOK_AGAIN, leavingAt } from "../domain/stuck.ts";
 
 /** Programs that ended and that the system still keeps, with their memory. */
 export interface StuckPrograms {
@@ -40,22 +40,30 @@ function told(programs: readonly Leaving[]): StuckPrograms | undefined {
 /** For a screen that looks again and again: what is stuck is told once it was seen for long enough. */
 export function watchStuckPrograms({ now }: Pick<Time, "now"> = REAL_TIME) {
   let leaving: Leaving[] = [];
-  const look = () => {
-    const at = now();
+  const lookAt = (at: Reading) => {
     leaving = leavingAt(leaving, leavingPrograms(), at);
     return told(leaving.filter((one) => isStuck(one, at)));
   };
-  look();
-  return { look, suspected: () => told(leaving) !== undefined };
+  const first = now();
+  lookAt(first);
+  return {
+    look: () => lookAt(now()),
+    /** Whether those of the first look, the only ones that a wait begun then can see stuck, are still worth a word. */
+    awaited: () => told(leaving.filter(({ since }) => since === first)) !== undefined,
+  };
 }
 
-/** For an answer printed once: it waits only when what is on its way out now is worth it. */
+/** For an answer printed once: it waits only while what was on its way out when it came is worth it. */
 export async function stuckPrograms(time: Time = REAL_TIME): Promise<StuckPrograms | undefined> {
   const watch = watchStuckPrograms(time);
-  if (!watch.suspected()) return undefined;
-  // A pause may end a little early, and the look would then find nothing old enough.
   const start = time.now();
-  for (let waited = 0; waited < LONGEST_REPORT; waited = elapsedHere(start, time.now()))
-    await time.pause(LONGEST_REPORT - waited);
-  return watch.look();
+  let found: StuckPrograms | undefined;
+  // The time is read, not counted: a pause may end a little early, and the look would then find nothing old enough.
+  for (let waited = 0; waited < LONGEST_REPORT && watch.awaited(); ) {
+    await time.pause(Math.min(LOOK_AGAIN, LONGEST_REPORT - waited));
+    // Read before the look, so that the look that ends the wait is at least as late.
+    waited = elapsedHere(start, time.now());
+    found = watch.look();
+  }
+  return found;
 }

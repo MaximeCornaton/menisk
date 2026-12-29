@@ -419,6 +419,27 @@ a.external::after {
   font-size: 0.85em;
   opacity: 0.7;
 }
+/* In the footer it takes off under the pointer. It stays in its line, so that no line breaks before it */
+footer a.external::after {
+  position: relative;
+  inset: 0 auto auto 0;
+  transition: inset var(--quick);
+}
+/* The name that signs the page stands out of its line, and a line is drawn under it */
+#footer a {
+  white-space: nowrap;
+  color: var(--ink);
+  background: linear-gradient(currentcolor, currentcolor) 0 100% / 0 1px no-repeat;
+  transition: background-size var(--quick);
+}
+@media (hover: hover) {
+  footer a.external:hover::after {
+    inset: -2px auto auto 2px;
+  }
+  #footer a:hover {
+    background-size: 100% 1px;
+  }
+}
 #about {
   display: flex;
   flex-wrap: wrap;

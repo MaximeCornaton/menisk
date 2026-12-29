@@ -79,6 +79,7 @@ else:
     os._exit(0)
 `;
 
+const NAMES_NOBODY = join(import.meta.dir, "names-nobody-mark.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
 const PYTHON_FOUND = Bun.which("python3");
@@ -183,9 +184,14 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
-/** Where an agent may keep its folder instead of the home: a test never reaches the one of who runs it. */
+/**
+ * Where an agent may keep its folder instead of the home, and the folder it says its session started in: a test never
+ * reaches those of who runs it.
+ */
 const NO_AGENT_ELSEWHERE = Object.fromEntries(
-  AGENTS.map((agent) => [agent.folderVariable, undefined]),
+  AGENTS.flatMap(({ folderVariable, projectVariable }) =>
+    [folderVariable, projectVariable ?? []].flat(),
+  ).map((variable) => [variable, undefined]),
 );
 
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
@@ -307,6 +313,7 @@ export class TestMachine {
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
+        ...(program.includes("status") ? { BUN_OPTIONS: `--preload=${NAMES_NOBODY}` } : {}),
         ...given.env,
       },
       stdin,

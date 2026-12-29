@@ -6,16 +6,20 @@
  * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
  */
 import { lineOf } from "../src/app/line-of.ts";
-import { isDirect } from "../src/domain/command-line.ts";
+import { refusalsOn } from "../src/app/refusals-on.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
+import { hears } from "../src/domain/heard.ts";
+import { refusalsOf } from "../src/domain/person-rules.ts";
+import { askedOf } from "../src/domain/queued-form.ts";
 import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
+import { readTool } from "../src/domain/tool-reading.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
 /**
- * Characters of the short and of the long line. From about 500 to 1,000, the engine starts to ask the system for the memory of
- * its tries: a reader that reads each character once then takes 4 to 5 times longer for twice the characters, and from
- * 2,000 on twice longer (measured on Linux, x64 and arm64).
+ * Characters of the short and of the long line. From about 500 to 1,000, the engine most likely starts to ask the
+ * system for the memory of its tries: a reader that reads each character once then takes up to 5 times longer for twice
+ * the characters, and from 2,000 on twice longer (measured on Linux, x64 and arm64).
  */
 const SHORT = 2_000;
 const LONG = 16_000;
@@ -24,14 +28,19 @@ const LONG = 16_000;
  * reads each once, and 64 times that of one that goes back.
  */
 export const AT_MOST = 24;
-/** The worst of the first look that are judged: more than the noise of a busy machine puts ahead of a true one. */
+/** The worst of the first look of a part that are judged: more than the noise of a busy machine puts ahead of a true one. */
 const JUDGED = 12;
-/** Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. */
-const TAIL = "\t";
+/**
+ * Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. The line
+ * break is one that `.` does not read and `$` does not pass: a try that ends with `.*$` then starts again further on.
+ */
+const TAIL = "\n\t";
 
 const PIECES = [
   ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
   ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
+  // Pipelines, the queued form and what stands before a program, for the rules of a person.
+  ...["a | ", "a |\n", "menisk run -- ", "-- ", "timeout 5 ", "time ", ">o "],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];
@@ -57,17 +66,51 @@ interface Reader {
   pieces: readonly string[];
 }
 
-/** What the hook does of a line before it loads anything: its commands, each read and judged direct or not. */
-const hookReading = (line: string) =>
-  simpleCommands(line, "/").filter(({ words }) => isDirect(lineOf(words)));
+/** The rules that are expressions. The others ask the one reader of the tools, which is read here once for all. */
+const EXPRESSIONS = DEFAULT_RULES.filter(({ match }) => match instanceof RegExp);
+
+/** The pieces, and those around each word the rules name. */
+const piecesFor = (rules: readonly Rule[]) => [
+  ...PIECES,
+  ...[...new Set(rules.flatMap(namedBy))].flatMap(AROUND),
+];
+
+/** What the hook does of a line before it loads anything: its commands, each read and heard or not. */
+const hookReading = (line: string, own: readonly Rule[] = []) =>
+  simpleCommands(line, "/").filter(({ words }) => hears(lineOf(words), own));
+
+/** Rules that send the search on through the whole text, and one that starts nowhere. */
+const RULES_OF_A_PERSON = ["a*", "* a * zz", "zz *", "a a zz"].flatMap((pattern) =>
+  refusalsOf(pattern, "f"),
+);
+
+const PERSON = { refusals: () => ({ rules: RULES_OF_A_PERSON, unread: [] }) };
+
+/** What the hook does of a line when a rule of the person is read: the one door, asked of each command. */
+function personReading(line: string) {
+  const person = refusalsOn(undefined, [PERSON], {});
+  return askedOf(line, simpleCommands(line, "/")).filter(({ asked }) => person.speakOf(asked));
+}
 
 const READERS: readonly Reader[] = [
-  ...DEFAULT_RULES.map((rule) => ({
+  ...EXPRESSIONS.map((rule) => ({
     name: `the rule ${rule.class}`,
-    read: (line: string) => rule.match.exec(line),
-    pieces: [...PIECES, ...[...new Set(namedBy(rule))].flatMap(AROUND)],
+    read: (line: string) => rule.match.exec(line, line.split(" ")),
+    pieces: piecesFor([rule]),
   })),
-  { name: "the reading of the hook", read: hookReading, pieces: PIECES },
+  { name: "the reading for the rules of a person", read: personReading, pieces: PIECES },
+  // The words of the table are among those of all the rules.
+  {
+    name: "the reader of the tools",
+    read: (line) => readTool(line.split(" ")),
+    pieces: piecesFor(DEFAULT_RULES),
+  },
+  { name: "the reading of the hook", read: (line) => hookReading(line), pieces: PIECES },
+  {
+    name: "a rule of the person that reads on",
+    read: (line) => hookReading(line, [OWN]),
+    pieces: ["deploy "],
+  },
   // Only a command that names a known program is read to its end.
   {
     name: "the reading of the hook, after npx",
@@ -76,27 +119,42 @@ const READERS: readonly Reader[] = [
   },
 ];
 
+/** One whose every try reads to the end of the line. */
+const OWN: Rule = {
+  class: "deploy",
+  why: "w",
+  match: /deploy .*--prod/,
+  cost: 4,
+  timeout: 30,
+  cached: false,
+};
+
 const lineOfPiece = (piece: string, length: number) =>
   piece.repeat(Math.ceil(length / piece.length)) + TAIL;
 
+/** Every reader on every piece of its own, dealt out in turn: a part holds as much of each reader as the others. */
+const LOOKS = READERS.flatMap(({ name, read, pieces }) =>
+  pieces.map((piece) => ({ name, read, piece })),
+);
+/** The parts the looks are cut in, each for a process of its own: one that did them all would outlast a slow machine. */
+export const PARTS = 3;
+
 /**
- * The worst of the readers on the worst of the lines: how many times longer the long one takes it. The first one found
- * over the limit is told at once: looking on at readers that go back would outlast the limit of the test.
+ * The worst of the readers on the worst of the lines of a part: how many times longer the long one takes it. The first
+ * one found over the limit is told at once: looking on at readers that go back would outlast the limit of the test.
  */
-export function worstGrowth() {
+function worstGrowth(part: number) {
   const looked = [];
-  for (const { name, read, pieces } of READERS) {
-    for (const piece of pieces) {
-      const short = lineOfPiece(piece, SHORT);
-      const long = lineOfPiece(piece, LONG);
-      const acts = [() => read(short), () => read(long)] as const;
-      const rough = roughRatio(...acts);
-      if (rough >= AT_MOST) {
-        const ratio = costRatio(...acts, AT_MOST);
-        if (ratio >= AT_MOST) return { name, piece, ratio };
-      }
-      looked.push({ name, piece, acts, rough });
+  for (const { name, read, piece } of LOOKS.filter((_, place) => place % PARTS === part)) {
+    const short = lineOfPiece(piece, SHORT);
+    const long = lineOfPiece(piece, LONG);
+    const acts = [() => read(short), () => read(long)] as const;
+    const rough = roughRatio(...acts);
+    if (rough >= AT_MOST) {
+      const ratio = costRatio(...acts, AT_MOST);
+      if (ratio >= AT_MOST) return { name, piece, ratio };
     }
+    looked.push({ name, piece, acts, rough });
   }
   const judged = looked
     .sort((a, b) => b.rough - a.rough)
@@ -105,4 +163,4 @@ export function worstGrowth() {
   return judged.reduce((worst, one) => (one.ratio > worst.ratio ? one : worst));
 }
 
-if (import.meta.main) console.log(JSON.stringify(worstGrowth()));
+if (import.meta.main) console.log(JSON.stringify(worstGrowth(Number(Bun.argv[2]))));
