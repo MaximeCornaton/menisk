@@ -1,18 +1,36 @@
 import { COMMAND, type Options, optionsFrom } from "./options.ts";
 import { ASSIGNMENT, isComputed } from "./words.ts";
 
+/** One word of a stage: what the shell makes of it, and the line from it to the next word, redirections included. */
+export interface TypedWord {
+  text: string;
+  typed: string;
+}
+
+/** One command of a pipeline as it was typed, variables and keywords included. */
+export interface Stage {
+  /** What stands before its first word, the `|` that leads to it included. */
+  head: string;
+  words: readonly TypedWord[];
+}
+
 /** One program started by a shell line. */
 export interface SimpleCommand {
   /** The program and its arguments, as the shell splits them. What it computes is left as written. */
   words: readonly string[];
   /** Where it starts, undefined after a `cd` that cannot be told, as in `cd "$x"`. */
   folder: Folder;
+  stage: Stage;
+  /** The stages of the pipeline it stands in, its own among them. */
+  pipeline: readonly Stage[];
 }
 
 type Folder = string | undefined;
 
+/** A word as it is read: where it starts in the line, and what the shell makes of it. */
 interface Word {
   text: string;
+  from: number;
 }
 
 /** They stand before a command, and are not one. */
@@ -32,7 +50,7 @@ const UNSURE_OF_CD = "command";
  * What the shell parts a line into words by, outside of quotes: these and a new line, and nothing else. Any other
  * character is one of a word, a no-break space and a carriage return included.
  */
-const BLANKS = " \t";
+export const BLANKS = " \t";
 const SEPARATORS = ";&|";
 const METACHARACTERS = `${SEPARATORS}<>()`;
 const BLANK = new RegExp(`[${BLANKS}]`);
@@ -56,6 +74,12 @@ export function simpleCommands(line: string, folder: string): SimpleCommand[] {
   }
 }
 
+/** The command of words already split, as those of an argument list: they are typed with one blank between them. */
+export function commandOfWords(words: readonly string[], folder: string): SimpleCommand {
+  const stage = { head: "", words: words.map((text) => ({ text, typed: `${text} ` })) };
+  return { words: words.slice(commandStart(words)), folder, stage, pipeline: [stage] };
+}
+
 function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder {
   if (!to || isComputed(to) || to.startsWith("-") || others.length > 0) return undefined;
   if (to.startsWith("/")) return to;
@@ -70,6 +94,9 @@ function afterStarter(words: readonly string[], at: number): number | undefined 
   const starter = STARTERS.get(words[at] ?? "");
   return starter && optionsFrom(words, at + 1, starter)?.at;
 }
+
+/** Where the command of these words starts, past its variables, its keywords and the words of the shell. */
+export const commandStart = (words: readonly string[]): number => startOf(words).at;
 
 /** Where the command starts, past what stands before it, and whether a `cd` there may not move the shell. */
 function startOf(words: readonly string[]): { at: number; unsureOfCd: boolean } {
@@ -105,8 +132,12 @@ class Reader {
   list(start: Folder, end: ")" | undefined): void {
     let words: Word[] = [];
     let folder = start;
+    let begin = this.#at;
+    let pipeline: Stage[] = [];
+    /** Whether a `|` waits for its command, which may then stand on a next line. */
+    let piped = false;
     const endCommand = () => {
-      folder = this.#command(words, folder);
+      folder = this.#command(begin, words, folder, pipeline);
       words = [];
     };
     for (;;) {
@@ -121,17 +152,26 @@ class Reader {
       if (BLANK.test(next)) this.#at++;
       else if (next === "#") this.#until("\n");
       else if (next === "\n") {
-        endCommand();
+        const ends = !piped || words.length > 0;
+        if (ends) {
+          endCommand();
+          pipeline = [];
+          piped = false;
+        }
         this.#at++;
         this.#skipHeredocs();
+        if (ends) begin = this.#at;
       } else if (next === "<" || next === ">" || this.#sees("&>")) {
         // The digit of `2>` was read as a word.
         if (LONE_DIGIT.test(this.#line.slice(Math.max(0, this.#at - 2), this.#at))) words.pop();
         this.#redirection(folder);
       } else if (SEPARATORS.includes(next)) {
         endCommand();
-        this.#at++;
+        begin = this.#at;
+        piped = this.#separator();
+        if (!piped) pipeline = [];
       } else if (next === "(") {
+        piped = false;
         this.#at++;
         // After a word, it is a function or a list of values.
         if (words.length === 0) this.list(folder, ")");
@@ -140,19 +180,43 @@ class Reader {
     }
   }
 
-  /** Keeps a command, and tells the folder of the next one. */
-  #command(words: readonly Word[], folder: Folder): Folder {
+  /** Passes a separator, and tells whether it is a pipe. */
+  #separator(): boolean {
+    if (this.#skip("||")) return false;
+    if (this.#skip("|&") || this.#skip("|")) return true;
+    this.#at++;
+    return false;
+  }
+
+  /** What was typed from `begin` to here, undefined when it is blank. */
+  #stage(begin: number, words: readonly Word[]): Stage | undefined {
+    const head = this.#line.slice(begin, words[0]?.from ?? this.#at);
+    if (words.length === 0 && head.trim() === "") return undefined;
+    return {
+      head,
+      words: words.map(({ text, from }, place) => ({
+        text,
+        typed: this.#line.slice(from, words[place + 1]?.from ?? this.#at),
+      })),
+    };
+  }
+
+  /** Keeps a command, adds it to its pipeline, and tells the folder of the next one. */
+  #command(begin: number, words: readonly Word[], folder: Folder, pipeline: Stage[]): Folder {
+    const stage = this.#stage(begin, words);
+    if (!stage) return folder;
+    pipeline.push(stage);
     const texts = words.map(({ text }) => text);
     const { at, unsureOfCd } = startOf(texts);
     const command = texts.slice(at);
     if (command.length === 0) return folder;
     if (command[0] === "cd") return unsureOfCd ? undefined : folderAfter(folder, command.slice(1));
-    this.found.push({ words: command, folder });
+    this.found.push({ words: command, folder, stage, pipeline });
     return folder;
   }
 
   #word(folder: Folder): Word {
-    const word = { text: "" };
+    const word = { text: "", from: this.#at };
     for (;;) {
       const next = this.#line[this.#at];
       const start = this.#at;

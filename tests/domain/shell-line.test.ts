@@ -120,8 +120,38 @@ describe("the folder of a command", () => {
     "cd a b",
     "cd $x && cd a",
   ])("cannot be told after %s", (line) => {
-    expect(simpleCommands(`${line}; tsc`, "/here")).toEqual([
+    const found = simpleCommands(`${line}; tsc`, "/here");
+    expect(found.map(({ words, folder }) => ({ words, folder }))).toEqual([
       { words: ["tsc"], folder: undefined },
     ]);
   });
+});
+
+describe("what a rule of a person is asked about", () => {
+  const read = (line: string) =>
+    simpleCommands(line, "/here").map(({ stage, pipeline }) => ({
+      stage: `${stage.head}${stage.words.map(({ typed }) => typed).join("")}`,
+      pipeline: pipeline.map(({ words }) => words.map(({ text }) => text).join(" ")),
+    }));
+
+  test("is the command as typed: variables, words of the shell and redirections kept", () => {
+    expect(read("A='1 2' time npm test > 'a b' 2>&1")).toEqual([
+      { stage: "A='1 2' time npm test > 'a b' 2>&1", pipeline: ["A=1 2 time npm test"] },
+    ]);
+  });
+
+  test.each([
+    ["a | b |& c", ["a", "b", "c"]],
+    ["a |\nb", ["a", "b"]],
+    ["a | \\\nb", ["a", "b"]],
+  ])("stands in its pipeline in %p", (line, pipeline) => {
+    expect(read(line).map((command) => command.pipeline)).toEqual(pipeline.map(() => pipeline));
+  });
+
+  test.each(["a || b", "a && b", "a; b", "a & b", "a\nb", "(a) | (b)"])(
+    "does not join the two sides of %p",
+    (line) => {
+      expect(read(line).map(({ pipeline }) => pipeline)).toEqual([["a"], ["b"]]);
+    },
+  );
 });
