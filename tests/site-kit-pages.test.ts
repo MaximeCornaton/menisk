@@ -293,12 +293,23 @@ describe("the parts of a page", () => {
     jest.useRealTimers();
   });
 
-  test("each line to copy and to type stands after its prompt", async () => {
+  test("every box of lines to copy is laid out by one rule, with the prompt and the button under them on a phone", async () => {
+    const box = make("div.command");
+    showCommand(box, ["one"], words);
+    const [, lines] = typedWindow("zsh", ["one"], [], words).window.children;
+    for (const each of [box, lines?.children[0]])
+      expect(each?.classList.contains("copy-lines")).toBe(true);
     const base = await Bun.file(join(import.meta.dir, "..", "site", "kit", "base.css")).text();
-    for (const selector of [".command code span::before", ".typed code span::before"])
-      expect(rulesOf(base).find((rule) => rule.selector === selector)?.declarations).toContain(
-        'content: "$ "',
-      );
+    const rules = rulesOf(base);
+    const of = (selector: string) => rules.filter((rule) => rule.selector === selector);
+    expect(of(".copy-lines code span::before")[0]?.declarations).toContain('content: "$ "');
+    const narrow = of(".copy-lines").find((rule) => rule.within.length > 0);
+    expect(narrow?.within).toEqual(["@media (max-width: 700px)"]);
+    expect(narrow?.declarations).toContain("flex-direction: column");
+    // A look never lays the box out again.
+    for (const { selector, declarations } of rules)
+      if (selector === ".command" || selector === ".typed")
+        expect(declarations.filter((one) => /^(display|flex-direction|gap):/.test(one))).toEqual([]);
   });
 
   // A part waits beside the page before it comes in. Clipped by the body, whose overflow is the window's, it would still
