@@ -1,0 +1,104 @@
+/**
+ * How the time of the general rules and of the hook's reading of a line grows with the line, on lines made of one piece
+ * over and over: what a try that reads on from every piece pays for with the square of the length. The cost of the
+ * search for secrets is held by `tests/domain/redaction.test.ts`. Run by `tests/domain/line-cost.test.ts` in a process
+ * of its own, whose expressions are not compiled (`BUN_JSC_useRegExpJIT=0`): the compiled engine hands a long line to
+ * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
+ */
+import { lineOf } from "../src/app/line-of.ts";
+import { isDirect } from "../src/domain/command-line.ts";
+import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
+import type { Rule } from "../src/domain/rule.ts";
+import { simpleCommands } from "../src/domain/shell-line.ts";
+import { costRatio, roughRatio } from "./cost.ts";
+
+/** Characters of the short and of the long line. */
+const SHORT = 500;
+const LONG = 4_000;
+/**
+ * How many times longer the long line may take. Eight times the characters are eight times the work of a reader that
+ * reads each once, and 64 times that of one that goes back.
+ */
+export const AT_MOST = 24;
+/** The worst of the first look that are judged: more than the noise of a busy machine puts ahead of a true one. */
+const JUDGED = 12;
+/** Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. */
+const TAIL = "\t";
+
+const PIECES = [
+  ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
+  ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
+  // Blanks to a text editor, characters of a word to a shell.
+  ...["a\u00a0", "a\r"],
+];
+
+const AROUND = (word: string) => [
+  `${word} `,
+  `${word}@`,
+  `-${word} `,
+  `/${word}@`,
+  `; ${word} `,
+  `${word}@x; `,
+];
+
+/** The words a rule names, so that a rule that names a new one is tried on it. */
+const namedBy = ({ match, onlyFiles }: Rule): readonly string[] =>
+  [match, onlyFiles].flatMap(
+    (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
+  );
+
+interface Reader {
+  name: string;
+  read: (line: string) => unknown;
+  pieces: readonly string[];
+}
+
+/** What the hook does of a line before it loads anything: its commands, each read and judged direct or not. */
+const hookReading = (line: string) =>
+  simpleCommands(line, "/").filter(({ words }) => isDirect(lineOf(words)));
+
+const READERS: readonly Reader[] = [
+  ...DEFAULT_RULES.map((rule) => ({
+    name: `the rule ${rule.class}`,
+    read: (line: string) => rule.match.exec(line),
+    pieces: [...PIECES, ...[...new Set(namedBy(rule))].flatMap(AROUND)],
+  })),
+  { name: "the reading of the hook", read: hookReading, pieces: PIECES },
+  // Only a command that names a known program is read to its end.
+  {
+    name: "the reading of the hook, after npx",
+    read: (line) => hookReading(`npx ${line}`),
+    pieces: PIECES,
+  },
+];
+
+const lineOfPiece = (piece: string, length: number) =>
+  piece.repeat(Math.ceil(length / piece.length)) + TAIL;
+
+/**
+ * The worst of the readers on the worst of the lines: how many times longer the long one takes it. The first one found
+ * over the limit is told at once: looking on at readers that go back would outlast the limit of the test.
+ */
+export function worstGrowth() {
+  const looked = [];
+  for (const { name, read, pieces } of READERS) {
+    for (const piece of pieces) {
+      const short = lineOfPiece(piece, SHORT);
+      const long = lineOfPiece(piece, LONG);
+      const acts = [() => read(short), () => read(long)] as const;
+      const rough = roughRatio(...acts);
+      if (rough >= AT_MOST) {
+        const ratio = costRatio(...acts, AT_MOST);
+        if (ratio >= AT_MOST) return { name, piece, ratio };
+      }
+      looked.push({ name, piece, acts, rough });
+    }
+  }
+  const judged = looked
+    .sort((a, b) => b.rough - a.rough)
+    .slice(0, JUDGED)
+    .map(({ name, piece, acts }) => ({ name, piece, ratio: costRatio(...acts, AT_MOST) }));
+  return judged.reduce((worst, one) => (one.ratio > worst.ratio ? one : worst));
+}
+
+if (import.meta.main) console.log(JSON.stringify(worstGrowth()));

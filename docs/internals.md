@@ -805,6 +805,8 @@ every job with a message that names the rule. `status` and `explain` say when th
 A general rule that expects little (`LIGHT`) asks for a line that holds one command (`ALONE`), or, for tests of named files, for no shell at all (`onlyFiles`): beside a command that no rule
 knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
 
+A rule is tried from every place of a line, so no try of a general rule reads on past a place where another starts: what stands there is read from that place, and the line costs its length. `tests/domain/line-cost.test.ts` holds each general rule and the reading of the hook to that, on lines made of one short piece over and over, each rule on the words it names too; `tests/domain/redaction.test.ts` holds the cost of the search for secrets. A rule of `rules.json` is not held to it ([your own rules](usage.md#your-own-rules)).
+
 oxlint keeps the price of eslint, though it reads the text of 6,000 files in 0.2 GB: when it reads their types too it needs 1.7 GB
 and more, and neither its words nor the files around it say it for sure (a flag, a configuration, a script, a workspace, a package
 manager that installs nothing in the folder). A command that the hook lets through is never measured, so a wrong "small" is never

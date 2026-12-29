@@ -14,6 +14,8 @@ Each version has its section; the release of a tag takes its notes from here.
 - A command line that Menisk does not take says where the help is. An unknown command says so in one line, without the whole help under it.
 - `menisk history` has a column `HELD` in its two tables: the share of the memory held over the period, what each run booked times the time it ran. The classes are listed by it, no longer by their number of runs; `--json` gives `held`, in GB.h. When the commands no rule describes, `other`, held far more than any class, a line under the tables points to the rules of one's own.
 - A link that is longer than the window stays whole: it was cut, and led nowhere.
+- The hook no longer runs without end on a line that holds, outside of quotes, a character a text editor calls a blank and a shell does not: a no-break space, as `ls |` followed by Option and Space on a French Mac, or a carriage return, as in a line that ends the Windows way. Such a character is now one of its word, as it is to the shell.
+- A very long command line holds the agent far less. The agent stops the hook after 2 seconds and then runs the command, one that a rule refuses included: one word of 32,000 characters of `npm@` took longer than that. Some general rules took a time that grew with the square of the length of a line: with `menisk run` and `menisk explain` on an `sh -c` of 256,000 characters of `a=1; `, telling whether it is a type-check took more than a minute. So did the search for secrets after a wrapper that gives many variables. Commands are classed as before. An expression of your own is not checked: see [your own rules](docs/usage.md#your-own-rules).
 
 ## v0.14.0
 

@@ -14,7 +14,12 @@ const READS = 9;
  * more comes nearer to the truth, which for an act that costs too much stays above the limit.
  */
 const MOST_READS = 36;
+/** Readings after which an act still `CLEARLY_OVER` times past the limit is not read again: no noise makes that up. */
+const FIRST_READS = 3;
+const CLEARLY_OVER = 2;
 const MICROSECONDS_IN_A_MILLISECOND = 1000;
+/** Milliseconds under which a single reading tells nothing: a shorter one is raised to it. */
+const FINEST = 0.05;
 
 /** The processor time of an act done `times` times, in milliseconds. */
 function reading(act: () => void, times: number): number {
@@ -43,6 +48,7 @@ function ratioOver(
     if (bestReference < NOISE && times < MOST_TIMES) return undefined;
     bestSubject = Math.min(bestSubject, reading(subject, times));
     ratio = Math.max(bestSubject, NOISE) / Math.max(bestReference, NOISE);
+    if (read + 1 >= FIRST_READS && ratio >= atMost * CLEARLY_OVER) break;
   }
   return ratio;
 }
@@ -54,3 +60,12 @@ export function costRatio(reference: () => void, subject: () => void, atMost: nu
     if (ratio !== undefined) return ratio;
   }
 }
+
+/**
+ * A first look at a cost, from one reading of each act: it ranks many pairs, so that `costRatio` judges only the worst.
+ * It proves nothing.
+ */
+export const roughRatio = (reference: () => void, subject: () => void): number => {
+  const short = Math.max(reading(reference, 1), FINEST);
+  return reading(subject, 1) / short;
+};

@@ -5,7 +5,13 @@
  * argument too, and stretches that touch are one. A name that leaves nothing to give in its argument gives the next one.
  */
 import type { NormalLine } from "./command-line.ts";
-import { mayHoldSecret, saysSecret, writtenAsHeader } from "./secret-name.ts";
+import {
+  type GivenNames,
+  givenNames,
+  mayHoldSecret,
+  saysSecret,
+  writtenAsHeader,
+} from "./secret-name.ts";
 import { GIVES, variableOf } from "./words.ts";
 import { WRAPPER_WORDS } from "./wrappers.ts";
 
@@ -90,7 +96,7 @@ function namedSecret(argument: string): number | undefined {
 }
 
 /** The values of the variables that may hold anything, whatever their name says, each up to a blank. */
-function variableValues(text: string, given: ReadonlySet<string>): Span[] {
+function variableValues(text: string, given: GivenNames): Span[] {
   const values: Span[] = [];
   let covered = 0;
   for (const { 0: name, index } of text.matchAll(NAME)) {
@@ -125,7 +131,7 @@ function apart(spans: readonly Span[]): Span[] {
 }
 
 /** Reads one argument; `assigns` says that the line is given a variable by it. */
-function read(argument: string, assigns: boolean, given: ReadonlySet<string>): Reading {
+function read(argument: string, assigns: boolean, given: GivenNames): Reading {
   const named = namedSecret(argument);
   const spans = userParts(argument);
   /** Where the value of an assignment starts: a wrapper gives one only by an argument that holds a `=`. */
@@ -170,7 +176,7 @@ export function replaceSecrets(
   { raw, assignments, assigned }: NormalLine,
   standIn: (secret: string) => string,
 ): string[] | undefined {
-  const given: ReadonlySet<string> = new Set(assignments.map(variableOf));
+  const given = givenNames(assignments.map(variableOf));
   let found = false;
   let takesNext = false;
   const words = raw.map((argument, at) => {
