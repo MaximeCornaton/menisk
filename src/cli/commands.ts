@@ -122,8 +122,7 @@ export const COMMANDS: Record<string, Entry> = {
   __guard: entry.guard(async () => (await import("./guard.ts")).guard),
   status: entry.run(async () => {
     const { status } = await import("./status.ts");
-    const { lookForHolder } = await import("../app/memory-holder.ts");
-    return async (args) => status(args, await terminalFor(args), lookForHolder);
+    return async (args) => status(args, await terminalFor(args));
   }),
   mode: entry.run(async () => {
     const { mode } = await import("./mode.ts");

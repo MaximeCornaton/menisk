@@ -48,7 +48,12 @@ export function processes(): Process[] {
   });
 }
 
-/** Every process whose memory the system tells, with its program. Throws `NoAnswer` when they are not listed. */
+/** Whether a process lives now, one that ended and was not read by its parent apart. */
+export const isLiving = (pid: number): boolean => system.parentOf(pid) !== undefined;
+
+export const memoryOf = (pid: number) => system.memoryOf(pid);
+
+/** Every process whose memory is told, by its cheap figure. Throws `NoAnswer` when they are not listed. */
 export function residents(): Resident[] {
   return system.pids().flatMap((pid) => {
     const memory = system.ownMemoryOf(pid);

@@ -45,6 +45,11 @@ beforeEach(() => {
   store = new QueueStore(":memory:", simulatedProcess());
   memory = {};
   spyOn(system, "leaving").mockReturnValue([]);
+  const { parentOf } = system;
+  // No process has the pid of an outsider: it lives while the machine tells of it.
+  spyOn(system, "parentOf").mockImplementation((pid) =>
+    pid < OUTSIDER ? parentOf(pid) : pid in memory ? 1 : undefined,
+  );
   spyOn(system, "ownMemoryOf").mockImplementation((pid) => memory[pid] ?? { kind: "ended" });
   spyOn(system, "memoryOf").mockImplementation((pid) => memory[pid] ?? { kind: "ended" });
   spyOn(system, "pathOf").mockImplementation((pid) =>
@@ -85,9 +90,16 @@ const leftWithLiveProcesses = () => {
   inAct(store, () => store.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
 };
 
+/** What happens to the machine while the queue is read: the programs on their way out are the last thing asked. */
+const whileTheQueueIsRead = (happens: () => void) =>
+  spyOn(system, "leaving").mockImplementation(() => {
+    happens();
+    return [];
+  });
+
 const ORPHAN = { name: "node", pid: OUTSIDER, processes: 1, used: 19.5 };
 
-test("under no pressure, no process is listed", () => {
+test("under no pressure, no process is measured", () => {
   const pids = listing({ [OUTSIDER]: told(19.5) });
   const rows = looked();
   pids.mockClear();
@@ -126,7 +138,6 @@ test("the guard of a job with a container is of the queue, though not a member o
     });
   });
   spyOn(system.containers, "members").mockReturnValue([]);
-  spyOn(system.containers, "memory").mockReturnValue({ gb: 1, complete: true });
   listing({ [process.pid]: told(20) });
   const seen = testActs().run("live", (act) => seenView(store, act));
   expect(lookForHolder("warning", seen.looked)).toBeUndefined();
@@ -188,4 +199,43 @@ test("nobody is named where the processes cannot be listed", () => {
     throw new NoAnswer("no list");
   });
   expect(lookForHolder("warning", rows)).toBeUndefined();
+});
+
+test("a process that ends while the queue is read is not told, and hides no other", () => {
+  const ending = OUTSIDER + 1;
+  spyOn(system, "pathOf").mockImplementation((pid) => (pid === ending ? "/usr/bin/other" : NODE));
+  listing({ [OUTSIDER]: told(19.5), [ending]: told(30) });
+  whileTheQueueIsRead(() => delete memory[ending]);
+  expect(holder()).toEqual(ORPHAN);
+});
+
+test("the processes are listed before the queue is read: what starts meanwhile is not told", () => {
+  queued(10_000);
+  listing({ [process.pid]: told(1) });
+  whileTheQueueIsRead(() => {
+    memory[OUTSIDER] = told(19.5);
+  });
+  expect(holder()).toBeUndefined();
+});
+
+test("what a job holds is found once, for the family and for the sum of the jobs", () => {
+  const now = clock.now();
+  if (!own) throw new Error("this process has no identity");
+  inAct(store, () => {
+    store.start(store.add(leftJob(10_000, now)), 1, readingAgo(10_000, now));
+    store.holdFor(GONE_RUN, own);
+    store.holdContainer({
+      container: sessionOf(own),
+      wrapper: GONE_RUN,
+      command: own,
+      startedAt: now.wall,
+    });
+  });
+  const rows = testActs().run("live", (act) => seenView(store, act)).looked;
+  const member = OUTSIDER + 1;
+  const members = spyOn(system.containers, "members").mockReturnValue([member]);
+  listing({ [member]: told(8), [OUTSIDER]: told(19.5) });
+  spyOn(system, "pathOf").mockReturnValue(NODE);
+  expect(lookForHolder("warning", rows)).toEqual(ORPHAN);
+  expect(members).toHaveBeenCalledTimes(1);
 });

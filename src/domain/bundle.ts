@@ -3,6 +3,6 @@
  * application holds others. Undefined for a file of none.
  */
 export function bundleOf(file: string): { path: string; name: string } | undefined {
-  const [, path, name] = /^(.*?\/([^/]+)\.app)\//.exec(file) ?? [];
+  const [, path, name] = /^(.*?\/([^/]+)\.app)\/Contents\//s.exec(file) ?? [];
   return path === undefined || name === undefined ? undefined : { path, name };
 }

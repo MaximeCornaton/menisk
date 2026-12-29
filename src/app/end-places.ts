@@ -127,10 +127,7 @@ export function sweep(
   return { jobs: found, held, outdated };
 }
 
-/**
- * The pids a job holds now beside its `menisk run`: what its container holds, else the tree below its command, with
- * what its stop found. Throws `NoAnswer` when the system does not tell.
- */
+/** The pids a job holds now beside its `menisk run`, what its stop found included. Throws `NoAnswer`. */
 export function pidsHeld(
   { job, roster }: Followed,
   members: typeof membersOf = membersOf,

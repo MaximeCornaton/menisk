@@ -266,7 +266,7 @@ function statusOf(job: StoredJob, waitedUntil: Stamp, cost: number): JobStatus {
 }
 
 /** What the jobs hold now, as the system says it: the processes are listed once for all of them. */
-export function measuredBy(): (job: StoredRunningJob) => Used {
+function measuredBy(): (job: StoredRunningJob) => Used {
   const all = processes();
   return (job) => usedBy(job, all);
 }

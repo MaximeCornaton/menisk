@@ -6,7 +6,7 @@ import { openReading, type QueueReading, QueueStore } from "../adapters/queue-st
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
-import type { HolderLook } from "../app/memory-holder.ts";
+import { lookForHolder } from "../app/memory-holder.ts";
 import {
   type JobStatus,
   type LaneStatus,
@@ -53,11 +53,7 @@ const FOOTER = 2;
 /** Readings in a row that got no answer (a writer keeps the queue for longer than a reading waits, or the file moved) that the screen waits out. */
 export const PATIENCE = 5;
 
-export async function status(
-  args: string[],
-  terminal: Terminal,
-  holderLook: HolderLook,
-): Promise<RunEnding> {
+export async function status(args: string[], terminal: Terminal): Promise<RunEnding> {
   const { values } = parseArgs({
     args,
     options: {
@@ -75,12 +71,12 @@ export async function status(
     sweep: !(values.live && terminal.interactive),
   });
   const pages = statusPages(person ? latest : undefined);
-  if (!view) return await live(terminal, pages, acts, holderLook);
+  if (!view) return await live(terminal, pages, acts);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
     await say("--live needs a terminal for both input and output, and not --json. Printed once.");
   // Asked at once, so that the processes are those of the rows just read.
-  const holder = holderLook(view.status.pressure, view.looked);
+  const holder = lookForHolder(view.status.pressure, view.looked);
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const stuck = person || values.json ? await stuckPrograms() : undefined;
   const hooks = hookStates();
@@ -161,10 +157,9 @@ async function lookAt(
   reader: QueueReading,
   acts: Acts<RecordedName>,
   stuck: () => StuckPrograms | undefined,
-  holderLook: HolderLook,
 ): Promise<ScreenData> {
   const view = acts.run("live", (act) => seenView(reader, act));
-  const holder = holderLook(view.status.pressure, view.looked);
+  const holder = lookForHolder(view.status.pressure, view.looked);
   return { view, sessions: groupBySession(view, await openSessions()), stuck: stuck(), holder };
 }
 
@@ -172,20 +167,19 @@ async function live(
   terminal: Terminal,
   pages: ReturnType<typeof statusPages>,
   acts: Acts<RecordedName>,
-  holderLook: HolderLook,
 ): Promise<RunEnding> {
   const reader = openReading(meniskFile("queue.db"), processConnections, "none");
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     const { look: stuck } = watchStuckPrograms();
-    let data = await lookAt(reader, acts, stuck, holderLook);
+    let data = await lookAt(reader, acts, stuck);
     let failed = 0;
     const doc = (shown?: Fit) => pages.live(data, shown);
     return await showLive(
       {
         async look() {
           try {
-            data = await lookAt(reader, acts, stuck, holderLook);
+            data = await lookAt(reader, acts, stuck);
             failed = 0;
           } catch (error) {
             if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
