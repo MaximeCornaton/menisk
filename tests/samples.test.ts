@@ -9,6 +9,7 @@ import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
+import { hookedLine } from "../src/cli/hooked-line.ts";
 import { chosenDoc } from "../src/cli/mode.ts";
 import { statusPages } from "../src/cli/status.ts";
 import { stuckNotice } from "../src/cli/stuck-notice.ts";
@@ -205,7 +206,9 @@ const stuck = drawn([
 ]);
 /** The lines a person must read, whatever else a sample leaves out. */
 const notices = [...drawn(pages.rules ? [pages.rules] : []), ...newer];
-const idleStatus = drawn(pages.printed(idle, new Map()));
+/** The reader of the guide has one agent. */
+const hooked = { hooks: hookedLine([{ name: "Claude Code", hook: "on" }], true) };
+const idleStatus = drawn(pages.printed(idle, new Map(), hooked));
 
 const INSTALL_LINE =
   "curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh";
@@ -232,7 +235,7 @@ const GUIDE: Expected = [
   ["menisk status", printed(idleStatus)],
   ...PERMISSIONS,
   ["menisk run -- pnpm type-check", typed],
-  ["menisk status", printed(drawn(pages.printed(busy, names)))],
+  ["menisk status", printed(drawn(pages.printed(busy, names, hooked)))],
   ["menisk mode full", printed(drawn(chosenDoc("full", 13)))],
   ["menisk explain -- pnpm type-check", printed(explanation)],
   ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
@@ -240,7 +243,7 @@ const GUIDE: Expected = [
   ["menisk status --live", printed(drawn(pages.live(screen)))],
   [
     "menisk status | cat",
-    printed(piped(pages.printed(busy, new Map()), { home: HOME }).split("\n")),
+    printed(piped(pages.printed(busy, new Map(), hooked), { home: HOME }).split("\n")),
   ],
   [stuck[0] ?? "", printed(stuck)],
   ["Advice", printed(advice)],

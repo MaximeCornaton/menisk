@@ -8,9 +8,11 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseJson } from "../domain/json.ts";
+import { isFileSystemError } from "./file-system-error.ts";
 import { linkIfAbsent, withTemporaryFile } from "./private-file.ts";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
@@ -27,6 +29,43 @@ type Found =
   | { kind: "left"; because: string; at?: string }
   /** `file` is undefined when the agent has no file yet. */
   | { kind: "readable"; settings: unknown; file: SettingsFile | undefined };
+
+/** The settings the bytes of a hooks file hold, or why they hold none that Menisk reads. */
+function parsed(bytes: Buffer): { text: string; settings: unknown } | { because: string } {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return { because: "it is not valid UTF-8" };
+  }
+  try {
+    return { text, settings: parseJson(text) };
+  } catch {
+    return { because: "it is not valid JSON" };
+  }
+}
+
+/** What an agent reads in its hooks file, for who only looks at it. */
+type Seen = { kind: "no-agent" } | { kind: "unread" } | { kind: "settings"; settings: unknown };
+
+/**
+ * The settings as the agent reads them, links followed: a file kept in a folder of dotfiles is the
+ * agent's all the same, though Menisk never writes through a link. No file yet is no setting yet.
+ */
+export function viewHookFile(path: string, agentFolder: string): Seen {
+  try {
+    if (!statSync(agentFolder, { throwIfNoEntry: false })) return { kind: "no-agent" };
+    const stat = statSync(path, { throwIfNoEntry: false });
+    if (!stat) return { kind: "settings", settings: {} };
+    // Only a plain file is opened: reading a pipe would wait for its writer.
+    if (!stat.isFile()) return { kind: "unread" };
+    const read = parsed(readFileSync(path));
+    return "settings" in read ? { kind: "settings", settings: read.settings } : { kind: "unread" };
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    return { kind: "unread" };
+  }
+}
 
 /** The agent leaves its folder behind the first time it runs: without it, there is nobody to hook. */
 export function readHookFile(path: string, agentFolder = dirname(path)): Found {
@@ -46,18 +85,9 @@ export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
   if (!stat) return { kind: "readable", settings: {}, file: undefined };
   const bytes = readFileSync(path);
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return { kind: "left", because: "it is not valid UTF-8" };
-  }
-  let settings: unknown;
-  try {
-    settings = parseJson(text);
-  } catch {
-    return { kind: "left", because: "it is not valid JSON" };
-  }
+  const read = parsed(bytes);
+  if ("because" in read) return { kind: "left", because: read.because };
+  const { text, settings } = read;
   if (withoutSpacing(text) !== JSON.stringify(settings)) {
     const because = "it holds what JSON cannot give back unchanged (a large number, a key twice)";
     return { kind: "left", because };

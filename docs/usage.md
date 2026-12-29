@@ -26,6 +26,8 @@ Small jobs  up to 10 at once, 3.0 GB together
 
 Large jobs  up to 5 at once, 10.0 GB together
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
@@ -152,8 +154,12 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 
 ~ is the memory a waiting job is expected to need.
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
+
+`Hooked` names the coding agents that are asked to queue their heavy commands. An agent whose hooks are switched off, or whose file cannot be read, is named apart, and `status --json` gives all of them in `agents`. For Codex, the hook also has to be trusted, which `status` cannot see.
 
 ### `menisk mode`
 
@@ -332,6 +338,7 @@ Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
 state	time	memory	project	session	command
 running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
 waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 

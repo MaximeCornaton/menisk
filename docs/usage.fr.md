@@ -26,6 +26,8 @@ Small jobs  up to 10 at once, 3.0 GB together
 
 Large jobs  up to 5 at once, 10.0 GB together
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
@@ -152,10 +154,12 @@ Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
 
 ~ is the memory a waiting job is expected to need.
 
+Hooked: Claude Code.
+
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
-### `menisk mode`
+`Hooked` nomme les agents de code à qui il est demandé de mettre leurs commandes lourdes en file. Un agent dont les crochets sont coupés, ou dont le fichier ne se lit pas, est nommé à part, et `status --json` les donne tous dans `agents`. Pour Codex, il faut aussi que vous ayez approuvé le crochet, ce que `status` ne peut pas voir.
 
 La mémoire que les grosses commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
 
@@ -332,6 +336,7 @@ Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
 state	time	memory	project	session	command
 running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
 waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
@@ -629,4 +634,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 1304061c091c -->
+<!-- From docs/usage.md, a51e63a17735 -->
