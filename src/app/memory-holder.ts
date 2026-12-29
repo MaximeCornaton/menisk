@@ -15,7 +15,8 @@ export type HolderLook = (pressure: Pressure, looked: Looked) => Holder | undefi
 export const lookForHolder: HolderLook = (pressure, looked) => {
   if (pressure === "normal") return undefined;
   try {
-    // Listed before the family is read: a process that a job starts in between is in neither, never outside.
+    // Listed before what the rows hold is read: what a job starts in between is in neither list, so never outside.
+    // The rows are those of the look: a job that entered after it can count outside, for this one answer.
     const processes = residents();
     const measure = measuredBy();
     const jobs = looked.running.map(measure);

@@ -253,7 +253,7 @@ The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or
 
 `status` asks it, printed or live, only when the pressure is not normal: no process is listed otherwise. A waiting agent, `explain` and the hook are told nothing of it. `lookForHolder` (`app/memory-holder.ts`) is the one door, given to `status` where the commands are put together (`cli/commands.ts`); `holderOf` (`domain/holder.ts`) is the pure rule.
 
-- **The family** of the queue is, for every row of the look, those whose place has ended included, its `menisk run`, its guard or command and what it holds, with every program on its way out, which the notice of stuck programs tells of. The processes are listed before the family is read.
+- **The family** of the queue is, for every row of the look, those whose place has ended included, its `menisk run`, its guard or command and what it holds, with every program on its way out, which the notice of stuck programs tells of. The processes are listed before what the rows hold is read; a job that entered after the look at the rows can count outside, for that one answer.
 - **A program** is every other process that runs the same program file, or a file of the same outermost `.app` (`domain/bundle.ts`), whatever its parent: an orphan has none. A process whose program the system does not name is alone.
 - **The holder** is the program that holds most, if it holds more than all the running jobs together. There is no threshold: it answers "is it the queue?". If the memory of a job cannot be told in full, or the processes cannot be listed, nobody is named.
 - **Its name** keeps only letters, digits, spaces and `._+-`, the rest is `?`: it is a text from outside that a person and an agent read. No path, argument or folder is told.
