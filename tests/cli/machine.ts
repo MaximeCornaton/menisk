@@ -79,6 +79,7 @@ else:
     os._exit(0)
 `;
 
+const NAMES_NOBODY = join(import.meta.dir, "names-nobody-mark.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
 const PYTHON_FOUND = Bun.which("python3");
@@ -307,6 +308,7 @@ export class TestMachine {
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
+        ...(program.includes("status") ? { BUN_OPTIONS: `--preload=${NAMES_NOBODY}` } : {}),
         ...given.env,
       },
       stdin,

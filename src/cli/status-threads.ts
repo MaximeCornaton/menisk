@@ -13,11 +13,12 @@ import type { StuckPrograms } from "../app/stuck-programs.ts";
 import { duration } from "../domain/awake.ts";
 import { ANY_COMMAND } from "../domain/default-rules.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
+import type { Holder } from "../domain/holder.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { modeHead } from "./mode.ts";
 import { type Block, b, type Doc, type Step, type Value, v } from "./terminal/blocks.ts";
-import { bannerOf, passingStep, stationWords } from "./wait-reason-text.ts";
+import { passingStep, shortageBlocks, stationWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
@@ -197,6 +198,7 @@ export interface ScreenData {
   view: SeenView;
   sessions: readonly SessionView[];
   stuck?: StuckPrograms | undefined;
+  holder?: Holder | undefined;
 }
 
 /** How much of a screen is shown: the first sessions and the first key lines of running large jobs; the rest is counted. */
@@ -207,12 +209,11 @@ export interface Fit {
 
 /** The screen of `data`, showing what `shown` says and saying how many it leaves out. */
 export function threadsDoc(
-  { view, sessions }: ScreenData,
+  { view, sessions, holder }: ScreenData,
   extra: readonly Block[] = [],
   shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
   const { status, hardware, heads, now } = view;
-  const alert = bannerOf(status.pressure);
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
@@ -221,7 +222,7 @@ export function threadsDoc(
       `, ${hardware.cores} cores`,
     ]),
     ...modeHead(status),
-    ...(alert ? [b.warning(alert)] : []),
+    ...shortageBlocks(status.pressure, holder),
     memoryBar(shares, shown.jobs),
     ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, heads, now.wall)),
     ...(hidden > 0

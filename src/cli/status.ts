@@ -6,12 +6,12 @@ import { openReading, type QueueReading, QueueStore } from "../adapters/queue-st
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
+import type { HolderLook } from "../app/memory-holder.ts";
 import {
   type JobStatus,
   type LaneStatus,
   memoryShares,
   type QueueStatus,
-  type QueueView,
   reservedBy,
   seenView,
   settledView,
@@ -22,6 +22,7 @@ import { groupBySession } from "../app/session-view.ts";
 import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/stuck-programs.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
+import type { Holder } from "../domain/holder.ts";
 import { jobsAtOnce, type Machine } from "../domain/queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -37,7 +38,7 @@ import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/bl
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf, readNotice } from "./update-notice.ts";
-import { bannerOf } from "./wait-reason-text.ts";
+import { shortageBlocks } from "./wait-reason-text.ts";
 
 export const STATUS_HELP: HelpEntry = {
   name: "status",
@@ -52,7 +53,11 @@ const FOOTER = 2;
 /** Readings in a row that got no answer (a writer keeps the queue for longer than a reading waits, or the file moved) that the screen waits out. */
 export const PATIENCE = 5;
 
-export async function status(args: string[], terminal: Terminal): Promise<RunEnding> {
+export async function status(
+  args: string[],
+  terminal: Terminal,
+  holderLook: HolderLook,
+): Promise<RunEnding> {
   const { values } = parseArgs({
     args,
     options: {
@@ -70,10 +75,12 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     sweep: !(values.live && terminal.interactive),
   });
   const pages = statusPages(person ? latest : undefined);
-  if (!view) return await live(terminal, pages, acts);
+  if (!view) return await live(terminal, pages, acts, holderLook);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
     await say("--live needs a terminal for both input and output, and not --json. Printed once.");
+  // Asked at once, so that the processes are those of the rows just read.
+  const holder = holderLook(view.status.pressure, view.looked);
   const names = person ? namesOf(await openSessions()) : new Map<number, string>();
   const stuck = person || values.json ? await stuckPrograms() : undefined;
   const hooks = hookStates();
@@ -81,11 +88,13 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     ...view.status,
     agents: hooks,
     stuck: stuck ?? null,
+    holder: holder ?? null,
     notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
   const doc = pages.printed(view.status, names, {
     stuck: person ? stuck : undefined,
+    holder,
     hooks: hookedLine(hooks, person),
   });
   await answer(terminal.print({ doc, json }));
@@ -109,8 +118,12 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
     printed: (
       status: QueueStatus,
       names: ReadonlyMap<number, string>,
-      { stuck, hooks }: { stuck?: StuckPrograms | undefined; hooks?: Block } = {},
-    ): Doc => [...statusDoc(status, names), ...(hooks ? [hooks] : []), ...notices(stuck)],
+      {
+        stuck,
+        holder,
+        hooks,
+      }: { stuck?: StuckPrograms | undefined; holder?: Holder | undefined; hooks?: Block } = {},
+    ): Doc => [...statusDoc(status, names, holder), ...(hooks ? [hooks] : []), ...notices(stuck)],
     live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices(data.stuck), shown),
   };
 }
@@ -123,7 +136,7 @@ export function statusPages(latest: string | undefined, file = rulesFile()) {
 async function readQueue(
   acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
-): Promise<{ latest: string | undefined; view: QueueView | undefined }> {
+): Promise<{ latest: string | undefined; view: ReturnType<typeof settledView> | undefined }> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {
@@ -148,28 +161,31 @@ async function lookAt(
   reader: QueueReading,
   acts: Acts<RecordedName>,
   stuck: () => StuckPrograms | undefined,
+  holderLook: HolderLook,
 ): Promise<ScreenData> {
   const view = acts.run("live", (act) => seenView(reader, act));
-  return { view, sessions: groupBySession(view, await openSessions()), stuck: stuck() };
+  const holder = holderLook(view.status.pressure, view.looked);
+  return { view, sessions: groupBySession(view, await openSessions()), stuck: stuck(), holder };
 }
 
 async function live(
   terminal: Terminal,
   pages: ReturnType<typeof statusPages>,
   acts: Acts<RecordedName>,
+  holderLook: HolderLook,
 ): Promise<RunEnding> {
   const reader = openReading(meniskFile("queue.db"), processConnections, "none");
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     const { look: stuck } = watchStuckPrograms();
-    let data = await lookAt(reader, acts, stuck);
+    let data = await lookAt(reader, acts, stuck, holderLook);
     let failed = 0;
     const doc = (shown?: Fit) => pages.live(data, shown);
     return await showLive(
       {
         async look() {
           try {
-            data = await lookAt(reader, acts, stuck);
+            data = await lookAt(reader, acts, stuck, holderLook);
             failed = 0;
           } catch (error) {
             if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
@@ -237,12 +253,12 @@ export const COLUMNS: readonly Column[] = [
 export function statusDoc(
   { capacity, pressure, mode, lanes }: QueueStatus,
   names: ReadonlyMap<number, string>,
+  holder?: Holder,
 ): Doc {
-  const alert = bannerOf(pressure);
   return [
     b.summary([summaryLine(lanes)]),
     ...modeHead({ capacity, mode }),
-    ...(alert ? [b.warning(alert)] : []),
+    ...shortageBlocks(pressure, holder),
     ...lanes.flatMap((lane) => laneBlocks(lane, { capacity, pressure }, names)),
     b.signs(),
   ];

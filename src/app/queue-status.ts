@@ -30,6 +30,7 @@ import {
   type Refused,
   serve,
 } from "../domain/queue.ts";
+import type { StopState } from "../domain/stop-record.ts";
 import { HOUR } from "../domain/units.ts";
 import { freePlaces, placesSeen } from "./end-places.ts";
 import { type Judged, lookThenAct } from "./look-then-act.ts";
@@ -97,6 +98,11 @@ export interface QueueView {
   heads: ReadonlyMap<number, Refused>;
 }
 
+/** The rows of one look at the queue with their stops, those whose place has ended included. */
+export type Looked = Pick<QueueJobs, "waiting" | "running"> & {
+  stops: ReadonlyMap<number, StopState>;
+};
+
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
 export interface SeenRunning extends RunningJobStatus {
   lane: Lane;
@@ -122,10 +128,10 @@ export interface SeenView extends QueueView {
 export const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
-export function settledView(store: QueueStore, act: Act): QueueView {
+export function settledView(store: QueueStore, act: Act): QueueView & { looked: Looked } {
   const hardware = readHardware();
   const read = () => readSensed(hardware);
-  const { state, machine } = lookThenAct(act, store, read, {
+  const { state, machine, looked } = lookThenAct(act, store, read, {
     take: () => undefined,
     judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
     changes: (ended) => ended.size > 0,
@@ -136,14 +142,15 @@ export function settledView(store: QueueStore, act: Act): QueueView {
     },
     leave: withoutEnded,
   });
-  return viewOf(state, machine, hardware, measuredBy());
+  return { ...viewOf(state, machine, hardware, measuredBy()), looked };
 }
 
 /** What a judged look shows of the queue: the jobs whose place has not ended, and the machine that judged. */
 function withoutEnded({ look, verdict: ended, machine }: Judged<undefined, Set<number>>) {
   const waiting = stillPlaced(look.state.waiting, ended);
   const running = stillPlaced(look.state.running, ended);
-  return { state: { ...look.state, waiting, running, now: look.now }, machine };
+  const state = { ...look.state, waiting, running, now: look.now };
+  return { state, machine, looked: { ...look.state, stops: look.stops } };
 }
 
 /**
@@ -157,7 +164,7 @@ export function seenView(
   reading: QueueReading,
   act: Act,
   members: typeof membersOf = membersOf,
-): SeenView {
+): SeenView & { looked: Looked } {
   const hardware = readHardware();
   const sensed = readSensed(hardware);
   const state = blocking(act, (attempt) =>
@@ -172,11 +179,12 @@ export function seenView(
         running: stillPlaced(all.running, ended),
         uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
         stranded,
+        looked: { waiting: all.waiting, running: all.running, stops },
         finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),
       };
     }),
   );
-  const { now, finished, stranded } = state;
+  const { now, finished, stranded, looked } = state;
   const machine = machineOf(sensed, state.choice);
   // What each job holds is read once, for the lanes and for the list of what lives.
   const measure = measuredBy();
@@ -193,6 +201,7 @@ export function seenView(
     now,
     running: [...state.running.map(shown(true)), ...state.uncounted.map(shown(false))],
     finished,
+    looked,
   };
 }
 
@@ -257,7 +266,7 @@ function statusOf(job: StoredJob, waitedUntil: Stamp, cost: number): JobStatus {
 }
 
 /** What the jobs hold now, as the system says it: the processes are listed once for all of them. */
-function measuredBy(): (job: StoredRunningJob) => Used {
+export function measuredBy(): (job: StoredRunningJob) => Used {
   const all = processes();
   return (job) => usedBy(job, all);
 }

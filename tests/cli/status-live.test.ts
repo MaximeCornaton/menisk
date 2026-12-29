@@ -21,6 +21,7 @@ const NO_RULE = "Only the general rules apply";
 const ESC = String.fromCharCode(27);
 const ALTERNATE_ON = `${ESC}[?1049h`;
 const ALTERNATE_OFF = `${ESC}[?1049l`;
+const HOLDS_MUCH = join(import.meta.dir, "holds-much-mark.ts");
 const BYTE = (text: string) => new TextEncoder().encode(text);
 
 let machine: TestMachine;
@@ -122,6 +123,20 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(existsSync(queue)).toBe(false);
     await aJobRuns();
     await until(() => screen.text().includes("1 running") && screen.text().includes("suite"));
+    screen.type("q");
+    await screen.ended();
+    expect(screen.exit()).toBe(0);
+  });
+
+  test("a short machine says on the live screen who holds the memory", async () => {
+    const screen = watch(
+      machine.onScreen(["status", "--live"], {
+        columns: 200,
+        env: { BUN_OPTIONS: `--preload=${HOLDS_MUCH}`, TOLD_PRESSURE: "warning" },
+      }),
+    );
+    // At a terminal the figure is set apart from the words.
+    await until(() => screen.text().includes('"node" holds ') && screen.text().includes("19.5 GB"));
     screen.type("q");
     await screen.ended();
     expect(screen.exit()).toBe(0);
