@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
 import { hideLine } from "../../src/domain/redaction.ts";
 import { ADDRESS, USER_PART } from "../../src/domain/secret-reader.ts";
+import { costRatio } from "../cost.ts";
 import { CLEAR_FORMS, HIDDEN_FORMS, MARKER } from "../secret-forms.ts";
 import { FAKE_DIGEST, NOWHERE, taskFor } from "../support.ts";
 
@@ -225,43 +226,15 @@ const LONG = 400_000;
  * reads each once, and sixteen times that of one that goes back.
  */
 const AT_MOST = 9;
-/** Milliseconds under which a time is noise, so that a ratio of two such times says nothing. */
-const NOISE = 2;
-/** The best of this many reads of each line: the machine is shared, and the first ones wait for the compiler. */
-const READS = 9;
-/**
- * A line that still seems too long is read up to this many times: what disturbs a read only adds to it, so the best of
- * more comes nearer to the truth, which for a reader that goes back stays above the limit.
- */
-const MOST_READS = 36;
-const MICROSECONDS_IN_A_MILLISECOND = 1000;
-// A cost is judged by its ratio of processor times, never by the clock.
 const VARIABLES = 10_000;
 const FEWER = 4;
 
-/**
- * The processor time of what the hook does with a line, from its words to the hidden line: the clock of a loaded machine
- * would also count what the others did meanwhile.
- */
-function readTime(command: readonly string[]): number {
-  const before = process.cpuUsage();
-  hideLine(lineOf(command), FAKE_DIGEST);
-  const { user, system } = process.cpuUsage(before);
-  return (user + system) / MICROSECONDS_IN_A_MILLISECOND;
-}
+/** What the hook does with a line, from its words to the hidden line. */
+const readOf = (command: readonly string[]) => () => hideLine(lineOf(command), FAKE_DIGEST);
 
-/** How many times longer the long line takes than the short one. The two are read in turn. */
-function costRatio(short: string[], long: string[]): number {
-  let bestShort = Number.POSITIVE_INFINITY;
-  let bestLong = Number.POSITIVE_INFINITY;
-  let ratio = Number.POSITIVE_INFINITY;
-  for (let read = 0; read < READS || (ratio >= AT_MOST && read < MOST_READS); read++) {
-    bestShort = Math.min(bestShort, readTime(short));
-    bestLong = Math.min(bestLong, readTime(long));
-    ratio = Math.max(bestLong, NOISE) / Math.max(bestShort, NOISE);
-  }
-  return ratio;
-}
+/** How many times longer the long line takes to read than the short one. */
+const lineCost = (short: string[], long: string[]) =>
+  costRatio(readOf(short), readOf(long), AT_MOST);
 
 const filled = (piece: string, length: number) => piece.repeat(Math.ceil(length / piece.length));
 const words = (piece: string, length: number) => filled(piece, length).split(" ");
@@ -313,7 +286,7 @@ describe("the cost of reading a line", () => {
   };
 
   test.each(Object.entries(LINES))("of %s grows with its length", (_, line) => {
-    expect(costRatio(line(SHORT), line(LONG))).toBeLessThan(AT_MOST);
+    expect(lineCost(line(SHORT), line(LONG))).toBeLessThan(AT_MOST);
   });
 
   test("of the variables env splits grows with their number", () => {
@@ -323,7 +296,7 @@ describe("the cost of reading a line", () => {
       Array.from({ length: count }, (_, at) => `v${at}=x`).join(" "),
       ...Array.from({ length: count }, (_, at) => `w${at}`),
     ];
-    expect(costRatio(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
+    expect(lineCost(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
   });
 });
 

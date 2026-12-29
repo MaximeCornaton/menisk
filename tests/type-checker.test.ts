@@ -261,6 +261,7 @@ describe("the type checker", () => {
           "./biome/no-raced-limit.grit",
         ],
       },
+      { includes: ["tests/**", "!tests/cost.ts"], plugins: ["./biome/no-timed-limit.grit"] },
     ]);
     // The files are all of them but the built site and the prose.
     expect(jsonAt(config, "files", "includes")).toEqual(["**", "!**/dist", "!**/*.md"]);

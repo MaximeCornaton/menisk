@@ -5,8 +5,20 @@ import { sessionCalls } from "../../src/adapters/linux/session.ts";
 import { askedPlace } from "../../src/adapters/posix/session-calls.ts";
 import { system } from "../../src/adapters/system.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
+import { costRatio } from "../cost.ts";
 
 const linux = process.platform === "linux";
+
+/** How many times longer the memory of a process may take to tell than the system takes to hand over its rollup. */
+const MOST_TIMES_THE_ROLLUP = 4;
+
+/** What telling the memory of a process costs, as a multiple of the one read it needs. */
+const costOfMemory = (pid: number) =>
+  costRatio(
+    () => readFileSync(`/proc/${pid}/smaps_rollup`, "utf8"),
+    () => system.memoryOf(pid),
+    MOST_TIMES_THE_ROLLUP,
+  );
 
 // The parsers on the real files of this machine, and what a poll of the whole tree costs.
 test.if(linux)("the real stat of this process says who its parent is", () => {
@@ -21,7 +33,7 @@ test.if(linux)("the real rollup of this process, and its cost", () => {
   for (let round = 0; round < rounds; round++) system.memoryOf(process.pid);
   const each = (performance.now() - began) / rounds;
   console.log(`memoryOf(one process): ${each.toFixed(3)} ms`);
-  expect(each).toBeLessThan(25);
+  expect(costOfMemory(process.pid)).toBeLessThan(MOST_TIMES_THE_ROLLUP);
   const rollup = parseRollup(readFileSync("/proc/self/smaps_rollup", "utf8"));
   expect(rollup).toBeGreaterThan(10 * 1024 ** 2);
 });
@@ -56,7 +68,7 @@ test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", asy
     const memory = system.memoryOf(holder.pid);
     if (memory.kind !== "told") throw new Error("the system does not tell of the holder");
     expect(memory.bytes).toBeGreaterThan(1.9 * BYTES_PER_GB);
-    expect(each).toBeLessThan(250);
+    expect(costOfMemory(holder.pid)).toBeLessThan(MOST_TIMES_THE_ROLLUP);
   } finally {
     holder.kill("SIGKILL");
   }

@@ -11,6 +11,7 @@ import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, settingsAt, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { updateCheckOn } from "./readers.ts";
+import { ANSWERED_AGAIN } from "./unanswered-mark.ts";
 
 const RULES = [
   { class: "suite", why: "reason", match: "sleep", cost: 1000, timeout: 5, cached: false },
@@ -300,6 +301,7 @@ async function programOf(screen: ReturnType<typeof watch>) {
 }
 
 const SCREEN_THROWS = join(import.meta.dir, "screen-throws.ts");
+const UNANSWERED = join(import.meta.dir, "unanswered.ts");
 const QUIT = "q";
 const CTRL_Z = String.fromCharCode(26);
 const HANGUP = 129;
@@ -339,9 +341,12 @@ function keepsQueue() {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
   /** A screen on a terminal that never takes output again, and its process. */
-  async function stalled(stall: 0 | "from the start" = 0) {
+  async function stalled(
+    stall: 0 | "from the start" = 0,
+    loaded: { preload?: string[]; env?: Record<string, string> } = {},
+  ) {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"], { stall }));
+    const screen = watch(machine.onScreen(["status", "--live"], { ...loaded, stall }));
     return { screen, program: await programOf(screen) };
   }
 
@@ -390,14 +395,14 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
   );
 
   test("ends on q with the code of a person who left, within the one wait, and writes no picture to it", async () => {
-    const { screen, program } = await stalled();
-    const typed = Date.now();
+    const waits = machine.toldWaits();
+    const { screen, program } = await stalled(0, waits);
     // What is typed reaches the process even when its output does not go out.
     screen.type(QUIT);
     await endsWith(screen, program);
     expect(screen.exit()).toBe(0);
-    // The last picture is not offered to a terminal that took nothing: a second wait would be as long as the first.
-    expect(Date.now() - typed).toBeLessThan(2 * GIVE_BACK_WAIT);
+    // The last picture is not offered to a terminal that took nothing: it would be a second wait as long.
+    expect(waits.asked("within").filter((wait) => wait === GIVE_BACK_WAIT)).toHaveLength(1);
   });
 
   test.each([
@@ -447,7 +452,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     return { screen, program: await programOf(screen) };
   }
 
-  test("the same failing readings, on a terminal that takes output, end in under ten seconds with the modes back", async () => {
+  test("the same failing readings, on a terminal that takes output, end the screen with the modes back", async () => {
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("suite"));
@@ -580,24 +585,19 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose picture breaks", () => {
   });
 });
 
-/** The longest a failed reading and the wait before the next one take. */
-const A_READING = EVERY + ACT_WAITS.live.wait;
-
-describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue a writer holds now and then", () => {
-  test("readings that get no answer are counted from the last good one: two short holds do not add up", async () => {
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose readings get no answer now and then", () => {
+  test("they are counted from the last good one: two short runs do not add up", async () => {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"]));
-    await until(() => screen.text().includes("suite"));
-    // A hold fails at most PATIENCE - 1 readings, and two of them fail more than PATIENCE if no good reading resets the count.
-    const hold = (PATIENCE - 2) * A_READING;
-    for (const _ of [1, 2]) {
-      const { release } = keepsQueue();
-      await Bun.sleep(hold);
-      release();
-      // Time for a good reading.
-      await Bun.sleep(2 * A_READING);
-    }
-    expect(screen.text()).not.toMatch(/exit=/);
+    const answered = join(machine.home, "answered-again");
+    const screen = watch(
+      machine.onScreen(["status", "--live"], {
+        preload: ["--preload", UNANSWERED],
+        env: { [ANSWERED_AGAIN]: answered },
+      }),
+    );
+    // A screen that ended is told at once, not after the whole wait.
+    await until(() => existsSync(answered) || screen.text().includes("exit="));
+    expect(screen.text()).not.toContain("exit=");
     screen.type(QUIT);
     await screen.ended();
     expect(screen.exit()).toBe(0);

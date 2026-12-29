@@ -342,9 +342,7 @@ describe("a job with a container", () => {
     const id = withContainer(120_000);
     const given: StopStep[] = [];
     const ports = { step: noting(given) };
-    const started = Date.now();
     let held = watch(store, ports);
-    expect(Date.now() - started).toBeLessThan(PATIENCE.grace);
     expect(given).toEqual(["term"]);
     // Its place waits for the force: freeing it now would lose the second step.
     free(store, held);

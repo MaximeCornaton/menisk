@@ -6,6 +6,7 @@ import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
+import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { present } from "../../src/domain/present.ts";
@@ -57,8 +58,8 @@ const call = (command: string) => bashCall(machine.repository, command);
 const PASSED = { output: "", errors: "", code: 0 };
 const refusal = (...lines: string[]) => reasonLines(...lines).join("\n");
 
-async function reasonFor(command: string): Promise<string> {
-  const { output, code } = await hook(call(command));
+/** The reason of a refusal, as a hook that ended told it. */
+function reasonIn({ output, code }: { output: string; code: number }): string {
   const answer = jsonAt(parseJson(output), "hookSpecificOutput");
   expect([code, jsonAt(answer, "hookEventName"), jsonAt(answer, "permissionDecision")]).toEqual([
     0,
@@ -67,6 +68,7 @@ async function reasonFor(command: string): Promise<string> {
   ]);
   return stringAt(answer, "permissionDecisionReason");
 }
+const reasonFor = async (command: string) => reasonIn(await hook(call(command)));
 
 test("a heavy command is refused, with what to put before it", async () => {
   expect(await reasonFor("git status && npx tsc --noEmit | tail -3")).toBe(
@@ -91,18 +93,28 @@ describe("the hook writes nothing", () => {
     },
   );
 
+  /** A hook whose waits are told: what it answers, and each lock it asked for, by how long it was ready to wait. */
+  const toldHook = async (input: string) => {
+    const waits = machine.toldWaits();
+    const program = [globalThis.process.execPath, ...waits.preload, MAIN, "hook"];
+    const env = { PATH: withMenisk(), ...waits.env };
+    const told = await machine.result(machine.start(program, { input, env }));
+    return { told, locks: waits.asked("lock") };
+  };
+  // A hook that waits for a lock holds its agent: it asks the queue once, with the wait of its act.
+  const ONLY_THE_WAIT_OF_THE_HOOK = [ACT_WAITS.hook.wait];
+
   test("so a queue that another process holds for writing still answers, at once", async () => {
     const db = new Database(queue);
     db.run("begin immediate");
-    const started = Date.now();
     try {
-      expect(await reasonFor("npx tsc")).toBe(DENIED);
+      const { told, locks } = await toldHook(call("npx tsc"));
+      expect(reasonIn(told)).toBe(DENIED);
+      expect(locks).toEqual(ONLY_THE_WAIT_OF_THE_HOOK);
     } finally {
       db.run("rollback");
       db.close();
     }
-    // A write would have waited for the lock for seconds.
-    expect(Date.now() - started).toBeLessThan(4_000);
   });
 
   test.each([
@@ -125,19 +137,18 @@ describe("the hook writes nothing", () => {
   test("and one it cannot read in time fails in a sentence, at once, for a line that lets the command pass", async () => {
     const db = new Database(queue);
     db.run("begin exclusive");
-    const started = Date.now();
     try {
-      const told = await hook(call("npx tsc"));
+      const { told, locks } = await toldHook(call("npx tsc"));
       expect(told).toEqual({
         output: "",
         errors: "menisk: the queue is busy, try again in a moment\n",
         code: 1,
       });
+      expect(locks).toEqual(ONLY_THE_WAIT_OF_THE_HOOK);
     } finally {
       db.run("rollback");
       db.close();
     }
-    expect(Date.now() - started).toBeLessThan(4_000);
   });
 });
 
