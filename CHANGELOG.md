@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk history` has a column `HELD` in its two tables: the share of the memory held over the period, what each run booked times the time it ran. The classes are listed by it, no longer by their number of runs.
+
 ## v0.14.0
 
 On a Mac you choose how far the large commands may go: `menisk mode full` starts more of them at once.

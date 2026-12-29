@@ -278,10 +278,29 @@ test("a run that had no measure reads no memory in the history, never 0", () => 
     },
   ]);
   const shown = piped(historyDoc(unmeasured, 1));
-  expect(shown).toContain("tests\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
+  expect(shown).toContain("tests\t100%\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
   expect(shown).not.toContain("GB");
   expect(shown).toContain("no run was measured");
   expect(shown).not.toContain("above the estimate (");
+});
+
+test("the history keeps the share of the memory held in a window of 80 columns", () => {
+  const ran = { wall: 90_000, awake: 90_000 };
+  const job = {
+    lane: "large",
+    outcome: "passed",
+    waited: ran,
+    ran,
+    peak: 3,
+  } as const;
+  const day = summarize([
+    { ...job, class: "type-check of the web app", estimate: 6 },
+    { ...job, class: "tests of named files", estimate: 2 },
+  ]);
+  const shown = atTerminal(historyDoc(day, 7), { columns: 80, plain: true });
+  expect(shown).toMatch(/CLASS +HELD +RUNS/);
+  expect(shown).toMatch(/type-check of the web app +75% /);
+  expect(shown).toMatch(/tests of named files +25% /);
 });
 
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {

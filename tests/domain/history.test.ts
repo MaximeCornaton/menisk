@@ -6,11 +6,13 @@ import {
   countsSleep,
   type Finished,
   medianOf,
+  memoryHeld,
   outcomeOf,
   percentile,
   summarize,
   teaches,
 } from "../../src/domain/history.ts";
+import { HOUR } from "../../src/domain/units.ts";
 
 /** A span measured on the awake clock: its calendar time is far above, as a sleeping machine's is. */
 const awake = (ms: number): Span => ({ wall: ms + 10_000_000, awake: ms });
@@ -109,11 +111,16 @@ describe("a day", () => {
     expect(day.total.peak.largest).toBe(0.6);
   });
 
-  test("lists the classes, the busiest first", () => {
-    const day = summarize([job({ class: "b" }), job({ class: "a" }), job({ class: "a" })]);
+  test("lists the classes, the one that held most memory first, not the busiest", () => {
+    const day = summarize([
+      job({ class: "often" }),
+      job({ class: "often" }),
+      job({ class: "often" }),
+      job({ class: "long", ran: awake(60_000) }),
+    ]);
     expect(day.classes.map((one) => [one.class, one.runs])).toEqual([
-      ["a", 2],
-      ["b", 1],
+      ["long", 1],
+      ["often", 3],
     ]);
   });
 
@@ -149,6 +156,39 @@ test("the usual run time is the median, and the estimate of runs that showed the
   ]);
   expect(day.total.ran.median).toBe(300);
   expect(day.total.estimate.median).toBe(0.5);
+});
+
+describe("the memory a run held", () => {
+  const hour = { estimate: 4, peak: 1, ran: awake(HOUR) };
+
+  test("is what was booked, not its peak, for the awake time it ran", () => {
+    expect(memoryHeld(job(hour))).toBe(4);
+  });
+
+  test("counts a run that was stopped or ran away: it held the room", () => {
+    for (const outcome of ["failed", "time limit", "stopped", "runaway"] as const)
+      expect(memoryHeld(job({ ...hour, outcome }))).toBe(4);
+  });
+
+  test("is nothing for a pass, which did not run, and for a run that never started", () => {
+    expect(memoryHeld(job({ ...hour, outcome: "kept" }))).toBe(0);
+    expect(memoryHeld(job({ ...hour, ran: null }))).toBe(0);
+  });
+
+  test("goes by the calendar for a row with no awake time", () => {
+    expect(memoryHeld(job({ ...hour, ran: calendar(2 * HOUR) }))).toBe(8);
+  });
+
+  test("adds up by lane, by class and for all", () => {
+    const day = summarize([
+      job(hour),
+      job({ ...hour, lane: "large", class: "check" }),
+      job({ ...hour, outcome: "kept" }),
+    ]);
+    expect(day.total.held).toBe(8);
+    expect(day.lanes.map((lane) => lane.held)).toEqual([4, 4]);
+    expect(day.classes.map((one) => one.held)).toEqual([4, 4]);
+  });
 });
 
 describe("rows that have no awake time", () => {
