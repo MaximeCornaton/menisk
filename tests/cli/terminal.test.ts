@@ -343,8 +343,8 @@ describe("--json is for the commands that have data", () => {
     for (const asked of ["--help", "-h"]) expect(await run(asked)).toEqual(helped);
     const unknown = await run("nope", "--json");
     expect(unknown.code).toBe(2);
-    expect(unknown.output).not.toContain("null");
-    expect(unknown.errors).toBe("menisk: unknown command nope\n");
+    expect(unknown.output).toBe("");
+    expect(unknown.errors).toBe("menisk: unknown command nope: menisk --help lists the commands\n");
   });
 });
 

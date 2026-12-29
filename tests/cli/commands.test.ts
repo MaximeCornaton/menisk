@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS, entry } from "../../src/cli/commands.ts";
+import { HELP_GROUPS } from "../../src/cli/help.ts";
 import { Exit } from "../../src/domain/exits.ts";
-import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
 
 /**
@@ -56,6 +57,43 @@ describe("how an error that escapes a command ends", () => {
     const guard = machine.menisk("__guard", "1", "--", "true");
     expect((await machine.result(guard)).code).toBe(Exit.guard.crashed.status);
   });
+});
+
+/** The commands a person may ask about: not the guard, and not the ways to ask for the whole help. */
+const DOCUMENTED = Object.keys(COMMANDS).filter(
+  (name) => !["__guard", "help", "--help", "-h"].includes(name),
+);
+
+describe("the help of a command", () => {
+  test("every command a person types has an entry in the help, and every entry a command", () => {
+    const entries = HELP_GROUPS.flatMap((group) => group.entries.map(({ name }) => name));
+    expect(entries.sort()).toEqual([...DOCUMENTED].sort());
+  });
+
+  test.each(DOCUMENTED)("%s --help and -h say it, end with 0 and run nothing", async (name) => {
+    mkdirSync(join(machine.home, ".claude"));
+    for (const asked of ["--help", "-h"]) {
+      const answered = await machine.result(machine.start([MAIN, name, asked]));
+      expect([answered.code, answered.errors]).toEqual([0, ""]);
+      expect(answered.output).toStartWith(`menisk ${name}: `);
+    }
+    expect(readdirSync(join(machine.home, ".claude"))).toEqual([]);
+    expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
+  });
+
+  test("a --help after -- is a word of the command to run", async () => {
+    const ran = await machine.result(machine.start([MAIN, "run", "--", "echo", "--help"]));
+    expect([ran.code, ran.output]).toEqual([0, "--help\n"]);
+  });
+
+  test.each([["status", "--lvie"], ["update", "now"], ["run"]])(
+    "a wrong command line of %s is told where its help is",
+    async (...words) => {
+      const answered = await machine.result(machine.start([MAIN, ...words]));
+      expect(answered.code).toBe(2);
+      expect(answered.errors).toContain(`(see menisk ${words[0]} --help)\n`);
+    },
+  );
 });
 
 describe("which commands make the queue", () => {

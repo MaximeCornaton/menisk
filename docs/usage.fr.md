@@ -237,6 +237,8 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 - **`menisk --version`.** La version du programme.
 - **`menisk hook`.** Vous n’avez rien à taper : l’agent l’appelle avant chaque commande du shell.
 
+`--help` ou `-h` après n’importe laquelle de ces commandes, ou après celles du dessus, dit ce qu’elle fait et ne lance rien.
+
 ### Options et codes de sortie de `menisk run`
 
 Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
@@ -627,4 +629,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, d57b6b761e4a -->
+<!-- From docs/usage.md, 1304061c091c -->
