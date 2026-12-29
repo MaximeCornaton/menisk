@@ -249,7 +249,7 @@ Adds the hook to each agent. It is safe to run twice. The install line runs it f
 
 A command starts when the memory it needs is free. Nothing has to be set. When you need to, `menisk run` takes these options:
 
-- **`--cost GB`.** Sets the memory this command needs, in GB.
+- **`--cost GB`.** Sets the memory this command needs, in GB. One that needs more than the large jobs may book runs alone among them, once no other large job runs.
 - **`--timeout MIN`.** Sets its time limit, in minutes the machine is awake.
 - **`--priority`.** Serves it first inside its lane.
 - **`--allow-refused`.** Runs a command that one of your rules refuses with `unless-allowed`.

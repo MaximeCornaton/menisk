@@ -65,7 +65,13 @@ function found(results: Result[]): Doc {
   const count = (status: string) => results.filter(({ done }) => done.status === status).length;
   const said: [string, (n: number) => string][] = [
     ["removed", (n) => `Removed the Menisk hook from ${agentsOf(n)}.`],
-    ["absent", (n) => `The Menisk hook was not in ${agentsOf(n)}.`],
+    [
+      "absent",
+      (n) =>
+        n === results.length
+          ? "No coding agent had the Menisk hook: there is none to take back."
+          : `The Menisk hook was not in ${agentsOf(n)}.`,
+    ],
     ["left", (n) => `Left ${agentsOf(n)} as ${n === 1 ? "it is" : "they are"}.`],
   ];
   const sentences = said.flatMap(([status, sentence]) =>

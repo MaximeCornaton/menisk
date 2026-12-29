@@ -247,7 +247,7 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 
 Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
 
-- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go.
+- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
 - **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
 - **`--priority`.** La sert en premier dans sa voie.
 - **`--allow-refused`.** Lance une commande qu’une de vos règles refuse avec `unless-allowed`.
@@ -634,4 +634,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, a51e63a17735 -->
+<!-- From docs/usage.md, 172945a2bbdd -->
