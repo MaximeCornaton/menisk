@@ -6,7 +6,7 @@ import { type Silence, silenceOf } from "../domain/needs-queue.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
-import { judgedCommand, namedCommand } from "./known-command.ts";
+import { type FolderReads, judgedCommand, namedCommand } from "./known-command.ts";
 
 export interface Explanation {
   rule: Rule;
@@ -28,8 +28,9 @@ export async function explainCommand(
   limits: Limits,
   digest: Digest,
   ruled: () => boolean,
+  read?: FolderReads,
 ): Promise<Explanation> {
-  const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules);
+  const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules, read);
   const { task } = namedCommand(line, location, digest);
   const expected = estimate(pastOf(task.text), basisOf(rule, { given: null, ofWrapper }));
   const lane = laneOf(expected.cost, limits);
@@ -39,6 +40,6 @@ export async function explainCommand(
     estimate: expected,
     lane,
     keepsPass: checks !== undefined,
-    silence: silenceOf({ line, rule, estimate: expected, lane, ruled }),
+    silence: silenceOf({ line, own: rules, rule, estimate: expected, lane, ruled }),
   };
 }

@@ -20,13 +20,17 @@ export interface NamedCommand {
   shown: ShownLine;
 }
 
+/** How the folder a command runs in is looked at. */
+export type FolderReads = typeof readFolder;
+
 /** What is known of a command before it is named: the rule of the line, where it runs, and its checks. */
 export async function judgedCommand(
   line: NormalLine,
   path: string,
   rules: readonly Rule[],
+  read: FolderReads = readFolder,
 ): Promise<JudgedCommand> {
-  const folder = await readFolder(path);
+  const folder = await read(path);
   const { rule, ofWrapper } = ruleFor(line, rules, folder);
   return {
     rule,

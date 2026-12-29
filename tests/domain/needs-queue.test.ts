@@ -32,5 +32,5 @@ test.each([
 ] as const)("%s", (_, command, rule, estimate, lane, expected) => {
   const line = NormalLine.of(command.split(" "));
   const ruled = () => expected === "ruled";
-  expect(silenceOf({ line, rule, estimate, lane, ruled })).toBe(expected);
+  expect(silenceOf({ line, own: [], rule, estimate, lane, ruled })).toBe(expected);
 });

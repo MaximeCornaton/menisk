@@ -86,13 +86,15 @@ export function shapeOf(task: string): string {
 
 /**
  * The task of the plain command behind the wrappers of a task, whose measured memory a guess may take, never its pass.
- * None for a command with no wrapper, one given a variable, or one that its wrapper feeds.
+ * None for a command with no wrapper, one given a variable, one that its wrapper feeds or makes another command.
  */
 export function plainOf(task: string): string | undefined {
   const read = readTask(task);
   if (!read) return undefined;
   const { repository, folder, line } = read;
-  if (!hasWrapper(line) || line.assignments.length > 0 || isFedByWrapper(line)) return undefined;
+  const { assignments, otherCommand } = line;
+  if (!hasWrapper(line) || assignments.length > 0 || otherCommand || isFedByWrapper(line))
+    return undefined;
   return textOf(repository, folder, line.words);
 }
 

@@ -1,13 +1,14 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { lineOf } from "../app/line-of.ts";
-import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
+import { hears } from "../domain/heard.ts";
 import { parseJson } from "../domain/json.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { askedOf } from "../domain/queued-form.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { meniskFile } from "./menisk-file.ts";
 
 export const HOOK_HELP: HelpEntry = {
   name: "hook",
@@ -37,7 +38,9 @@ export async function hook(): Promise<HookEnding> {
         queued,
       }),
     );
-    const direct = commands.filter(({ line }) => isDirect(line));
+    // The rules of the person are read only when a command is not heard without them.
+    const own = commands.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
+    const direct = commands.filter(({ line }) => hears(line, own?.rules ?? []));
     const queued = commands.flatMap(({ line, folder, queued }) =>
       queued ? [{ line, folder, asked: queued.asked, runs: lineOf(queued.runs) }] : [],
     );
@@ -59,6 +62,19 @@ export async function hook(): Promise<HookEnding> {
     const { say } = await import("./messages.ts");
     await say(String(error instanceof Error ? error.message : error));
     return "nonBlockingError";
+  }
+}
+
+/** The rules of the person, none without a file of theirs, or with a wrong one: a job says what is wrong with it. */
+async function ownRules() {
+  const file = meniskFile("rules.json");
+  if (!(await Bun.file(file).exists())) return undefined;
+  const { RulesFileError, readRules } = await import("../adapters/rules-file.ts");
+  try {
+    return readRules(file);
+  } catch (error) {
+    if (error instanceof RulesFileError) return undefined;
+    throw error;
   }
 }
 

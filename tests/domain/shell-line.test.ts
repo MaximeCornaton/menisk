@@ -105,6 +105,11 @@ describe("the folder of a command", () => {
     ["(cd a && x); tsc", "/here"],
     ["cd a && (tsc)", "/here/a"],
     ["time cd a && tsc", "/here/a"],
+    ["cd . && tsc", "/here"],
+    ["cd a/ && cd ../a/./b//.. && tsc", "/here/a"],
+    ["cd /a/../b/ && tsc", "/b"],
+    ["cd ../../.. && tsc", "/"],
+    ["cd / && cd a && tsc", "/a"],
   ])("%s", (line, expected) => {
     expect(folder(line)).toBe(expected);
   });

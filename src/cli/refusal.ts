@@ -54,12 +54,14 @@ async function toQueue(
   caller: string,
   person: RefusalsOn,
 ): Promise<string[]> {
+  // A line that is already behind the caller is never judged.
+  const unqueued = commands.filter(({ line }) => !line.raw.join(" ").startsWith(`${caller} `));
   const limits = readLimits();
   const damage: KeyError[] = [];
   const digest = machineReadingDigest((error) => damage.push(error));
   const acts = await processActs("hook");
   const heavy = await acts.run("hook", (act) =>
-    heavyCommands(commands, rules, pastRuns(act), limits, digest, person),
+    heavyCommands(unqueued, rules, pastRuns(act), limits, digest, person),
   );
   if (heavy.length === 0) return [];
   const reason = heavy.map((command) => render(command, caller));

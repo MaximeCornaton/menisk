@@ -1,3 +1,4 @@
+import { readFolder } from "../adapters/git.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
@@ -5,7 +6,7 @@ import type { Limits } from "../domain/machine.ts";
 import type { Asked } from "../domain/person-rules.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { type Explanation, explainCommand } from "./explain-command.ts";
-import { judgedCommand } from "./known-command.ts";
+import { type FolderReads, judgedCommand } from "./known-command.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
 
 /** A line that the hook read, and the folder it starts in: undefined when a `cd` to a word the shell computes hides it. */
@@ -23,6 +24,16 @@ export interface HeavyCommand extends Explanation {
 /** In place of a folder that cannot be told: no repository, no history, and no word names a folder. */
 const NOWHERE = "/";
 
+/** One look at each folder, however many commands of a line start there: each look starts a git. */
+function lookingOnce(read: FolderReads): FolderReads {
+  const looks = new Map<string, ReturnType<FolderReads>>();
+  return (path) => {
+    const look = looks.get(path) ?? read(path);
+    looks.set(path, look);
+    return look;
+  };
+}
+
 /** Those the agent is told of, among commands that are about to run outside of the queue. */
 export async function heavyCommands(
   commands: readonly Started[],
@@ -31,14 +42,25 @@ export async function heavyCommands(
   limits: Limits,
   digest: Digest,
   person: RefusalsOn,
+  read: FolderReads = readFolder,
 ): Promise<HeavyCommand[]> {
-  const explained = await Promise.all(
-    commands.map(async ({ line, asked, folder = NOWHERE }) => {
-      const ruled = () => person.speakOf(asked) !== undefined;
-      const explanation = await explainCommand(line, folder, rules, pastOf, limits, digest, ruled);
-      return { ...explanation, line };
-    }),
-  );
+  const once = lookingOnce(read);
+  const explained: HeavyCommand[] = [];
+  // One command after the other, so that no more than one git is alive, whatever the line holds.
+  for (const { line, asked, folder = NOWHERE } of commands) {
+    const ruled = () => person.speakOf(asked) !== undefined;
+    const explanation = await explainCommand(
+      line,
+      folder,
+      rules,
+      pastOf,
+      limits,
+      digest,
+      ruled,
+      once,
+    );
+    explained.push({ ...explanation, line });
+  }
   return explained.filter(({ silence }) => silence === undefined);
 }
 

@@ -109,7 +109,7 @@ interface Said {
 /** Why an agent is not told of a command, said after its name. */
 const SILENCES: Record<Exclude<Silence, "ruled">, string> = {
   unread:
-    "its hook does not look at this line (a program it does not know, a shell, another folder)",
+    "its hook does not look at this line (a program it does not know, a shell, another folder, or nothing heavy in it that would end by itself)",
   unmeasured: "no rule describes it, and it has not been measured large",
   small: "it needs little enough to run at once",
 };

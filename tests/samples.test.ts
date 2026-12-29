@@ -252,6 +252,7 @@ const GUIDE: Expected = [
   [stuck[0] ?? "", printed(stuck)],
   ["Advice", printed(advice)],
   ["{", rulesExample],
+  ["{", rulesExample],
   ["menisk update", printed(updating)],
   [newer.join("\n"), printed(newer)],
   ...UNINSTALL,

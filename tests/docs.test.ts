@@ -25,7 +25,9 @@ import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { GUIDE_PARTS } from "../src/domain/project.ts";
 import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
+import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
+import { LAUNCHERS } from "../src/domain/wrappers.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -364,6 +366,30 @@ describe("docs", () => {
       expect(shown).toContain(word);
   });
 
+  // The rows of the guides are written from the table: a tool added, or a word of one, is in both or fails here.
+  test.each(["docs/usage.md", "docs/usage.fr.md"])("%s lists the tools of the table", (file) => {
+    const shown = ({ programs, heavy = {} }: Tool) => {
+      const names = programs.map((name) => `\`${name}\``).join(", ");
+      const words = HEAVY_CLASSES.flatMap((name) => heavy[name] ?? []).map((word) => `\`${word}\``);
+      return words.length > 0 ? `${names} (${words.join(", ")})` : names;
+    };
+    const rows = [...new Set(TOOLS.map(({ language }) => language))].map((language) => {
+      const tools = TOOLS.filter((tool) => tool.language === language);
+      return `| ${language} | ${tools.map(shown).join("; ")} |`;
+    });
+    expect(read(file)).toContain(rows.join("\n"));
+  });
+
+  test.each(["docs/usage.md", "docs/usage.fr.md"])(
+    "%s names every launcher of the table",
+    (file) => {
+      const page = read(file);
+      for (const { program, verbs } of LAUNCHERS) {
+        expect(page).toContain(`\`${[program, ...verbs].join(" ")}`);
+      }
+    },
+  );
+
   test("the fields of a rule are in the docs, and the files of the agents in the guide", () => {
     const fieldsIn = (table: string) =>
       [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
@@ -372,9 +398,8 @@ describe("docs", () => {
     const fields = Object.keys(FIELDS).toSorted();
     expect(fieldsIn(architecture ?? "")).toEqual(fields);
     expect(fieldsIn(usage ?? "")).toEqual(fields);
-    const agents = [...read("docs/usage.md").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)].map(
-      (one) => one[1] ?? "",
-    );
+    const machine = read("docs/usage.md").split("## What it does to your machine")[1] ?? "";
+    const agents = [...(machine.split("\n## ")[0] ?? "").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)];
     expect(agents.length).toBe(4);
   });
 
