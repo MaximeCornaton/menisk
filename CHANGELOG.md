@@ -5,7 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - On a phone, the install line of the site is whole in both places: the Copy button stands under it.
-- `menisk status` says in one line which agents are hooked, or that none is; `status --json` gives each agent in `agents`.
+- `menisk status` says in one line which agents are hooked and which are not, and what keeps a hook from running that it can see: hooks switched off, the approval Codex asks, a program that is gone. `status --json` gives each agent in `agents`.
 - The README and the site give two lines that make a command wait, to see Menisk work in a minute.
 - The README, the site and the guide say beside the names of the agents that Menisk was tried in Claude Code only, and the README that the measure was made on Linux.
 - The live screen shows the command of a job that no rule describes, where it said `other`, for what runs and what waits.

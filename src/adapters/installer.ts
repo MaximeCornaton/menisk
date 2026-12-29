@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassedThrough } from "../domain/exits.ts";
@@ -40,6 +40,10 @@ export const INSTALLER: Installer = {
     }).exited.then(PassedThrough.exited);
   },
 };
+
+/** Where the installer puts the program, when nothing is there. */
+export const absentProgram = (installer: Installer): string | undefined =>
+  existsSync(installer.placed()) ? undefined : installer.placed();
 
 /** Whether the running program is the one the installer places and replaces: a copy elsewhere is not its to touch. */
 export function isPlacedProgram(installer: Installer, running: string): boolean {

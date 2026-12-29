@@ -161,7 +161,7 @@ Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
-`Hooked` nomme les agents de code à qui il est demandé de mettre leurs commandes lourdes en file. Un agent dont les crochets sont coupés, ou dont le fichier ne se lit pas, est nommé à part, et `status --json` les donne tous dans `agents`. Pour Codex, il faut aussi que vous ayez approuvé le crochet, ce que `status` ne peut pas voir.
+`Hooked` nomme les agents de code à qui il est demandé de mettre leurs commandes lourdes en file. Un agent dont les crochets sont coupés, ou dont le fichier ne se lit pas, est nommé à part, et `status --json` les donne tous dans `agents`. Pour Codex, il faut aussi que vous ayez approuvé le crochet, ce que `status` ne peut pas voir et rappelle à côté de son nom. Il lit le fichier de chaque agent du tableau de [l’installation](#ce-quil-fait-à-votre-machine) et aucun autre : des crochets coupés dans les réglages d’un projet, ou par une politique, ne sont pas vus.
 
 ### `menisk mode`
 
@@ -638,4 +638,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 6262b1a7a23b -->
+<!-- From docs/usage.md, 5705a67ce58a -->
