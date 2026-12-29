@@ -45,8 +45,17 @@ export interface Tool {
   whole?: RegExp;
 }
 
-/** The programs that start a script or a program of `node_modules`. */
-export const JS_RUNNERS = ["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"] as const;
+/** The programs of JavaScript that the expressions of `default-rules.ts` name too, written here once. */
+export const JS = {
+  /** What starts a script or a program of `node_modules`. */
+  runners: ["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"],
+  typeCheckers: ["tsc", "tsgo"],
+  linters: ["eslint", "oxlint"],
+  biome: "biome",
+  vitest: "vitest",
+  jest: "jest",
+  playwright: "playwright",
+} as const;
 const HELP = ["-h", "--help"];
 const HELP_AND_VERSION = [...HELP, "--version"];
 /** The last part of `:app:test` or `surefire:test`. */
@@ -62,18 +71,18 @@ const TYPE_CHECK_TASKS = ["type-check", "typecheck", "check-types"];
 
 export const TOOLS: readonly Tool[] = [
   // The programs of JavaScript the general expressions know, and what of them stays.
-  { programs: ["tsc", "tsgo"], language: "JavaScript", general: true, stays: ["--watch", "-w"] },
+  { programs: JS.typeCheckers, language: "JavaScript", general: true, stays: ["--watch", "-w"] },
   {
-    programs: ["vitest"],
+    programs: [JS.vitest],
     language: "JavaScript",
     general: true,
     stays: ["--watch", "-w", "--ui", "watch", "dev"],
   },
-  { programs: ["jest"], language: "JavaScript", general: true, stays: ["--watch", "--watchAll"] },
-  { programs: ["playwright"], language: "JavaScript", general: true, stays: ["--ui"] },
-  { programs: ["eslint", "oxlint", "biome"], language: "JavaScript", general: true, stays: WATCH },
+  { programs: [JS.jest], language: "JavaScript", general: true, stays: ["--watch", "--watchAll"] },
+  { programs: [JS.playwright], language: "JavaScript", general: true, stays: ["--ui"] },
+  { programs: [...JS.linters, JS.biome], language: "JavaScript", general: true, stays: WATCH },
   {
-    programs: JS_RUNNERS,
+    programs: JS.runners,
     language: "JavaScript",
     general: true,
     stays: ["--watch", "--watchAll"],

@@ -96,7 +96,7 @@ Le crochet demande la file quand votre agent lance directement un de ces program
 
 Les installations de paquets JavaScript sont aussi mises en file. Les programmes de la ligne JavaScript sans mots sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme.
 
-- **Derrière un lanceur.** `python -m`, `uv run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
 - **Les questions passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
 - **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `ng test`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
 - **Un fichier de test passe.** Une exécution sur des fichiers de test nommés est légère.
@@ -668,4 +668,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 03ad3ddcd2d4 -->
+<!-- From docs/usage.md, 0fef32119e17 -->

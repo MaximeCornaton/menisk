@@ -138,23 +138,6 @@ const ENV: Options = {
 /** A word `env -S` splits on spaces: one that holds a quote or a backslash is read by `env` with rules of its own. */
 const NEEDS_ITS_RULES = /['"\\]/;
 
-/**
- * A launcher starts a tool in an environment of its own, after verbs of its own (`uv run`). It is placed only before a
- * program Menisk knows: any other word may be a script of the project's own, and the line is then judged as written.
- * An option that moves the folder is in no table.
- */
-const launcher =
-  (verbs: readonly string[], table: Options): Wrapper =>
-  (words) => {
-    if (!verbs.every((verb, at) => words[at + 1] === verb)) return undefined;
-    const read = optionsFrom(words, 1 + verbs.length, table);
-    const program = words[read?.at ?? words.length];
-    if (!read || program === undefined || !(isTool(program) || wrapperOf([program])))
-      return undefined;
-    const inner = behind(words, read.at);
-    return inner && { ...inner, otherCommand: true };
-  };
-
 /** After `-m`, the module is the program. */
 const MODULE = ["-m", "--module"];
 const PYTHON: Options = {
@@ -186,12 +169,52 @@ const COVERAGE_RUN: Options = {
 const POETRY_RUN: Options = { flags: ["-q", "-v", "-vv", "--no-ansi"], valued: [] };
 const PDM_RUN: Options = { flags: ["-v"], valued: ["--venv"] };
 const BUNDLE_EXEC: Options = { flags: ["--keep-file-descriptors"], valued: [] };
-/** `python`, `python3`, `python3.12`. */
-const PYTHON_NAME = /^python[\d.]*$/;
+interface Launcher {
+  program: string;
+  /** Its program may be named with a version, as `python3.12`. */
+  versioned?: true;
+  /** The words that must follow the program, as `run` of `uv run`. */
+  verbs: readonly string[];
+  options: Options;
+}
 
-/** `uv run` and `uv tool run`, which is `uvx`. */
-const uv: Wrapper = (words) =>
-  words[1] === "tool" ? launcher(["tool", "run"], UVX)(words) : launcher(["run"], UV_RUN)(words);
+/** The programs that start a tool in an environment of their own. */
+export const LAUNCHERS: readonly Launcher[] = [
+  { program: "python", versioned: true, verbs: [], options: PYTHON },
+  { program: "uv", verbs: ["run"], options: UV_RUN },
+  { program: "uv", verbs: ["tool", "run"], options: UVX },
+  { program: "uvx", verbs: [], options: UVX },
+  { program: "poetry", verbs: ["run"], options: POETRY_RUN },
+  { program: "pdm", verbs: ["run"], options: PDM_RUN },
+  { program: "hatch", verbs: ["run"], options: NO_OPTIONS },
+  { program: "pipenv", verbs: ["run"], options: NO_OPTIONS },
+  { program: "coverage", verbs: ["run"], options: COVERAGE_RUN },
+  { program: "bundle", verbs: ["exec"], options: BUNDLE_EXEC },
+];
+
+const VERSION = /^[\d.]*$/;
+const isNamed = ({ program, versioned }: Launcher, name: string) =>
+  versioned
+    ? name.startsWith(program) && VERSION.test(name.slice(program.length))
+    : name === program;
+
+/**
+ * The one reader of the launchers of a program, after their verbs. A launcher is placed only before a program Menisk
+ * knows: any other word may be a script of the project's own, and the line is then judged as written. An option that
+ * moves the folder is in no table.
+ */
+const launching =
+  (launchers: readonly Launcher[]): Wrapper =>
+  (words) => {
+    const found = launchers.find(({ verbs }) => verbs.every((verb, at) => words[at + 1] === verb));
+    if (!found) return undefined;
+    const read = optionsFrom(words, 1 + found.verbs.length, found.options);
+    const program = words[read?.at ?? words.length];
+    if (!read || program === undefined || !(isTool(program) || wrapperOf([program])))
+      return undefined;
+    const inner = behind(words, read.at);
+    return inner && { ...inner, otherCommand: true };
+  };
 
 const env: Wrapper = (words) => {
   const read = optionsFrom(words, 1, ENV);
@@ -266,8 +289,7 @@ const find: Wrapper = (words) => {
 
 /**
  * Normaliser table: the programs that start another one and leave what it does as it is, each a file of its name (a word
- * that only the shell reads is `shell-line.ts`'s), and the launchers that pick an environment for it.
- * Each reads its own options and answers `undefined` for what it cannot place. The only place that knows their names.
+ * that only the shell reads is `shell-line.ts`'s). Each reads its own options and answers `undefined` for what it cannot place. With `LAUNCHERS`, the only place that knows their names.
  */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["nice", plain(NICE)],
@@ -279,14 +301,6 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["stdbuf", plain(STDBUF)],
   ["time", plain(TIME)],
   ["env", env],
-  ["uv", uv],
-  ["uvx", launcher([], UVX)],
-  ["poetry", launcher(["run"], POETRY_RUN)],
-  ["pdm", launcher(["run"], PDM_RUN)],
-  ["hatch", launcher(["run"], NO_OPTIONS)],
-  ["pipenv", launcher(["run"], NO_OPTIONS)],
-  ["coverage", launcher(["run"], COVERAGE_RUN)],
-  ["bundle", launcher(["exec"], BUNDLE_EXEC)],
   ["xargs", xargs],
   ["find", find],
   ["parallel", parallel],
@@ -295,5 +309,6 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
 /** The wrapper a line starts with, if any. */
 export function wrapperOf(words: readonly string[]): Wrapper | undefined {
   const name = nameOf(words[0]);
-  return PYTHON_NAME.test(name) ? launcher([], PYTHON) : WRAPPERS.get(name);
+  const launchers = LAUNCHERS.filter((launcher) => isNamed(launcher, name));
+  return launchers.length > 0 ? launching(launchers) : WRAPPERS.get(name);
 }

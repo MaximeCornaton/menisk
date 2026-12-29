@@ -27,6 +27,7 @@ import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
 import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
+import { LAUNCHERS } from "../src/domain/wrappers.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -383,6 +384,16 @@ describe("docs", () => {
     });
     expect(read(file)).toContain(rows.join("\n"));
   });
+
+  test.each(["docs/usage.md", "docs/usage.fr.md"])(
+    "%s names every launcher of the table",
+    (file) => {
+      const page = read(file);
+      for (const { program, verbs } of LAUNCHERS) {
+        expect(page).toContain(`\`${[program, ...verbs].join(" ")}`);
+      }
+    },
+  );
 
   test("the fields of a rule are in the docs, and the files of the agents in the guide", () => {
     const fieldsIn = (table: string) =>

@@ -1,7 +1,7 @@
 import { LIGHT } from "./machine.ts";
 import type { Pattern, Rule } from "./rule.ts";
 import { readTool, type ToolReading } from "./tool-reading.ts";
-import { HEAVY_CLASSES, type HeavyClass, JS_RUNNERS, TOOLS } from "./tools.ts";
+import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS } from "./tools.ts";
 import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
@@ -9,7 +9,7 @@ const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
 /** What each heavy class is, whether an expression or the table of the tools says a line is of it. */
-const HEAVY: Readonly<Record<HeavyClass, Omit<Rule, "match">>> = {
+const HEAVY: { readonly [Name in HeavyClass]: Omit<Rule, "match"> & { class: Name } } = {
   tests: { class: "tests", why: "a test run starts several workers", ...LONG, cached: false },
   build: { class: "build", why: "a build loads a whole program in memory", ...LONG, cached: false },
   compile: {
@@ -75,7 +75,7 @@ const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
 /** What may stand before the name of a command: variables, runners and their options. No command starts after one. */
 const BEFORE = [
   `${ASSIGNS}(?:${OPEN_WORD})? `,
-  `(?:${JS_RUNNERS.join("|")}|run|exec|dlx|x)(?:@${OPEN_WORD})? `,
+  `(?:${JS.runners.join("|")}|run|exec|dlx|x)(?:@${OPEN_WORD})? `,
   `${TAKES_A_VALUE}${OPEN_WORD} `,
   `(?!${TAKES_A_VALUE})-${OPEN_WORD} `,
 ];
@@ -105,6 +105,11 @@ const script = (names: string) => `${COMMAND}(?:${names})${END}`;
  */
 const afterFirst = (names: string, rest: string) =>
   String.raw`(?:^|[\n\r\u2028\u2029])(?=(?<first>.*?${COMMAND}?${named(names)}))\k<first>.*${rest}`;
+/** The programs of the table that the expressions name, as alternatives of one. */
+const TYPE_CHECKERS = JS.typeCheckers.join("|");
+const LINTERS = JS.linters.join("|");
+const UNIT_RUNNERS = `${JS.vitest}|${JS.jest}`;
+const TEST_RUNNERS = `${UNIT_RUNNERS}|${JS.playwright}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 
 /** How the name of a file of JavaScript or TypeScript ends. */
@@ -141,9 +146,9 @@ const CHANGES_DEPENDENCIES = new RegExp(
 /** Loads no program of the repository and runs no test. */
 const QUESTIONS = [
   `.* --(?:version|help|listTests|showConfig|print-config|clearCache)${END}`,
-  `${program("tsc|tsgo")} (?:-v|--init)${END}`,
-  `${program("vitest")} list${END}`,
-  `${program("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
+  `${program(TYPE_CHECKERS)} (?:-v|--init)${END}`,
+  `${program(JS.vitest)} list${END}`,
+  `${program(JS.playwright)} (?:install|show-report|codegen|screenshot)${END}`,
   String.raw`(?:corepack )?(?:npm|pnpm|yarn)(?:@\S+)? (?:-\S+ )*(?:ls|list)${END}`,
   `(?=.*${CHANGES_DEPENDENCIES.source}).* --dry-run${END}`,
 ];
@@ -185,7 +190,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "lint of named files",
     why: "a lint of named files takes seconds, and loads the program they belong to",
-    match: new RegExp(program("eslint|oxlint")),
+    match: new RegExp(program(LINTERS)),
     onlyFiles: new RegExp(CODE),
     cost: 3,
     ...QUICK,
@@ -209,27 +214,27 @@ export const DEFAULT_RULES: readonly Rule[] = [
   },
   {
     ...NAMED_TESTS,
-    match: new RegExp(`${program("vitest|jest")}|${TEST_SCRIPT}`),
+    match: new RegExp(`${program(UNIT_RUNNERS)}|${TEST_SCRIPT}`),
     onlyFiles: new RegExp(String.raw`\.(?:test|spec)${CODE}`),
   },
   { ...HEAVY.build, match: /(^|[ :])build($|[ :-])/ },
   {
     class: "biome",
     why: "biome takes seconds and little memory",
-    match: new RegExp(`${ALONE}.*?${program("biome")}`),
+    match: new RegExp(`${ALONE}.*?${program(JS.biome)}`),
     cost: LIGHT,
     ...QUICK,
     cached: false,
   },
-  { ...HEAVY.tests, match: new RegExp(`${program("vitest|jest|playwright")}|${TEST_SCRIPT}`) },
+  { ...HEAVY.tests, match: new RegExp(`${program(TEST_RUNNERS)}|${TEST_SCRIPT}`) },
   {
     ...HEAVY["type-check"],
     match: new RegExp(
-      `${afterFirst("tsc|tsgo", ` --noEmit(?! false)${END}`)}|${script("type-?check")}`,
+      `${afterFirst(TYPE_CHECKERS, ` --noEmit(?! false)${END}`)}|${script("type-?check")}`,
     ),
   },
-  { ...HEAVY.compile, match: new RegExp(program("tsc|tsgo")) },
-  { ...HEAVY.lint, match: new RegExp(`${program("eslint|oxlint")}|${script("lint")}`) },
+  { ...HEAVY.compile, match: new RegExp(program(TYPE_CHECKERS)) },
+  { ...HEAVY.lint, match: new RegExp(`${program(LINTERS)}|${script("lint")}`) },
 ];
 
 /** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */

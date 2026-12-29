@@ -2,7 +2,7 @@
  * The one reader of the words of a tool of `tools.ts`. It names no tool: what differs between two of them is their data
  * (`tests/domain/tools.test.ts`). Pure, and it reads a line a few times over at most, never once more for each word.
  */
-import { HEAVY_CLASSES, type HeavyClass, JS_RUNNERS, TOOLS, type Tool } from "./tools.ts";
+import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
 import { nameOf } from "./words.ts";
 
 export interface ToolReading {
@@ -29,7 +29,7 @@ const toolNamed = (word?: string): Tool | undefined => BY_PROGRAM.get(unversione
 export const isTool = (word: string): boolean => toolNamed(word) !== undefined;
 
 /** The runners of JavaScript, and what may stand between one and what it starts. */
-const RUNNERS: ReadonlySet<string> = new Set(JS_RUNNERS);
+const RUNNERS: ReadonlySet<string> = new Set(JS.runners);
 const RUNNER_VERBS = new Set(["exec", "dlx", "x", "--"]);
 const RUNNER_VALUED = new Set(["--filter", "-F", "--package", "-p", "-w", "--workspace"]);
 

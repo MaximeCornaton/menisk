@@ -96,7 +96,7 @@ The hook asks for the queue when your agent runs one of these programs directly:
 
 Installs of JavaScript packages are queued too. The programs of the JavaScript row without words are read as whole lines: a `test`, `build`, `type-check` or `lint` script of `npm`, `pnpm`, `yarn` or `bun` is heavy as the tool it names would be.
 
-- **Behind a launcher.** `python -m`, `uv run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
+- **Behind a launcher.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
 - **Questions pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
 - **What would not end passes.** A watcher such as `ng test`, `vite build --watch` or `gradle test -t` would hold a place until its limit, so the hook leaves it alone.
 - **A test file passes.** A run on named test files is light.
