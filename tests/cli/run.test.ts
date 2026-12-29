@@ -49,7 +49,7 @@ test("jest is told the workers this Mac allows", async () => {
   const jest = join(machine.repository, "jest");
   writeFileSync(jest, '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
   expect((await machine.run("--", jest, "a.test.ts")).output).toBe(
-    `a.test.ts --maxWorkers=${readLimits().workers}\n`,
+    `--maxWorkers=${readLimits().workers} a.test.ts\n`,
   );
 });
 

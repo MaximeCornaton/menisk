@@ -228,20 +228,24 @@ function whatOf(tool: Tool, walk: Walk): ToolReading["what"] {
   return bare ?? "quiet";
 }
 
-/**
- * The tool that reads an option put at the end of a line, and the index of its program: none when a runner before it
- * would keep the option.
- */
-export function readerOfOptions(
-  line: readonly string[],
-): { tool: Tool; program: number } | undefined {
+/** The tool that would read an option added to a line, and the indexes of its program and of the first of its options. */
+export interface OptionsReader {
+  tool: Tool;
+  program: number;
+  options: number;
+}
+
+/** None when a runner before the tool would keep the option: npm hands over only what stands behind `--`. */
+export function readerOfOptions(line: readonly string[]): OptionsReader | undefined {
   const read = readTool(line);
   if (!read) return undefined;
   const keeps = line.slice(0, read.program).some((word) => KEEP_OPTIONS.has(unversioned(word)));
-  if (keeps && !line.includes("--")) return undefined;
+  const handedOver = line.indexOf("--");
+  if (keeps && handedOver < 0) return undefined;
   const file = read.tool.runsFiles ? read.targets[0] : undefined;
   const run = toolNamed(file);
-  return file && run ? { tool: run, program: line.indexOf(file) } : read;
+  const [tool, program] = file && run ? [run, line.indexOf(file)] : [read.tool, read.program];
+  return { tool, program, options: (keeps ? Math.max(program, handedOver) : program) + 1 };
 }
 
 /** What was read of each line: every rule of the tools asks for the same one. */

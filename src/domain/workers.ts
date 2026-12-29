@@ -23,13 +23,15 @@ export function limitedEnvironment(env: Environment, limits: Limits): Environmen
 }
 
 /**
- * A runner that reads its number of workers from its arguments only (`tools.ts`): the option goes after those of the
- * command, where its wrapper does not read it. A command inside one word (`env -S 'npx jest'`) has no place for it,
- * and runs as it is.
+ * A runner that reads its number of workers from its arguments only (`tools.ts`): the option goes first among them,
+ * where neither a wrapper nor a `--` of the command takes it. A command inside one word (`env -S 'npx jest'`) has no
+ * place for it, and runs as it is.
  */
 export function limitedCommand({ raw, words, span }: NormalLine, { workers }: Limits): string[] {
   const read = span && readerOfOptions(words);
   const limit = read?.tool.workers;
   if (!span || !limit || limit.said.test(words.slice(read.program).join(" "))) return [...raw];
-  return [...raw.slice(0, span.to), `${limit.option}=${workers}`, ...raw.slice(span.to)];
+  // The arguments of the command stand in `raw` as in `words`, whose first word is its program.
+  const place = span.from - 1 + read.options;
+  return [...raw.slice(0, place), `${limit.option}=${workers}`, ...raw.slice(place)];
 }
