@@ -61,7 +61,7 @@ test("a run that fails leaves nothing of what its tests left, sealed folders inc
   expect(readdirSync(given)).toEqual([]);
 });
 
-test.each(["SIGINT", "SIGTERM", "SIGHUP"] as const)(
+test.each(["SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"] as const)(
   "%s ends the run with its tests, and nothing of them is left",
   async (signal) => {
     const told = join(folder, "told");

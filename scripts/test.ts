@@ -15,7 +15,8 @@ const WORKERS = 4;
 
 /** Ends the run with this program, by SIGTERM: Bun leaves what a test started when its own run gets SIGHUP. */
 const stopped = new AbortController();
-for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+// SIGALRM is what a time limit set from outside sends (`alarm`).
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"] as const) {
   process.on(name, () => stopped.abort());
 }
 
