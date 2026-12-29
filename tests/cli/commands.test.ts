@@ -82,7 +82,9 @@ describe("the help of a command", () => {
   });
 
   test("a --help after -- is a word of the command to run", async () => {
-    const ran = await machine.result(machine.start([MAIN, "run", "--", "echo", "--help"]));
+    // A shell gives its words back the same on every system; GNU echo answers `--help` itself.
+    const back = ["sh", "-c", 'printf "%s\\n" "$1"', "x", "--help"];
+    const ran = await machine.result(machine.start([MAIN, "run", "--", ...back]));
     expect([ran.code, ran.output]).toEqual([0, "--help\n"]);
   });
 
