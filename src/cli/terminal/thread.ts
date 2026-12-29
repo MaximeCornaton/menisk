@@ -36,16 +36,19 @@ export function threadDrawer(doc: Doc, pen: Pen): (thread: Thread) => string[] {
     next: plain,
   };
 
+  // No line is wider than the window: a name is cut to it before it is measured, which costs by its length.
+  const nameOf = (step: Step) =>
+    cut(pen.written(step.name), pen.columns, middled(step.name), pen.dots);
   /** The cells of a sign and of the space after it. */
   const signed = pen.signCells + 1;
   const factsText = (step: Step) => (step.facts.length ? ` ${pen.prose(step.facts)}` : "");
-  const stepWidth = (step: Step) => signed + cells(pen.written(step.name) + factsText(step));
+  const stepWidth = (step: Step) => signed + cells(nameOf(step) + factsText(step));
   /** One step: the sign, the name in the tone of its part, the facts dim. */
   const stepShown = (step: Step, room: number, tone: Painter): string => {
     const sign = `${pen.sign(step.mark)} `;
     const left = Math.max(WORD_MIN, room - signed);
     const facts = factsText(step);
-    const name = pen.written(step.name);
+    const name = nameOf(step);
     const nameTone = step.mark === "you" ? pen.warn : tone;
     if (cells(name) + cells(facts) <= left)
       return sign + nameTone(name) + (facts ? pen.dim(facts) : "");
