@@ -12,9 +12,8 @@ import {
 } from "../site/kit/build/markdown.ts";
 import { TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
-import { AUTHOR } from "../site/repository.ts";
+import { AUTHOR, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
-import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
 import { COMMANDS } from "../src/cli/commands.ts";
@@ -24,6 +23,7 @@ import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../src/domain/estimate.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
+import { GUIDE_PARTS } from "../src/domain/project.ts";
 import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
@@ -127,8 +127,7 @@ const GUIDE_RULES: Record<string, string[]> = {
   "Bash(npm test *)": [],
   "Bash(npm install *)": [],
   "Bash(menisk run -- npm test *)": NARROW,
-  "Bash(npm * --force)": [],
-  "Bash(npm run build)": [],
+  "Bash(npm test)": [],
   "Bash(menisk run *)": LINES,
   "Bash(menisk run -- *)": PLAIN,
   [GEMINI_RULE]: queued(REFUSED),
@@ -273,14 +272,16 @@ describe("docs", () => {
       expect([name, all.map(prose).filter((text) => STRAIGHT.test(text))]).toEqual([name, []]);
   });
 
-  test("the link that install gives for permission rules leads to a section of the guide", () => {
-    const anchors = headingsOf(shownOnGitHub(read("docs/usage.md")));
-    const linked = AGENTS.map(({ permissionRules }) => permissionRules).flatMap((said) =>
-      [...said.matchAll(/docs\/usage\.md#([a-z-]+)/g)].map(([, anchor = ""]) => anchor),
-    );
-    expect(linked).not.toEqual([]);
-    for (const anchor of linked) expect(anchors).toContain(anchor);
+  test("README.md shows a wait with the two lines the site shows", () => {
+    for (const line of [DEMO_HOLDS, DEMO_WAITS]) expect(read(README)).toContain(`\n    ${line}\n`);
   });
+
+  test.each(GUIDE_PARTS)(
+    "the guide has the part %s, which the program sends a person to",
+    (part) => {
+      expect(headingsOf(shownOnGitHub(read("docs/usage.md")))).toContain(part);
+    },
+  );
 
   test("every link of a page leads to a file, and to a part it has", () => {
     const inside = PAGES.flatMap((file) =>

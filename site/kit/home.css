@@ -196,6 +196,17 @@ ul.counted li b {
   margin-bottom: 2px;
   color: var(--ink);
 }
+/* What to type to see it work, under what counts */
+p.see-it {
+  max-width: var(--install-width);
+  margin: var(--space-5) auto 0;
+  font: var(--text-small);
+  color: var(--soft);
+  text-wrap: pretty;
+}
+p.see-it b {
+  color: var(--ink);
+}
 /* From the install, to the guide */
 a.guide {
   display: block;

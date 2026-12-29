@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { HookShape, Settings } from "../../domain/hook-file.ts";
 import type { Refusal } from "../../domain/person-rules.ts";
-import { BRANCH, SOURCE } from "../../domain/project.ts";
+import { guideAt } from "../../domain/project.ts";
 
 /** What an agent asked, when it asked before a tool: no command when the tool is not a shell. */
 export interface Question {
@@ -33,6 +33,8 @@ export type RulesSource = Pick<Agent, "refusals" | "projectVariable">;
  */
 export interface Agent {
   name: string;
+  /** The variable of the environment that says where it keeps its folder, instead of the home. */
+  folderVariable: string;
   /** Its folder, which exists once the agent has run. */
   folder: () => string;
   /** The file of the hooks, from `folder`; it may be in a folder that does not exist yet. */
@@ -63,7 +65,7 @@ export interface Agent {
   answer: (reason: string) => unknown;
 }
 
-const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rules`;
+const PERMISSION_RULES = guideAt("permission-rules");
 
 /**
  * For an agent whose rules are read from its files: a command that a deny or ask rule may speak of is left out of the

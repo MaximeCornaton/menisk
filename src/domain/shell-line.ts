@@ -178,7 +178,12 @@ class Reader {
         // After a word, it is a function or a list of values.
         if (words.length === 0) this.list(folder, ")");
         else this.#ignored(folder);
-      } else words.push(this.#word(folder));
+      } else {
+        const start = this.#at;
+        words.push(this.#word(folder));
+        // A character that neither the list nor a word takes would hold the reader for ever.
+        if (this.#at === start) throw new Unreadable();
+      }
     }
   }
 

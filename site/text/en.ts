@@ -50,6 +50,8 @@ export const en = {
       ".",
     ],
     on: "on",
+    /** Said beside the names of the agents: which of them it ran in. */
+    tried: "Tried in Claude Code only: the others are not run yet.",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
     onWindows: "On Windows, inside WSL2.",
@@ -68,7 +70,7 @@ export const en = {
     steps: [
       [
         "Your agent asks",
-        "Your agent calls Menisk before each command. It is one line in its settings.",
+        "Your agent calls Menisk before each command. It is one hook in its settings.",
       ],
       ["Menisk sends it", "Too big to start alone: it goes through the queue. Small ones pass."],
       ["It weighs", "It remembers the most memory each command needed on its past runs."],
@@ -93,7 +95,7 @@ export const en = {
   hood: {
     agentTool: "Your coding agent",
     title: "Under the hood.",
-    lead: "Menisk plugs into one line of your coding agent’s settings. Here is one command, from your agent to its result.",
+    lead: "Menisk plugs into your coding agent’s settings with one hook, a command it runs before each of its own. Here is one command, from your agent to its result.",
     claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "one program, nothing in the background",
     machine: "Your machine",
@@ -132,12 +134,20 @@ export const en = {
     onWindows: "On Windows, paste it in a WSL2 terminal.",
     facts: [
       [
-        "It adds one line",
+        "It adds one hook",
         "to the settings of each coding agent it finds. No other setting changes.",
       ],
       ["Nothing runs in the background.", "Each command checks the queue, then leaves."],
       ["Your data stays on your machine.", "No figure, no name, no command is sent."],
     ],
+    /** Around the two lines of repository.ts that show a command wait. */
+    seeIt: {
+      title: "See a command wait.",
+      first: "While no agent is at work, type in one terminal",
+      second: "then in a second one",
+      outcome:
+        "Both ask for 1000 GB, more than a laptop or a desktop computer holds, so each runs alone: the second says it is waiting, and runs when the first ends.",
+    },
     guide: "Full guide",
     remove: "To remove it:",
   },

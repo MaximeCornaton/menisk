@@ -90,7 +90,13 @@ export function waitWords(station: Station): Inline {
 export function passingStep({ passable }: Refused): Step[] {
   return passable === undefined
     ? []
-    : [{ mark: "more", name: "smaller jobs may pass it", facts: ["for ", v.duration(passable)] }];
+    : [
+        {
+          mark: "more",
+          name: v.text("smaller jobs may pass it"),
+          facts: ["for ", v.duration(passable)],
+        },
+      ];
 }
 
 /** The clause of a pressure as a sentence of its own. */

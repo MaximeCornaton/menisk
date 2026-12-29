@@ -5,11 +5,12 @@ import { dirname, join } from "node:path";
 import { claudeRefusals } from "../../src/adapters/agents/claude.ts";
 import { codexRefusals } from "../../src/adapters/agents/codex.ts";
 import { geminiRefusals } from "../../src/adapters/agents/gemini.ts";
+import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { sessionFolders } from "../../src/adapters/session-folders.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 
-const VARIABLES = ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "GEMINI_CLI_HOME"];
+const VARIABLES = AGENTS.map(({ folderVariable }) => folderVariable);
 let root: string;
 let before: Partial<Record<string, string>>;
 

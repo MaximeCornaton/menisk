@@ -251,7 +251,7 @@ The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or
 
 ### Layout and what is shown
 
-`cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. For a person, `thread.ts` draws a `thread` side by side from 100 columns and stacked below, and `bar.ts` draws a `bar`, its arithmetic in cells apart and pure. `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the lanes, for everybody: the threads are only for `--live`.
+`cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. Neighbours share a step when they are told alike: by their class, or by their line when no rule describes them, which is cut to the window before it is measured. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. For a person, `thread.ts` draws a `thread` side by side from 100 columns and stacked below, and `bar.ts` draws a `bar`, its arithmetic in cells apart and pure. `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the lanes, for everybody: the threads are only for `--live`.
 
 The headline counts what holds a place and then says what still runs without one (`Nothing holds a place; 1 still runs, its place freed.`), so it never says nothing runs above a row that does.
 
@@ -730,6 +730,12 @@ before its first measure) and estimate, and one for each command not run because
 time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
 followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
 the largest peak, the runs seen above the estimate, the machine time passes saved.
+It also tells the memory each held (`memoryHeld`): what was booked for a run times the time it ran, awake where known.
+A stopped or runaway run counts, as it held its room, though its peak teaches nothing; a pass does not, its time being
+that of another run. The booking is read, never the peak: it is what keeps another command waiting. The tables show it
+as a share, `--json` in GB.h, and the classes are listed by it: a replay of one machine's days ranked the commands
+worth lightening by it as well as by anything finer, which the number of runs did not. `other` is often first and names no command: when it held twice what the next class
+did (`unnamedLeads`), one line points to the rules of one's own.
 
 Rows older than 7 days are deleted by the insert of the next one. The session of each row (the process of
 the agent) is in `history_session`, a table of its own, so that the waits
@@ -941,7 +947,16 @@ values in the same order is left alone, as is any file-system error, and the mes
 A write goes through a unique temporary file created exclusively with the mode of the old file, always removed;
 the old file is moved aside in ONE rename (it becomes the copy `settings.json.menisk-<time>`), its bytes are compared with those read, and if they differ it goes back whole (a few re-reads, then the file is left): a late write of the person is never lost; indentation, CRLF and the last newline stay.
 
-`menisk hook` loads only what reading the question needs (the `PreToolUse` reader first, the other agents lazily); folders and shapes load with install and uninstall.
+`menisk hook` loads only what reading the question needs (the `PreToolUse` reader first, the other agents lazily); folders and shapes load with install, uninstall and status.
+
+`menisk status` says which agents are hooked (`app/hook-state.ts`), and judges each as `install` does, by one function
+(`app/hook-in.ts`): ours is there when install would have nothing to add. It reads with `viewHookFile`, which follows
+links, as the agent does, and opens only a plain file; `install` reads with `readHookFile`, which leaves what Menisk may
+not write. An agent that is not hooked and whose file install would leave is said with the reason. An agent that asks
+something more of the person (`onceWritten`) has it said beside its name, at a terminal only: an agent that reads through
+a pipe would take it for an order. The line also says when the program that the hook runs is not there, or cannot be
+run. Only the file of the hooks is read: a project or a policy that switches
+hooks off elsewhere is not seen.
 
 ### Updates
 

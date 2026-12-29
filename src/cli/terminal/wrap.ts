@@ -24,6 +24,9 @@ export function cut(shown: string, room: number, middle: boolean, dots: string):
   return head(start, kept - end) + dots + tail(shown.slice(-reach), end);
 }
 
+/** A word of prose that holds a link is never cut, as what is left would lead nowhere: the terminal breaks it. */
+const holdsLink = (word: Word) => word.shown === undefined && word.text.includes("://");
+
 /** A word of prose, or a whole value: `shown` is the look of a value, none for prose. */
 interface Word {
   text: string;
@@ -52,9 +55,9 @@ export function wrap(
   let used = 0;
   let room = Math.max(WORD_MIN, pen.columns - first);
   for (const word of words) {
-    // A word wider than a whole line is cut: no line is ever wider than the window.
+    // A word wider than a whole line is cut: no line is wider than the window, but that of a link.
     const whole = Math.max(WORD_MIN, pen.columns - (lines.length === 0 ? first : hang));
-    if (cells(word.text.trimEnd()) > whole) {
+    if (cells(word.text.trimEnd()) > whole && !holdsLink(word)) {
       const original = parts.find(
         (part): part is Value => typeof part !== "string" && pen.written(part) === word.text,
       );

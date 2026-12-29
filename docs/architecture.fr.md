@@ -77,7 +77,7 @@ Les deux systèmes ne disent pas les mêmes choses, et Menisk le dit plutôt que
 
 ## Installation et crochets
 
-Une ligne dans les réglages de chaque agent le branche, et un fichier de réglages garde toutes ses autres valeurs.
+Un crochet dans les réglages de chaque agent le branche, et un fichier de réglages garde toutes ses autres valeurs.
 
 La ligne d’installation télécharge le programme pour votre système, le vérifie, le met en place et lance `menisk install` : voir [La ligne d’installation](internals.md#the-install-line).
 
@@ -161,4 +161,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, 587f4ea75d58 -->
+<!-- From docs/architecture.md, 9acd7ada55c4 -->

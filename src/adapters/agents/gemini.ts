@@ -5,7 +5,8 @@ import { isObject, parseJson } from "../../domain/json.ts";
 import { type Agent, type AgentRefusals, rulesUnread } from "./agent.ts";
 import { filesIn, leftUnread, readRefusals, together } from "./refusal-files.ts";
 
-const geminiFolder = () => join(process.env.GEMINI_CLI_HOME || homedir(), ".gemini");
+const FOLDER_VARIABLE = "GEMINI_CLI_HOME";
+const geminiFolder = () => join(process.env[FOLDER_VARIABLE] || homedir(), ".gemini");
 export const SYSTEM_FOLDERS = ["/etc/gemini-cli", "/Library/Application Support/GeminiCli"];
 const SETTINGS = ["settings.json", "system-defaults.json"];
 
@@ -53,6 +54,7 @@ export function geminiRefusals(
  */
 export const GEMINI: Agent = {
   name: "Gemini CLI",
+  folderVariable: FOLDER_VARIABLE,
   folder: geminiFolder,
   file: "settings.json",
   shape: groupedShape({

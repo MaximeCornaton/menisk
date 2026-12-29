@@ -5,6 +5,8 @@ import { isObject, parseJson } from "../../domain/json.ts";
 import { type Agent, rulesUnread } from "./agent.ts";
 import { NO_REFUSALS } from "./refusal-files.ts";
 
+const FOLDER_VARIABLE = "COPILOT_HOME";
+
 /**
  * GitHub Copilot CLI, from https://docs.github.com/en/copilot/reference/hooks-reference : it reads every
  * `*.json` of `~/.copilot/hooks/` (`COPILOT_HOME` replaces `~/.copilot`), so the hook has a file of its own
@@ -14,7 +16,8 @@ import { NO_REFUSALS } from "./refusal-files.ts";
  */
 export const COPILOT: Agent = {
   name: "GitHub Copilot CLI",
-  folder: () => process.env.COPILOT_HOME || join(homedir(), ".copilot"),
+  folderVariable: FOLDER_VARIABLE,
+  folder: () => process.env[FOLDER_VARIABLE] || join(homedir(), ".copilot"),
   file: join("hooks", "menisk.json"),
   shape: flatShape({
     event: "preToolUse",

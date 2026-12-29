@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
+import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { clock } from "../../src/adapters/clock.ts";
 import { readLimits } from "../../src/adapters/machine.ts";
 import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
@@ -43,15 +44,6 @@ import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 import { WAITS_TOLD, type Wait } from "./told-waits-mark.ts";
-
-/** The variables that would take a program of a test to the folders of the agents of the person who runs it. */
-const NO_AGENT_FOLDERS = {
-  CLAUDE_CONFIG_DIR: undefined,
-  CLAUDE_PROJECT_DIR: undefined,
-  CODEX_HOME: undefined,
-  COPILOT_HOME: undefined,
-  GEMINI_CLI_HOME: undefined,
-};
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /**
@@ -191,6 +183,16 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
+/**
+ * Where an agent may keep its folder instead of the home, and the folder it says its session started in: a test never
+ * reaches those of who runs it.
+ */
+const NO_AGENT_ELSEWHERE = Object.fromEntries(
+  AGENTS.flatMap(({ folderVariable, projectVariable }) =>
+    [folderVariable, projectVariable ?? []].flat(),
+  ).map((variable) => [variable, undefined]),
+);
+
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
 interface Given {
   env?: Record<string, string | undefined>;
@@ -305,7 +307,7 @@ export class TestMachine {
       env: {
         ...process.env,
         ...SET_BY_A_JOB,
-        ...NO_AGENT_FOLDERS,
+        ...NO_AGENT_ELSEWHERE,
         HOME: this.home,
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.

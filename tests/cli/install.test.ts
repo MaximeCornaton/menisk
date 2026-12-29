@@ -239,7 +239,7 @@ describe("menisk uninstall", () => {
     claude('{"model":"x"}');
     const { output } = await menisk("uninstall");
     expect(output).toStartWith(
-      "The Menisk hook was not in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  no hook there\n",
+      "No coding agent had the Menisk hook: there is none to take back.\nClaude Code: ~/.claude/settings.json\n  no hook there\n",
     );
     expect([readFileSync(settings, "utf8"), copies()]).toEqual(['{"model":"x"}', []]);
   });
@@ -251,7 +251,7 @@ describe("menisk uninstall", () => {
     const before = readFileSync(settings, "utf8");
     const { output } = await menisk("uninstall");
     expect(output).toStartWith(
-      "The Menisk hook was not in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  no hook there\n",
+      "No coding agent had the Menisk hook: there is none to take back.\nClaude Code: ~/.claude/settings.json\n  no hook there\n",
     );
     expect(readFileSync(settings, "utf8")).toBe(before);
   });

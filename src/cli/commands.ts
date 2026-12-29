@@ -3,6 +3,7 @@
 // Which of them may make the queue is a fact of this list, held by tests/cli/commands.test.ts.
 
 import { type Ending, type Escapes, Exit, type Exits, type RunEnding } from "../domain/exits.ts";
+import { ownWords } from "./own-words.ts";
 import type { Report } from "./terminal/blocks.ts";
 
 /** A command, once the table of its protocol has made its `Exit` of the ending it gave. */
@@ -63,14 +64,12 @@ async function terminalFor(args: string[]) {
   const { homedir } = await import("node:os");
   const { terminalOf } = await import("./terminal/terminal.ts");
   const { LC_ALL, LC_CTYPE, LANG, TERM, NO_COLOR } = process.env;
-  // After "--" come the words of another command, which may hold a --json of its own.
-  const own = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
   return terminalOf({
     tty: process.stdout.isTTY === true,
     columns: process.stdout.columns,
     plain: Boolean(NO_COLOR) || TERM === "dumb",
     unicode: /utf-?8/i.test(LC_ALL || LC_CTYPE || LANG || ""),
-    json: own.includes("--json"),
+    json: ownWords(args).includes("--json"),
     home: homedir(),
     interactive:
       process.stdout.isTTY === true &&
@@ -93,8 +92,29 @@ const printed =
     return "passed";
   };
 
-/** What an unknown command, and no command, run. */
+/** What no command runs, and `menisk help`. */
 export const help = entry.run(async () => printed((await import("./help.ts")).help));
+
+/** The words that ask a command what it does. */
+const HELP_WORDS = ["--help", "-h"];
+
+/** The help of one command, which runs nothing of it. */
+const helpOf = (name: string) =>
+  entry.run(async () => {
+    const { commandHelp } = await import("./help.ts");
+    return printed(() => commandHelp(name));
+  });
+
+/**
+ * What a command line runs: the command of that name, or its help when the word right after the name asks for it
+ * (further on it may be a word of a command to run, with the `--` forgotten); undefined when there is no such
+ * command. The guard is not for people: it has no help.
+ */
+export function entryOf(name: string, args: string[]): Entry | undefined {
+  const known = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!known || name === "__guard") return known;
+  return HELP_WORDS.includes(args[0] ?? "") ? helpOf(name) : known;
+}
 
 export const COMMANDS: Record<string, Entry> = {
   run: entry.run(async () => (await import("./run.ts")).run),

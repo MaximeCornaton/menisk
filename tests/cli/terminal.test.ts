@@ -10,6 +10,7 @@ import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { guideAt } from "../../src/domain/project.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
@@ -47,15 +48,24 @@ const long = (() => {
   );
 })();
 
-describe("a person line is never wider than the window", () => {
+describe("a person line is never wider than the window, but that of a link", () => {
+  /** A link alone on its line: cut, it would lead nowhere. */
+  const LINK = /^ *\S*:\/\/\S*$/;
   const all = { ...DOCS, "worst case": long };
   for (const columns of [40, 76, 100, 120]) {
     test.each(Object.entries(all))(`%s, ${columns} columns`, (_, doc) => {
       for (const line of lines(atTerminal(doc, { columns }))) {
-        expect(cells(line)).toBeLessThanOrEqual(columns);
+        if (!LINK.test(line)) expect(cells(line)).toBeLessThanOrEqual(columns);
       }
     });
   }
+
+  test("a link is whole in a window it does not fit", () => {
+    const link = guideAt("your-own-rules");
+    const shown = atTerminal([b.note(["A rule of your own names them: ", link])], { columns: 40 });
+    expect(lines(shown)).toContainEqual(expect.stringMatching(/^ *https:/));
+    expect(shown).toContain(link);
+  });
 
   test("what is reserved, its limit and what is used stay on one line at 80 columns", () => {
     const shown = atTerminal(BUSY_STATUS, { columns: 80, plain: true });
@@ -249,7 +259,7 @@ test("a key that leaves out what is in use leaves out the meaning of its sign", 
           gb: 4,
           look: "job",
           key: {
-            name: "a-rule-name-that-crowds-the-key",
+            name: v.text("a-rule-name-that-crowds-the-key"),
             reserved: v.size(4),
             used: v.used({ gb: 3, complete: false }),
           },
@@ -278,10 +288,50 @@ test("a run that had no measure reads no memory in the history, never 0", () => 
     },
   ]);
   const shown = piped(historyDoc(unmeasured, 1));
-  expect(shown).toContain("tests\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
+  expect(shown).toContain("tests\t100%\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
   expect(shown).not.toContain("GB");
   expect(shown).toContain("no run was measured");
   expect(shown).not.toContain("above the estimate (");
+});
+
+test("the history keeps the share of the memory held in a window of 80 columns", () => {
+  const ran = { wall: 90_000, awake: 90_000 };
+  const job = {
+    lane: "large",
+    outcome: "passed",
+    waited: ran,
+    ran,
+    peak: 3,
+  } as const;
+  const day = summarize([
+    { ...job, class: "type-check of the web app", estimate: 6 },
+    { ...job, class: "tests of named files", estimate: 2 },
+  ]);
+  const shown = atTerminal(historyDoc(day, 7), { columns: 80, plain: true });
+  expect(shown).toMatch(/CLASS +HELD +RUNS/);
+  expect(shown).toMatch(/type-check of the web app +75% /);
+  expect(shown).toMatch(/tests of named files +25% /);
+});
+
+test("a class that only a pass answered held nothing: a dash, not a share of nothing", () => {
+  const time = { wall: 100, awake: 100 };
+  const pass = { lane: "large", waited: time, ran: time, peak: null, estimate: 4 } as const;
+  const day = summarize([{ ...pass, class: "check", outcome: "kept" }]);
+  expect(piped(historyDoc(day, 1))).toMatch(/^check\t-\t0\t1\t/m);
+});
+
+test("the history points to rules of one's own when what no rule describes leads by far", () => {
+  const ran = { wall: 90_000, awake: 90_000 };
+  const job = { lane: "large", outcome: "passed", waited: ran, ran, peak: 3 } as const;
+  const shown = (other: number) => {
+    const jobs = [
+      { ...job, class: "other", estimate: other },
+      { ...job, class: "tests", estimate: 2 },
+    ];
+    return piped(historyDoc(summarize(jobs), 1));
+  };
+  expect(shown(6)).toContain("docs/usage.md#your-own-rules");
+  expect(shown(3)).not.toContain("your-own-rules");
 });
 
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
@@ -343,8 +393,8 @@ describe("--json is for the commands that have data", () => {
     for (const asked of ["--help", "-h"]) expect(await run(asked)).toEqual(helped);
     const unknown = await run("nope", "--json");
     expect(unknown.code).toBe(2);
-    expect(unknown.output).not.toContain("null");
-    expect(unknown.errors).toBe("menisk: unknown command nope\n");
+    expect(unknown.output).toBe("");
+    expect(unknown.errors).toBe("menisk: unknown command nope: menisk --help lists the commands\n");
   });
 });
 

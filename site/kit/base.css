@@ -236,10 +236,30 @@ nav a {
   grid-area: 1 / 1;
   translate: 0 calc((var(--place) - var(--reel)) * 100%);
 }
-.command {
+/* The lines to copy, each with its prompt, and the button that copies them, under them on a phone: what every box of
+   them shares (command.ts). `.command` and `.typed` only give it their look */
+.copy-lines {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+}
+.copy-lines code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.copy-lines code > span {
+  display: block;
+}
+.copy-lines code span::before {
+  content: "$ ";
+}
+.copy-lines button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  border-radius: var(--round-1);
+}
+.command {
   width: fit-content;
   max-width: 100%;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
@@ -258,32 +278,14 @@ html[data-script="ran"] .command {
     background: var(--night);
   }
 }
-/* The lines to copy, each with its prompt */
 .command code span::before {
-  content: "$ ";
   opacity: 0.6;
 }
-.command code > span,
-.typed code > span {
-  display: block;
-}
-.command code {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .command button {
-  flex: none;
-  min-height: 44px;
-  padding-inline: var(--space-3);
-  border-radius: var(--round-1);
   background: var(--paper);
   color: var(--ink);
 }
 .typed button {
-  flex: none;
-  min-height: 44px;
-  padding-inline: var(--space-3);
-  border-radius: var(--round-1);
   background: var(--ink);
   color: var(--paper);
   transition: background var(--quick);
@@ -365,18 +367,11 @@ html[data-script="ran"] .command {
   color: var(--paper);
 }
 .typed {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
   margin-bottom: var(--space-2);
 }
 .typed code span::before {
-  content: "$ ";
   color: var(--soft);
-}
-.typed code {
-  overflow-wrap: anywhere;
 }
 /* What the window prints, under what was typed */
 .typed ~ p {
@@ -491,9 +486,11 @@ a.external::after {
     padding-inline: 0;
     font: var(--text-small);
   }
-  .command {
+  .copy-lines {
     flex-direction: column;
     align-items: stretch;
+  }
+  .command {
     padding: var(--space-3) var(--space-1) var(--space-1);
   }
   .command code {

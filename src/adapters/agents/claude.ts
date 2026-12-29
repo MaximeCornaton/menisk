@@ -10,8 +10,10 @@ import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
 import { filesIn, leftUnread, readRefusals, together } from "./refusal-files.ts";
 
+const FOLDER_VARIABLE = "CLAUDE_CONFIG_DIR";
+
 function claudeFolder(): string {
-  return process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  return process.env[FOLDER_VARIABLE] || join(homedir(), ".claude");
 }
 
 /** A session file is a few hundred bytes: anything larger is not one, and is never read. */
@@ -182,6 +184,7 @@ export function claudeRefusals(
  */
 export const CLAUDE_CODE: Agent = {
   name: "Claude Code",
+  folderVariable: FOLDER_VARIABLE,
   folder: claudeFolder,
   file: "settings.json",
   shape: preToolUseShape,

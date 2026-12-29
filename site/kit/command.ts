@@ -12,8 +12,8 @@ export interface CopyWords {
 }
 
 /**
- * The lines a reader types, and the button that copies them, in `box` (base.css, `.command` or `.typed`). Returns
- * what holds the lines.
+ * The lines a reader types, and the button that copies them, in `box`: base.css lays them out (`.copy-lines`), and the
+ * box brings its look (`.command`, `.typed`). Returns what holds the lines.
  */
 export function showCommand(box: Element, lines: readonly string[], words: CopyWords): HTMLElement {
   const shown = make("code", ...lines.map((line) => make("span", ...inPieces(line))));
@@ -35,6 +35,7 @@ export function showCommand(box: Element, lines: readonly string[], words: CopyW
   box.addEventListener("click", (event) => {
     if (event.target !== button) button.click();
   });
+  box.classList.add("copy-lines");
   box.replaceChildren(shown, button);
   return shown;
 }

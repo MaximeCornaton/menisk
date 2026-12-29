@@ -48,7 +48,7 @@ function ratioOver(
     if (bestReference < NOISE && times < MOST_TIMES) return undefined;
     bestSubject = Math.min(bestSubject, reading(subject, times));
     ratio = Math.max(bestSubject, NOISE) / Math.max(bestReference, NOISE);
-    if (read >= FIRST_READS && ratio >= atMost * CLEARLY_OVER) break;
+    if (read + 1 >= FIRST_READS && ratio >= atMost * CLEARLY_OVER) break;
   }
   return ratio;
 }

@@ -225,7 +225,10 @@ describe("menisk update", () => {
 
   test("it takes no argument", async () => {
     const { code, errors } = await update(undefined, "--now");
-    expect([code, errors]).toEqual([2, "menisk: update takes no argument\n"]);
+    expect([code, errors]).toEqual([
+      2,
+      "menisk: update takes no argument (see menisk update --help)\n",
+    ]);
     expect(existsSync(join(home, ".menisk"))).toBe(false);
   });
 });

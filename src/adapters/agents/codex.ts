@@ -6,7 +6,8 @@ import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
 import { readRefusals, refusalsInFolder, together } from "./refusal-files.ts";
 
-const codexFolder = () => process.env.CODEX_HOME || join(homedir(), ".codex");
+const FOLDER_VARIABLE = "CODEX_HOME";
+const codexFolder = () => process.env[FOLDER_VARIABLE] || join(homedir(), ".codex");
 export const SYSTEM_FOLDER = "/etc/codex";
 
 /**
@@ -27,6 +28,7 @@ export function codexRefusals(folders: readonly string[], system = SYSTEM_FOLDER
 /** Codex. The folder is `CODEX_HOME` when set, else `~/.codex`; a new hook runs only once the person trusts it. */
 export const CODEX: Agent = {
   name: "Codex",
+  folderVariable: FOLDER_VARIABLE,
   folder: codexFolder,
   file: "hooks.json",
   shape: preToolUseShape,

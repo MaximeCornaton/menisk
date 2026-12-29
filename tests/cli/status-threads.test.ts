@@ -1,6 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { groupBySession, type SessionView } from "../../src/app/session-view.ts";
-import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
+import { type ScreenData, summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
+import * as width from "../../src/cli/terminal/width.ts";
+import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import type { Refused } from "../../src/domain/queue.ts";
 import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import { at, spanOf } from "../support.ts";
@@ -52,6 +54,75 @@ describe("the threads of the live screen", () => {
 
   test("groups neighbours of one class and outcome, with their count and total time", () => {
     expect(shown([shop])).toContain("✓ tests x2 41s");
+  });
+
+  describe("a job no rule describes", () => {
+    const LONG = `cargo test ${"--a-long-option ".repeat(9)}end`;
+    /** The screen of one session where these commands wait, and `running` fills the large lane. */
+    const unruled = (waited: readonly string[], running?: string): ScreenData => {
+      const lanes = screen.view.status.lanes.map((lane) => ({
+        ...lane,
+        running:
+          lane.lane === "large" && running !== undefined
+            ? lane.running.map((one) => ({ ...one, class: "other", line: running }))
+            : lane.running,
+      }));
+      const waiting = waited.map((line, index) => ({
+        ...at(mobile.waiting, 0),
+        pid: 50 + index,
+        class: "other",
+        line,
+        place: index + 1,
+      }));
+      const view = { ...screen.view, status: { ...screen.view.status, lanes } };
+      return { view, sessions: [{ ...mobile, waiting }] };
+    };
+    const at120 = (data: ScreenData) => atTerminal(threadsDoc(data), { columns: 120, plain: true });
+
+    test("is told by its command, in its thread and in the key of the bar", () => {
+      const text = at120(unruled(["pytest tests/unit", "pytest tests/unit", LONG], LONG));
+      // Two that are the same line share theirs; another line has its own.
+      expect(text).toContain("pytest tests/unit x2");
+      expect(text).not.toContain("other");
+      for (const line of text.split("\n")) expect(line.length).toBeLessThanOrEqual(120);
+    });
+
+    test("is cut in its middle in its thread, so that its end is read", () => {
+      expect(at120(unruled([LONG]))).toMatch(/○ cargo test.*….*end/);
+    });
+
+    test("is cut in the key of the bar before the figures lose their room", () => {
+      for (const columns of [120, 60]) {
+        const text = atTerminal(threadsDoc(unruled([], LONG)), { columns, plain: true });
+        expect(text).toContain("in use");
+        expect(text).toMatch(/cargo.*….*end/);
+      }
+    });
+
+    test("is cut before it is measured, which costs by its length", () => {
+      const measured = spyOn(width, "cells");
+      const long = "x".repeat(100_000);
+      const columns = 120;
+      try {
+        for (const data of [unruled([long]), unruled([], long)])
+          atTerminal(threadsDoc(data), { columns, plain: true });
+        // What a cut reads of a name, and the facts said after it.
+        const most = Math.max(...measured.mock.calls.map(([text]) => text.length));
+        expect(most).toBeLessThanOrEqual((columns + 1) * CLUSTER_MAX + columns);
+      } finally {
+        measured.mockRestore();
+      }
+    });
+
+    test("cannot send a control character to the screen by its command", () => {
+      const hostile = `true ${String.fromCharCode(27)}]0;x${String.fromCharCode(7)}`;
+      for (const data of [unruled([hostile]), unruled([], hostile)]) {
+        const text = at120(data);
+        expect(text).toContain("true");
+        expect(text).not.toContain(String.fromCharCode(27));
+        expect(text).not.toContain(String.fromCharCode(7));
+      }
+    });
   });
 
   test("a step with no awake time shows its calendar time, and none is missing", () => {

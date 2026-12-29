@@ -9,12 +9,11 @@
 // measured in the compiled program, loading it costs 0.2 ms.
 
 import { Exit } from "../domain/exits.ts";
-import { COMMANDS, help } from "./commands.ts";
+import { entryOf } from "./commands.ts";
 import { endWith, setExitStatus } from "./end-with.ts";
 
 const [name = "help", ...args] = process.argv.slice(2);
-const known = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-const { load, escapes } = known ?? help;
+const known = entryOf(name, args);
 /** The one way out of a message, loaded only when there is one to say. */
 const messages = () => import("./messages.ts");
 /**
@@ -23,21 +22,27 @@ const messages = () => import("./messages.ts");
  * A lost folder is neither: it is said as a command that could not be started, with the ending of one.
  */
 const outcome = await (async () => {
+  if (!known) {
+    return {
+      exit: Exit.run.told,
+      said: new Error(`unknown command ${name}: menisk --help lists the commands`),
+    };
+  }
+  const { load, escapes } = known;
   try {
-    // Before the help that follows: the help alone does not say what was wrong.
-    if (!known) await (await messages()).say(`unknown command ${name}`);
     const command = await load();
-    const exit = await command(args);
-    return { exit: known ? exit : escapes.told };
+    return { exit: await command(args) };
   } catch (error) {
     const { LostFolder } = await import("../adapters/folder.ts");
     if (error instanceof LostFolder) {
       return { exit: Exit.run.exit(error.ending), said: error };
     }
-    const { isForThePerson } = await import("./for-the-person.ts");
-    return isForThePerson(error)
-      ? { exit: escapes.told, said: error }
-      : { exit: escapes.crashed, bug: error };
+    const { isForThePerson, isOfTheCommandLine } = await import("./for-the-person.ts");
+    if (!isForThePerson(error)) return { exit: escapes.crashed, bug: error };
+    const said = isOfTheCommandLine(error)
+      ? new Error(`${error.message} (see menisk ${name} --help)`)
+      : error;
+    return { exit: escapes.told, said };
   }
 })();
 

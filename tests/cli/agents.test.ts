@@ -416,6 +416,7 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
     mkdirSync(folder);
     const fake = {
       name: "Made-up",
+      folderVariable: "MADE_UP_HOME",
       folder: () => folder,
       file: "rules.json",
       permissionRules: "What the made-up agent says of its rules.",
