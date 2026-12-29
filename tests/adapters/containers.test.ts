@@ -14,7 +14,7 @@ import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { BYTES_PER_GB, HOUR } from "../../src/domain/units.ts";
 import { MAIN } from "../cli/machine.ts";
-import { lateStarter } from "../late-starter.ts";
+import { lateStarter, stopOnceBorn } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
 import { alive, readingAt, TOLD_BY_WEIGHT } from "../support.ts";
 import { until } from "../until.ts";
@@ -142,7 +142,10 @@ describe("a container", () => {
     const one = await run(`${lateStarter(out)} & wait`);
     const [starter = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(starter);
-    await one.stop(1_500, () => {}, NO_RECORD);
+    await stopOnceBorn(
+      () => writtenLines(out).length === 2,
+      (grace) => one.stop(grace, () => {}, NO_RECORD),
+    );
     const [, late = 0] = await until(pidsIn(out, 2));
     bystanders.push(starter, late);
     // The stop is over once what it forced is gone: nothing is waited for here.

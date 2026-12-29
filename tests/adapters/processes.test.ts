@@ -22,7 +22,7 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { SECOND } from "../../src/domain/units.ts";
-import { lateStarter } from "../late-starter.ts";
+import { lateStarter, stopOnceBorn } from "../late-starter.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
 import { alive, stopTree, unguarded } from "../support.ts";
 import { until } from "../until.ts";
@@ -275,7 +275,10 @@ describe("the stop of a command at a terminal", () => {
     const file = `${folder}/late`;
     const root = start(`${lateStarter(file)} & wait`);
     await until(() => pidIn(file));
-    await runningTree(root).stop(1_500, () => {}, NO_RECORD);
+    await stopOnceBorn(
+      () => writtenLines(file).length === 2,
+      (grace) => runningTree(root).stop(grace, () => {}, NO_RECORD),
+    );
     const pids = writtenLines(file).map(Number);
     expect([pids.length, howManyAlive(pids)]).toEqual([2, 0]);
   });
