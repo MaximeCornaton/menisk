@@ -27,41 +27,44 @@ function readingsOf(run: string): readonly string[] {
 export const saysSecret = (run: string): boolean =>
   readingsOf(run).some((name) => SAYS_SECRET.test(name) || ENDS_IN_A_PASS_WORD.test(name));
 
-/** A letter of the names a wrapper gives, read from their end: whether a name is whole there, and what stands before. */
-interface Ending {
-  whole: boolean;
-  before: Map<string, Ending>;
-}
-
-const ending = (): Ending => ({ whole: false, before: new Map() });
-
 /** The names a wrapper gives its command: a run is one of them, or ends with one. */
 export interface GivenNames {
   has(run: string): boolean;
   endsOne(run: string): boolean;
 }
 
-/** Looked for from the end of a run, which costs that end, however many the names are. */
+const backwards = (text: string): string => text.split("").reverse().join("");
+
+/** How many of `sorted` stand before `text`, or are it. */
+function upTo(sorted: readonly string[], text: string): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((sorted[middle] ?? "") <= text) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * Looked for from the end of a run, which costs that end and a search, however many the names are. They are kept
+ * backwards, in order, and without those that begin as another: the only one that can begin a run read backwards is then
+ * the last that stands before it.
+ */
 export function givenNames(names: Iterable<string>): GivenNames {
   const whole = new Set(names);
-  const last = ending();
-  for (const name of whole) {
-    let at = last;
-    for (let letter = name.length - 1; letter >= 0; letter--) {
-      const one = name.charAt(letter);
-      const before = at.before.get(one) ?? ending();
-      at.before.set(one, before);
-      at = before;
-    }
-    at.whole = true;
+  const ends: string[] = [];
+  for (const end of Array.from(whole, backwards).sort()) {
+    const last = ends.at(-1);
+    if (last === undefined || !end.startsWith(last)) ends.push(end);
   }
   return {
     has: (run) => whole.has(run),
     endsOne: (run) => {
-      let at: Ending | undefined = last;
-      for (let letter = run.length - 1; at && !at.whole; letter--)
-        at = at.before.get(run.charAt(letter));
-      return at !== undefined;
+      const read = backwards(run);
+      const end = ends[upTo(ends, read) - 1];
+      return end !== undefined && read.startsWith(end);
     },
   };
 }

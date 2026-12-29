@@ -228,6 +228,8 @@ const LONG = 400_000;
 const AT_MOST = 9;
 const VARIABLES = 10_000;
 const FEWER = 4;
+const FEWER_NAMES = 8;
+const AT_MOST_OF_NAMES = 24;
 
 /** What the hook does with a line, from its words to the hidden line. */
 const readOf = (command: readonly string[]) => () => hideLine(lineOf(command), FAKE_DIGEST);
@@ -289,6 +291,8 @@ describe("the cost of reading a line", () => {
     expect(lineCost(line(SHORT), line(LONG))).toBeLessThan(AT_MOST);
   });
 
+  // Its names are sorted and fill caches, so a good reader takes up to twice its share: the sizes stand eight times
+  // apart, where one that goes back takes 64 times as long.
   test("of the options that end with a variable a wrapper gives grows with their number", () => {
     const line = (count: number) => [
       "env",
@@ -296,7 +300,10 @@ describe("the cost of reading a line", () => {
       "c",
       ...Array.from({ length: count }, (_, at) => `-Xf${at}=x`),
     ];
-    expect(lineCost(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
+    const few = readOf(line(VARIABLES / FEWER_NAMES));
+    expect(costRatio(few, readOf(line(VARIABLES)), AT_MOST_OF_NAMES)).toBeLessThan(
+      AT_MOST_OF_NAMES,
+    );
   });
 
   test("of the variables env splits grows with their number", () => {
