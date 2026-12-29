@@ -53,7 +53,7 @@ beforeEach(() => {
   store = new CountingStore(path, simulatedProcess());
 });
 afterEach(async () => {
-  endRuns();
+  await endRuns();
   for (const one of [store, ...others]) one.close();
   others = [];
   for (const { child } of commands) {

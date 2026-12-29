@@ -61,10 +61,10 @@ beforeEach(() => {
     pid >= OUTSIDER ? NODE : "/usr/local/bin/bun",
   );
 });
-afterEach(() => {
+afterEach(async () => {
   mock.restore();
   store.close();
-  endRuns();
+  await endRuns();
 });
 
 const settled = () => testActs().run("status", (act) => settledView(store, act));

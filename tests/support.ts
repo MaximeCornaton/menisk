@@ -87,7 +87,7 @@ export const shownAs = (command: readonly string[]): ShownLine =>
   displayOf(hideLine(lineOf(command), FAKE_DIGEST));
 
 /** The processes that stand for the `menisk run` of a row, until `endRuns`. */
-const standIns: { kill(signal: NodeJS.Signals): void }[] = [];
+const standIns: Bun.Subprocess[] = [];
 
 /**
  * A live `menisk run` of its own for a row, as every row of a queue has: a process that waits on the pipe of this
@@ -99,9 +99,11 @@ export function runOfItsOwn(): ProcessIdentity {
   return present(identityOf(child.pid), "identity of a process just started");
 }
 
-/** Ends the processes `runOfItsOwn` started. */
-export function endRuns(): void {
-  for (const child of standIns.splice(0)) child.kill("SIGKILL");
+/** Ends the processes `runOfItsOwn` started, and waits for it: until then each still counts among those of the machine. */
+export async function endRuns(): Promise<void> {
+  const ended = standIns.splice(0);
+  for (const child of ended) child.kill("SIGKILL");
+  await Promise.all(ended.map((child) => child.exited));
 }
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */

@@ -35,9 +35,9 @@ let store: QueueStore;
 beforeEach(() => {
   store = new QueueStore(":memory:", simulatedProcess());
 });
-afterEach(() => {
+afterEach(async () => {
   store.close();
-  endRuns();
+  await endRuns();
 });
 
 /** The view the status screen shows, read as the act of the screen reads it. */
