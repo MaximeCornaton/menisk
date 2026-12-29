@@ -61,9 +61,7 @@ const READERS: readonly Reader[] = [
   ...DEFAULT_RULES.map((rule) => ({
     name: `the rule ${rule.class}`,
     read: (line: string) => rule.match.exec(line),
-    pieces: [...PIECES, ...new Set(namedBy(rule))].flatMap((piece) =>
-      PIECES.includes(piece) ? [piece] : AROUND(piece),
-    ),
+    pieces: [...PIECES, ...[...new Set(namedBy(rule))].flatMap(AROUND)],
   })),
   { name: "the reading of the hook", read: hookReading, pieces: PIECES },
   // Only a command that names a known program is read to its end.
