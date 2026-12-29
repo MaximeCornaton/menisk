@@ -160,6 +160,11 @@ describe("the queued form", () => {
     expect(queuedOf(line)?.asked.line.split(/\s+/).join(" ").trim()).toBe("a && b");
   });
 
+  test("is taken out at its own place, not where the same text is first read", () => {
+    const line = "echo 'menisk run --' && menisk run -- a";
+    expect(queuedOf(line)?.asked.line.split(/\s+/).join(" ")).toBe("echo 'menisk run --' && a");
+  });
+
   test.each(["npm test", "menisk status", "menisk run npm test", "other run -- npm test"])(
     "is not in %p",
     (line) => {

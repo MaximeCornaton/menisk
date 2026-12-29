@@ -22,8 +22,14 @@ const END_OF_OPTIONS = "--";
 const startsQueued = (words: readonly string[], at: number): boolean =>
   nameOf(words[at]) === QUEUE_PROGRAM && words[at + 1] === QUEUE_VERB;
 
-/** The queued form a command holds, those right behind it counted with it: its text, and the words it queues. */
-function queuedIn(line: string, { words, starts }: SimpleCommand) {
+/** Where a queued form stands in its line, `to` left out. */
+interface Place {
+  from: number;
+  to: number;
+}
+
+/** The queued form a command holds, those right behind it counted with it: its place, and the words it queues. */
+function queuedIn({ words, starts }: SimpleCommand) {
   const first = words.findIndex((_, at) => startsQueued(words, at));
   let behind = first;
   while (startsQueued(words, behind)) {
@@ -34,8 +40,33 @@ function queuedIn(line: string, { words, starts }: SimpleCommand) {
   if (behind === first) return undefined;
   const rest = words.slice(behind);
   // Up to the last `--`: what stands between it and the command belongs to the command.
-  const text = line.slice(starts[first], (starts[behind - 1] ?? 0) + END_OF_OPTIONS.length);
-  return { text, runs: rest.slice(commandStart(rest)) };
+  const place: Place = {
+    from: starts[first] ?? 0,
+    to: (starts[behind - 1] ?? 0) + END_OF_OPTIONS.length,
+  };
+  return { place, runs: rest.slice(commandStart(rest)) };
+}
+
+/**
+ * A part of the line without the queued forms that start in it, each cut at its own place. `places` are in the order
+ * of the line: the first one of the part is searched for, so that a long line is not read again for each command.
+ */
+function without(line: string, places: readonly Place[], { from, to }: Place): string {
+  let [low, high] = [0, places.length];
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((places[middle]?.from ?? to) < from) low = middle + 1;
+    else high = middle;
+  }
+  let kept = "";
+  let at = from;
+  for (let next = low; ; next++) {
+    const place = places[next];
+    if (!place || place.from >= to) return kept + line.slice(at, to);
+    // A form written inside another one, as in `$( )`, goes with it.
+    kept += line.slice(at, place.from);
+    at = Math.max(at, place.to);
+  }
 }
 
 /**
@@ -44,16 +75,20 @@ function queuedIn(line: string, { words, starts }: SimpleCommand) {
  * that: none is told to be queued and then refused queued, so nothing loops.
  */
 export function askedOf(line: string, commands: readonly SimpleCommand[]): LineCommand[] {
-  const read = commands.map((command) => ({ command, form: queuedIn(line, command) }));
+  const read = commands.map((command) => ({ command, form: queuedIn(command) }));
   // One removal for each form: the same words among the arguments of what it queues stay.
-  const unqueued = (text: string) =>
-    read.reduce((kept, { form }) => (form ? kept.replace(form.text, "") : kept), text);
-  const whole = unqueued(line);
+  const places = read
+    .flatMap(({ form }) => (form ? [form.place] : []))
+    .sort((one, other) => one.from - other.from);
+  const whole = without(line, places, { from: 0, to: line.length });
   return read.map(({ command, form }) => {
     const written = line.slice(command.from, command.to);
     const asked = { line, command: written };
     if (!form) return { command, asked };
-    const queued = { runs: form.runs, asked: { line: whole, command: unqueued(written) } };
+    const queued = {
+      runs: form.runs,
+      asked: { line: whole, command: without(line, places, command) },
+    };
     return { command, asked, queued };
   });
 }
