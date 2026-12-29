@@ -1107,7 +1107,7 @@ that all three name one task, that the pass row keys it, and what a damaged key 
 
 What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
 function, `pastRuns` in `src/cli/past-runs.ts`: it is read on a read connection, which makes nothing. How long it
-waits for a writer is the act's, in `ACT_WAITS` (50 ms for the hook, 5 s for `explain`), and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
+waits for a writer is the act's, in `ACT_WAITS` (50 ms for the hook, 5 s for `explain`), and past that the queue is busy, in a sentence. Every command of the program takes the queue from one factory, `src/cli/queue-file.ts`: `queueReader`, or `queueStore` for what decides or writes, and `tests/architecture.test.ts` checks that
 neither the hook nor `explain` can reach one.
 
 ## Kept passes

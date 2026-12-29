@@ -3,7 +3,7 @@ import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
 import { folderIfThere } from "../adapters/folder.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
+import type { QueueReading } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
@@ -31,10 +31,10 @@ import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { hookedLine } from "./hooked-line.ts";
 import { rulesFile, rulesNotice } from "./machine-rules.ts";
-import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
 import { modeHead } from "./mode.ts";
-import { processActs, processConnections } from "./process-acts.ts";
+import { processActs } from "./process-acts.ts";
+import { queueReader, queueStore } from "./queue-file.ts";
 import { unreadBlocks } from "./refusal-words.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { stuckNotice } from "./stuck-notice.ts";
@@ -144,7 +144,7 @@ async function readQueue(
   acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
 ): Promise<{ latest: string | undefined; view: WithHolder<ReadView> | undefined }> {
-  const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
+  const store = queueStore({ create: false });
   try {
     return await acts.run("status", async (act) => {
       // The one exclusive act `status` keeps: it brings the queue to the current schema and reads the update check.
@@ -179,7 +179,7 @@ async function live(
   pages: ReturnType<typeof statusPages>,
   acts: Acts<RecordedName>,
 ): Promise<RunEnding> {
-  const reader = openReading(meniskFile("queue.db"), processConnections, "none");
+  const reader = queueReader("none");
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     const { look: stuck } = watchStuckPrograms();
