@@ -15,6 +15,8 @@ const READS = 9;
  */
 const MOST_READS = 36;
 const MICROSECONDS_IN_A_MILLISECOND = 1000;
+/** Milliseconds under which a single reading tells nothing: a shorter one is raised to it. */
+const FINEST = 0.05;
 
 /** The processor time of an act done `times` times, in milliseconds. */
 function reading(act: () => void, times: number): number {
@@ -54,3 +56,12 @@ export function costRatio(reference: () => void, subject: () => void, atMost: nu
     if (ratio !== undefined) return ratio;
   }
 }
+
+/**
+ * A first look at a cost, from one reading of each act: it ranks many pairs, so that `costRatio` judges only the worst.
+ * It proves nothing.
+ */
+export const roughRatio = (reference: () => void, subject: () => void): number => {
+  const short = Math.max(reading(reference, 1), FINEST);
+  return reading(subject, 1) / short;
+};

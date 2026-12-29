@@ -1,0 +1,86 @@
+/**
+ * How the time of every reader of a line grows with the line, on lines made of one piece over and over: what a try that
+ * reads on from every piece pays for with the square of the length. Run by `tests/domain/line-cost.test.ts` in a process
+ * of its own, whose expressions are not compiled (`BUN_JSC_useRegExpJIT=0`): the compiled engine hands a long line to
+ * the other one, many times slower, so that a ratio would tell which engine read it and not how often.
+ */
+import { lineOf } from "../src/app/line-of.ts";
+import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
+import { hideLine } from "../src/domain/redaction.ts";
+import { simpleCommands } from "../src/domain/shell-line.ts";
+import { costRatio, roughRatio } from "./cost.ts";
+
+/** Characters of the short and of the long line. */
+const SHORT = 1_000;
+const LONG = 8_000;
+/**
+ * How many times longer the long line may take. Eight times the characters are eight times the work of a reader that
+ * reads each once, and 64 times that of one that goes back.
+ */
+export const AT_MOST = 24;
+/** The worst of the first look that are judged: more than the noise of a busy machine puts ahead of a true one. */
+const JUDGED = 12;
+/** Ends a line in a way no name, option or version does, so that a try reads to the end before it gives up. */
+const TAIL = "\t";
+
+const PIECES = [
+  ...["a ", "a", "é中 ", `"b" 'c' `, ".a", "a/", "; ", "x@y; "],
+  ...["a=1 ", "a=1; ", "-a ", "-p x; ", "A=sh -c "],
+];
+
+/** The words the rules name: a rule that names a new one is tried on it. */
+const NAMED = new Set(
+  DEFAULT_RULES.flatMap(({ match, onlyFiles }) =>
+    [match, onlyFiles].flatMap(
+      (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
+    ),
+  ),
+);
+const AROUND = (word: string) => [
+  `${word} `,
+  `${word}@`,
+  `-${word} `,
+  `/${word}@`,
+  `; ${word} `,
+  `${word}@x; `,
+];
+
+interface Reader {
+  name: string;
+  read: (line: string) => unknown;
+}
+
+const READERS: readonly Reader[] = [
+  ...DEFAULT_RULES.map(({ class: name, match }) => ({
+    name: `the rule ${name}`,
+    read: (line: string) => match.exec(line),
+  })),
+  { name: "the shell line", read: (line) => simpleCommands(line, "/") },
+  {
+    name: "the secrets of one argument",
+    read: (line) => hideLine(lineOf(["c", line]), () => ""),
+  },
+  { name: "the secrets of words", read: (line) => hideLine(lineOf(line.split(" ")), () => "") },
+];
+
+const lineOfPiece = (piece: string, length: number) =>
+  piece.repeat(Math.ceil(length / piece.length)) + TAIL;
+
+/** The worst of the readers on the worst of the lines: how many times longer the long one takes it. */
+export function worstGrowth() {
+  const looked = [...PIECES, ...[...NAMED].flatMap(AROUND)].flatMap((piece) => {
+    const short = lineOfPiece(piece, SHORT);
+    const long = lineOfPiece(piece, LONG);
+    return READERS.map(({ name, read }) => {
+      const acts = [() => read(short), () => read(long)] as const;
+      return { name, piece, acts, rough: roughRatio(...acts) };
+    });
+  });
+  const judged = looked
+    .sort((a, b) => b.rough - a.rough)
+    .slice(0, JUDGED)
+    .map(({ name, piece, acts }) => ({ name, piece, ratio: costRatio(...acts, AT_MOST) }));
+  return judged.reduce((worst, one) => (one.ratio > worst.ratio ? one : worst));
+}
+
+if (import.meta.main) console.log(JSON.stringify(worstGrowth()));
