@@ -86,6 +86,9 @@ const busy = machine({
 
 const names = new Map([[NAMED_SESSION, "api migration"]]);
 
+/** A person with no rule of an agent. */
+const NO_RULES = { folders: ["~/web"], speakOf: () => undefined, unread: () => [] };
+
 const explain = async (command: string[], file: string) =>
   drawn(
     (
@@ -94,6 +97,7 @@ const explain = async (command: string[], file: string) =>
         pastOf: () => NO_PAST,
         limits: capacity,
         digest: FAKE_DIGEST,
+        person: NO_RULES,
         file,
       })
     ).doc,
@@ -217,7 +221,7 @@ const INSTALL_LINE =
 const PERMISSIONS: Expected = [
   ['"permissions": {', permissions],
   [
-    'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")',
+    'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "allow")',
     permissions,
   ],
   ["[[rule]]", permissions],

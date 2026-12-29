@@ -101,6 +101,8 @@ It has no list of heavy commands of its own. It asks the rules and the history o
 
 It is built to get out of the way. What it cannot read, or cannot decide in time, passes: see [In doubt the command passes](internals.md#in-doubt-the-command-passes).
 
+A person's rule that refuses a command must hold although the queue puts words before it. So the hook asks one more question of a command it is about to refuse, and of a queued form typed by the agent: can a deny or ask rule of the person speak of it? One pure module answers (`src/domain/person-rules.ts`), behind one door (`src/app/refusals-on.ts`); each agent's file gives its rules through one port, and `src/adapters/session-folders.ts` says where to look: see [The rules of a person](internals.md#the-rules-of-a-person).
+
 It also never fetches anything. The hook and `menisk run` cannot reach the network, and a test holds that.
 
 ## What a pass is worth

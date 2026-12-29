@@ -22,6 +22,16 @@ export function currentFolder(): string {
   }
 }
 
+/** The same, undefined when the folder is lost: for what can do without it. */
+export function folderIfThere(): string | undefined {
+  try {
+    return currentFolder();
+  } catch (error) {
+    if (error instanceof LostFolder) return undefined;
+    throw error;
+  }
+}
+
 export function folderStateOf(folder: string): FolderState {
   try {
     if (!statSync(folder).isDirectory()) return "gone";

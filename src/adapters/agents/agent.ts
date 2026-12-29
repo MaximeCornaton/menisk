@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { HookShape, Settings } from "../../domain/hook-file.ts";
+import type { Refusal } from "../../domain/person-rules.ts";
 import { guideAt } from "../../domain/project.ts";
 
 /** What an agent asked, when it asked before a tool: no command when the tool is not a shell. */
@@ -16,6 +17,15 @@ export interface SessionFacts {
   /** What it is doing: `working`, or `waits` for the person. Absent when it says nothing, or something not known. */
   state?: { is: "working" | "waits"; since: number };
 }
+
+/** The deny and ask rules on shell commands that an agent holds, and the files of them that were not read. */
+export interface AgentRefusals {
+  rules: Refusal[];
+  unread: string[];
+}
+
+/** What of an agent says the rules of the person: all that the one door to them asks of it. */
+export type RulesSource = Pick<Agent, "refusals" | "projectVariable">;
 
 /**
  * A coding agent that runs a command before it uses a tool, and lets that command refuse it with a reason.
@@ -35,6 +45,10 @@ export interface Agent {
   onceWritten?: string;
   /** What holds of its permission rules as long as the hook is there: said at every install. */
   permissionRules: string;
+  /** Its rules in every place it may read them from, for a session that stands in these folders. */
+  refusals: (folders: readonly string[]) => AgentRefusals;
+  /** The variable in which it tells its hooks and commands the folder its session was started in, when it does. */
+  projectVariable?: string;
   /** The file is Menisk's own (the agent reads every file of a folder): uninstall deletes it once it holds nothing else. */
   own?: true;
   /** How its hooks can be switched off in the file, if they can: the name of the setting that does it, when it is set. */
@@ -54,14 +68,22 @@ export interface Agent {
 const PERMISSION_RULES = guideAt("permission-rules");
 
 /**
- * For an agent whose documentation says its permission rules read a command from its start, which is now
- * `menisk run`: what the person is told of those rules, named as the agent names them.
+ * For an agent whose rules are read from its files: a command that a deny or ask rule may speak of is left out of the
+ * queue, so only its allow rules need a second form.
  */
-export const rulesLeftBehind = (rules: string) =>
-  `Your ${rules} do not match a command behind menisk run, those that refuse or ask included: add one for each (${PERMISSION_RULES}).`;
+export const rulesRead = (rules: string) =>
+  `Your ${rules} do not match a command behind menisk run. The hook does not queue a command that a deny or ask rule of your files may speak of; an allow rule needs a second form (${PERMISSION_RULES}).`;
 
-/** For an agent whose documentation only suggests how its permission rules read such a command. */
-export const rulesToCheck = (agent: string) =>
-  `Check your permission rules: those of ${agent} most likely do not match a command behind menisk run (${PERMISSION_RULES}).`;
+/** The one wording of rules that are not read: what holds them is named by the caller, in its own form. */
+export const notRead = <What>(what: What) =>
+  [
+    "Menisk does not read ",
+    what,
+    ": a queued command goes around what refuses or asks there",
+  ] as const;
+
+/** For an agent whose rules Menisk does not read. */
+export const rulesUnread = (rules: string) =>
+  `${notRead(`your ${rules}`).join("")} (${PERMISSION_RULES}).`;
 
 export const hooksFile = (agent: Agent) => join(agent.folder(), agent.file);

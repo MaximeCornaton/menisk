@@ -253,13 +253,18 @@ export const DOCS: Record<string, Doc> = {
     ]),
     1,
   ),
-  explain: explainDoc("bunx tsc --noEmit", {
-    rule,
-    location: { repository: "/work/app/.git", folder: "" },
-    estimate: { cost: 4, from: "default" },
-    lane: "large",
-    keepsPass: true,
-  }),
+  explain: explainDoc(
+    "bunx tsc --noEmit",
+    {
+      rule,
+      location: { repository: "/work/app/.git", folder: "" },
+      estimate: { cost: 4, from: "default" },
+      lane: "large",
+      keepsPass: true,
+      silence: undefined,
+    },
+    { caller: "menisk run --", ruledBy: undefined, folders: ["/work/app"] },
+  ),
   tokens: tokensDoc(report, { days: 7, split: "session", top: 10 }),
   help: helpDoc("1.0.0"),
   "every block and value": [

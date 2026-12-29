@@ -83,21 +83,28 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 
 ## Règles de permission
 
-Les règles de permission de votre agent lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --` : `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`.
+Les règles de permission de votre agent lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --` : `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Ce que cela change dépend de ce que fait la règle.
+
+### Une règle qui refuse ou qui demande
+
+Laissez-la telle quelle. Le crochet lit les règles `deny` et `ask` des fichiers de Claude Code et les règles de Codex. Quand l’une d’elles peut parler d’une commande, il ne dit pas à l’agent de la mettre en file : la commande se lance hors de la file, où votre règle s’applique. Quand l’agent écrit de lui-même la forme en file d’une telle commande, le crochet la refuse et demande de l’écrire sans `menisk run`, sauf si elle est écrite là où Menisk ne regarde pas, comme entre guillemets ou entre accents graves. Avec `Bash(npm install *)` dans `deny`, `npm install` est laissée à cette règle et `menisk run -- npm install` est refusée.
+
+Ne déplacez jamais une telle règle vers la forme en file : une commande légère, ou toute commande quand Menisk échoue, se lancerait alors sans règle.
+
+Menisk ne juge pas une règle comme le fait votre agent, il les lit large à dessein : une commande qui porte tous les mots d’une de vos règles est laissée hors de la file. Des commandes qu’aucune règle ne vise en restent donc hors, elles aussi : avec `Bash(npm test)`, c’est le cas de `npm run test:unit`. Une telle commande se lance tout de suite, quelle que soit la mémoire qu’elle demande. `menisk explain` nomme la règle et les dossiers qu’il a lus.
 
 > [!WARNING]
-> Cela vaut aussi pour une règle qui refuse ou qui demande : avec `Bash(npm install *)` dans `deny`, `npm install` est arrêtée et `menisk run -- npm install` ne l’est pas.
+> Une commande en file contourne les règles que Menisk ne lit pas : celles de Gemini CLI et de GitHub Copilot CLI, un profil de macOS, un fichier qu’il ne peut pas lire ou ne comprend pas (`menisk status`, `explain` et `install` nomment les fichiers), les `disallowed-tools` d’un skill, les règles d’une session, de `--settings` ou d’un programme bâti sur le SDK d’un agent. Elle contourne aussi les règles `Read` et `Edit` que Claude Code applique à `cat`, `head`, `sed` ou `tee` : elles ne sont pas suivies derrière `menisk run`. Pour celles-là, gardez votre règle et ajoutez-en une seconde pour la forme en file. Comme toute règle d’un agent, ce que Menisk lit est du texte, et n’est pas une barrière de sécurité.
 
-Mettez d’abord `~/.local/bin` dans votre PATH. Sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer.
+### Une règle qui autorise
 
-Ces règles comparent du texte. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) : aucune n’est donc une barrière de sécurité ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.
+Il lui faut une seconde forme, étroite, pour la commande en file. Mettez d’abord `~/.local/bin` dans votre PATH : sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.
 
-**Claude Code** ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander. Le refus l’emporte sur la demande, et la demande sur l’autorisation. Dans `~/.claude/settings.json` :
+**Claude Code** ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Le refus l’emporte sur la demande, et la demande sur l’autorisation. Dans `~/.claude/settings.json` :
 
 ```json
 "permissions": {
-  "allow": ["Bash(menisk run -- npm test *)"],
-  "deny": ["Bash(menisk run * npm install*)"]
+  "allow": ["Bash(menisk run -- npm test *)"]
 }
 ```
 
@@ -107,12 +114,12 @@ Ces règles comparent du texte. Une commande peut toujours s’écrire d’une f
 **Codex** compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)). Dans `~/.codex/rules/default.rules` :
 
 ```text
-prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")
+prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "allow")
 ```
 
-`decision` vaut `allow`, `prompt` ou `forbidden`. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.
+Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.
 
-**Gemini CLI** accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Dans `~/.gemini/policies/menisk.toml` :
+**Gemini CLI** accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Menisk ne lit pas ses règles : pour refuser aussi la forme en file, ajoutez à côté de votre règle, dans `~/.gemini/policies/menisk.toml` :
 
 ```toml
 [[rule]]
@@ -122,7 +129,7 @@ decision = "deny"
 priority = 100
 ```
 
-**GitHub Copilot CLI** : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Vérifiez les vôtres.
+**GitHub Copilot CLI** : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Menisk ne lit pas ses règles : vérifiez les vôtres.
 
 ## Les commandes du quotidien
 
@@ -183,19 +190,20 @@ full: large jobs may book 13.0 GB
 
 ### `menisk explain`
 
-La classe d’une commande et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
+Si votre agent est prié de mettre la commande en file, sa classe et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
 
 ```console
 $ menisk explain -- pnpm type-check
-pnpm type-check goes to the large jobs and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
 
-  class   type-check
-  why     a type-check loads a whole program in memory
-  folder  the top of the repository
-  memory  about 4.0 GB, from its rule: not measured enough yet
-  lane    large jobs
-  limit   30 min
-  pass    not kept
+  class       type-check
+  why         a type-check loads a whole program in memory
+  folder      the top of the repository
+  memory      about 4.0 GB, from its rule: not measured enough yet
+  lane        large jobs
+  limit       30 min
+  pass        not kept
+  rules read  of this machine, of you and of ~/web
 
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
@@ -642,4 +650,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, ec791e4cb962 -->
+<!-- From docs/usage.md, 8d63c737155a -->

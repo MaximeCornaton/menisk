@@ -121,24 +121,23 @@ const GEMINI_RULE = [
 
 /**
  * Every rule the guide writes, with the queued commands it matches: what a person must add, what must
- * never be allowed, and their own rules, which no longer match any.
+ * never be allowed, and their own rules, which match no queued command.
  */
 const GUIDE_RULES: Record<string, string[]> = {
   "Bash(npm test *)": [],
   "Bash(npm install *)": [],
   "Bash(menisk run -- npm test *)": NARROW,
-  "Bash(menisk run * npm install*)": queued(REFUSED),
+  "Bash(npm test)": [],
   "Bash(menisk run *)": LINES,
   "Bash(menisk run -- *)": PLAIN,
   [GEMINI_RULE]: queued(REFUSED),
 };
 /** Codex reads words, not text: its example is held as written. */
 const CODEX_RULE =
-  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")';
+  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "allow")';
 /** The lists of the block a person pastes in their Claude Code settings. */
 const PASTED = {
   allow: ["Bash(menisk run -- npm test *)"],
-  deny: ["Bash(menisk run * npm install*)"],
 };
 
 /**
@@ -163,6 +162,7 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
   en: [
     "does not match `menisk run -- npm test`",
     "refuses or asks too",
+    "Never move such a rule",
     "can always be written in a way they do not see",
     "security boundary",
     "Deny wins over ask",
@@ -172,6 +172,7 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
   fr: [
     "ne correspond pas à `menisk run -- npm test`",
     "refuse ou qui demande",
+    "Ne déplacez jamais",
     "peut toujours s’écrire d’une façon qu’elles ne voient pas",
     "barrière de sécurité",
     "Le refus l’emporte sur la demande",
@@ -214,20 +215,12 @@ describe("docs", () => {
     },
   );
 
-  test.each(permissionSections)(
-    "%s gives a block that allows one command and refuses another",
-    (_, __, block) => {
-      const pasted = parseJson(`{${block}}`);
-      expect(pasted).toEqual({ permissions: PASTED });
-      const matched = (rules: string[]) =>
-        LINES.filter((line) => rules.some((rule) => ruleMatches(rule, line)));
-      const [allowed, denied] = [matched(PASTED.allow), matched(PASTED.deny)];
-      expect(allowed).not.toEqual([]);
-      expect(denied).not.toEqual([]);
-      // A refusal wins: an allowed command the block also refuses is a dead line, and no way is left.
-      expect(allowed.filter((line) => denied.includes(line))).toEqual([]);
-    },
-  );
+  // A rule that refuses is never written for the queued form of Claude Code: the person's own holds.
+  test.each(permissionSections)("%s gives a block that allows one command", (_, __, block) => {
+    expect(parseJson(`{${block}}`)).toEqual({ permissions: PASTED });
+    const allowed = LINES.filter((line) => PASTED.allow.some((rule) => ruleMatches(rule, line)));
+    expect(allowed).toEqual(NARROW.filter((line) => LINES.includes(line)));
+  });
 
   // Both ways: a form of the table is quoted by the page, and the page quotes nothing the table does not hold.
   test("docs/usage.md says what stays in clear as CLEAR_FORMS does", () => {

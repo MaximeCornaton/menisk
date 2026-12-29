@@ -876,7 +876,8 @@ its own: `heavyCommands` asks the queue's rules and history.
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
   never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
-  measured it large.
+  measured it large. It says nothing of a command that a deny or ask rule of the person may speak of
+  ([the rules of a person](#the-rules-of-a-person)).
 - The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it
   is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
   of the call ran, since every agent refuses a shell call whole.
@@ -886,6 +887,24 @@ its own: `heavyCommands` asks the queue's rules and history.
 The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
 `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
 in your own rules wins.
+
+### The rules of a person
+
+A queued command starts with `menisk run`, so a deny or ask rule that reads a command from its start does not stop it. Menisk therefore keeps such a command out of the queue. It never asks what the agent would decide, only whether one of the person's deny or ask rules may speak of the command (`domain/person-rules.ts`). Being wrong one way costs the queue for one command, the other way goes around a refusal.
+
+It is asked of words, not of texts. An agent rewrites a line before it compares a rule, by its own logic, which changes with its versions: redirections, pipes, wrappers, parentheses, here strings. A copy of that logic always has one case less than the agent. What holds of all of it: an agent only takes away from a line or changes its spaces, it adds no word and breaks none.
+
+- A word is a run of letters, digits and `_`. Quotes, backslashes and a backslash before a line break are taken out first; a line is also read with its quotes as spaces, and the words of both count.
+- A rule may speak of a command when every word of the rule is a word of the whole line, and one of them is a word of the command as written, its variables, wrappers and redirections included. A word next to a `*` is only the start, or the end, of a word (`bui*`, `*test`).
+- A rule that starts with neither a word nor a `*` (`./*`, `(npm*`) may speak of any command of a line that holds its words, and so does a rule without any word (`* && *`), whose signs must be in the line: so the fork bomb of published lists (`:(){ :|:& };:`) says nothing of an ordinary line. A pattern of stars and spaces (`Bash(*)`) is not kept: it holds for the queued form too.
+- Why nothing goes around it: a rule that matches what an agent compares has all its words in the line. `menisk run --` before a command can then only undo a match that holds a piece of that command, or that is anchored where it starts; elsewhere the rule still matches, a `*` covering what was added. One shape is left, which nobody was seen to write: a rule that runs from one command of a line into the next, where that one starts with a sign, and names no word of it (`echo *| ./*`, `cd sub && ./*`).
+- The price: a rule speaks of its words wherever they stand, in any order. With `Bash(npm run deploy*)`, `npm run build && ./deploy.sh` runs outside the queue, as without Menisk. `npm test && git push` with a rule on `git push` stays told: `npm test` holds none of its words.
+- A queued form is asked about on the line without `menisk run`, its options and its `--`, each one of the line. A command as written holds no fewer words than that, so the hook never says to queue a command whose queued form it then refuses. A rule on `menisk` itself needs that word, which such a line no longer holds: it is the agent that answers it.
+- Each agent gives its rules through one port, `Agent.refusals`: the rules, and the files not read. They are the union over every agent, whichever asks. The folders are the one the call starts in, not the one a `cd` leads to, and the one the session was started in (`CLAUDE_PROJECT_DIR`), each up to the top of its repository, with its main checkout (`adapters/session-folders.ts`, without git).
+- Of the `.rules` files of Codex only literals are read. A `prefix_rule` named without a call, as for an alias, or given arguments spread from a value, makes its file told as not read; a rule that a loop or a function of the file builds is read as its words are written, any word for a computed one. Of the settings of Gemini CLI, only those whose `tools.exclude` or policy paths hold something are told: `tools.core`, a list of what is allowed, refuses `menisk run` too.
+- `refusalsOn` (`app/refusals-on.ts`) is the one door for the hook, `explain`, `status` and `install`. The hook reads the files only for a command it is about to tell of, or a queued form that was typed.
+
+A refusal of `rules.json` is answered first, plain or queued. The queued form is recognised at any word of a command by its program, `menisk`, its verb and the `--` that ends its options: a `caller` of your own in `rules.json` is not, so a rule then only keeps the plain form from being told. Nor is a queued form that the reader of a line does not see, for example one inside one word, as in `env -S 'menisk run -- x'` or a string given to another shell, inside backticks, inside `${x:-$(...)}` or a list of values, in a here-document given to a shell, on a line after `$((1<<2))`, in a `case` whose patterns have no opening parenthesis, or in a function whose body is between parentheses.
 
 ### In doubt the command passes
 

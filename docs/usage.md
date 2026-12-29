@@ -83,21 +83,28 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 ## Permission rules
 
-Your agent's permission rules read a command from its start, and a heavy one now starts with `menisk run --`: `Bash(npm test *)` does not match `menisk run -- npm test`.
+Your agent's permission rules read a command from its start, and a heavy one now starts with `menisk run --`: `Bash(npm test *)` does not match `menisk run -- npm test`. What that means depends on what the rule does.
+
+### A rule that refuses or asks too
+
+Leave it as it is. The hook reads the `deny` and `ask` rules in the files of Claude Code and the rules of Codex. When one may speak of a command, it does not tell the agent to queue it, so the command runs outside the queue, where your rule holds. When the agent writes the queued form of such a command itself, the hook refuses it and says to write it without `menisk run`, unless it is written where Menisk does not look, as inside quotes or backticks. With `Bash(npm install *)` in `deny`, `npm install` is left to that rule and `menisk run -- npm install` is refused.
+
+Never move such a rule to the queued form: a light command, or any command when Menisk fails, would then run with no rule.
+
+Menisk does not judge a rule as your agent does, it reads them wide on purpose: a command that shares all the words of one of your rules is left out of the queue. So some commands no rule is about stay out of it too: with `Bash(npm test)`, `npm run test:unit` does. Such a command runs at once, however much memory it needs. `menisk explain` names the rule and the folders it read.
 
 > [!WARNING]
-> This holds for a rule that refuses or asks too: with `Bash(npm install *)` in `deny`, `npm install` is stopped and `menisk run -- npm install` is not.
+> A queued command goes around the rules that Menisk does not read: those of Gemini CLI and of GitHub Copilot CLI, a profile of macOS, a file it cannot read or does not understand (`menisk status`, `explain` and `install` name the files), the `disallowed-tools` of a skill, the rules of a session, of `--settings` or of a program built on an agent's SDK. It also goes around the `Read` and `Edit` rules that Claude Code applies to `cat`, `head`, `sed` or `tee`: those are not followed behind `menisk run`. For these, keep your rule and add a second one for the queued form. Like any rule of an agent, what Menisk reads is text, and no security boundary.
 
-First put `~/.local/bin` in your PATH. Without it the agent writes `"$HOME/.local/bin/menisk" run --`, which the rules below do not match and Codex rules cannot express.
+### A rule that allows
 
-Such rules compare text. A command can always be written in a way they do not see (an option before `--`, a wrapper, `sh -c '...'`, for Codex a redirection), so none is a security boundary ([an example](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Of the rules below, only those of Claude Code were tried.
+It needs a second form, narrow, for the queued command. First put `~/.local/bin` in your PATH: without it the agent writes `"$HOME/.local/bin/menisk" run --`, which the rules below do not match and Codex rules cannot express. A command can always be written in a way they do not see (an option before `--`, a wrapper, `sh -c '...'`, for Codex a redirection) ([an example](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Of the rules below, only those of Claude Code were tried.
 
-**Claude Code** does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Keep your rule and add one for the queued form, narrow to allow, wide to refuse or ask. Deny wins over ask, and ask over allow. In `~/.claude/settings.json`:
+**Claude Code** does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Deny wins over ask, and ask over allow. In `~/.claude/settings.json`:
 
 ```json
 "permissions": {
-  "allow": ["Bash(menisk run -- npm test *)"],
-  "deny": ["Bash(menisk run * npm install*)"]
+  "allow": ["Bash(menisk run -- npm test *)"]
 }
 ```
 
@@ -107,12 +114,12 @@ Such rules compare text. A command can always be written in a way they do not se
 **Codex** matches the first words exactly ([rules](https://developers.openai.com/codex/rules)). In `~/.codex/rules/default.rules`:
 
 ```text
-prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")
+prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "allow")
 ```
 
-`decision` is `allow`, `prompt` or `forbidden`. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.
+A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.
 
-**Gemini CLI** takes a regular expression, and of its rules the highest priority wins ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). In `~/.gemini/policies/menisk.toml`:
+**Gemini CLI** takes a regular expression, and of its rules the highest priority wins ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). Menisk does not read its rules: to refuse the queued form too, add beside your rule, in `~/.gemini/policies/menisk.toml`:
 
 ```toml
 [[rule]]
@@ -122,7 +129,7 @@ decision = "deny"
 priority = 100
 ```
 
-**GitHub Copilot CLI**: its `:*` rules match the start of a command ([command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), so a rule on `npm test` most likely does not match behind the queue. Check yours.
+**GitHub Copilot CLI**: its `:*` rules match the start of a command ([command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), so a rule on `npm test` most likely does not match behind the queue. Menisk does not read its rules: check yours.
 
 ## Everyday commands
 
@@ -183,19 +190,20 @@ full: large jobs may book 13.0 GB
 
 ### `menisk explain`
 
-The class of a command and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
+Whether your agent is told to queue a command, its class and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
 
 ```console
 $ menisk explain -- pnpm type-check
-pnpm type-check goes to the large jobs and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
 
-  class   type-check
-  why     a type-check loads a whole program in memory
-  folder  the top of the repository
-  memory  about 4.0 GB, from its rule: not measured enough yet
-  lane    large jobs
-  limit   30 min
-  pass    not kept
+  class       type-check
+  why         a type-check loads a whole program in memory
+  folder      the top of the repository
+  memory      about 4.0 GB, from its rule: not measured enough yet
+  lane        large jobs
+  limit       30 min
+  pass        not kept
+  rules read  of this machine, of you and of ~/web
 
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```

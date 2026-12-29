@@ -2,7 +2,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { flatShape } from "../../domain/hook-file.ts";
 import { isObject, parseJson } from "../../domain/json.ts";
-import { type Agent, rulesToCheck } from "./agent.ts";
+import { type Agent, rulesUnread } from "./agent.ts";
+import { NO_REFUSALS } from "./refusal-files.ts";
 
 const FOLDER_VARIABLE = "COPILOT_HOME";
 
@@ -25,7 +26,9 @@ export const COPILOT: Agent = {
     top: { version: 1 },
   }),
   own: true,
-  permissionRules: rulesToCheck("GitHub Copilot CLI"),
+  permissionRules: rulesUnread("GitHub Copilot CLI tool rules"),
+  // Its rules are options of its command line (`--deny-tool`), which no hook is told.
+  refusals: () => NO_REFUSALS,
   hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
   processes: /\/copilot$/,
   ask(input) {

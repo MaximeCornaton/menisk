@@ -101,6 +101,8 @@ Il n’a pas de liste de commandes lourdes à lui. Il interroge les règles et l
 
 Il est fait pour s’effacer. Ce qu’il ne peut pas lire, ou pas décider à temps, passe : voir [Dans le doute, la commande passe](internals.md#in-doubt-the-command-passes).
 
+La règle d’une personne qui refuse une commande doit tenir alors que la file met des mots devant elle. Le crochet pose donc une question de plus à une commande qu’il s’apprête à refuser, et à une forme en file que l’agent a tapée : une règle deny ou ask de la personne peut-elle parler d’elle ? Un seul module pur répond (`src/domain/person-rules.ts`), derrière une seule porte (`src/app/refusals-on.ts`) ; le fichier de chaque agent donne ses règles par un seul port, et `src/adapters/session-folders.ts` dit où regarder : voir [Les règles d’une personne](internals.md#the-rules-of-a-person).
+
 Il ne va jamais non plus rien chercher ailleurs. Le crochet et `menisk run` ne peuvent pas atteindre le réseau, et un test le vérifie.
 
 ## Ce que vaut une réussite
@@ -159,4 +161,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, 1b3f09ab44e5 -->
+<!-- From docs/architecture.md, 9acd7ada55c4 -->

@@ -184,9 +184,14 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
-/** Where an agent may keep its folder instead of the home: a test never reaches the one of who runs it. */
+/**
+ * Where an agent may keep its folder instead of the home, and the folder it says its session started in: a test never
+ * reaches those of who runs it.
+ */
 const NO_AGENT_ELSEWHERE = Object.fromEntries(
-  AGENTS.map((agent) => [agent.folderVariable, undefined]),
+  AGENTS.flatMap(({ folderVariable, projectVariable }) =>
+    [folderVariable, projectVariable ?? []].flat(),
+  ).map((variable) => [variable, undefined]),
 );
 
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */

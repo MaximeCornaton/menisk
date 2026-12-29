@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
+import { folderIfThere } from "../adapters/folder.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
@@ -19,6 +20,7 @@ import {
   toldOf,
   usedTogether,
 } from "../app/queue-status.ts";
+import { refusalsOn } from "../app/refusals-on.ts";
 import { groupBySession } from "../app/session-view.ts";
 import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/stuck-programs.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
@@ -33,6 +35,7 @@ import { meniskFile } from "./menisk-file.ts";
 import { say } from "./messages.ts";
 import { modeHead } from "./mode.ts";
 import { processActs, processConnections } from "./process-acts.ts";
+import { unreadBlocks } from "./refusal-words.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { stuckNotice } from "./stuck-notice.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
@@ -71,7 +74,10 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     // The screen sweeps nothing: it only looks, every second.
     sweep: !(values.live && terminal.interactive),
   });
-  const pages = statusPages(person ? latest : undefined);
+  // Read once: the screen looks every second, and these files change when a person changes them.
+  const pages = person
+    ? statusPages(latest, rulesFile(), refusalsOn(folderIfThere()).unread())
+    : statusPages(undefined);
   if (!view) return await live(terminal, pages, acts);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
@@ -102,11 +108,16 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
  * and of a `latest` version. Programs that are stuck come first of these: they are why the memory is short.
  * The printed page says which agents are hooked, under the queue; the live screen does not read their files.
  */
-export function statusPages(latest: string | undefined, file = rulesFile()) {
+export function statusPages(
+  latest: string | undefined,
+  file = rulesFile(),
+  unread: readonly string[] = [],
+) {
   const rules = rulesNotice(file);
   const notices = (stuck: StuckPrograms | undefined): Block[] => [
     ...(stuck ? [stuckNotice(stuck)] : []),
     ...(rules ? [rules] : []),
+    ...unreadBlocks(unread),
     ...(latest ? [noticeOf(latest)] : []),
   ];
   return {

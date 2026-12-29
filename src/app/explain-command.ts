@@ -2,6 +2,7 @@ import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import { basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
+import { type Silence, silenceOf } from "../domain/needs-queue.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
@@ -14,6 +15,8 @@ export interface Explanation {
   estimate: Estimate;
   lane: Lane;
   keepsPass: boolean;
+  /** Why the agent is not told to queue it, undefined when it is. */
+  silence: Silence | undefined;
 }
 
 /** What the queue would do of a command, without running it. */
@@ -24,15 +27,18 @@ export async function explainCommand(
   pastOf: (task: string) => Past,
   limits: Limits,
   digest: Digest,
+  ruled: () => boolean,
 ): Promise<Explanation> {
   const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules);
   const { task } = namedCommand(line, location, digest);
   const expected = estimate(pastOf(task.text), basisOf(rule, { given: null, ofWrapper }));
+  const lane = laneOf(expected.cost, limits);
   return {
     rule,
     location,
     estimate: expected,
-    lane: laneOf(expected.cost, limits),
+    lane,
     keepsPass: checks !== undefined,
+    silence: silenceOf({ line, rule, estimate: expected, lane, ruled }),
   };
 }

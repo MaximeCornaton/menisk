@@ -1,10 +1,11 @@
-import type { Agent, Question, SessionFacts } from "./agent.ts";
+import type { Agent, AgentRefusals, Question, RulesSource, SessionFacts } from "./agent.ts";
 import { CLAUDE_CODE } from "./claude.ts";
 import { CODEX } from "./codex.ts";
 import { COPILOT } from "./copilot.ts";
 import { GEMINI } from "./gemini.ts";
+import { together } from "./refusal-files.ts";
 
-export type { Agent } from "./agent.ts";
+export type { Agent, AgentRefusals } from "./agent.ts";
 export { hooksFile } from "./agent.ts";
 
 /** One line for each agent: a new one is a file of this folder, and its line here. */
@@ -31,3 +32,9 @@ export async function openSessions(
     for (const facts of (await agent.sessions?.()) ?? []) open.set(facts.pid, facts);
   return open;
 }
+
+/** The rules of every agent: which one asks is not told apart, since a rule of any of them is one of the person. */
+export const refusalsOfAgents = (
+  folders: readonly string[],
+  agents: readonly RulesSource[] = AGENTS,
+): AgentRefusals => together(agents.map((agent) => agent.refusals(folders)));

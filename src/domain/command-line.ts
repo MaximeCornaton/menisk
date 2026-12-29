@@ -3,7 +3,7 @@ import { type Span, wrapperOf, XARGS_TARGETS } from "./wrappers.ts";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 /** More wrappers than any line nests: past them the line is one that cannot be placed, and reading it costs its length. */
-export const DEEPEST_WRAPPERS = 16;
+const DEEPEST_WRAPPERS = 16;
 /** Checkers, test runners, and the runners of the scripts a repository declares. */
 const DIRECT = new Set([
   ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
