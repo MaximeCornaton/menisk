@@ -41,7 +41,7 @@ describe("isDirect", () => {
     ["a shell behind a runner", ["pnpm", "exec", "bash", "check"]],
     ["a whole command in one word", ["npx", "-c", "cd other && tsc"]],
     ["env that moves", ["env", "-C", "other", "tsc"]],
-    ["another program", ["make", "lint"]],
+    ["another program", ["docker", "build", "."]],
     ["nothing to run", ["env", "A=1"]],
     ["no command", []],
     ["-C", ["pnpm", "-C", "other", "lint"]],

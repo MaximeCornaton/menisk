@@ -1,4 +1,5 @@
 import { COMMAND, NO_OPTIONS, type Options, optionsFrom } from "./options.ts";
+import { isTool } from "./tool-reading.ts";
 import { isShellLine, nameOf } from "./words.ts";
 
 /** What xargs, find and parallel give their command in place of the words they read: unknown, and computed. */
@@ -45,6 +46,11 @@ interface Unwrapped {
   assignedAt: number | undefined;
   /** Where the arguments of the command lie in the words the wrapper was given; none when they are inside one word. */
   span: Span | undefined;
+  /**
+   * The wrapper picks what the program runs in, as `uv run` picks an environment: it is not the command its words are
+   * alone.
+   */
+  otherCommand?: true;
 }
 
 /**
@@ -132,6 +138,61 @@ const ENV: Options = {
 /** A word `env -S` splits on spaces: one that holds a quote or a backslash is read by `env` with rules of its own. */
 const NEEDS_ITS_RULES = /['"\\]/;
 
+/**
+ * A launcher starts a tool in an environment of its own, after verbs of its own (`uv run`). It is placed only before a
+ * program Menisk knows: any other word may be a script of the project's own, and the line is then judged as written.
+ * An option that moves the folder is in no table.
+ */
+const launcher =
+  (verbs: readonly string[], table: Options): Wrapper =>
+  (words) => {
+    if (!verbs.every((verb, at) => words[at + 1] === verb)) return undefined;
+    const read = optionsFrom(words, 1 + verbs.length, table);
+    const program = words[read?.at ?? words.length];
+    if (!read || program === undefined || !(isTool(program) || wrapperOf([program])))
+      return undefined;
+    const inner = behind(words, read.at);
+    return inner && { ...inner, otherCommand: true };
+  };
+
+/** After `-m`, the module is the program. */
+const MODULE = ["-m", "--module"];
+const PYTHON: Options = {
+  flags: ["-B", "-E", "-I", "-O", "-P", "-b", "-q", "-s", "-u", "-v"],
+  valued: ["-W", "-X"],
+  ends: ["-m"],
+};
+const UV_RUN: Options = {
+  flags: [
+    ...["-q", "-v", "--frozen", "--locked", "--offline", "--isolated", "--exact"],
+    ...["--no-sync", "--no-project", "--no-dev", "--dev", "--all-extras", "--all-packages"],
+    ...["--all-groups", "--no-cache"],
+  ],
+  valued: [
+    ...["-p", "--python", "--package", "--env-file", "--with", "--with-editable"],
+    ...["--with-requirements", "--extra", "--group", "--only-group", "--no-group", "--index-url"],
+  ],
+  ends: MODULE,
+};
+const UVX: Options = {
+  flags: ["-q", "-v", "--isolated", "--offline"],
+  valued: ["-p", "--python", "--from", "--with"],
+};
+const COVERAGE_RUN: Options = {
+  flags: ["-a", "--append", "--branch", "--parallel-mode", "-p"],
+  valued: ["--source", "--omit", "--include", "--data-file", "--rcfile"],
+  ends: ["-m"],
+};
+const POETRY_RUN: Options = { flags: ["-q", "-v", "-vv", "--no-ansi"], valued: [] };
+const PDM_RUN: Options = { flags: ["-v"], valued: ["--venv"] };
+const BUNDLE_EXEC: Options = { flags: ["--keep-file-descriptors"], valued: [] };
+/** `python`, `python3`, `python3.12`. */
+const PYTHON_NAME = /^python[\d.]*$/;
+
+/** `uv run` and `uv tool run`, which is `uvx`. */
+const uv: Wrapper = (words) =>
+  words[1] === "tool" ? launcher(["tool", "run"], UVX)(words) : launcher(["run"], UV_RUN)(words);
+
 const env: Wrapper = (words) => {
   const read = optionsFrom(words, 1, ENV);
   if (!read) return undefined;
@@ -205,8 +266,8 @@ const find: Wrapper = (words) => {
 
 /**
  * Normaliser table: the programs that start another one and leave what it does as it is, each a file of its name (a word
- * that only the shell reads is `shell-line.ts`'s). Each reads its own options and
- * answers `undefined` for what it cannot place. The only place that knows their names.
+ * that only the shell reads is `shell-line.ts`'s), and the launchers that pick an environment for it.
+ * Each reads its own options and answers `undefined` for what it cannot place. The only place that knows their names.
  */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["nice", plain(NICE)],
@@ -218,11 +279,21 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["stdbuf", plain(STDBUF)],
   ["time", plain(TIME)],
   ["env", env],
+  ["uv", uv],
+  ["uvx", launcher([], UVX)],
+  ["poetry", launcher(["run"], POETRY_RUN)],
+  ["pdm", launcher(["run"], PDM_RUN)],
+  ["hatch", launcher(["run"], NO_OPTIONS)],
+  ["pipenv", launcher(["run"], NO_OPTIONS)],
+  ["coverage", launcher(["run"], COVERAGE_RUN)],
+  ["bundle", launcher(["exec"], BUNDLE_EXEC)],
   ["xargs", xargs],
   ["find", find],
   ["parallel", parallel],
 ]);
 
 /** The wrapper a line starts with, if any. */
-export const wrapperOf = (words: readonly string[]): Wrapper | undefined =>
-  WRAPPERS.get(nameOf(words[0]));
+export function wrapperOf(words: readonly string[]): Wrapper | undefined {
+  const name = nameOf(words[0]);
+  return PYTHON_NAME.test(name) ? launcher([], PYTHON) : WRAPPERS.get(name);
+}

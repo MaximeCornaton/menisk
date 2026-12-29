@@ -8,6 +8,7 @@ import { lineOf } from "../src/app/line-of.ts";
 import { DEFAULT_RULES } from "../src/domain/default-rules.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
+import { kindOf, readTool } from "../src/domain/tool-reading.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
 /** Characters of the short and of the long line. */
@@ -28,13 +29,20 @@ const PIECES = [
   ...["a=1 ", "a=1; ", "-a ", "-p x; ", "A=sh -c "],
 ];
 
-/** The words the rules name: a rule that names a new one is tried on it. */
-const NAMED = new Set(
-  DEFAULT_RULES.flatMap(({ match, onlyFiles }) =>
-    [match, onlyFiles].flatMap(
+/** The words that patterns name: a reader is tried on them. */
+const wordsOf = (patterns: readonly ({ source: string } | undefined)[]) =>
+  new Set(
+    patterns.flatMap(
       (pattern) => pattern?.source.replaceAll(/\\./g, " ").match(/[a-z]{2,}/gi) ?? [],
     ),
-  ),
+  );
+/** The rules that are expressions. The others ask the one reader of the tools, which is read here once for all. */
+const EXPRESSIONS = DEFAULT_RULES.filter(({ match }) => match instanceof RegExp);
+/** The words the expressions name: a rule that names a new one is tried on it. */
+const NAMED = wordsOf(EXPRESSIONS.flatMap(({ match, onlyFiles }) => [match, onlyFiles]));
+/** The programs of the tools: a word of the table that no expression reads is tried on its reader only. */
+const TOOL_NAMES = [...wordsOf(DEFAULT_RULES.map(({ match }) => match))].filter(
+  (word) => !NAMED.has(word),
 );
 const AROUND = (word: string) => [
   `${word} `,
@@ -50,17 +58,27 @@ interface Reader {
   read: (line: string) => unknown;
 }
 
+const OF_THE_TOOLS: readonly Reader[] = [
+  { name: "the reader of the tools", read: (line) => readTool(line.split(" ")) },
+  { name: "the kind of a tool line", read: (line) => kindOf(line.split(" ")) },
+];
 const READERS: readonly Reader[] = [
-  ...DEFAULT_RULES.map(({ class: name, match }) => ({
+  ...EXPRESSIONS.map(({ class: name, match }) => ({
     name: `the rule ${name}`,
     read: (line: string) => match.exec(line),
   })),
+  ...OF_THE_TOOLS,
   { name: "the shell line", read: (line) => simpleCommands(line, "/") },
   {
     name: "the secrets of one argument",
     read: (line) => hideLine(lineOf(["c", line]), () => ""),
   },
   { name: "the secrets of words", read: (line) => hideLine(lineOf(line.split(" ")), () => "") },
+];
+/** Each piece, with who is tried on it. */
+const TRIED: readonly (readonly [piece: string, readers: readonly Reader[]])[] = [
+  ...[...PIECES, ...[...NAMED].flatMap(AROUND)].map((piece) => [piece, READERS] as const),
+  ...TOOL_NAMES.flatMap(AROUND).map((piece) => [piece, OF_THE_TOOLS] as const),
 ];
 
 const lineOfPiece = (piece: string, length: number) =>
@@ -72,10 +90,10 @@ const lineOfPiece = (piece: string, length: number) =>
  */
 export function worstGrowth() {
   const looked = [];
-  for (const piece of [...PIECES, ...[...NAMED].flatMap(AROUND)]) {
+  for (const [piece, readers] of TRIED) {
     const short = lineOfPiece(piece, SHORT);
     const long = lineOfPiece(piece, LONG);
-    for (const { name, read } of READERS) {
+    for (const { name, read } of readers) {
       const acts = [() => read(short), () => read(long)] as const;
       const rough = roughRatio(...acts);
       if (rough >= AT_MOST) {

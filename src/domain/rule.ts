@@ -16,13 +16,19 @@ export function isTimeout(value: unknown): value is number {
 /** The ways a rule refuses, the strictest first: one that nothing lifts, then one that the caller may lift. */
 export const REFUSALS = ["always", "unless-allowed"] as const;
 
+/** What a rule finds in the words of a line joined by spaces: a `RegExp` is one, and so is the reader of the tools. */
+export interface Pattern {
+  readonly source: string;
+  exec(line: string): { index: number; 0: string } | null;
+}
+
 /** What a command is. The first rule that applies to a command describes it. */
 export interface Rule {
   /** Its name, for a person. */
   class: string;
   /** The reason of the rule, for the person who meets it. */
   why: string;
-  match: RegExp;
+  match: Pattern;
   /** Applies only when every target of the command is a file, one of them matching this. */
   onlyFiles?: RegExp;
   /** Applies only in a repository whose top folder holds this path. */

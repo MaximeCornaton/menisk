@@ -8,6 +8,8 @@ export interface Options {
   alsoFlags?: RegExp;
   /** The options that go by two names, each long name with the one it is read as: given twice, the last one wins. */
   sameAs?: Readonly<Record<string, string>>;
+  /** Words that end the options as `--` does: what follows is the command, as after `python -m`. */
+  ends?: readonly string[];
 }
 
 interface Read {
@@ -67,7 +69,7 @@ export function optionsFrom(
   let at = from;
   for (;;) {
     const word = words[at] ?? "";
-    if (word === "--") return { at: at + 1, given };
+    if (word === "--" || table.ends?.includes(word)) return { at: at + 1, given };
     if (table.flags.includes(word) || table.alsoFlags?.test(word)) {
       at++;
       continue;

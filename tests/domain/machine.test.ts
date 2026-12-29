@@ -70,11 +70,11 @@ describe("the lightest commands", () => {
   });
 
   test("are the rules that cost the lightest memory", () => {
-    expect(light.map(({ class: name }) => name)).toEqual([
+    expect([...new Set(light.map(({ class: name }) => name))]).toEqual([
       "menisk",
       "question",
-      "bun test",
       "tests of named files",
+      "bun test",
       "biome",
     ]);
   });

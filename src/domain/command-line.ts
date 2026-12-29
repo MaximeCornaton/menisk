@@ -1,14 +1,10 @@
+import { isTool } from "./tool-reading.ts";
 import { isShellLine, nameOf } from "./words.ts";
 import { type Span, wrapperOf, XARGS_TARGETS } from "./wrappers.ts";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 /** More wrappers than any line nests: past them the line is one that cannot be placed, and reading it costs its length. */
 export const DEEPEST_WRAPPERS = 16;
-/** Checkers, test runners, and the runners of the scripts a repository declares. */
-const DIRECT = new Set([
-  ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
-  ...["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"],
-]);
 const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
 /** An absolute path, one of a home, or one that goes up: alone, after `=`, or glued to `-p`. */
 const LEADS_OUTSIDE = /(^(-\w)?|=)[/~]|(^|[/=])\.\.(\/|$)/;
@@ -35,6 +31,8 @@ export class NormalLine {
     readonly assigned: ReadonlySet<number>,
     /** The indexes in `raw` of the arguments of the command; none when they are inside a word, as in `env -S 'npx jest'`. */
     readonly span: Span | undefined,
+    /** A wrapper picks what the command runs in, as `uv run` does: it is then not the command its words are alone. */
+    readonly otherCommand: boolean,
   ) {}
 
   /** Applies the wrappers, `DEEPEST_WRAPPERS` at most, until none can place its command. */
@@ -43,9 +41,11 @@ export class NormalLine {
     let assignments: readonly string[] = [];
     const assigned = new Set<number>();
     let span: Span | undefined = { from: 1, to: raw.length };
+    let otherCommand = false;
     for (let depth = 0; ; depth++) {
       const inner = depth < DEEPEST_WRAPPERS ? wrapperOf(words)?.(words) : undefined;
-      if (!inner) return new NormalLine(raw, words, assignments, assigned, span);
+      if (!inner) return new NormalLine(raw, words, assignments, assigned, span, otherCommand);
+      otherCommand ||= inner.otherCommand === true;
       assignments = [...assignments, ...inner.assignments];
       if (span && inner.assignedAt !== undefined) {
         for (let place = 1; place <= inner.assignments.length; place++) {
@@ -72,16 +72,16 @@ const placeInRaw = (span: Span, place: number): number => Math.min(span.from - 1
 export const isFedByWrapper = ({ words }: NormalLine): boolean => words.includes(XARGS_TARGETS);
 
 /**
- * What the command does is all in its words and in the files of its repository: a known program,
- * started without a shell, that stays where it is started. A variable it is given may take it elsewhere.
+ * What the command does is all in its words and in the files of its repository: started without a shell, it stays where
+ * it is started. A variable it is given may take it elsewhere.
  */
-export function isDirect({ words, assignments }: NormalLine): boolean {
-  const [program, ...others] = words;
-  return (
-    DIRECT.has(nameOf(program)) &&
-    !throughShell(words) &&
-    ![...others, ...assignments].some(leadsElsewhere)
-  );
+export function staysHere({ words, assignments }: NormalLine): boolean {
+  return !throughShell(words) && ![...words.slice(1), ...assignments].some(leadsElsewhere);
+}
+
+/** A program Menisk knows (`tools.ts`), and a command that stays here. */
+export function isDirect(line: NormalLine): boolean {
+  return isTool(line.words[0] ?? "") && staysHere(line);
 }
 
 /**
