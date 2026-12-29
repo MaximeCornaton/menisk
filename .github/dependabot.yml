@@ -2,6 +2,7 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # "/" is the workflows; an action of the repository is read only where it is named.
+    directories: ["/", "/.github/actions/*"]
     schedule:
       interval: monthly

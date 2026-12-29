@@ -16,6 +16,8 @@ import { jsonAt, stringAt } from "./support.ts";
 const ROOT = join(import.meta.dir, "..");
 /** The second of the two lists of machines that check.yml chooses from: all but a pull request run on it. */
 const ALL_MACHINES = /\|\|\s*'(\[[^']*\])'/;
+/** An action held to a commit. */
+const PINNED = /\buses:\s*[^\s@]+@[0-9a-f]{40}/;
 /** What a command installs: all that follows its options, up to the next command. */
 const INSTALLED = /apt-get install(?: -\S+)* ([^&|>'\n]+)/g;
 
@@ -29,6 +31,34 @@ function listIn(name: string, ...path: string[]): readonly unknown[] {
   if (!isList(list)) throw new Error(`${name} has no list at ${path.join(".")}`);
   return list;
 }
+
+/** Every file of the repository, committed or about to be. */
+function filesOfRepository(): string[] {
+  const listed = Bun.spawnSync(
+    ["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+    { stderr: "inherit" },
+  );
+  return listed.stdout
+    .toString()
+    .split("\0")
+    .filter((file) => file !== "" && existsSync(join(ROOT, file)));
+}
+
+// An action pinned where nobody proposes the newer ones goes stale in silence.
+test("Dependabot reads every folder that pins an action", () => {
+  const dependabot = Bun.YAML.parse(readFileSync(join(ROOT, ".github", "dependabot.yml"), "utf8"));
+  const read = jsonAt(dependabot, "updates", 0, "directories");
+  if (!isList(read)) throw new Error("dependabot.yml names no directory");
+  const pinning = filesOfRepository()
+    .filter((file) => file.endsWith(".yml") && PINNED.test(readFileSync(join(ROOT, file), "utf8")))
+    // The workflows are what Dependabot means by the root.
+    .map((file) => (file.startsWith(".github/workflows/") ? "/" : `/${dirname(file)}`));
+  expect(pinning).toContain("/.github/actions/setup-bun");
+  const missed = pinning.filter(
+    (folder) => !read.some((pattern) => new Bun.Glob(String(pattern)).match(folder)),
+  );
+  expect(missed).toEqual([]);
+});
 
 test("a release is built on the machines the check before it runs on", () => {
   const chosen = stringAt(workflow("check.yml"), "jobs", "check", "strategy", "matrix", "machine");
@@ -44,18 +74,6 @@ test("every Linux of the check is given the same packages", () => {
   expect(installs.length).toBeGreaterThan(1);
   expect(new Set(installs)).toEqual(new Set(["$TEST_PACKAGES"]));
 });
-
-/** Every file of the repository, committed or about to be. */
-function filesOfRepository(): string[] {
-  const listed = Bun.spawnSync(
-    ["git", "-C", ROOT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    { stderr: "inherit" },
-  );
-  return listed.stdout
-    .toString()
-    .split("\0")
-    .filter((file) => file !== "" && existsSync(join(ROOT, file)));
-}
 
 // The build is given nothing but what the workflow watches, and the packages: a file it reads that the list misses is
 // a file whose change would leave the published site as it was.
