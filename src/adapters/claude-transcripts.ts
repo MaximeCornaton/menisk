@@ -27,7 +27,7 @@ const FORK = "fork";
 export const canBeDefined = ({ kind, agentType }: Conversation): boolean =>
   kind === "subagent" && agentType !== "" && agentType !== FORK;
 
-interface TranscriptFile {
+export interface TranscriptFile {
   path: string;
   size: number;
   conversation: Conversation;
