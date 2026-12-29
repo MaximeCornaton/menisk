@@ -108,6 +108,8 @@ type Added =
   | {
       status: "added" | "updated" | "already";
       settings: Settings;
+      /** A hook of ours that was there runs the program where the installer puts it (`PROGRAM`). */
+      runsPlaced: boolean;
     }
   | Unusable;
 
@@ -122,9 +124,11 @@ export function addHook(shape: HookShape, settings: unknown): Added {
   const { entry } = shape;
   let changed = false;
   let present = false;
+  let runsPlaced = false;
   const mend = (hook: unknown) => {
     if (!isOurs(shape, hook)) return hook;
     present = true;
+    runsPlaced ||= String(hook[shape.field]).startsWith(PROGRAM);
     if (same(hook, entry)) return hook;
     changed = true;
     return entry;
@@ -137,13 +141,14 @@ export function addHook(shape: HookShape, settings: unknown): Added {
   });
   if (!present) list.push(shape.grouped ? { matcher: shape.tool, hooks: [entry] } : entry);
   const status = !present ? "added" : changed ? "updated" : "already";
-  if (status === "already") return { status, settings };
+  if (status === "already") return { status, settings, runsPlaced };
   const missing = Object.fromEntries(
     Object.entries(shape.top ?? {}).filter(([key]) => !(key in settings)),
   );
   const base = Object.keys(settings).length === 0 ? missing : { ...settings, ...missing };
   return {
     status,
+    runsPlaced,
     settings: { ...base, hooks: { ...found.hooks, [shape.event]: list } },
   };
 }

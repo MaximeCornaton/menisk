@@ -6,24 +6,53 @@ import { ASSIGNS } from "./words.ts";
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
+/*
+ * A rule is tried from every place of a line, so no try may read on past a place where another starts: what stands
+ * there is read from that place, and only from there, and a line costs its length (`tests/domain/line-cost.test.ts`).
+ */
+
+/** What ends a command of a shell line, at the end of a word as a rule reads the line. */
+const SEPARATORS = ";&|";
+/** The option before which a shell stands, and after which it is given a line of its own. */
+const SHELL_OPTION = String.raw`-\w*c `;
 /** Where a command starts: the line, or what a shell runs next. */
-const START = String.raw`(?:^|[;&|] |sh -\w*c )`;
+const START = `(?:^|[${SEPARATORS}] |sh ${SHELL_OPTION})`;
+/** A word after which no command starts: it ends none, and is not a shell before a line of its own. */
+const OPEN_WORD = String.raw`(?!\S*sh ${SHELL_OPTION})\S*[^\s${SEPARATORS}]`;
 const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
-/** What may stand before the name of a command: variables, runners and their options. */
+/** What may stand before the name of a command: variables, runners and their options. No command starts after one. */
 const BEFORE = [
-  String.raw`${ASSIGNS}\S* `,
-  String.raw`(?:corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@\S+)? `,
-  String.raw`${TAKES_A_VALUE}\S+ `,
-  String.raw`(?!${TAKES_A_VALUE})-\S+ `,
+  `${ASSIGNS}(?:${OPEN_WORD})? `,
+  `(?:corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@${OPEN_WORD})? `,
+  `${TAKES_A_VALUE}${OPEN_WORD} `,
+  `(?!${TAKES_A_VALUE})-${OPEN_WORD} `,
 ];
 /** The name is the whole word: `lint` is neither `lint-prod-db` nor a file of that name. */
 const COMMAND = `${START}(?:${BEFORE.join("|")})*`;
-const END = "(?=[ ;&|)]|$)";
+const END = `(?=[ ${SEPARATORS})]|$)`;
 
-/** One of these programs, wherever it is installed, is what runs. */
-const program = (names: string) => String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:@\S+)?${END}`;
+/**
+ * The version a name may be given: `@` and what follows it, up to a next `name` with a version of its own, which is
+ * tried from there. Such a name stands after a `before` character, and `run` is any character that is none. A long
+ * version is so one repetition of a class, on which the engine does not give up as it does on one of a group.
+ */
+const version = (name: string, before: string, run: string) => {
+  const next = String.raw`${before}(?:${name})@\S`;
+  return String.raw`(?:@(?!${next})\S${run}*(?:(?!${next})${before}${run}*)*)?`;
+};
+/** The word of one of these programs, wherever it is installed. */
+const named = (names: string) =>
+  String.raw`(?:\S*/)?(?:${names})${version(names, "/", String.raw`[^\s/]`)}${END}`;
+/** One of these programs is what runs. */
+const program = (names: string) => `${COMMAND}${named(names)}`;
 /** One of these scripts of the repository is what runs. */
 const script = (names: string) => `${COMMAND}(?:${names})${END}`;
+/**
+ * `rest` anywhere after the first of these programs that a line runs. That one is found once, with the fewest words
+ * before it: a lookahead is never read again, so what follows is not read once more from each of the next ones.
+ */
+const afterFirst = (names: string, rest: string) =>
+  String.raw`(?:^|[\n\r\u2028\u2029])(?=(?<first>.*?${COMMAND}?${named(names)}))\k<first>.*${rest}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 
 /** How the name of a file of JavaScript or TypeScript ends. */
@@ -37,19 +66,17 @@ const NO_OTHER = String.raw`(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
  * The line holds one command, in a shell or not, after at most a `cd`. Each rule that expects little asks for it, or for
  * no shell at all (`onlyFiles`): beside a command that no rule knows, the line needs what that one needs.
  */
-const ALONE = String.raw`^(?=(?:\S*sh -\w*c )?${MOVE}${NO_OTHER})`;
+const ALONE = String.raw`^(?=(?:\S*sh ${SHELL_OPTION})?${MOVE}${NO_OTHER})`;
 
 /** With no pipe either. `run` starts a command of its own, which keeps its own rule. */
 const MENISK = new RegExp(
   String.raw`${ALONE}(?=[^|]*$)${MOVE}(?:\S*/)?menisk(?: (?!run(?: |$))|$)`,
 );
 
-/** A package manager as the word that options follow, with the version it may be given. */
-const MANAGER = String.raw`\b(?:npm|pnpm|yarn|bun)(?:@\S+)? `;
-/**
- * No options of a manager start in this word: what follows such a word is read from there, and only from there, so a
- * line is read once however many of its words are managers.
- */
+const MANAGER_NAMES = "npm|pnpm|yarn|bun";
+/** A manager as the word that options follow, with the version it may be given. */
+const MANAGER = String.raw`\b(?:${MANAGER_NAMES})${version(MANAGER_NAMES, String.raw`[^\w\s]`, String.raw`\w`)} `;
+/** No options of a manager start in this word: what follows such a word is read from there. */
 const READ_HERE = String.raw`(?!\S*${MANAGER}-)`;
 /** An option, then what may be its value. */
 const OPTION = String.raw`${READ_HERE}-\S+ (?:${READ_HERE}[^-\s]\S* )?`;
@@ -110,7 +137,8 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
-    match: new RegExp(String.raw`${ALONE}.*bun (?:-\S+ )*test `),
+    // An option that ends with `bun` is left to the try that starts there.
+    match: new RegExp(String.raw`${ALONE}.*bun (?:(?!\S*bun )-\S+ )*test `),
     cost: LIGHT,
     ...QUICK,
     cached: false,
@@ -149,7 +177,9 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "type-check",
     why: "a type-check loads a whole program in memory",
-    match: new RegExp(`${program("tsc|tsgo")}.* --noEmit(?! false)${END}|${script("type-?check")}`),
+    match: new RegExp(
+      `${afterFirst("tsc|tsgo", ` --noEmit(?! false)${END}`)}|${script("type-?check")}`,
+    ),
     ...LONG,
     cached: false,
   },

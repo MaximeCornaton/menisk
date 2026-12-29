@@ -27,11 +27,53 @@ function readingsOf(run: string): readonly string[] {
 export const saysSecret = (run: string): boolean =>
   readingsOf(run).some((name) => SAYS_SECRET.test(name) || ENDS_IN_A_PASS_WORD.test(name));
 
-const isGiven = (run: string, given: ReadonlySet<string>): boolean =>
-  given.has(run) || (SHORT_OPTION_GLUED.test(run) && [...given].some((name) => run.endsWith(name)));
+/** The names a wrapper gives its command: a run is one of them, or ends with one. */
+export interface GivenNames {
+  has(run: string): boolean;
+  endsOne(run: string): boolean;
+}
+
+const backwards = (text: string): string => text.split("").reverse().join("");
+
+/** How many of `sorted` stand before `text`, or are it. */
+function upTo(sorted: readonly string[], text: string): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((sorted[middle] ?? "") <= text) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * Looked for from the end of a run, which costs that end and a search, however many the names are. They are kept
+ * backwards, in order, and without those that begin as another: the only one that can begin a run read backwards is then
+ * the last that stands before it.
+ */
+export function givenNames(names: Iterable<string>): GivenNames {
+  const whole = new Set(names);
+  const ends: string[] = [];
+  for (const end of Array.from(whole, backwards).sort()) {
+    const last = ends.at(-1);
+    if (last === undefined || !end.startsWith(last)) ends.push(end);
+  }
+  return {
+    has: (run) => whole.has(run),
+    endsOne: (run) => {
+      const read = backwards(run);
+      const end = ends[upTo(ends, read) - 1];
+      return end !== undefined && read.startsWith(end);
+    },
+  };
+}
+
+const isGiven = (run: string, given: GivenNames): boolean =>
+  given.has(run) || (SHORT_OPTION_GLUED.test(run) && given.endsOne(run));
 
 /** Whether a variable may hold a secret though its name says none: in capitals, or one of `given` by a wrapper. */
-export const mayHoldSecret = (run: string, given: ReadonlySet<string>): boolean =>
+export const mayHoldSecret = (run: string, given: GivenNames): boolean =>
   isGiven(run, given) || readingsOf(run).some((name) => VARIABLE_IN_CAPITALS.test(name));
 
 /** Whether a name is written as a header is: a colon right after it then gives it a value. */

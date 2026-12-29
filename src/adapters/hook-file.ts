@@ -8,9 +8,11 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseJson } from "../domain/json.ts";
+import { isFileSystemError } from "./file-system-error.ts";
 import { linkIfAbsent, withTemporaryFile } from "./private-file.ts";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
@@ -28,40 +30,98 @@ type Found =
   /** `file` is undefined when the agent has no file yet. */
   | { kind: "readable"; settings: unknown; file: SettingsFile | undefined };
 
-/** The agent leaves its folder behind the first time it runs: without it, there is nobody to hook. */
-export function readHookFile(path: string, agentFolder = dirname(path)): Found {
-  const folder = lstatOrNothing(agentFolder);
-  if (!folder) return { kind: "no-agent" };
-  // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through,
-  // wherever it is on the way from the folder of the agent to the file.
-  const stat = lstatOrNothing(path);
-  const link = linkOnTheWay(agentFolder, path);
-  if (folder.isSymbolicLink() || link) {
-    return {
-      kind: "left",
-      because: "it is a link",
-      ...(link && link !== path ? { at: link } : {}),
-    };
-  }
-  if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
-  if (!stat) return { kind: "readable", settings: {}, file: undefined };
-  const bytes = readFileSync(path);
+/** What the bytes of a hooks file say. */
+interface Content {
+  text: string;
+  settings: unknown;
+}
+
+/** The settings the bytes of a hooks file hold, or why they hold none that Menisk reads. */
+function parsed(bytes: Buffer): Content | { because: string } {
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
-    return { kind: "left", because: "it is not valid UTF-8" };
+    return { because: "it is not valid UTF-8" };
   }
-  let settings: unknown;
   try {
-    settings = parseJson(text);
+    return { text, settings: parseJson(text) };
   } catch {
-    return { kind: "left", because: "it is not valid JSON" };
+    return { because: "it is not valid JSON" };
   }
-  if (withoutSpacing(text) !== JSON.stringify(settings)) {
-    const because = "it holds what JSON cannot give back unchanged (a large number, a key twice)";
-    return { kind: "left", because };
+}
+
+/** Why Menisk does not write a file it can read; `at` is the link that is a folder on the way, when it is. */
+interface Left {
+  because: string;
+  at?: string;
+}
+
+/** A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through. */
+function linkLeft(agentFolder: string, path: string): Left | undefined {
+  const link = linkOnTheWay(agentFolder, path);
+  if (!lstatOrNothing(agentFolder)?.isSymbolicLink() && !link) return undefined;
+  return { because: "it is a link", ...(link && link !== path ? { at: link } : {}) };
+}
+
+/** Writing the settings back must give every value of the text. */
+const lossLeft = ({ text, settings }: Content): Left | undefined =>
+  withoutSpacing(text) === JSON.stringify(settings)
+    ? undefined
+    : { because: "it holds what JSON cannot give back unchanged (a large number, a key twice)" };
+
+/** Why install leaves a file it can read, or one not opened yet, for install and for who says what it would do. */
+const whyLeft = (agentFolder: string, path: string, content?: Content): Left | undefined =>
+  linkLeft(agentFolder, path) ?? (content && lossLeft(content));
+
+/**
+ * What an agent reads in its hooks file, for who only looks at it; `left` is why install would not write it,
+ * when it would not.
+ */
+type Seen =
+  { kind: "no-agent" } | { kind: "unread" } | { kind: "settings"; settings: unknown; left?: Left };
+
+/**
+ * The settings as the agent reads them, links followed: a file kept in a folder of dotfiles is the
+ * agent's all the same, though Menisk never writes through a link. No file yet is no setting yet.
+ */
+export function viewHookFile(path: string, agentFolder: string): Seen {
+  try {
+    if (!statSync(agentFolder, { throwIfNoEntry: false })) return { kind: "no-agent" };
+    const stat = statSync(path, { throwIfNoEntry: false });
+    const seen = (settings: unknown, left: Left | undefined): Seen => ({
+      kind: "settings",
+      settings,
+      ...(left ? { left } : {}),
+    });
+    if (!stat) return seen({}, whyLeft(agentFolder, path));
+    // Only a plain file is opened: reading a pipe would wait for its writer.
+    if (!stat.isFile()) return { kind: "unread" };
+    const read = parsed(readFileSync(path));
+    if ("because" in read) return { kind: "unread" };
+    return seen(read.settings, whyLeft(agentFolder, path, read));
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    return { kind: "unread" };
   }
+}
+
+/** The agent leaves its folder behind the first time it runs: without it, there is nobody to hook. */
+export function readHookFile(path: string, agentFolder = dirname(path)): Found {
+  const folder = lstatOrNothing(agentFolder);
+  if (!folder) return { kind: "no-agent" };
+  const stat = lstatOrNothing(path);
+  // Before it is opened: what a link leads to is not read.
+  const unopened = whyLeft(agentFolder, path);
+  if (unopened) return { kind: "left", ...unopened };
+  if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
+  if (!stat) return { kind: "readable", settings: {}, file: undefined };
+  const bytes = readFileSync(path);
+  const read = parsed(bytes);
+  if ("because" in read) return { kind: "left", because: read.because };
+  const left = whyLeft(agentFolder, path, read);
+  if (left) return { kind: "left", ...left };
+  const { text, settings } = read;
   return { kind: "readable", settings, file: { bytes, text, mode: stat.mode & 0o777 } };
 }
 

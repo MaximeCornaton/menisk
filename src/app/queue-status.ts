@@ -290,7 +290,7 @@ export const usedTogether = (those: readonly Used[]): JobMemory =>
  */
 export interface MemoryShares {
   /** One for each large job that runs. `used`: what its processes hold now, null when not told. */
-  jobs: ({ label: string; expected: number } & Used)[];
+  jobs: ({ class: string; line: string; expected: number } & Used)[];
   /** What the large jobs may still take: their budget less what they are expected to need. */
   free: number;
   /** `used` is null when no small job runs, or when one of them has no figure. */
@@ -304,7 +304,8 @@ export const reservedBy = (running: readonly RunningJobStatus[]): number =>
 export function memoryShares({ capacity, lanes }: QueueStatus): MemoryShares {
   const running = (lane: Lane) => lanes.find((one) => one.lane === lane)?.running ?? [];
   const large = running("large").map((job) => ({
-    label: job.class,
+    class: job.class,
+    line: job.line,
     expected: job.estimate,
     used: job.used,
     usedComplete: job.usedComplete,

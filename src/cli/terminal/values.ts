@@ -286,12 +286,16 @@ function cleanBlock(block: Block): Block {
         ...block,
         parts: block.parts.map(({ key, ...part }) => ({
           ...part,
-          ...(key ? { key: { ...key, name: clean(key.name) } } : {}),
+          ...(key ? { key: { ...key, name: cleanValue(key.name) } } : {}),
         })),
       };
     case "thread": {
       const steps = (list: readonly Step[]) =>
-        list.map((step) => ({ ...step, name: clean(step.name), facts: cleanInline(step.facts) }));
+        list.map((step) => ({
+          ...step,
+          name: cleanValue(step.name),
+          facts: cleanInline(step.facts),
+        }));
       return {
         ...block,
         title: cleanValue(block.title),

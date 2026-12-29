@@ -34,7 +34,7 @@ export function renderPipe(doc: Doc, context: Context): string {
               key
                 ? [
                     [
-                      key.name,
+                      cell(key.name),
                       key.used
                         ? `${write([key.reserved])} reserved and ${write([key.used])} in use`
                         : write([key.reserved]),
@@ -48,7 +48,9 @@ export function renderPipe(doc: Doc, context: Context): string {
         break;
       case "thread": {
         const steps = (list: typeof block.done) =>
-          list.map((step) => [step.name, write(step.facts)].filter(Boolean).join(" ")).join("; ");
+          list
+            .map((step) => [cell(step.name), write(step.facts)].filter(Boolean).join(" "))
+            .join("; ");
         lines.push(
           [
             text(block.title, "pipe", context),

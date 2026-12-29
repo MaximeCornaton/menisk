@@ -54,7 +54,18 @@ describe("addHook", () => {
     expect(added({})).toEqual({
       status: "added",
       settings: { hooks: { PreToolUse: [MINE] } },
+      runsPlaced: false,
     });
+  });
+
+  test("says whether a hook of ours that was there runs the program of the installer", () => {
+    const holding = (command: string) =>
+      added({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ ...OURS, command }] }] } })
+        .runsPlaced;
+    for (const command of [COMMAND, COMMAND.replace("exit 0", "exit 1")])
+      expect(holding(command)).toBe(true);
+    // The very oldest held their own path.
+    expect(holding("/opt/menisk/menisk hook")).toBe(false);
   });
 
   test("another hook on Bash stays first and untouched, ours is a group of its own after it", () => {
@@ -83,7 +94,7 @@ describe("addHook", () => {
   test("with our hook already there, nothing changes, and it is the same object", () => {
     const first = added(SETTINGS).settings;
     const second = addHook(SHAPE, first);
-    expect(second).toEqual({ status: "already", settings: first });
+    expect(second).toEqual({ status: "already", settings: first, runsPlaced: true });
     expect(second.status === "already" && second.settings === first).toBe(true);
   });
 

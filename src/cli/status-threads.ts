@@ -11,11 +11,12 @@ import { memoryShares, toldOf } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import type { StuckPrograms } from "../app/stuck-programs.ts";
 import { duration } from "../domain/awake.ts";
+import { ANY_COMMAND } from "../domain/default-rules.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { modeHead } from "./mode.ts";
-import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
+import { type Block, b, type Doc, type Step, type Value, v } from "./terminal/blocks.ts";
 import { bannerOf, passingStep, stationWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
@@ -37,8 +38,19 @@ export function summaryLine(lanes: QueueView["status"]["lanes"], uncounted = 0):
   return still ? `Nothing holds a place; ${still}.` : "Idle. Nothing runs and nothing waits.";
 }
 
-/** One name for a run of jobs of one class: `tests x3`. */
-const labelOf = (name: string, count: number): string => (count > 1 ? `${name} x${count}` : name);
+/** What stands for a job on the screen: its class, or its line when no rule describes it and the class says nothing. */
+type Told = { class: string; line?: string };
+const commandOf = (job: Told) => (job.class === ANY_COMMAND.class ? job.line : undefined);
+
+/** Whether two jobs are told alike, and so may share a line. */
+const alike = (a: Told, c: Told) => a.class === c.class && commandOf(a) === commandOf(c);
+
+/** One name for a run of jobs told alike: `tests x3`. */
+function nameOf(job: Told, count: number): Value {
+  const times = count > 1 ? ` x${count}` : "";
+  const command = commandOf(job);
+  return command === undefined ? v.text(`${job.class}${times}`) : v.command(`${command}${times}`);
+}
 
 const sum = (numbers: readonly (number | null)[]): number | undefined => {
   const known = numbers.filter((one): one is number => one !== null);
@@ -56,7 +68,7 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
       const why = first.outcome === "passed" || first.outcome === "failed" ? [] : [first.outcome];
       return {
         mark: first.outcome === "passed" ? "passed" : "failed",
-        name: labelOf(first.class, run.length),
+        name: nameOf(first, run.length),
         facts: [...(time === undefined ? [] : [v.duration(time)]), ...why.map((one) => ` ${one}`)],
       };
     });
@@ -76,12 +88,12 @@ const NOT_COUNTED_NOTE = "place freed";
 function nowSteps(running: SessionView["running"]): Step[] {
   return runsOf(
     running,
-    (a, c) => a.class === c.class && a.stranded === c.stranded && a.counted === c.counted,
+    (a, c) => alike(a, c) && a.stranded === c.stranded && a.counted === c.counted,
   )
     .slice(0, MOST_LINES)
     .map(([first, ...others]) => ({
       mark: "running",
-      name: labelOf(first.class, others.length + 1),
+      name: nameOf(first, others.length + 1),
       facts: [
         v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
         ...(first.stranded ? [` ${STRANDED_NOTE[first.stranded]}`] : []),
@@ -96,10 +108,7 @@ function nowSteps(running: SessionView["running"]): Step[] {
  * The time it may still be passed goes under it when `MOST_LINES` leave the room: the reason never makes way for it.
  */
 function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Refused>): Step[] {
-  const runs = runsOf(
-    waiting,
-    (a, c) => a.class === c.class && !heads.has(a.pid) && !heads.has(c.pid),
-  );
+  const runs = runsOf(waiting, (a, c) => alike(a, c) && !heads.has(a.pid) && !heads.has(c.pid));
   const shown: Step[] = [];
   let more = 0;
   for (const run of runs) {
@@ -107,7 +116,7 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, R
     const head = heads.get(first.pid);
     const step: Step = {
       mark: "waiting",
-      name: labelOf(first.class, run.length),
+      name: nameOf(first, run.length),
       facts: [
         v.places(run.map((job) => job.place)),
         ...(head ? [", ", ...stationWords(head)] : []),
@@ -119,13 +128,19 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, R
     if (room > 0) shown.push(...lines.slice(0, room));
     else more += run.length;
   }
-  return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;
+  return more > 0 ? [...shown, { mark: "more", name: v.text(`+${more} more`), facts: [] }] : shown;
 }
 
 function threadOf(session: SessionView, heads: ReadonlyMap<number, Refused>, now: number): Block {
   const you: Step[] =
     session.state?.is === "waits"
-      ? [{ mark: "you", name: "waits for you", facts: [v.duration(now - session.state.since)] }]
+      ? [
+          {
+            mark: "you",
+            name: v.text("waits for you"),
+            facts: [v.duration(now - session.state.since)],
+          },
+        ]
       : [];
   return b.thread(v.session(session.pid, session.name), {
     done: doneSteps(session.recent),
@@ -153,19 +168,19 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
         ...(at < keys
           ? {
               key: {
-                name: job.label,
+                name: nameOf(job, 1),
                 reserved: v.size(job.expected),
                 ...usedKey(job),
               },
             }
           : {}),
       })),
-      { gb: free, look: "free" as const, key: { name: "free", reserved: v.size(free) } },
+      { gb: free, look: "free" as const, key: { name: v.text("free"), reserved: v.size(free) } },
       {
         gb: small.expected,
         look: "small" as const,
         key: {
-          name: "small",
+          name: v.text("small"),
           reserved: v.size(small.expected),
           ...usedKey(small),
           of: v.size(small.limit),

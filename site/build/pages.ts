@@ -2,10 +2,10 @@
 import { type Around, readingPage } from "../kit/build/reading-page.ts";
 import { followed } from "../kit/script.ts";
 import { DOCS, isDoc, type TextKind } from "../pages.ts";
-import { SITE } from "../repository.ts";
+import { onGitHub, SITE } from "../repository.ts";
 import { DEFAULT_LANGUAGE, wordsIn } from "../text/words.ts";
 import { allPages, pageIn, placeOf } from "./head.ts";
-import { type Folder, isText, onGitHub, textPageOf, wayTo } from "./texts.ts";
+import { type Folder, isText, textPageOf, wayTo } from "./texts.ts";
 
 /** The page of an address where nothing is: it answers for them all, so it is a page of none, with no head to share. */
 const LOST = "404.html";

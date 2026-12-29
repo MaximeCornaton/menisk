@@ -69,6 +69,20 @@ describe("simpleCommands", () => {
     expect(read(line)).toEqual(commands);
   });
 
+  // To a shell, only a space, a tab and a new line stand between two words.
+  test.each([
+    ["a no-break space", "\u00a0"],
+    ["a carriage return", "\r"],
+    ["a vertical tab", "\v"],
+    ["a form feed", "\f"],
+    ["a line separator", "\u2028"],
+    ["a byte order mark", "\ufeff"],
+  ])("reads %s as a character of its word", (_, character) => {
+    expect(read(`ls |${character}cat`)).toEqual(["ls", `${character}cat`]);
+    expect(read(`a${character}2>out b`)).toEqual([`a${character}2 b`]);
+    expect(read(`ls${character}\npwd`)).toEqual([`ls${character}`, "pwd"]);
+  });
+
   test.each([
     ["a quote without its end", "tsc 'a"],
     ["a double quote without its end", 'tsc "a'],
