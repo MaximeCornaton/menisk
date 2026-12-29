@@ -86,14 +86,15 @@ describe("the help of a command", () => {
     expect([ran.code, ran.output]).toEqual([0, "--help\n"]);
   });
 
-  test.each([["status", "--lvie"], ["update", "now"], ["run"]])(
-    "a wrong command line of %s is told where its help is",
-    async (...words) => {
-      const answered = await machine.result(machine.start([MAIN, ...words]));
-      expect(answered.code).toBe(2);
-      expect(answered.errors).toContain(`(see menisk ${words[0]} --help)\n`);
-    },
-  );
+  test.each([
+    { name: "status", words: ["--lvie"] },
+    { name: "update", words: ["now"] },
+    { name: "run", words: [] },
+  ])("a wrong command line of $name is told where its help is", async ({ name, words }) => {
+    const answered = await machine.result(machine.start([MAIN, name, ...words]));
+    expect(answered.code).toBe(2);
+    expect(answered.errors).toContain(`(see menisk ${name} --help)\n`);
+  });
 });
 
 describe("which commands make the queue", () => {
