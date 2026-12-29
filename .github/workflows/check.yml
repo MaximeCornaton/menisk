@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: smoke proves the sensors and times each command alone, round measures
+        description: smoke proves the sensors, teach has Menisk measure each command, round measures
         default: round
       round:
         default: "1"
@@ -14,8 +14,12 @@ on:
         default: "5"
       projects:
         default: excalidraw,outline,mantine
+      taught:
+        description: the run of kind teach a round starts from
 permissions:
   contents: read
+  # A round fetches what another run of this repository taught.
+  actions: read
 env:
   MENISK_NO_UPDATE_CHECK: "1"
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
@@ -43,13 +47,17 @@ jobs:
           bun bench/prepare.ts "$RUNNER_TEMP/solo"
           bun bench/alone.ts --root "$RUNNER_TEMP/solo" 2>&1 | tee "$RUNNER_TEMP/cell-probe/alone.txt"
           rm -rf "$RUNNER_TEMP/solo"
-      - continue-on-error: true
+      - if: inputs.kind != 'smoke'
+        continue-on-error: true
         timeout-minutes: 55
         env:
+          GH_TOKEN: ${{ github.token }}
+          TAUGHT_RUN: ${{ inputs.taught }}
+          KIND: ${{ inputs.kind }}
           ROUND: ${{ inputs.round }}
           AGENTS: ${{ inputs.agents }}
           PROJECTS: ${{ inputs.projects }}
-        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-$AGENTS-$ROUND.json" "$AGENTS" "$ROUND" "$PROJECTS"
+        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-$AGENTS-$ROUND.json" "$KIND" "$AGENTS" "$ROUND" "$PROJECTS"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

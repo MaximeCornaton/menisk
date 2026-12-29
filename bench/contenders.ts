@@ -53,9 +53,12 @@ const RUNS_TO_LEARN = 3;
 
 /** Where Menisk keeps what it knows. The commands keep the HOME of the machine under every contender. */
 const dataFolder = () => join(homedir(), ".menisk");
-/** What it knew once taught: every run of every mode starts from it. */
-const taughtFolder = () => join(homedir(), ".menisk-taught");
 const forget = () => rmSync(dataFolder(), { recursive: true, force: true });
+/** Gives Menisk what it knew once taught, and nothing of what it did since. */
+function restore(taught: string): void {
+  forget();
+  cpSync(taught, dataFolder(), { recursive: true });
+}
 
 /**
  * Menisk as installed, `--fresh` so that no command is answered by a kept pass: an agent changes its files between two
@@ -73,8 +76,26 @@ const through =
       stop,
     );
 
-/** Has Menisk measure each command, once for all its modes: a command that fails here voids the round. */
-export async function teach(program: string, commands: readonly Launch[]): Promise<void> {
+/** What Menisk will book for each command, in the log: the proof that it learned them. */
+function explain(program: string, commands: readonly Launch[]): void {
+  for (const { command, folder } of commands) {
+    const known = execFileSync(program, ["explain", "--", ...command], {
+      cwd: folder,
+      encoding: "utf8",
+    });
+    console.log(known.trim());
+  }
+}
+
+/**
+ * Has Menisk measure each command, once for all its modes and all the rounds, and keeps what it learned in `taught`.
+ * A command that fails here is no command to measure with.
+ */
+export async function teach(
+  program: string,
+  commands: readonly Launch[],
+  taught: string,
+): Promise<void> {
   forget();
   for (const command of commands) {
     for (let n = 0; n < RUNS_TO_LEARN; n++) {
@@ -84,15 +105,16 @@ export async function teach(program: string, commands: readonly Launch[]): Promi
         throw new Error(`void: ${command.command.join(" ")} fails while taught`);
       }
     }
-    // What it will book, in the log: the proof that it learned.
-    const known = execFileSync(program, ["explain", "--", ...command.command], {
-      cwd: command.folder,
-      encoding: "utf8",
-    });
-    console.log(known.trim());
   }
-  rmSync(taughtFolder(), { recursive: true, force: true });
-  cpSync(dataFolder(), taughtFolder(), { recursive: true });
+  explain(program, commands);
+  rmSync(taught, { recursive: true, force: true });
+  cpSync(dataFolder(), taught, { recursive: true });
+}
+
+/** Says what Menisk knows of the commands, as it will start each of its runs. */
+export function recall(program: string, commands: readonly Launch[], taught: string): void {
+  restore(taught);
+  explain(program, commands);
 }
 
 /** A mode is set by a person: `script` gives the command the terminal it asks for. */
@@ -102,13 +124,16 @@ function choose(program: string, mode: string): void {
   });
 }
 
-export function menisk(name: typeof BALANCED | typeof FULL, program: string): Contender {
+export function menisk(
+  name: typeof BALANCED | typeof FULL,
+  program: string,
+  taught: string,
+): Contender {
   return {
     name,
     queue: join(dataFolder(), "queue.db"),
     start: () => {
-      forget();
-      cpSync(taughtFolder(), dataFolder(), { recursive: true });
+      restore(taught);
       // Balanced is what goes without saying.
       if (name === FULL) choose(program, name);
       const told = execFileSync(program, ["mode"], { encoding: "utf8" }).trim();

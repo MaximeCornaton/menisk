@@ -1,13 +1,14 @@
 // One round: every contender on the same agents, on one machine, one after the other.
-//   bun bench/run.ts --round 1 --seed 1 --agents 5 --root <root> --out <file>
+//   bun bench/run.ts --round 1 --seed 1 --agents 5 --root <root> --taught <folder> --out <file>
+//   bun bench/run.ts --teach --root <root> --taught <folder> --out <file>   measures each command once, for the rounds
 // Each odd round draws the order of the contenders, and the even round after it takes the reverse.
-import { copyFileSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readPressure } from "../src/adapters/machine.ts";
 import { agentsOf } from "./agents.ts";
-import { type Contender, menisk, slots, teach } from "./contenders.ts";
+import { type Contender, menisk, recall, slots, teach } from "./contenders.ts";
 import { copyOf, folderOf, removeCopies } from "./copies.ts";
 import { BALANCED, FULL, NOTHING, TWO_AT_ONCE } from "./names.ts";
 import { PROJECTS, projectNamed } from "./projects.ts";
@@ -32,10 +33,12 @@ const { values } = parseArgs({
     agents: { type: "string", default: "5" },
     projects: { type: "string", default: PROJECTS.map(({ name }) => name).join(",") },
     root: { type: "string", default: "" },
+    taught: { type: "string", default: "" },
+    teach: { type: "boolean", default: false },
     out: { type: "string", default: "outcomes.json" },
   },
 });
-const { root, out } = values;
+const { root, out, taught } = values;
 const round = Number(values.round);
 const seed = Number(values.seed);
 const projects = values.projects.split(",").map(projectNamed);
@@ -57,6 +60,7 @@ async function reset(): Promise<void> {
 }
 
 const logs = join(root, "logs");
+mkdirSync(logs, { recursive: true });
 const toLaunch: ToLaunch = (agent, step, log) => ({
   command: step.command.argv,
   folder: folderOf(root, agent.project, agent.number),
@@ -77,8 +81,8 @@ const distinct = [
 const contenders: Contender[] = [
   slots(NOTHING, Number.POSITIVE_INFINITY),
   slots(TWO_AT_ONCE, 2),
-  menisk(BALANCED, program),
-  menisk(FULL, program),
+  menisk(BALANCED, program, taught),
+  menisk(FULL, program, taught),
 ];
 /** What Menisk wrote of a run: when each command started, and the pressure it saw then. */
 function keepQueue({ name, queue }: Contender): void {
@@ -96,7 +100,8 @@ const cell: Cell = {
 
 async function measure(): Promise<void> {
   await reset();
-  await teach(program, distinct);
+  if (values.teach) return teach(program, distinct, taught);
+  recall(program, distinct, taught);
   const drawn = shuffled(contenders, seeded(Math.ceil(round / 2)));
   if (round % 2 === 0) drawn.reverse();
   for (const contender of drawn) {
