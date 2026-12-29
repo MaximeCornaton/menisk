@@ -34,6 +34,11 @@ test("orphans of one program are summed, whatever their parents", () => {
   expect(named(many(8, 10, NODE, 1), 5)).toEqual({ name: "node", pid: 10, processes: 8, used: 8 });
 });
 
+test("the program that holds most is the one of the largest sum, not of the largest process", () => {
+  const one = resident(1, "/usr/bin/other", 5);
+  expect(named([one, ...many(8, 10, NODE, 1)])).toMatchObject({ name: "node", used: 8 });
+});
+
 test("the processes of the outermost application are one program, under its name", () => {
   const browser = [
     resident(100, `${BROWSER}/MacOS/Google Chrome`, 1),
