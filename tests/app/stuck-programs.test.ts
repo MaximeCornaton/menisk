@@ -73,6 +73,26 @@ test("a pause that ends early is made up, so that those that stay are still told
   expect(at).toBe(LONGEST_REPORT);
 });
 
+test("a look that takes long does not end the wait before a look could see them stuck", async () => {
+  leaving = { 1: 8 };
+  meanwhile = () => {
+    spyOn(system, "leaving").mockImplementation(() => {
+      at += LONGEST_REPORT;
+      return [1];
+    });
+    meanwhile = () => {};
+  };
+  expect((await stuckPrograms(time))?.programs).toBe(1);
+});
+
+test("the last pause is only what is left of the wait", async () => {
+  leaving = { 1: 8 };
+  const late = { ...time, pause: async (ms: number) => time.pause(ms + 1) };
+  await stuckPrograms(late);
+  const whole = Math.floor(LONGEST_REPORT / (LOOK_AGAIN + 1));
+  expect(time.pause.mock.calls.at(-1)).toEqual([LONGEST_REPORT - whole * (LOOK_AGAIN + 1) + 1]);
+});
+
 test("those that stay are told with their memory, and each application once", async () => {
   leaving = { 1: 0.5, 2: 1, 3: 0.25, 4: 8 };
   apps = { 1: "Zed", 2: "Editor", 3: "Editor", 4: "Other" };

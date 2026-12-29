@@ -61,8 +61,9 @@ export async function stuckPrograms(time: Time = REAL_TIME): Promise<StuckProgra
   // The time is read, not counted: a pause may end a little early, and the look would then find nothing old enough.
   for (let waited = 0; waited < LONGEST_REPORT && watch.awaited(); ) {
     await time.pause(Math.min(LOOK_AGAIN, LONGEST_REPORT - waited));
-    found = watch.look();
+    // Read before the look, so that the look that ends the wait is at least as late.
     waited = elapsedHere(start, time.now());
+    found = watch.look();
   }
   return found;
 }
