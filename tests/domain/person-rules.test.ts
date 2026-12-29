@@ -108,6 +108,11 @@ describe("a rule keeps quiet, plain and queued,", () => {
     ["* && *", "{}npm test && ls"],
     // An agent reads the script a shell is given, glued to its option or not.
     ["rm -rf *", "{}bash -c'rm -rf x'"],
+    // A rule that starts a command of its own with a sign may speak of any command of a line that holds its words.
+    ["./* | tail*", "{}./node_modules/.bin/jest | tail -1"],
+    ["echo *| ./*", "echo x | {}./gradlew test"],
+    ["cd sub && ./*", "cd sub && {}./gradlew test"],
+    ["(./*", "({}./gradlew test)"],
     // Wider than the agent on purpose: the words of the rule are all in the line.
     ["npm run build", "{}npm run build:docs"],
     ["npm run deploy*", "{}npm run build && ./deploy.sh"],
@@ -128,9 +133,20 @@ describe("a rule leaves told, and lets through queued,", () => {
     // The fork bomb of published lists has no word: its signs are not in an ordinary line.
     [":(){ :|:& };:", "{}npm test"],
     ["menisk run -- npm *", "{}npm test"],
+    // The two signs of `&&` are one: it starts a command with a word.
+    ["cd sub && npm test", "cd sub && npm test; {}ls"],
+    // A rule reads its words as a line does: letters of any alphabet are one word, never cut at them.
+    ["ploie", "{}déploie x"],
+    ["npm run сборка", "{}npm run test"],
+    // The queued command is asked about, not the whole line.
+    ["npm x", "npm x && {}git push"],
   ])("%p on %p", (pattern, row) => {
     expect([speaks(pattern, row), speaks(pattern, row, QUEUE)]).toEqual([false, false]);
   });
+});
+
+test("a rule whose star stands for what parts two commands is the shape left", () => {
+  expect(speaks("cd sub*./*", "cd sub && {}./gradlew", QUEUE)).toBe(false);
 });
 
 test("the commands of a line are each answered for themselves", () => {
@@ -153,6 +169,10 @@ describe("the queued form", () => {
   ])("%p runs %p", (line, runs, written) => {
     expect(queuedOf(line)?.runs.join(" ")).toBe(runs);
     expect(queuedOf(line)?.asked.command.trim().split(/\s+/).join(" ")).toBe(written);
+  });
+
+  test("takes the blanks behind its `--` with it", () => {
+    expect(queuedOf("(menisk run --  ./a)")?.asked.line).toBe("(./a)");
   });
 
   test("is taken out of the whole line, each one", () => {
@@ -231,7 +251,7 @@ test("a rule that a model of an agent matches plain and not queued keeps the com
   for (let turn = 0; turn < 20_000; turn++) {
     const [before, after] = [oneOf(TAKEN.before), oneOf(TAKEN.after)];
     const [head, tail] = oneOf(AROUND);
-    // After another command, a program starts with a word: a rule that runs from that command into a
+    // After another command, a program starts with a word: a rule whose star runs from that command into a
     // sign is the shape left, told in docs/internals.md.
     const program = head ? "npm" : oneOf(PROGRAMS);
     const command = `${program} ${oneOf(ARGUMENTS)}`;

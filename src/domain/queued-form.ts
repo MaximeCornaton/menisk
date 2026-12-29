@@ -18,6 +18,8 @@ interface LineCommand {
 const QUEUE_PROGRAM = "menisk";
 const QUEUE_VERB = "run";
 const END_OF_OPTIONS = "--";
+/** The blanks behind it, which go with the form: a rule may hold what stands before it against the command. */
+const BLANKS_BEHIND = /(?:[ \t]|\\\n)*/y;
 
 const startsQueued = (words: readonly string[], at: number): boolean =>
   nameOf(words[at]) === QUEUE_PROGRAM && words[at + 1] === QUEUE_VERB;
@@ -29,7 +31,7 @@ interface Place {
 }
 
 /** The queued form a command holds, those right behind it counted with it: its place, and the words it queues. */
-function queuedIn({ words, starts }: SimpleCommand) {
+function queuedIn(line: string, { words, starts }: SimpleCommand) {
   const first = words.findIndex((_, at) => startsQueued(words, at));
   let behind = first;
   while (startsQueued(words, behind)) {
@@ -40,10 +42,9 @@ function queuedIn({ words, starts }: SimpleCommand) {
   if (behind === first) return undefined;
   const rest = words.slice(behind);
   // Up to the last `--`: what stands between it and the command belongs to the command.
-  const place: Place = {
-    from: starts[first] ?? 0,
-    to: (starts[behind - 1] ?? 0) + END_OF_OPTIONS.length,
-  };
+  BLANKS_BEHIND.lastIndex = (starts[behind - 1] ?? 0) + END_OF_OPTIONS.length;
+  BLANKS_BEHIND.test(line);
+  const place: Place = { from: starts[first] ?? 0, to: BLANKS_BEHIND.lastIndex };
   return { place, runs: rest.slice(commandStart(rest)) };
 }
 
@@ -75,7 +76,7 @@ function without(line: string, places: readonly Place[], { from, to }: Place): s
  * that: none is told to be queued and then refused queued, so nothing loops.
  */
 export function askedOf(line: string, commands: readonly SimpleCommand[]): LineCommand[] {
-  const read = commands.map((command) => ({ command, form: queuedIn(command) }));
+  const read = commands.map((command) => ({ command, form: queuedIn(line, command) }));
   // One removal for each form: the same words among the arguments of what it queues stay.
   const places = read
     .flatMap(({ form }) => (form ? [form.place] : []))

@@ -29,8 +29,14 @@ const WORD_OF_A_RULE = new RegExp(String.raw`(\*?)(${WORD_CHARACTER}+)(?=(\*?))`
 const SIGNS = /[^\s*]+/g;
 /** What a line holds between its words and its spaces: where such a rule is looked for. */
 const SIGNS_OF_A_LINE = new RegExp(String.raw`(?:(?!${WORD_CHARACTER})\S)+`, "gu");
-/** A rule whose start is no word: what it is anchored to may be no word of the command either. */
-const STARTS_WITH_A_SIGN = new RegExp(String.raw`^(?!${WORD_CHARACTER}|\*)`, "u");
+/**
+ * A rule in which a command starts with a sign, at its start or after what parts two commands: what it is anchored to
+ * there may be no word of the command either.
+ */
+const STARTS_WITH_A_SIGN = new RegExp(
+  String.raw`(?:^|[|&;(\n](?![|&;])\s*)(?!${WORD_CHARACTER}|\*|\s)`,
+  "u",
+);
 /** Quotes and backslashes: the shell takes them away, so no word is parted by them. */
 const QUOTING = /["'\\]/g;
 
