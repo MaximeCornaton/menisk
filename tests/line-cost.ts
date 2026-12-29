@@ -12,9 +12,13 @@ import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
-/** Characters of the short and of the long line. */
-const SHORT = 500;
-const LONG = 4_000;
+/**
+ * Characters of the short and of the long line. From about 500 to 1,000, the engine starts to ask the system for the memory of
+ * its tries: a reader that reads each character once then takes 4 to 5 times longer for twice the characters, and from
+ * 2,000 on twice longer (measured on Linux, x64 and arm64).
+ */
+const SHORT = 2_000;
+const LONG = 16_000;
 /**
  * How many times longer the long line may take. Eight times the characters are eight times the work of a reader that
  * reads each once, and 64 times that of one that goes back.
