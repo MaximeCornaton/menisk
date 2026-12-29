@@ -23,6 +23,11 @@ export interface System {
   /** What it needs. Says what it does not know, and throws for none of it. */
   memoryOf(pid: number): ProcessMemory;
   /**
+   * What it holds, swapped or compressed memory included, at the cost of a look at every process of the machine:
+   * the same figure as `memoryOf` where that is cheap, else one that leaves shared memory out. Throws for none.
+   */
+  ownMemoryOf(pid: number): ProcessMemory;
+  /**
    * The programs of this user on their way out, which run nothing any more and still have their memory: most for an
    * instant, and on macOS for ever one that crashed under a reporter that never answers (see `leaveCrashHandler`).
    * Throws `NoAnswer` when the system does not list the processes.

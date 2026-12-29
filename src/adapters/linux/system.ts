@@ -12,6 +12,7 @@ import type { Place } from "../posix/sessions.ts";
 import {
   hasEnded,
   parseAllowedCpus,
+  parseAnonymous,
   parseBytes,
   parseCgroup,
   parseCpuMax,
@@ -130,11 +131,18 @@ export function linuxAt(
     if (rollup !== undefined) return { kind: "told", bytes: rollup };
     // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
     // count a shared page once for each process that maps it.
+    return memoryInStatus(pid, parseStatus);
+  };
+  /** What `parse` reads of the status of a process: a file that any user reads, with no walk of its pages. */
+  const memoryInStatus = (
+    pid: number,
+    parse: (status: string) => number | undefined,
+  ): ProcessMemory => {
     try {
       const status = readTold(path(`/proc/${pid}/status`), `the memory of process ${pid}`);
-      return status === undefined
-        ? { kind: "ended" }
-        : { kind: "told", bytes: parseStatus(status) };
+      if (status === undefined) return { kind: "ended" };
+      const bytes = parse(status);
+      return bytes === undefined ? { kind: "untold" } : { kind: "told", bytes };
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
       return { kind: "untold" };
@@ -197,6 +205,7 @@ export function linuxAt(
       }
     },
     memoryOf,
+    ownMemoryOf: (pid) => memoryInStatus(pid, parseAnonymous),
     // A crash asks no program above here, so none is known to stay on its way out.
     leaving: () => [],
     appOf: () => undefined,

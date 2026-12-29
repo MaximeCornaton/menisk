@@ -122,6 +122,19 @@ test("a process whose status is there and cannot be read is untold, never ended"
   expect(linux.memoryOf(7)).toEqual({ kind: "untold" });
 });
 
+test("the memory a process has of its own is read in its status alone, never in its rollup", () => {
+  const linux = machine({
+    "/proc/7/status": "RssAnon:\t150 kB\nRssFile:\t40 kB\nVmSwap:\t10 kB\n",
+    "/proc/7/smaps_rollup": ROLLUP,
+    "/proc/8/status": "Name:\tkworker\n",
+  });
+  expect(linux.ownMemoryOf(7)).toEqual({ kind: "told", bytes: 160 * BYTES_PER_KB });
+  expect(linux.ownMemoryOf(8)).toEqual({ kind: "untold" });
+  expect(linux.ownMemoryOf(9)).toEqual({ kind: "ended" });
+  unreadable("/proc/6/status");
+  expect(linux.ownMemoryOf(6)).toEqual({ kind: "untold" });
+});
+
 test("the memory is the smallest limit of the cgroup and of every one above it, memory.high included", () => {
   const system = machine({
     "/proc/self/cgroup": "0::/a/b\n",

@@ -48,6 +48,15 @@ export function parseStatus(text: string): number {
   return (kilobytes(text, "VmRSS") ?? 0) + (kilobytes(text, "VmSwap") ?? 0);
 }
 
+/**
+ * The pages of its own that a process has in /proc/<pid>/status, in memory or swapped: no page of a file and no
+ * shared memory, so a sum over processes counts none of them twice. Undefined without the line (a kernel thread).
+ */
+export function parseAnonymous(text: string): number | undefined {
+  const resident = kilobytes(text, "RssAnon");
+  return resident === undefined ? undefined : resident + (kilobytes(text, "VmSwap") ?? 0);
+}
+
 export function parseMeminfo(text: string): { total: number; available: number } | undefined {
   const total = kilobytes(text, "MemTotal");
   const available = kilobytes(text, "MemAvailable");

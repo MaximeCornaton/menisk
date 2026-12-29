@@ -26,6 +26,7 @@ export const macos: System = {
   pathOf,
   cwdOf: folderOf,
   memoryOf,
+  ownMemoryOf: memoryOf,
   leaving: () => pids().filter(isLeaving),
   appOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),

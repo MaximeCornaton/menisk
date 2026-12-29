@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   hasEnded,
   parseAllowedCpus,
+  parseAnonymous,
   parseBytes,
   parseCgroup,
   parseCpuMax,
@@ -114,6 +115,14 @@ describe("memory of a process", () => {
 
   test("the resident size and the swap, when there is no rollup", () => {
     expect(parseStatus(STATUS)).toBe((30000 + 2000) * 1024);
+  });
+
+  test("its own pages alone, those swapped with them: no page of a file, no shared memory", () => {
+    const status =
+      "VmRSS:\t30000 kB\nRssAnon:\t20000 kB\nRssFile:\t9000 kB\nRssShmem:\t1000 kB\nVmSwap:\t2000 kB\n";
+    expect(parseAnonymous(status)).toBe((20000 + 2000) * 1024);
+    expect(parseAnonymous("RssAnon:\t4 kB\n")).toBe(4 * 1024);
+    expect(parseAnonymous("Name:\tkthreadd\n")).toBeUndefined();
   });
 
   test("a process without memory of its own needs nothing", () => {
