@@ -9,6 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import type { AgentHook } from "../../src/app/hook-state.ts";
 import { hookedLine } from "../../src/cli/hooked-line.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt } from "../support.ts";
@@ -145,15 +146,14 @@ test("only a person is told what to type when an agent is not hooked", () => {
   expect(piped([hookedLine(bare, false)])).not.toContain("menisk install");
 });
 
-test("beside a file that install leaves, the agents it would add to are named", () => {
-  const said = piped([
-    hookedLine(
-      [
-        { name: "Claude Code", hook: "none", installLeaves: "it is a link" },
-        { name: "Codex", hook: "none" },
-      ],
-      true,
-    ),
-  ]);
-  expect(said).toContain("No agent is hooked: menisk install adds the hook to Codex.");
-});
+test.each<AgentHook>([
+  { name: "Claude Code", hook: "none", installLeaves: "it is a link" },
+  { name: "Claude Code", hook: "unread" },
+  { name: "Claude Code", hook: "off", because: "disableAllHooks" },
+])(
+  "beside an agent that install adds nothing to ($hook), the one it would add to is named",
+  (left) => {
+    const said = piped([hookedLine([left, { name: "Codex", hook: "none" }], true)]);
+    expect(said).toContain("No agent is hooked: menisk install adds the hook to Codex.");
+  },
+);

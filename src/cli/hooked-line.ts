@@ -11,8 +11,8 @@ export function hookedLine(agents: readonly AgentHook[], person: boolean): Block
   const addable = none.filter((agent) => agent.installLeaves === undefined);
   const install = person ? ": menisk install adds the hook" : "";
   const names = (those: readonly AgentHook[]) => those.map(({ name }) => name).join(", ");
-  // Beside a file that install leaves, the ones it would add to are named.
-  const whom = person && addable.length < none.length ? ` to ${names(addable)}` : "";
+  // Unless install would add to every one of them, the ones it would add to are named.
+  const whom = person && addable.length < agents.length ? ` to ${names(addable)}` : "";
 
   const head = (): string[] => {
     if (on.length > 0) {

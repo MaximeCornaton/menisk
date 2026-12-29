@@ -931,8 +931,9 @@ the old file is moved aside in ONE rename (it becomes the copy `settings.json.me
 (`app/hook-in.ts`): ours is there when install would have nothing to add. It reads with `viewHookFile`, which follows
 links, as the agent does, and opens only a plain file; `install` reads with `readHookFile`, which leaves what Menisk may
 not write. An agent that is not hooked and whose file install would leave is said with the reason. An agent that asks
-something more of the person (`onceWritten`) has it said beside its name, and the line says when the program that the
-hook runs is not where the installer puts it. Only the file of the hooks is read: a project or a policy that switches
+something more of the person (`onceWritten`) has it said beside its name, at a terminal only: an agent that reads through
+a pipe would take it for an order. The line also says when the program that the hook runs is not there, or cannot be
+run. Only the file of the hooks is read: a project or a policy that switches
 hooks off elsewhere is not seen.
 
 ### Updates

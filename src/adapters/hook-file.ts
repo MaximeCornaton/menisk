@@ -30,8 +30,14 @@ type Found =
   /** `file` is undefined when the agent has no file yet. */
   | { kind: "readable"; settings: unknown; file: SettingsFile | undefined };
 
+/** What the bytes of a hooks file say. */
+interface Content {
+  text: string;
+  settings: unknown;
+}
+
 /** The settings the bytes of a hooks file hold, or why they hold none that Menisk reads. */
-function parsed(bytes: Buffer): { text: string; settings: unknown } | { because: string } {
+function parsed(bytes: Buffer): Content | { because: string } {
   let text: string;
   try {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
@@ -59,10 +65,14 @@ function linkLeft(agentFolder: string, path: string): Left | undefined {
 }
 
 /** Writing the settings back must give every value of the text. */
-const lossLeft = (text: string, settings: unknown): Left | undefined =>
+const lossLeft = ({ text, settings }: Content): Left | undefined =>
   withoutSpacing(text) === JSON.stringify(settings)
     ? undefined
     : { because: "it holds what JSON cannot give back unchanged (a large number, a key twice)" };
+
+/** Why install leaves a file it can read, or one not opened yet, for install and for who says what it would do. */
+const whyLeft = (agentFolder: string, path: string, content?: Content): Left | undefined =>
+  linkLeft(agentFolder, path) ?? (content && lossLeft(content));
 
 /**
  * What an agent reads in its hooks file, for who only looks at it; `left` is why install would not write it,
@@ -79,18 +89,17 @@ export function viewHookFile(path: string, agentFolder: string): Seen {
   try {
     if (!statSync(agentFolder, { throwIfNoEntry: false })) return { kind: "no-agent" };
     const stat = statSync(path, { throwIfNoEntry: false });
-    const link = linkLeft(agentFolder, path);
-    const seen = (settings: unknown, left = link): Seen => ({
+    const seen = (settings: unknown, left: Left | undefined): Seen => ({
       kind: "settings",
       settings,
       ...(left ? { left } : {}),
     });
-    if (!stat) return seen({});
+    if (!stat) return seen({}, whyLeft(agentFolder, path));
     // Only a plain file is opened: reading a pipe would wait for its writer.
     if (!stat.isFile()) return { kind: "unread" };
     const read = parsed(readFileSync(path));
     if ("because" in read) return { kind: "unread" };
-    return seen(read.settings, link ?? lossLeft(read.text, read.settings));
+    return seen(read.settings, whyLeft(agentFolder, path, read));
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
     return { kind: "unread" };
@@ -102,16 +111,17 @@ export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   const folder = lstatOrNothing(agentFolder);
   if (!folder) return { kind: "no-agent" };
   const stat = lstatOrNothing(path);
-  const link = linkLeft(agentFolder, path);
-  if (link) return { kind: "left", ...link };
+  // Before it is opened: what a link leads to is not read.
+  const unopened = whyLeft(agentFolder, path);
+  if (unopened) return { kind: "left", ...unopened };
   if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
   if (!stat) return { kind: "readable", settings: {}, file: undefined };
   const bytes = readFileSync(path);
   const read = parsed(bytes);
   if ("because" in read) return { kind: "left", because: read.because };
+  const left = whyLeft(agentFolder, path, read);
+  if (left) return { kind: "left", ...left };
   const { text, settings } = read;
-  const loss = lossLeft(text, settings);
-  if (loss) return { kind: "left", ...loss };
   return { kind: "readable", settings, file: { bytes, text, mode: stat.mode & 0o777 } };
 }
 
