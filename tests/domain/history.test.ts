@@ -11,6 +11,7 @@ import {
   percentile,
   summarize,
   teaches,
+  unnamedLeads,
 } from "../../src/domain/history.ts";
 import { HOUR } from "../../src/domain/units.ts";
 
@@ -189,6 +190,23 @@ describe("the memory a run held", () => {
     expect(day.lanes.map((lane) => lane.held)).toEqual([4, 4]);
     expect(day.classes.map((one) => one.held)).toEqual([4, 4]);
   });
+});
+
+test.each([
+  ["far above the next class", { other: 4, tests: 2 }, true],
+  ["alone", { other: 1 }, true],
+  ["first, not by far", { other: 3, tests: 2 }, false],
+  ["behind the class of a rule", { tests: 9, other: 1 }, false],
+] as const)("the commands no rule describes, %s, lead: %s", (_, held, leads) => {
+  const day = summarize(
+    Object.entries(held).map(([name, estimate]) => job({ class: name, estimate })),
+  );
+  expect(unnamedLeads(day.classes)).toBe(leads);
+});
+
+test("a day that held nothing has no leader", () => {
+  expect(unnamedLeads(summarize([job({ class: "other", ran: null })]).classes)).toBe(false);
+  expect(unnamedLeads(summarize([]).classes)).toBe(false);
 });
 
 describe("rows that have no awake time", () => {

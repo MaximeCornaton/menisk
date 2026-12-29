@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { HookShape, Settings } from "../../domain/hook-file.ts";
-import { BRANCH, SOURCE } from "../../domain/project.ts";
+import { guideAt } from "../../domain/project.ts";
 
 /** What an agent asked, when it asked before a tool: no command when the tool is not a shell. */
 export interface Question {
@@ -49,7 +49,7 @@ export interface Agent {
   answer: (reason: string) => unknown;
 }
 
-const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rules`;
+const PERMISSION_RULES = guideAt("permission-rules");
 
 /**
  * For an agent whose documentation says its permission rules read a command from its start, which is now

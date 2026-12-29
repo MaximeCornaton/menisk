@@ -734,7 +734,8 @@ It also tells the memory each held (`memoryHeld`): what was booked for a run tim
 A stopped or runaway run counts, as it held its room, though its peak teaches nothing; a pass does not, its time being
 that of another run. The booking is read, never the peak: it is what keeps another command waiting. The tables show it
 as a share, `--json` in GB.h, and the classes are listed by it: a replay of one machine's days ranked the commands
-worth lightening by it as well as by anything finer, which the number of runs did not.
+worth lightening by it as well as by anything finer, which the number of runs did not. `other` is often first and names no command: when it held twice what the next class
+did (`unnamedLeads`), one line points to the rules of one's own.
 
 Rows older than 7 days are deleted by the insert of the next one. The session of each row (the process of
 the agent) is in `history_session`, a table of its own, so that the waits

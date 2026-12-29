@@ -3,7 +3,9 @@ import { clock } from "../adapters/clock.ts";
 import { openReading } from "../adapters/queue-store.ts";
 import { historyReport } from "../app/history-report.ts";
 import { blocking } from "../app/while-busy.ts";
-import { type Day, type Digest, HISTORY_LIFE } from "../domain/history.ts";
+import { ANY_COMMAND } from "../domain/default-rules.ts";
+import { type Day, type Digest, HISTORY_LIFE, unnamedLeads } from "../domain/history.ts";
+import { guideAt } from "../domain/project.ts";
 import { DAY } from "../domain/units.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -158,6 +160,15 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
     b.legend([
       "HELD is the share of the memory held: what each run booked, times the time it ran. WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs seen above their estimate. PASSES did not run; SAVED is their time.",
     ]),
+    ...(unnamedLeads(classes)
+      ? [
+          b.note([
+            v.name(ANY_COMMAND.class),
+            " is every command no rule describes. A rule of your own names them: ",
+            guideAt("your-own-rules"),
+          ]),
+        ]
+      : []),
     ...(total.older === 0
       ? []
       : [

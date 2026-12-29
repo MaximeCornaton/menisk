@@ -1,4 +1,5 @@
 import { duration, isMeasured, type Span } from "./awake.ts";
+import { describesNothing } from "./default-rules.ts";
 import type { End } from "./end.ts";
 import { succeeded } from "./exit-codes.ts";
 import { LANES, type Lane } from "./queue.ts";
@@ -104,6 +105,15 @@ export interface Day {
   total: Digest;
   lanes: ({ lane: Lane } & Digest)[];
   classes: ({ class: string } & Digest)[];
+}
+
+/** How many times what the next class held the commands no rule describes hold when they lead by far. */
+const LEADS_BY_FAR = 2;
+
+/** Whether the commands no rule describes held far more than any class of a rule: `classes` as a `Day` lists them. */
+export function unnamedLeads([first, next]: Day["classes"]): boolean {
+  if (first === undefined || !describesNothing(first)) return false;
+  return first.held > 0 && first.held >= LEADS_BY_FAR * (next?.held ?? 0);
 }
 
 export function summarize(finished: readonly Finished[]): Day {

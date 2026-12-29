@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- `menisk history` has a column `HELD` in its two tables: the share of the memory held over the period, what each run booked times the time it ran. The classes are listed by it, no longer by their number of runs.
+- `menisk history` has a column `HELD` in its two tables: the share of the memory held over the period, what each run booked times the time it ran. The classes are listed by it, no longer by their number of runs. When the commands no rule describes, `other`, held far more than any class, a line under the tables points to the rules of one's own.
 
 ## v0.14.0
 

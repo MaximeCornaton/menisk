@@ -303,6 +303,20 @@ test("the history keeps the share of the memory held in a window of 80 columns",
   expect(shown).toMatch(/tests of named files +25% /);
 });
 
+test("the history points to rules of one's own when what no rule describes leads by far", () => {
+  const ran = { wall: 90_000, awake: 90_000 };
+  const job = { lane: "large", outcome: "passed", waited: ran, ran, peak: 3 } as const;
+  const shown = (other: number) => {
+    const jobs = [
+      { ...job, class: "other", estimate: other },
+      { ...job, class: "tests", estimate: 2 },
+    ];
+    return piped(historyDoc(summarize(jobs), 1));
+  };
+  expect(shown(6)).toContain("docs/usage.md#your-own-rules");
+  expect(shown(3)).not.toContain("your-own-rules");
+});
+
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
   const starting = {
     ...busy,
