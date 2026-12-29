@@ -143,10 +143,10 @@ export const en = {
     /** Around the two lines of repository.ts that show a command wait. */
     seeIt: {
       title: "See a command wait.",
-      first: "In one terminal, type",
+      first: "While no agent is at work, type in one terminal",
       second: "then in a second one",
       outcome:
-        "Both ask for 1000 GB, more than these machines have, so each runs alone: the second says it is waiting, and runs when the first ends.",
+        "Both ask for 1000 GB, more than a laptop or a desktop computer holds, so each runs alone: the second says it is waiting, and runs when the first ends.",
     },
     guide: "Full guide",
     remove: "To remove it:",

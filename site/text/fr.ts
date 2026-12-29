@@ -50,7 +50,7 @@ export const fr: Text = {
       ".",
     ],
     on: "sur",
-    tried: "Essayé dans Claude Code seulement\u00a0: les autres n’ont pas encore tourné.",
+    tried: "Essayé dans Claude Code seulement, pas encore dans les autres.",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
     onWindows: "Sur Windows, dans WSL2.",
@@ -158,10 +158,10 @@ export const fr: Text = {
     ],
     seeIt: {
       title: "Voyez une commande attendre.",
-      first: "Dans un terminal, tapez",
+      first: "Quand aucun agent ne travaille, tapez dans un terminal",
       second: "puis dans un second",
       outcome:
-        "Les deux demandent 1000 Go, plus que ces machines n’en ont, et chacune tourne donc seule\u00a0: la seconde dit qu’elle attend, et s’exécute quand la première finit.",
+        "Les deux demandent 1000 Go, plus que n’en a un ordinateur portable ou de bureau, et chacune tourne donc seule\u00a0: la seconde dit qu’elle attend, et s’exécute quand la première finit.",
     },
     guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",

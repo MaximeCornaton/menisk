@@ -17,5 +17,5 @@ export const INSTALL_LINE = `curl -fsSL ${INSTALL_SCRIPT} | sh`;
  * so each runs alone: the second waits for the first, with much memory as with little.
  */
 const ALONE = "menisk run --cost 1000 --";
-export const DEMO_HOLDS = `${ALONE} sleep 30`;
+export const DEMO_HOLDS = `${ALONE} sleep 20`;
 export const DEMO_WAITS = `${ALONE} echo done`;

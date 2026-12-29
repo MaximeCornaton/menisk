@@ -41,17 +41,18 @@ when a newer version is out ([what is sent, and how to turn it off](docs/usage.m
 
 ## See it in a minute
 
-In one terminal:
+While no agent is at work, in one terminal:
 
-    menisk run --cost 1000 -- sleep 30
+    menisk run --cost 1000 -- sleep 20
 
 In a second one, while the first runs:
 
     menisk run --cost 1000 -- echo done
 
 The second says that it is waiting, and prints `done` when the first ends. `menisk status`, in a third, shows both.
-`--cost 1000` says that a command needs 1000 GB, more than these machines have: each runs alone, with little memory
-or much. If your shell does not find `menisk`, the installer printed the line that puts it in your PATH.
+`--cost 1000` says that a command needs 1000 GB, more than a laptop or a desktop computer holds: each such command
+runs alone, with little memory or much. If your shell does not find `menisk`, the installer printed the line that puts
+it in your PATH.
 
 How a command goes through Menisk, step by step: [under the hood](https://maximecornaton.github.io/menisk/#hood).
 
