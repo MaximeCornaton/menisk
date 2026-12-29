@@ -6,6 +6,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 - `npx jest@29`, with a version, is held to the workers of the machine as `npx jest` is.
 - A system that is neither Linux nor macOS is refused in one sentence, no longer taken for macOS.
+- `menisk explain` says what the hook does in two cases where it did not: a command already written behind your `caller`, and one asked from inside a job of Menisk, of which the agent is told nothing.
 
 ## v0.16.0
 

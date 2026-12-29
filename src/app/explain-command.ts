@@ -1,8 +1,9 @@
+import { type Advice, adviceOf } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import { basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import { type Silence, silenceOf } from "../domain/needs-queue.ts";
+import type { Refusal } from "../domain/person-rules.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
@@ -15,8 +16,17 @@ export interface Explanation {
   estimate: Estimate;
   lane: Lane;
   keepsPass: boolean;
-  /** Why the agent is not told to queue it, undefined when it is. */
-  silence: Silence | undefined;
+  /** What the agent is told of it. */
+  advice: Advice;
+}
+
+/** Who asks about a command, and what is known of it apart from the queue (see `adviceOf`). */
+export interface Asking {
+  caller: string;
+  /** The rule of the person that the command, a queued form, may go around. */
+  around?: Refusal | undefined;
+  ruledBy: () => Refusal | undefined;
+  inside: () => boolean;
 }
 
 /** What the queue would do of a command, without running it. */
@@ -27,7 +37,7 @@ export async function explainCommand(
   pastOf: (task: string) => Past,
   limits: Limits,
   digest: Digest,
-  ruled: () => boolean,
+  { caller, around, ruledBy, inside }: Asking,
   read?: FolderReads,
 ): Promise<Explanation> {
   const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules, read);
@@ -40,6 +50,8 @@ export async function explainCommand(
     estimate: expected,
     lane,
     keepsPass: checks !== undefined,
-    silence: silenceOf({ line, own: rules, rule, estimate: expected, lane, ruled }),
+    advice: around
+      ? adviceOf({ around, rule })
+      : adviceOf({ line, own: rules, caller, rule, estimate: expected, lane, ruledBy, inside }),
   };
 }

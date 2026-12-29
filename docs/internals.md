@@ -907,12 +907,20 @@ to put before a heavy command, `menisk run --` by default.
 `menisk hook` is the hook of each agent before a shell command, for sessions and their subagents. It never takes a flag: the agent that recognises what was sent (each reads its own fields, and no two read the same) is the one answered in its words, and a call that is not a shell command passes. What it receives from none of them is an error, which the line turns into a pass.
 
 It has no list of heavy commands of
-its own: `heavyCommands` asks the queue's rules and history. What it spares is the price of asking: `hears`
+its own: `adviceOnDirect` (`app/line-advice.ts`) asks the queue's rules and history. What it spares is the price of asking: `hears`
 (`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
 nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
 the person speaks of. To judge what it heard, and the queued forms a rule of the person speaks
 of, it looks once with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
 is followed by its words, so that one folder has one name.
+
+What the agent is told of a command is decided by `adviceOf` (`domain/advice.ts`) alone, a pure function that `explain`
+asks too, so that each only says the answer in its words (`tests/cli/advice.test.ts` runs every answer through both). A
+queued form that may go around a rule of the person is answered first: refused when a rule of `rules.json` refuses what
+it runs, else to be written plain. Any other command is told of nothing when it is behind the `caller` already, is not
+heard, or has not the size to be queued, and `explain` gives a rule of the person that speaks of it as the reason before
+any of these; then when such a rule speaks of one that nothing refuses, then inside a job. What is left is refused, or
+told to be queued.
 
 - It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
   refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs

@@ -1,11 +1,12 @@
 import { readFolder } from "../adapters/git.ts";
+import { type Advice, adviceOf } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import type { Asked } from "../domain/person-rules.ts";
-import { isRefused, type Rule } from "../domain/rule.ts";
-import { type Explanation, explainCommand } from "./explain-command.ts";
+import type { Asked, Refusal } from "../domain/person-rules.ts";
+import type { Rule } from "../domain/rule.ts";
+import { type Asking, explainCommand } from "./explain-command.ts";
 import { type FolderReads, judgedCommand } from "./known-command.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
 
@@ -17,8 +18,16 @@ export interface Started {
   asked: Asked;
 }
 
-export interface HeavyCommand extends Explanation {
+/** A queued form that a rule of the person may speak of: what it runs, and that rule. */
+export interface Around extends Started {
+  runs: NormalLine;
+  ruledBy: Refusal;
+}
+
+/** What the agent is told of a command of a line. */
+export interface Advised {
   line: NormalLine;
+  advice: Advice;
 }
 
 /** In place of a folder that cannot be told: no repository, no history, and no word names a folder. */
@@ -34,54 +43,49 @@ function lookingOnce(read: FolderReads): FolderReads {
   };
 }
 
-/** Those the agent is told of, among commands that are about to run outside of the queue. */
-export async function heavyCommands(
+/** For commands that are about to run outside of the queue. */
+export async function adviceOnDirect(
   commands: readonly Started[],
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
   limits: Limits,
   digest: Digest,
-  person: RefusalsOn,
+  { caller, person, inside }: Pick<Asking, "caller" | "inside"> & { person: RefusalsOn },
   read: FolderReads = readFolder,
-): Promise<HeavyCommand[]> {
+): Promise<Advised[]> {
   const once = lookingOnce(read);
-  const explained: HeavyCommand[] = [];
+  const advised: Advised[] = [];
   // One command after the other, so that no more than one git is alive, whatever the line holds.
   for (const { line, asked, folder = NOWHERE } of commands) {
-    const ruled = () => person.speakOf(asked) !== undefined;
-    const explanation = await explainCommand(
+    const ruledBy = () => person.speakOf(asked);
+    const asking = { caller, ruledBy, inside };
+    const { advice } = await explainCommand(
       line,
       folder,
       rules,
       pastOf,
       limits,
       digest,
-      ruled,
+      asking,
       once,
     );
-    explained.push({ ...explanation, line });
+    advised.push({ line, advice });
   }
-  return explained.filter(({ silence }) => silence === undefined);
+  return advised;
 }
 
-/** A queued form that a rule of the person may speak of, and the rule of Menisk that refuses what it runs, if one does. */
-export interface Around {
-  line: NormalLine;
-  refusal: Rule | undefined;
-}
-
-/** A rule of Menisk is answered first: writing the command plain would only be met by it. */
-export async function aroundRules(
-  queued: readonly (Started & { runs: NormalLine })[],
+/** For queued forms that a rule of the person may speak of: nothing is asked of the queue. */
+export async function adviceOnQueued(
+  queued: readonly Around[],
   rules: readonly Rule[],
   read: FolderReads = readFolder,
-): Promise<Around[]> {
+): Promise<Advised[]> {
   const once = lookingOnce(read);
-  const around: Around[] = [];
+  const advised: Advised[] = [];
   // One command after the other, as above.
-  for (const { line, runs, folder = NOWHERE } of queued) {
+  for (const { line, runs, ruledBy, folder = NOWHERE } of queued) {
     const { rule } = await judgedCommand(runs, folder, rules, once);
-    around.push({ line, refusal: isRefused(rule, false) ? rule : undefined });
+    advised.push({ line, advice: adviceOf({ around: ruledBy, rule }) });
   }
-  return around;
+  return advised;
 }

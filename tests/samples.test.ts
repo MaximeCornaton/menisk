@@ -98,6 +98,7 @@ const explain = async (command: string[], file: string) =>
         limits: capacity,
         digest: FAKE_DIGEST,
         person: NO_RULES,
+        inside: () => false,
         file,
       })
     ).doc,
