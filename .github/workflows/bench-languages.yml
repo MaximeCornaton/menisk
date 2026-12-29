@@ -1,0 +1,53 @@
+name: bench-languages
+# A measure, never merged: how much memory the heavy commands of other languages take.
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench-languages]
+permissions:
+  contents: read
+
+env:
+  # Which projects/commands (a regular expression, empty for all) and which runs of each.
+  ONLY: ""
+  RUNS: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      include: ${{ steps.matrix.outputs.include }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: matrix
+        run: python3 bench/languages.py matrix >> "$GITHUB_OUTPUT"
+
+  measure:
+    needs: plan
+    name: ${{ matrix.project }} ${{ matrix.command }} ${{ matrix.cores }} ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - continue-on-error: true
+        env:
+          PROJECT: ${{ matrix.project }}
+          COMMAND: ${{ matrix.command }}
+          CORES: ${{ matrix.cores }}
+          RUN: ${{ matrix.run }}
+        run: python3 bench/languages.py measure "$RUNNER_TEMP/result"
+      - continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.project }}-${{ matrix.command }}-${{ matrix.cores }}-${{ matrix.run }}
+          path: ${{ runner.temp }}/result

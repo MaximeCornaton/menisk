@@ -1,0 +1,293 @@
+{
+  "ecosystems": {
+    "python": {
+      "sources": [".py"],
+      "comment": "#",
+      "env": { "PATH": "$HOME/venv/bin:$PATH" },
+      "versions": "python --version; pytest --version; mypy --version",
+      "prepare": ["python3 -m venv $HOME/venv", "pip install -q --upgrade pip"]
+    },
+    "rust": {
+      "sources": [".rs"],
+      "comment": "//",
+      "versions": "cargo --version; rustc --version; cargo clippy --version",
+      "prepare": ["rustup component add clippy", "cargo fetch -q"]
+    },
+    "go": {
+      "sources": [".go"],
+      "comment": "//",
+      "versions": "go version",
+      "prepare": ["go mod download", "go clean -cache -testcache"]
+    },
+    "maven": {
+      "sources": [".java", ".kt"],
+      "comment": "//",
+      "env": { "JAVA_HOME": "$JAVA_HOME_21_X64", "PATH": "$JAVA_HOME_21_X64/bin:$PATH" },
+      "versions": "java -version; mvn --version",
+      "prepare": []
+    },
+    "gradle": {
+      "sources": [".java", ".kt"],
+      "comment": "//",
+      "env": { "JAVA_HOME": "$JAVA_HOME_21_X64", "PATH": "$JAVA_HOME_21_X64/bin:$PATH" },
+      "versions": "java -version; ./gradlew --version",
+      "prepare": [
+        "./gradlew -q build || true",
+        "./gradlew -q clean",
+        "./gradlew --stop",
+        "pkill -f 'GradleDaemon|KotlinCompileDaemon' || true",
+        "rm -rf $HOME/.gradle/caches/build-cache-1"
+      ]
+    },
+    "dotnet": {
+      "sources": [".cs"],
+      "comment": "//",
+      "env": { "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1" },
+      "versions": "dotnet --version",
+      "prepare": []
+    },
+    "swift": {
+      "sources": [".swift"],
+      "comment": "//",
+      "versions": "swift --version",
+      "prepare": ["swift package resolve"]
+    },
+    "c": {
+      "sources": [".c", ".h", ".cpp", ".hpp", ".cc"],
+      "comment": "//",
+      "versions": "gcc --version; g++ --version; cmake --version; make --version",
+      "prepare": []
+    }
+  },
+  "projects": [
+    {
+      "ecosystem": "python", "size": "small", "name": "click",
+      "repo": "pallets/click", "sha": "cf19179e8e2fd54c601378cec9e0d21bb12b6fb1",
+      "prepare": ["pip install -q -e . pytest mypy"],
+      "touch": "src/click/core.py",
+      "commands": [
+        { "id": "pytest", "run": "pytest -q" },
+        { "id": "mypy", "run": "mypy src" }
+      ]
+    },
+    {
+      "ecosystem": "python", "size": "middle", "name": "black",
+      "repo": "psf/black", "sha": "d90b523343f036139c25bec90a5f3cc13945b33f",
+      "prepare": ["pip install -q -e '.[d,jupyter]' pytest pytest-cov mypy", "pip install -q -r test_requirements.txt || true"],
+      "touch": "src/black/linegen.py",
+      "commands": [
+        { "id": "pytest", "run": "pytest -q" },
+        { "id": "mypy", "run": "mypy src" }
+      ]
+    },
+    {
+      "ecosystem": "python", "size": "large", "name": "sqlalchemy",
+      "repo": "sqlalchemy/sqlalchemy", "sha": "9de1418ad98e401c64806a0c206d08846b8a2a88",
+      "prepare": ["pip install -q -e . pytest pytest-xdist mypy greenlet typing-extensions"],
+      "touch": "lib/sqlalchemy/engine/base.py",
+      "commands": [
+        { "id": "pytest", "run": "pytest -q" },
+        { "id": "pytest-xdist", "run": "pytest -q -n auto" },
+        { "id": "mypy", "run": "mypy lib/sqlalchemy" }
+      ]
+    },
+    {
+      "ecosystem": "rust", "size": "small", "name": "fd",
+      "repo": "sharkdp/fd", "sha": "b2a287b3993768e0ec52f0852916917f23fb2a38",
+      "touch": "src/main.rs",
+      "commands": [
+        { "id": "cargo-build", "run": "cargo build" },
+        { "id": "cargo-test", "run": "cargo test" },
+        { "id": "cargo-check", "run": "cargo check" },
+        { "id": "cargo-clippy", "run": "cargo clippy" }
+      ]
+    },
+    {
+      "ecosystem": "rust", "size": "middle", "name": "ripgrep",
+      "repo": "BurntSushi/ripgrep", "sha": "669cb4c755db20b26c3af3d923c042ae224c7496",
+      "touch": "crates/core/main.rs",
+      "commands": [
+        { "id": "cargo-build", "run": "cargo build", "half": true },
+        { "id": "cargo-test", "run": "cargo test" },
+        { "id": "cargo-check", "run": "cargo check" },
+        { "id": "cargo-clippy", "run": "cargo clippy" }
+      ]
+    },
+    {
+      "ecosystem": "rust", "size": "large", "name": "ruff",
+      "repo": "astral-sh/ruff", "sha": "9c57bfb5156c57d704518ceee4fbbc39545a5ace",
+      "touch": "crates/ruff/src/lib.rs",
+      "commands": [
+        { "id": "cargo-build", "run": "cargo build" },
+        { "id": "cargo-test", "run": "cargo test" },
+        { "id": "cargo-check", "run": "cargo check" },
+        { "id": "cargo-clippy", "run": "cargo clippy" }
+      ]
+    },
+    {
+      "ecosystem": "go", "size": "small", "name": "cobra",
+      "repo": "spf13/cobra", "sha": "88b30ab89da2d0d0abb153818746c5a2d30eccec",
+      "touch": "command.go",
+      "commands": [
+        { "id": "go-build", "run": "go build ./..." },
+        { "id": "go-test", "run": "go test ./..." },
+        { "id": "go-vet", "run": "go vet ./..." }
+      ]
+    },
+    {
+      "ecosystem": "go", "size": "middle", "name": "caddy",
+      "repo": "caddyserver/caddy", "sha": "0d98caea58f794f88e709b1bef2880996a471bca",
+      "touch": "modules/caddyhttp/server.go",
+      "commands": [
+        { "id": "go-build", "run": "go build ./..." },
+        { "id": "go-test", "run": "go test ./...", "half": true },
+        { "id": "go-vet", "run": "go vet ./..." }
+      ]
+    },
+    {
+      "ecosystem": "go", "size": "large", "name": "prometheus",
+      "repo": "prometheus/prometheus", "sha": "09044a3c117f4690a75518ae0ef591a9c7181939",
+      "touch": "tsdb/db.go",
+      "commands": [
+        { "id": "go-build", "run": "go build ./..." },
+        { "id": "go-test", "run": "go test ./..." },
+        { "id": "go-vet", "run": "go vet ./..." }
+      ]
+    },
+    {
+      "ecosystem": "maven", "size": "small", "name": "spring-petclinic",
+      "repo": "spring-projects/spring-petclinic", "sha": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+      "prepare": ["./mvnw -q -B package || true", "./mvnw -q -B clean"],
+      "touch": "src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java",
+      "commands": [{ "id": "mvn-package", "run": "./mvnw -q package" }]
+    },
+    {
+      "ecosystem": "maven", "size": "middle", "name": "commons-lang",
+      "repo": "apache/commons-lang", "sha": "23d95a674c166bd577586fe45af4562ca993bab1",
+      "prepare": ["mvn -q -B test || true", "mvn -q -B clean"],
+      "touch": "src/main/java/org/apache/commons/lang3/StringUtils.java",
+      "commands": [{ "id": "mvn-test", "run": "mvn -q test" }]
+    },
+    {
+      "ecosystem": "maven", "size": "large", "name": "guava",
+      "repo": "google/guava", "sha": "309d377f8178f54af3e2cf893c3c4d2014e537c5",
+      "prepare": ["mvn -q -B package -DskipTests || true", "mvn -q -B clean"],
+      "touch": "guava/src/com/google/common/base/Strings.java",
+      "commands": [{ "id": "mvn-package-skip-tests", "run": "mvn -q package -DskipTests" }]
+    },
+    {
+      "ecosystem": "gradle", "size": "small", "name": "spring-petclinic-gradle",
+      "repo": "spring-projects/spring-petclinic", "sha": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+      "touch": "src/main/java/org/springframework/samples/petclinic/owner/OwnerController.java",
+      "commands": [
+        { "id": "gradle-build", "run": "./gradlew build" },
+        { "id": "gradle-test", "run": "./gradlew test" }
+      ]
+    },
+    {
+      "ecosystem": "gradle", "size": "middle", "name": "ktlint",
+      "repo": "pinterest/ktlint", "sha": "7df604178cc349825efb95ce12305a16d95bab31",
+      "touch": "ktlint-rule-engine/src/main/kotlin/com/pinterest/ktlint/rule/engine/api/KtLintRuleEngine.kt",
+      "commands": [
+        { "id": "gradle-build", "run": "./gradlew build" },
+        { "id": "gradle-test", "run": "./gradlew test" }
+      ]
+    },
+    {
+      "ecosystem": "gradle", "size": "large", "name": "detekt",
+      "repo": "detekt/detekt", "sha": "046263730eb5368cb344489ac36543294e8e87bd",
+      "touch": "detekt-core/src/main/kotlin/io/gitlab/arturbosch/detekt/core/Analyzer.kt",
+      "commands": [
+        { "id": "gradle-build", "run": "./gradlew build" },
+        { "id": "gradle-test", "run": "./gradlew test" }
+      ]
+    },
+    {
+      "ecosystem": "dotnet", "size": "small", "name": "GuardClauses",
+      "repo": "ardalis/GuardClauses", "sha": "7a5cbc075fe80066682359b2d086ad3b86864c44",
+      "prepare": ["dotnet restore", "dotnet build-server shutdown"],
+      "touch": "src/GuardClauses/Guard.cs",
+      "commands": [
+        { "id": "dotnet-build", "run": "dotnet build" },
+        { "id": "dotnet-test", "run": "dotnet test" }
+      ]
+    },
+    {
+      "ecosystem": "dotnet", "size": "middle", "name": "FluentValidation",
+      "repo": "FluentValidation/FluentValidation", "sha": "299ef377bde844af7d28b7aa21786a6853f930e3",
+      "prepare": ["dotnet restore", "dotnet build-server shutdown"],
+      "touch": "src/FluentValidation/AbstractValidator.cs",
+      "commands": [
+        { "id": "dotnet-build", "run": "dotnet build" },
+        { "id": "dotnet-test", "run": "dotnet test" }
+      ]
+    },
+    {
+      "ecosystem": "dotnet", "size": "large", "name": "jellyfin",
+      "repo": "jellyfin/jellyfin", "sha": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+      "prepare": ["dotnet restore", "dotnet build-server shutdown"],
+      "touch": "Emby.Server.Implementations/ApplicationHost.cs",
+      "commands": [
+        { "id": "dotnet-build", "run": "dotnet build" },
+        { "id": "dotnet-test", "run": "dotnet test" }
+      ]
+    },
+    {
+      "ecosystem": "swift", "size": "small", "name": "swift-log",
+      "repo": "apple/swift-log", "sha": "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
+      "touch": "Sources/Logging/Logging.swift",
+      "commands": [
+        { "id": "swift-build", "run": "swift build" },
+        { "id": "swift-test", "run": "swift test" }
+      ]
+    },
+    {
+      "ecosystem": "swift", "size": "middle", "name": "swift-argument-parser",
+      "repo": "apple/swift-argument-parser", "sha": "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+      "touch": "Sources/ArgumentParser/Parsing/ArgumentSet.swift",
+      "commands": [
+        { "id": "swift-build", "run": "swift build" },
+        { "id": "swift-test", "run": "swift test" }
+      ]
+    },
+    {
+      "ecosystem": "swift", "size": "large", "name": "swift-nio",
+      "repo": "apple/swift-nio", "sha": "ba59188d8fe2b3ae302e70d8836c62a0d50fc38d",
+      "touch": "Sources/NIOCore/ByteBuffer-core.swift",
+      "commands": [
+        { "id": "swift-build", "run": "swift build" },
+        { "id": "swift-test", "run": "swift test" }
+      ]
+    },
+    {
+      "ecosystem": "c", "size": "small", "name": "cJSON",
+      "repo": "DaveGamble/cJSON", "sha": "c859b25da02955fef659d658b8f324b5cde87be3",
+      "prepare": ["cmake -S . -B build"],
+      "touch": "cJSON.c",
+      "commands": [{ "id": "cmake-build", "run": "cmake --build build -j$(nproc)" }]
+    },
+    {
+      "ecosystem": "c", "size": "middle", "name": "redis",
+      "repo": "redis/redis", "sha": "048c952b2e2625af56ed152431a18556804a322d",
+      "touch": "src/server.c",
+      "commands": [
+        { "id": "make-j", "run": "make -j" },
+        { "id": "make-j-nproc", "run": "make -j$(nproc)", "half": true }
+      ]
+    },
+    {
+      "ecosystem": "c", "size": "middle", "name": "nlohmann-json",
+      "repo": "nlohmann/json", "sha": "55f93686c01528224f448c19128836e7df245f72",
+      "prepare": ["cmake -S . -B build"],
+      "touch": "tests/src/unit-conversions.cpp",
+      "commands": [{ "id": "cmake-build", "run": "cmake --build build -j$(nproc)" }]
+    },
+    {
+      "ecosystem": "c", "size": "large", "name": "opencv",
+      "repo": "opencv/opencv", "sha": "e4f78fbcf1a773fbed69e14500e8b734963eb585",
+      "prepare": ["cmake -S . -B build -DCMAKE_BUILD_TYPE=Release"],
+      "touch": "modules/core/src/matrix.cpp",
+      "commands": [{ "id": "cmake-build", "run": "cmake --build build -j$(nproc)" }]
+    }
+  ]
+}
