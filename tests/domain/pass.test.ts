@@ -22,6 +22,8 @@ describe("a pass is kept for a key that says what was checked", () => {
     "nice -n 5 bun run check",
     "env A=1 bun run typecheck:fast",
     "timeout 600 bun run check",
+    "uv run --with-requirements a.txt pytest",
+    "nice /opt/bin/pytest",
   ])("%s", (line) => {
     expect(keeps(line)).toBe(true);
   });
@@ -42,6 +44,8 @@ describe("a pass is kept for a key that says what was checked", () => {
     ["a folder env moves to", "env -C d bun run typecheck:fast"],
     ["a tool found elsewhere", "env PATH=/other bun run check"],
     ["a shell", "sh -c check"],
+    ["a file its launcher reads elsewhere", "uv run --with-requirements ../a.txt pytest"],
+    ["one after `=`", "uv run --with-requirements=/a.txt pytest"],
   ])("never for %s", (_, line) => {
     expect(keeps(line)).toBe(false);
   });

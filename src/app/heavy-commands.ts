@@ -25,7 +25,7 @@ export interface HeavyCommand extends Explanation {
 const NOWHERE = "/";
 
 /** One look at each folder, however many commands of a line start there: each look starts a git. */
-export function lookingOnce(read: FolderReads = readFolder): FolderReads {
+function lookingOnce(read: FolderReads): FolderReads {
   const looks = new Map<string, ReturnType<FolderReads>>();
   return (path) => {
     const look = looks.get(path) ?? read(path);

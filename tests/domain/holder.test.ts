@@ -157,6 +157,18 @@ test("a program is left as soon as what is read and the bound of the rest cannot
   expect(asked).toEqual([1, 2]);
 });
 
+test("a program is left as soon as it cannot pass the best one read", () => {
+  const listed = [resident(1, NODE, 20), ...many(9, 11, "/usr/bin/python3", 2)];
+  const asked: number[] = [];
+  const holder = holderOf(listed, NOBODY_OF_THE_QUEUE, 0, (pids) => {
+    asked.push(...pids);
+    return memoryOfProcesses(pids, (pid) => exactly(pid === 1 ? 15 : 0.5));
+  });
+  expect(holder).toMatchObject({ pid: 1, used: 15 });
+  // 18 listed, 1.5 too much for each: 15 after the second, which does not pass 15.
+  expect(asked).toEqual([1, 11, 12]);
+});
+
 test("a process counts for the smaller of its two figures", () => {
   const listed = [resident(1, NODE, 8)];
   expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: exactly(12) })).toMatchObject({ used: 8 });

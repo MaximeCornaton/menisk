@@ -5,10 +5,8 @@ import {
   aroundRules,
   type HeavyCommand,
   heavyCommands,
-  lookingOnce,
   type Started,
 } from "../app/heavy-commands.ts";
-import type { FolderReads } from "../app/known-command.ts";
 import type { RefusalsOn } from "../app/refusals-on.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
@@ -29,8 +27,9 @@ const SHOWN = 60;
 const NOTHING_RAN = "Nothing of this call ran.";
 
 /**
- * What an agent must do of the commands of a call, undefined when there is nothing: the queued forms that go around a
- * rule of the person, then those the queue must run.
+ * What an agent must do of the commands of a call, undefined when there is nothing. A queued form that goes around a
+ * rule of the person is answered alone: what the queue must run asks the file of the queue, which may be busy or
+ * damaged, and a refusal that is known never depends on it. The rest of the line is judged when it is written again.
  */
 export async function refusalOf(
   direct: readonly Started[],
@@ -38,12 +37,10 @@ export async function refusalOf(
   person: RefusalsOn,
 ): Promise<string | undefined> {
   const { rules, caller } = machineRules();
-  // One for the call: a folder of both kinds of command is looked at once.
-  const read = lookingOnce();
-  const reason = [
-    ...(await aroundRules(around, rules, read)).map(renderAround),
-    ...(direct.length > 0 ? await toQueue(direct, rules, caller, person, read) : []),
-  ];
+  const reason =
+    around.length > 0
+      ? (await aroundRules(around, rules)).map(renderAround)
+      : await toQueue(direct, rules, caller, person);
   return reason.length === 0 ? undefined : [...reason, forAgent(NOTHING_RAN)].join("\n");
 }
 
@@ -57,7 +54,6 @@ async function toQueue(
   rules: readonly Rule[],
   caller: string,
   person: RefusalsOn,
-  read: FolderReads,
 ): Promise<string[]> {
   // A line that is already behind the caller is never judged.
   const unqueued = commands.filter(({ line }) => !line.raw.join(" ").startsWith(`${caller} `));
@@ -66,7 +62,7 @@ async function toQueue(
   const digest = machineReadingDigest((error) => damage.push(error));
   const acts = await processActs("hook");
   const heavy = await acts.run("hook", (act) =>
-    heavyCommands(unqueued, rules, pastRuns(act), limits, digest, person, read),
+    heavyCommands(unqueued, rules, pastRuns(act), limits, digest, person),
   );
   if (heavy.length === 0) return [];
   const reason = heavy.map((command) => render(command, caller));

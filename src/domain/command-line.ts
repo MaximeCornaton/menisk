@@ -88,6 +88,11 @@ export function staysHere({ words, assignments }: NormalLine): boolean {
   );
 }
 
+/** No option of the wrappers names a place outside, as `uv run --with-requirements ../a.txt`: `words` holds none of them. */
+export function wrappersStayHere({ raw, span }: NormalLine): boolean {
+  return !raw.slice(1, span && span.from - 1).some(leadsElsewhere);
+}
+
 /** A program Menisk knows (`tools.ts`), and a command that stays here. */
 export function isDirect(line: NormalLine): boolean {
   return isTool(line.words[0] ?? "") && staysHere(line);

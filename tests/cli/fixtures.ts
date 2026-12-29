@@ -263,7 +263,7 @@ export const DOCS: Record<string, Doc> = {
       keepsPass: true,
       silence: undefined,
     },
-    { caller: "menisk run --", ruledBy: undefined, folders: ["/work/app"] },
+    { caller: "menisk run --", ruledBy: undefined, goesAround: false, folders: ["/work/app"] },
   ),
   tokens: tokensDoc(report, { days: 7, split: "session", top: 10 }),
   help: helpDoc("1.0.0"),

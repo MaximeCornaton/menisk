@@ -8,8 +8,9 @@ import type { Estimate, Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import type { Silence } from "../domain/needs-queue.ts";
 import type { Refusal } from "../domain/person-rules.ts";
+import { askedOf } from "../domain/queued-form.ts";
 import { isRefused } from "../domain/rule.ts";
-import { commandStart } from "../domain/shell-line.ts";
+import { commandStart, simpleCommands } from "../domain/shell-line.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
@@ -66,10 +67,15 @@ export async function explainReport(
 ): Promise<Report> {
   const machine = machineRules(file);
   const written = command.join(" ");
-  const ruledBy = person.speakOf({ line: written, command: written });
+  const queued = askedOf(written, simpleCommands(written, path)).find(
+    ({ queued }) => queued,
+  )?.queued;
+  const around = queued && person.speakOf(queued.asked);
+  const ruledBy = around ?? person.speakOf({ line: written, command: written });
   const explanation = await explainCommand(
-    // Read as the hook reads it: the variables before a command are not its program.
-    lineOf(command.slice(commandStart(command))),
+    // Read as the hook reads it: the variables before a command are not its program, and a queued form that goes
+    // around a rule is judged by what it queues.
+    lineOf(around ? queued.runs : command.slice(commandStart(command))),
     path,
     machine.rules,
     pastOf,
@@ -83,6 +89,7 @@ export async function explainReport(
       ...explainDoc(written, explanation, {
         caller: machine.caller,
         ruledBy,
+        goesAround: around !== undefined,
         folders: person.folders,
       }),
       ...unreadBlocks(person.unread()),
@@ -102,6 +109,8 @@ interface Said {
   caller: string;
   /** A deny or ask rule of the person that may speak of it. */
   ruledBy: Refusal | undefined;
+  /** It is a queued form, which goes around that rule. */
+  goesAround: boolean;
   /** The folders whose rules were read. */
   folders: readonly string[];
 }
@@ -118,8 +127,19 @@ const SILENCES: Record<Exclude<Silence, "ruled">, string> = {
 function verdict(
   line: string,
   { rule, silence, estimate, lane }: Explanation,
-  { caller, ruledBy }: Said,
+  { caller, ruledBy, goesAround }: Said,
 ): Inline {
+  const refused: Inline = ["Your agent is told that ", v.command(line), " is refused."];
+  if (ruledBy && goesAround)
+    return isRefused(rule, false)
+      ? refused
+      : [
+          "Your agent is told to write ",
+          v.command(line),
+          " without menisk run: your ",
+          ...ruleWords(ruledBy),
+          " may speak of it.",
+        ];
   // Never says how to queue a command a rule may speak of: that would be the way around it.
   if (ruledBy && silence !== undefined)
     return [
@@ -137,7 +157,7 @@ function verdict(
       v.command(`${caller} ${line}`),
       " would.",
     ];
-  if (isRefused(rule, false)) return ["Your agent is told that ", v.command(line), " is refused."];
+  if (isRefused(rule, false)) return refused;
   return [
     "Your agent is told to queue ",
     v.command(line),

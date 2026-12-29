@@ -24,8 +24,6 @@ export const HOOK_HELP: HelpEntry = {
  */
 export async function hook(): Promise<HookEnding> {
   try {
-    // What a job starts is already under the queue.
-    if (process.env[JOB_VARIABLE]) return "nothingToSay";
     const asked = await askedBy(parseJson(await Bun.stdin.text()));
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";
@@ -38,9 +36,11 @@ export async function hook(): Promise<HookEnding> {
         queued,
       }),
     );
+    // What a job starts is already under the queue: only what goes around a rule of the person is told of there.
+    const unqueued = process.env[JOB_VARIABLE] ? [] : commands;
     // The rules of the person are read only when a command is not heard without them.
-    const own = commands.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
-    const direct = commands.filter(({ line }) => hears(line, own?.rules ?? []));
+    const own = unqueued.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
+    const direct = unqueued.filter(({ line }) => hears(line, own?.rules ?? []));
     const queued = commands.flatMap(({ line, folder, queued }) =>
       queued ? [{ line, folder, asked: queued.asked, runs: lineOf(queued.runs) }] : [],
     );

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isObject, parseJson } from "../../src/domain/json.ts";
 import { bashCall, jsonAt, stringAt } from "../support.ts";
@@ -112,18 +112,19 @@ test("a queued form is looked at though it follows a command of the line", async
   expect(await told("npm x && menisk run -- git push origin")).toContain(AROUND);
 });
 
-test("a folder of a queued form and of a direct command of one call is looked at once", async () => {
+test("a queued form is refused though the file of the queue cannot be read", async () => {
   deny(machine.home, "git push *");
-  const bin = join(machine.home, "counted");
-  const looks = join(machine.home, "looks");
-  mkdirSync(bin);
-  const shim = `#!/bin/sh\necho >>"${looks}"\nexec "${Bun.which("git")}" "$@"\n`;
-  writeFileSync(join(bin, "git"), shim, { mode: 0o755 });
-  const env = { PATH: `${bin}:${process.env.PATH}` };
-  const reason = await told("npm root && menisk run -- git push origin", machine.repository, env);
+  writeFileSync(join(machine.home, ".menisk", "queue.db"), "not a database");
+  const reason = await told("npm root && menisk run -- git push origin");
   expect(reason).toContain(AROUND);
-  expect(reason).toContain("put ");
-  expect(readFileSync(looks, "utf8")).toBe("\n");
+  expect(reason).not.toContain("put ");
+});
+
+test("inside a job a queued form is refused, and no command is told to be queued", async () => {
+  deny(machine.home, "git push *");
+  const inside = (command: string) => told(command, machine.repository, { MENISK_JOB: "1" });
+  expect(await inside("npm root && menisk run -- git push origin")).toContain(AROUND);
+  expect(await inside("npm root")).toBeUndefined();
 });
 
 test("explain reads a command past its variables, as the hook does, whatever their values name", async () => {
@@ -169,6 +170,16 @@ test("explain says which rule keeps a command from the queue, and never to queue
   expect(told).toContain("rules read");
   expect(told).not.toContain("menisk run -- npm root");
   expect(await said("explain", "--", "npm", "ci")).not.toContain("may speak of it");
+});
+
+test("explain says of a queued form what the hook tells of it", async () => {
+  deny(machine.home, "npm *");
+  expect(await said("explain", "--", "menisk", "run", "--", "npm", "root")).toContain(
+    "Your agent is told to write menisk run -- npm root without menisk run: your rule npm * in ~/.claude/settings.json may speak of it",
+  );
+  expect(await said("explain", "--", "menisk", "run", "--", "npm", "publish")).toContain(
+    "is refused",
+  );
 });
 
 const GOES_AROUND = ": a queued command goes around what refuses or asks there.";

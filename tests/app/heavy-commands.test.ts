@@ -72,8 +72,11 @@ test("many folders are looked at one at a time", async () => {
   expect([found.looked.length, found.most]).toEqual([40, 1]);
 });
 
-test("40 queued forms of a line give one look at one folder", async () => {
-  const line = "cd . && menisk run -- git push; ".repeat(40);
+test.each([
+  ["one folder", () => "cd . && menisk run -- git push", 1],
+  ["many folders", (at: number) => `cd /w/${at} && menisk run -- git push`, 40],
+])("40 queued forms in %s give one look at each, one at a time", async (_, piece, folders) => {
+  const line = Array.from({ length: 40 }, (_, at) => piece(at)).join("; ");
   const queued = askedOf(line, simpleCommands(line, "/w")).flatMap(
     ({ command: { words, folder }, queued }) =>
       queued
@@ -81,5 +84,5 @@ test("40 queued forms of a line give one look at one folder", async () => {
         : [],
   );
   const found = await looksOf((read) => aroundRules(queued, [], read));
-  expect(found).toEqual({ looked: ["/w"], most: 1, answered: 40 });
+  expect([found.looked.length, found.most, found.answered]).toEqual([folders, 1, 40]);
 });

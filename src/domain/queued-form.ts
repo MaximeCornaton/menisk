@@ -73,7 +73,7 @@ function without(line: string, places: readonly Place[], { from, to }: Place): s
 /**
  * The commands of a line as the rules are asked about them. What a queued form runs is asked about without the queued
  * forms, so that a command and its queued form are one same question. A command as written holds no fewer words than
- * that: none is told to be queued and then refused queued, so nothing loops.
+ * that: none is told to be queued and then refused queued, so nothing loops with the caller of Menisk.
  */
 export function askedOf(line: string, commands: readonly SimpleCommand[]): LineCommand[] {
   const read = commands.map((command) => ({ command, form: queuedIn(line, command) }));

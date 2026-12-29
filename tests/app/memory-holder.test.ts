@@ -176,14 +176,19 @@ test("the live screen counts in the jobs what a job holds that no longer counts 
   expect(holder("warning", seen)).toBeUndefined();
 });
 
-test("the menisk run of a running job is of the queue, though not of its command", () => {
-  if (!own) throw new Error("this process has no identity");
+test("the menisk run of a running job is of the queue, though not of its command", async () => {
+  const child = Bun.spawn(["sleep", "30"]);
+  const command = identityOf(child.pid);
+  if (!own || !command) throw new Error("a process has no identity");
   const now = clock.now();
   inAct(store, () => {
     store.start(store.add({ ...leftJob(10_000, now), ...own }), 1, readingAgo(10_000, now));
+    store.holdFor(own, command);
   });
   listing({ [process.pid]: told(20) });
   expect(holder()).toBeUndefined();
+  child.kill();
+  await child.exited;
 });
 
 test("the rows of a look are those of the queue, the ones whose place has just ended included", () => {
