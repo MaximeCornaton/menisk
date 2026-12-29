@@ -51,13 +51,6 @@ export interface Tool {
   variant?: RegExp;
   /** Letters of options may be written together, as `-kn` of `make`. */
   clusters?: true;
-  /**
-   * The option of the number of its workers, for a runner that reads it from its arguments only, and how a line says
-   * that number itself.
-   */
-  workers?: { option: string; said: RegExp };
-  /** It runs the file it is given, which may be a program of the table: `node node_modules/.bin/jest`. */
-  runsFiles?: true;
   /** An option that starts with a slash and is no path, as `/p:` of MSBuild. */
   slashOption?: RegExp;
   /**
@@ -77,8 +70,6 @@ export const JS = {
   runVerbs: ["run", "exec", "dlx", "x"],
   /** The options of a runner whose value is the next word. */
   runnerValued: ["--filter", "-F", "--package", "-p"],
-  /** The runners that keep for themselves the options of what they start, unless `--` stands in the line. */
-  keepOptions: ["npm"],
   /** Those of one runner alone: `-w` of pnpm, for one, takes none. */
   ownValued: new Map<string, readonly string[]>([["npm", ["-w", "--workspace"]]]),
   typeCheckers: ["tsc", "tsgo"],
@@ -122,7 +113,6 @@ export const TOOLS: readonly Tool[] = [
     language: "JavaScript",
     general: true,
     stays: WATCH_ALL,
-    workers: { option: "--maxWorkers", said: /runInBand|maxWorkers| -[iw]( |$)/ },
   },
   {
     programs: [JS.playwright],
@@ -143,7 +133,6 @@ export const TOOLS: readonly Tool[] = [
   {
     programs: ["node"],
     language: "JavaScript",
-    runsFiles: true,
     heavy: { tests: ["--test"] },
     valued: [
       ...["--test-name-pattern", "--test-skip-pattern", "-r", "--require", "--import"],

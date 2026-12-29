@@ -2,10 +2,6 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
-
-- Jest gets the number of workers of the machine however it is started: `yarn jest`, `pnpm jest`, `bunx jest` and `npx jest@29` ran with its own, one per core.
-
 ## v0.16.0
 
 The hook hears the tests, builds and checks of other languages, and your deny and ask rules hold behind the queue without a second form of each. `menisk status` names a program outside the queue that holds more than all the queue's jobs together.

@@ -38,7 +38,6 @@ export const isTool = (word: string): boolean => toolNamed(word) !== undefined;
 
 const RUNNERS: ReadonlySet<string> = new Set(JS.runners);
 const RUN_VERBS: ReadonlySet<string> = new Set(JS.runVerbs);
-const KEEP_OPTIONS: ReadonlySet<string> = new Set(JS.keepOptions);
 
 const runnerTakesValue = (runner: string, option: string): boolean =>
   [JS.runnerValued, JS.ownValued.get(runner)].some((list) => list?.includes(option));
@@ -226,22 +225,6 @@ function whatOf(tool: Tool, walk: Walk): ToolReading["what"] {
   if (heavy) return heavy;
   const bare = tool.bare && (!tool.heavy || !walk.hasTask) ? tool.bare : undefined;
   return bare ?? "quiet";
-}
-
-/**
- * The tool that reads an option put at the end of a line, and the index of its program: none when a runner before it
- * would keep the option.
- */
-export function readerOfOptions(
-  line: readonly string[],
-): { tool: Tool; program: number } | undefined {
-  const read = readTool(line);
-  if (!read) return undefined;
-  const keeps = line.slice(0, read.program).some((word) => KEEP_OPTIONS.has(unversioned(word)));
-  if (keeps && !line.includes("--")) return undefined;
-  const file = read.tool.runsFiles ? read.targets[0] : undefined;
-  const run = toolNamed(file);
-  return file && run ? { tool: run, program: line.indexOf(file) } : read;
 }
 
 /** What was read of each line: every rule of the tools asks for the same one. */

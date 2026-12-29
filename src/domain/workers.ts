@@ -1,6 +1,5 @@
 import type { NormalLine } from "./command-line.ts";
 import type { Limits } from "./machine.ts";
-import { readerOfOptions } from "./tool-reading.ts";
 
 /**
  * Test runners start one worker per core by default, each with the whole program in memory: nine jest workers once
@@ -15,6 +14,9 @@ const workerLimits = ({ workers }: Limits): Record<string, string> => ({
   VITEST_MIN_THREADS: "1",
 });
 
+const JEST = /^(npx |pnpm exec )?jest( |$)|\/jest( |$)/;
+const SAYS_ITS_WORKERS = /runInBand|maxWorkers| -[iw]( |$)/;
+
 export type Environment = Record<string, string | undefined>;
 
 export function limitedEnvironment(env: Environment, limits: Limits): Environment {
@@ -23,13 +25,11 @@ export function limitedEnvironment(env: Environment, limits: Limits): Environmen
 }
 
 /**
- * A runner that reads its number of workers from its arguments only (`tools.ts`): the option goes after those of the
- * command, where its wrapper does not read it. A command inside one word (`env -S 'npx jest'`) has no place for it,
- * and runs as it is.
+ * jest reads its number of workers from its arguments only: the option goes after those of the command, where its
+ * wrapper does not read it. A command inside one word (`env -S 'npx jest'`) has no place for it, and runs as it is.
  */
 export function limitedCommand({ raw, words, span }: NormalLine, { workers }: Limits): string[] {
-  const read = span && readerOfOptions(words);
-  const limit = read?.tool.workers;
-  if (!span || !limit || limit.said.test(words.slice(read.program).join(" "))) return [...raw];
-  return [...raw.slice(0, span.to), `${limit.option}=${workers}`, ...raw.slice(span.to)];
+  const line = words.join(" ");
+  if (!span || !JEST.test(line) || SAYS_ITS_WORKERS.test(line)) return [...raw];
+  return [...raw.slice(0, span.to), `--maxWorkers=${workers}`, ...raw.slice(span.to)];
 }

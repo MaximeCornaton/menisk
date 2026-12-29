@@ -37,33 +37,6 @@ describe("limitedCommand", () => {
     },
   );
 
-  // Every launcher, option and version that the one reader of the tools reads (`tool-reading.ts`).
-  test.each([
-    "yarn jest",
-    "pnpm jest",
-    "bunx jest",
-    "npx jest@29",
-    "yarn run jest",
-    "npx -p jest@29 jest",
-    "pnpm -w exec jest",
-    "npm exec -- jest",
-    "npm run jest -- a",
-    "node --experimental-vm-modules node_modules/.bin/jest a",
-  ])("however jest is started: %s", (line) => {
-    expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual([
-      ...line.split(" "),
-      "--maxWorkers=4",
-    ]);
-  });
-
-  // npm keeps an option for itself unless `--` stands before it; a file of that name is no runner.
-  test.each(["npm exec jest", "npm run jest a", "cat tests/jest", "npx vitest run tests/jest"])(
-    "no option the program would not read: %s",
-    (line) => {
-      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual(line.split(" "));
-    },
-  );
-
   test.each(["npx jest --runInBand", "npx jest -i", "npx jest -w 4", "npx jest --maxWorkers=4"])(
     "the caller already said: %s",
     (line) => {

@@ -407,9 +407,7 @@ lost folder, and `cli/main.ts` ends with its code.
 Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
-test runners, which start one per core by default, each with the whole program in memory. Jest reads that number from its
-arguments only: its row of `tools.ts` holds the option, which `run` adds whatever starts it, as the one reader of the tools
-finds it. It adds none where npm would keep it for itself, which is any line of `npm` without `--`. The threads of one program share its memory
+test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
 and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
 `package.json` (the release workflow runs the same one); see [Install, updates and releases](#install-updates-and-releases).
 
