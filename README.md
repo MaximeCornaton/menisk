@@ -24,8 +24,9 @@ It is for machines whose memory runs short. When there is enough, it makes nothi
 macOS (Apple silicon or Intel), Linux (x64 or arm64), and Windows inside WSL2. Nothing else is needed: no Bun, no
 Homebrew.
 
-The hook it adds puts `menisk run --` before a heavy command, so your agent's permission rules, those that refuse or
-ask included, need a second form for it: read [permission rules](docs/usage.md#permission-rules) first.
+The hook it adds puts `menisk run --` before a heavy command, so your agent's permission rules that allow need a
+second form for it. A command that a rule may refuse or ask about is not queued, for the agents whose rules Menisk
+reads: read [permission rules](docs/usage.md#permission-rules) first.
 
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 

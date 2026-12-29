@@ -857,7 +857,8 @@ its own: `heavyCommands` asks the queue's rules and history.
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
   never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
-  measured it large.
+  measured it large. It says nothing of a command that a deny or ask rule of the person may speak of
+  ([the rules of a person](#the-rules-of-a-person)).
 - The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it
   is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
   of the call ran, since every agent refuses a shell call whole.
@@ -867,6 +868,17 @@ its own: `heavyCommands` asks the queue's rules and history.
 The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
 `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
 in your own rules wins.
+
+### The rules of a person
+
+A queued command starts with `menisk run`, so a deny or ask rule that reads a command from its start does not stop it. Menisk therefore keeps such a command out of the queue. It never asks what the agent would decide, which is the agent's own logic and changes with its versions, but only whether one of the person's deny or ask rules can speak of the command (`domain/person-rules.ts`). Being wrong one way costs the queue for one command, the other way goes around a refusal.
+
+- A rule and a command are read as the same text (`plainText`): continued lines joined, a last `:*` read as ` *`, spaces made one, quotes and backslashes deleted. The command keeps its variables, the words of the shell and its redirections, and a queued form is replaced by what it runs.
+- A rule speaks of a command when the text begins with what stands before its first `*` and then holds what stands between its stars, in order (`maySpeakOf`). No end is asked, for any rule. The text is that of the whole pipeline, or that of the command from any of its words up to its program, and from the base name of a program written with its path: no list of wrappers is needed. A rule with no literal (`Bash`, `Bash(*)`) is not kept: it holds for the queued form too.
+- Each agent gives its rules through one port, `Agent.refusals`: the rules, and the files not read. They are the union over every agent, whichever asks. The folders are those the command and the session stand in (`CLAUDE_PROJECT_DIR`), each up to the top of its repository, with its main checkout (`adapters/session-folders.ts`, without git).
+- `refusalsOn` (`app/refusals-on.ts`) is the one door for the hook, `explain`, `status` and `install`. The hook reads the files only for a command it is about to tell of, or a queued form that was typed.
+
+A refusal of `rules.json` is answered first, plain or queued. The queued form is recognised by its program, `menisk`, and its verb: a `caller` of your own in `rules.json` is not, so a rule then only keeps the plain form from being told. Nor is a queued form written inside one word, as in `env -S 'menisk run -- x'`.
 
 ### In doubt the command passes
 
