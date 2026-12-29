@@ -1,10 +1,12 @@
 import { bundleOf } from "./bundle.ts";
-import { type JobMemory, memoryOfProcesses, type ProcessMemory, together } from "./memory.ts";
+import { gbOf, type JobMemory } from "./memory.ts";
 
 /** A process of the machine that holds memory: `path` is the file of its program, empty when the system does not tell. */
-export interface Resident extends JobMemory {
+export interface Resident {
   pid: number;
   path: string;
+  /** What it was listed with. */
+  gb: number;
 }
 
 /** The program outside the queue that holds more than all the jobs of the queue. */
@@ -44,22 +46,22 @@ function nameOf(path: string): string | null {
 const programOf = ({ pid, path }: Resident): string | number =>
   path === "" ? pid : (bundleOf(path)?.path ?? path);
 
-function told(processes: readonly Resident[]): Holder | undefined {
+function told(processes: readonly Resident[], used: number): Holder | undefined {
   const [largest] = processes.toSorted((a, b) => b.gb - a.gb);
   return (
     largest && {
       name: nameOf(largest.path),
       pid: largest.pid,
       processes: processes.length,
-      used: together(processes).gb,
+      used,
     }
   );
 }
 
 /**
  * The program that holds most outside the queue's `family`, if it holds more than the `jobsGb` of all the running
- * jobs. What a process counts for is the smaller of the figure it was listed with and of what `memoryOf`, the measure
- * of the jobs, tells: so the listed sum of a program bounds what is kept of it. Programs are read by falling bound,
+ * jobs. What a process counts for is the smaller of the figure it was listed with and of what `memoryOfThese`, the
+ * measure of the jobs, tells: so the listed sum of a program bounds what is kept of it. Programs are read by falling bound,
  * until none left can pass the best one read, or the jobs: what is named is the largest, always. A process that needs
  * nothing any more, one that ended included, is not counted.
  */
@@ -67,22 +69,22 @@ export function holderOf(
   processes: readonly Resident[],
   family: ReadonlySet<number>,
   jobsGb: number,
-  memoryOf: (pid: number) => ProcessMemory,
+  memoryOfThese: (pids: readonly number[]) => JobMemory,
 ): Holder | undefined {
   const outside = processes.filter(({ pid }) => !family.has(pid));
   const programs = [...Map.groupBy(outside, programOf).values()]
-    .map((listed) => ({ listed, bound: together(listed).gb }))
+    .map((listed) => ({ listed, bound: gbOf(listed) }))
     .sort((a, b) => b.bound - a.bound);
   let largest: readonly Resident[] = [];
   let toPass = jobsGb;
   for (const { listed, bound } of programs) {
     if (bound <= toPass) break;
     const read = listed.flatMap((one) => {
-      const gb = Math.min(one.gb, memoryOfProcesses([one.pid], memoryOf).gb);
+      const gb = Math.min(one.gb, memoryOfThese([one.pid]).gb);
       return gb > 0 ? [{ ...one, gb }] : [];
     });
-    const { gb } = together(read);
+    const gb = gbOf(read);
     if (gb > toPass) [largest, toPass] = [read, gb];
   }
-  return told(largest);
+  return told(largest, toPass);
 }

@@ -48,13 +48,11 @@ export function processes(): Process[] {
   });
 }
 
-export const memoryOf = (pid: number) => system.memoryOf(pid);
-
 /** Every process that is told to hold memory, by its cheap figure. Throws `NoAnswer` when they are not listed. */
 export function residents(): Resident[] {
   return system.pids().flatMap((pid) => {
-    const memory = memoryOfProcesses([pid], system.ownMemoryOf);
-    return memory.gb > 0 ? [{ pid, path: system.pathOf(pid), ...memory }] : [];
+    const { gb } = memoryOfProcesses([pid], system.ownMemoryOf);
+    return gb > 0 ? [{ pid, path: system.pathOf(pid), gb }] : [];
   });
 }
 

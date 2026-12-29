@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { holderOf, type Resident } from "../../src/domain/holder.ts";
-import type { ProcessMemory } from "../../src/domain/memory.ts";
+import { memoryOfProcesses, type ProcessMemory } from "../../src/domain/memory.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
 
 const NODE = "/opt/homebrew/bin/node";
@@ -10,7 +10,6 @@ const resident = (pid: number, path: string, gb: number): Resident => ({
   pid,
   path,
   gb,
-  complete: true,
 });
 /** `count` processes of one program, the pids from `first` on, `gb` each. */
 const many = (count: number, first: number, path: string, gb: number) =>
@@ -27,11 +26,11 @@ const named = (
   family = NOBODY_OF_THE_QUEUE,
   exact: Record<number, ProcessMemory> = {},
 ) =>
-  holderOf(
-    processes,
-    family,
-    jobsGb,
-    (pid) => exact[pid] ?? exactly(processes.find((one) => one.pid === pid)?.gb ?? 0),
+  holderOf(processes, family, jobsGb, (pids) =>
+    memoryOfProcesses(
+      pids,
+      (pid) => exact[pid] ?? exactly(processes.find((one) => one.pid === pid)?.gb ?? 0),
+    ),
   );
 
 test("the program that holds more than all the jobs is told with its processes and its largest", () => {
@@ -118,9 +117,9 @@ test("programs are read by falling bound, and none that cannot pass the best one
   ];
   const read = (jobsGb: number, first: number) => {
     const asked: number[] = [];
-    const holder = holderOf(listed, NOBODY_OF_THE_QUEUE, jobsGb, (pid) => {
-      asked.push(pid);
-      return exactly(pid === 1 ? first : 5);
+    const holder = holderOf(listed, NOBODY_OF_THE_QUEUE, jobsGb, (pids) => {
+      asked.push(...pids);
+      return memoryOfProcesses(pids, (pid) => exactly(pid === 1 ? first : 5));
     });
     return { asked, pid: holder?.pid };
   };

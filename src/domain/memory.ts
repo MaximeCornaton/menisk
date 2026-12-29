@@ -24,9 +24,13 @@ export const GB_DECIMALS = 1;
 export const tells = ({ gb, complete }: JobMemory): boolean =>
   complete || Math.round(gb * 10 ** GB_DECIMALS) > 0;
 
+/** The one sum of GB. */
+export const gbOf = (those: readonly { gb: number }[]): number =>
+  those.reduce((sum, one) => sum + one.gb, 0);
+
 /** The memory of all of them together. */
 export const together = (memories: readonly JobMemory[]): JobMemory => ({
-  gb: memories.reduce((sum, one) => sum + one.gb, 0),
+  gb: gbOf(memories),
   complete: memories.every((one) => one.complete),
 });
 

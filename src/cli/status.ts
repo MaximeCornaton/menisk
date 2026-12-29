@@ -7,7 +7,7 @@ import { openReading, type QueueReading, QueueStore } from "../adapters/queue-st
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
-import { lookForHolder } from "../app/memory-holder.ts";
+import { lookForHolder, type WithHolder } from "../app/memory-holder.ts";
 import {
   type JobStatus,
   type LaneStatus,
@@ -143,7 +143,7 @@ export function statusPages(
 async function readQueue(
   acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
-): Promise<{ latest: string | undefined; view: (ReadView & { holder?: Holder }) | undefined }> {
+): Promise<{ latest: string | undefined; view: WithHolder<ReadView> | undefined }> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {
@@ -171,7 +171,7 @@ async function lookAt(
 ): Promise<ScreenData> {
   const view = lookForHolder(() => acts.run("live", (act) => seenView(reader, act)));
   const sessions = groupBySession(view, await openSessions());
-  return { view, sessions, stuck: stuck(), holder: view.holder };
+  return { view, sessions, stuck: stuck() };
 }
 
 async function live(

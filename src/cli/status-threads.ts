@@ -6,6 +6,7 @@
  */
 
 import type { FinishedStep } from "../adapters/queue-store.ts";
+import type { WithHolder } from "../app/memory-holder.ts";
 import type { MemoryShares, QueueView, SeenView, Used } from "../app/queue-status.ts";
 import { memoryShares, toldOf } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
@@ -13,7 +14,6 @@ import type { StuckPrograms } from "../app/stuck-programs.ts";
 import { duration } from "../domain/awake.ts";
 import { ANY_COMMAND } from "../domain/default-rules.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
-import type { Holder } from "../domain/holder.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { modeHead } from "./mode.ts";
@@ -195,10 +195,9 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
 
 /** What one reading gives the layout: nothing more, so that a layout can be changed without touching how it is read. */
 export interface ScreenData {
-  view: SeenView;
+  view: WithHolder<SeenView>;
   sessions: readonly SessionView[];
   stuck?: StuckPrograms | undefined;
-  holder?: Holder | undefined;
 }
 
 /** How much of a screen is shown: the first sessions and the first key lines of running large jobs; the rest is counted. */
@@ -209,11 +208,11 @@ export interface Fit {
 
 /** The screen of `data`, showing what `shown` says and saying how many it leaves out. */
 export function threadsDoc(
-  { view, sessions, holder }: ScreenData,
+  { view, sessions }: ScreenData,
   extra: readonly Block[] = [],
   shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
-  const { status, hardware, heads, now } = view;
+  const { status, hardware, heads, now, holder } = view;
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
