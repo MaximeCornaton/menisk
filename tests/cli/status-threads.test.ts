@@ -1,6 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { groupBySession, type SessionView } from "../../src/app/session-view.ts";
 import { type ScreenData, summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
+import * as width from "../../src/cli/terminal/width.ts";
+import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import type { Refused } from "../../src/domain/queue.ts";
 import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import { at, spanOf } from "../support.ts";
@@ -94,6 +96,21 @@ describe("the threads of the live screen", () => {
         const text = atTerminal(threadsDoc(unruled([], LONG)), { columns, plain: true });
         expect(text).toContain("in use");
         expect(text).toMatch(/cargo.*….*end/);
+      }
+    });
+
+    test("is cut before it is measured, which costs by its length", () => {
+      const measured = spyOn(width, "cells");
+      const long = "x".repeat(100_000);
+      const columns = 120;
+      try {
+        for (const data of [unruled([long]), unruled([], long)])
+          atTerminal(threadsDoc(data), { columns, plain: true });
+        // What a cut reads of a name, and the facts said after it.
+        const most = Math.max(...measured.mock.calls.map(([text]) => text.length));
+        expect(most).toBeLessThanOrEqual((columns + 1) * CLUSTER_MAX + columns);
+      } finally {
+        measured.mockRestore();
       }
     });
 
