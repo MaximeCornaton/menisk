@@ -129,6 +129,18 @@ test("programs are read by falling bound, and none that cannot pass the best one
   expect(read(9, 2)).toEqual({ asked: [1], pid: undefined });
 });
 
+test("a program is left as soon as what is read and the bound of the rest cannot pass the jobs", () => {
+  const forked = many(9, 1, "/usr/bin/python3", 4);
+  const asked: number[] = [];
+  const holder = holderOf(forked, NOBODY_OF_THE_QUEUE, 30, (pids) => {
+    asked.push(...pids);
+    return memoryOfProcesses(pids, () => exactly(0.5));
+  });
+  expect(holder).toBeUndefined();
+  // 36 listed, 3.5 too much for each: 29 after the second, which cannot pass 30.
+  expect(asked).toEqual([1, 2]);
+});
+
 test("a process counts for the smaller of its two figures", () => {
   const listed = [resident(1, NODE, 8)];
   expect(named(listed, 5, NOBODY_OF_THE_QUEUE, { 1: exactly(12) })).toMatchObject({ used: 8 });

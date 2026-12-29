@@ -62,7 +62,8 @@ function told(processes: readonly Resident[], used: number): Holder | undefined 
  * The program that holds most outside the queue's `family`, if it holds more than the `jobsGb` of all the running
  * jobs. What a process counts for is the smaller of the figure it was listed with and of what `memoryOfThese`, the
  * measure of the jobs, tells: so the listed sum of a program bounds what is kept of it. Programs are read by falling bound,
- * until none left can pass the best one read, or the jobs: what is named is the largest, always. A process that needs
+ * until none left can pass the best one read, or the jobs, and a program is left as soon as what is read of it, with
+ * the bound of the rest, cannot pass them either: what is named is the largest, always. A process that needs
  * nothing any more, one that ended included, is not counted.
  */
 export function holderOf(
@@ -79,10 +80,15 @@ export function holderOf(
   let toPass = jobsGb;
   for (const { listed, bound } of programs) {
     if (bound <= toPass) break;
-    const read = listed.flatMap((one) => {
+    const read: Resident[] = [];
+    /** What the program can still come to: each reading takes off what the listing told too much. */
+    let reachable = bound;
+    for (const one of listed) {
+      if (reachable <= toPass) break;
       const gb = Math.min(one.gb, memoryOfThese([one.pid]).gb);
-      return gb > 0 ? [{ ...one, gb }] : [];
-    });
+      reachable -= one.gb - gb;
+      if (gb > 0) read.push({ ...one, gb });
+    }
     const gb = gbOf(read);
     if (gb > toPass) [largest, toPass] = [read, gb];
   }
