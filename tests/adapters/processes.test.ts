@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
@@ -513,17 +513,32 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
 test("a child that a sample saw below the command and that left before the stop is spared", async () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-held-"));
   const daemonFile = join(folder, "daemon");
-  // The subshell holds a child for a while, then ends: the child is below the command at the first sample only.
-  const root = start(`(sleep 30 & echo $! > "$0"; sleep 0.6) & sleep 30`, daemonFile);
+  // The subshell holds a child until a sample saw it, then ends: the child is below the command until then only.
+  const holds = `(sleep 30 & echo $! > "$0"; until [ -e "$0.seen" ]; do sleep 0.05; done) & sleep 30`;
+  const root = start(holds, daemonFile);
   const daemon = await until(() => pidIn(daemonFile));
-  const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
-  const result = await supervise(runningTree(root), {
+  const running = runningTree(root);
+  let seen = false;
+  const sampled = {
+    ...running,
+    measure: () => {
+      seen ||= treeOf(root.pid).includes(daemon);
+      return running.measure();
+    },
+  };
+  const asked = Promise.withResolvers<NodeJS.Signals>();
+  const supervised = supervise(sampled, {
     watch: unguarded(),
     limit: 1,
-    stopped: stopAt,
+    stopped: asked.promise,
     record: NO_RECORD,
     grace: 300,
   });
+  await until(() => seen);
+  writeFileSync(`${daemonFile}.seen`, "");
+  await until(() => !treeOf(root.pid).includes(daemon));
+  asked.resolve("SIGINT");
+  const result = await supervised;
   expect(result.end).toBe("stopped");
   expect(howManyAlive([root.pid])).toBe(0);
   // A sample saw it below the command; it left before the stop, so the stop does not touch it.
