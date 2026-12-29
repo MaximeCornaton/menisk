@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift, Ruby, C and PHP, and for `node --test`, `webpack`, `vite`, `next`, `turbo`, `nx` and `ng`, behind `uv run`, `python -m`, `bundle exec` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). Questions (`make -n`, `pytest --co`) and what would not end (`ng test`, `--watch`) pass, the JavaScript ones too.
+- The hook now asks for the queue for tests, builds and checks of Python, Rust, Go, Java, .NET, Swift and C, and for `node --test`, `webpack`, `vite`, `next` and `turbo`, behind `uv run`, `python -m` and other launchers too: see [which commands it queues](docs/usage.md#which-commands-it-queues). Questions (`make -n`, `pytest --co`) and what would not end (`webpack serve`, `--watch`) pass, the JavaScript ones too.
 - For those tools, three runs of one kind that needed little are enough for another filter: `pytest -k b` no longer asks for 4 GB after `pytest -k a` was measured.
 - The hook also hears a rule of yours for any program, such as `tox`: before, it looked at JavaScript programs only.
 

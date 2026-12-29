@@ -46,9 +46,9 @@ never the kind of another. Once 3 runs of its kind showed the need (remembered t
 estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
 itself; the runs of its own still decide once they are trusted.
 
-A line that the table of the tools finds heavy reads its kind too (`kindDecides` in `src/domain/task.ts`), where
-every argument and every value of an option is replaced, not only paths, and an argument that means all (`./...`) stays:
-`pytest -k a` teaches `pytest -k b`, and neither says anything of `pytest`. The first figure of its class is a guess for
+A line that the table of the tools finds heavy reads its kind too (`kindDecides` in `src/domain/task.ts`), where only
+the values that filter by name are replaced (`filters`, `filterArgs`), and a path, a package, a project or a target
+stays: `pytest -k a` teaches `pytest -k b`, and neither says anything of `pytest`. The first figure of its class is a guess for
 the tool, not for this repository, and a filter that changes at each call never earns a figure of its own line. What it
 risks: a heavy package passes after three light ones of its kind, until a run of it in the queue raises the kind.
 
@@ -816,16 +816,21 @@ corrected; a wrong "large" is, by its first measures.
 ### The tools of the table
 
 The general rules of JavaScript are expressions that read a whole line. The other tools are data, `src/domain/tools.ts`:
-for each, the words that are heavy and their class, the options that take a value, the words that make a line a question
-or a thing that stays, and how a task is named (`:app:test`, `app:test`, `assembleDebug`). One reader,
-`src/domain/tool-reading.ts`, names no tool; it passes the runners of JavaScript (`npx`, `pnpm exec`). Its rules come
-before the expressions, so `go help build` is no build. From the table come the programs the hook knows, the rows of the
-guides (`tests/docs.test.ts`) and the cases of `tests/domain/tools.test.ts`. The entries marked `general` are the
-programs of the expressions: the table says only what of them stays. A missing word is a line of data. In doubt a
-question or a watcher is read from any word of the line, so it passes.
+for each, the words that are heavy and their class, the options that take a value or filter by name, the words that make
+a line a question or a thing that stays, how a task is named (`:app:test`, `web#build`, `assembleDebug`) and, once
+measured, its price (`cost`; none is set, so a heavy line starts at the figure of its class). One reader,
+`src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
+of a line (its class, whether it ends, the targets it names, what its kind keeps of each word), so no other code reads
+the words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`). Its rules reach `ruleFor` through the
+`Pattern` port of `src/domain/rule.ts` (`default-rules.ts`), before the expressions, so `go help build` is no build. From
+the table come the programs the hook knows and the rows of the guides (`tests/docs.test.ts`); the lines of
+`tests/domain/tools.test.ts` are written by hand. The entries marked `general` are programs of the expressions: the
+table says what of them stays and which of their options filter, and the expressions say their classes and questions.
+A missing word is a line of data. In doubt a question or a watcher is read from any word of the line, so it passes.
 
 A tool is in the table when it is the usual test, build or check of its language and loads a whole program; no figure of
-use was measured for any. What is not there is a rule of the person.
+use was measured for any. What is not there is a rule of the person, which speaks of it from its first word only
+(`hears`).
 
 ### Wrappers, and the two readings of a line
 
@@ -835,7 +840,7 @@ The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one
 the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
 `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
 
-The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run`, `bundle exec` and the others) are in
+The launchers that pick an environment (`python -m`, `uv run`, `uvx`, `poetry run` and the others) are in
 the same table. One is placed only when what it starts is a program of the tools, since any other word may be a script of
 the project. It says that the command behind is another one (`NormalLine.otherCommand`): `uv run --package web pytest`
 takes no measure of `pytest`, and its kind keeps the words of the launcher.

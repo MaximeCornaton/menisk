@@ -83,24 +83,22 @@ Le crochet demande la file quand votre agent lance directement un de ces program
 
 | Langage | Programmes |
 | ------- | ---------- |
-| JavaScript | `tsc`, `tsgo`; `vitest`; `jest`; `playwright`; `eslint`, `oxlint`, `biome`; `npm`, `npx`, `pnpm`, `yarn`, `bun`, `bunx`, `corepack`; `node` (`--test`); `webpack`; `vite` (`build`); `next` (`build`, `lint`); `turbo` (`test`, `build`, `type-check`, `typecheck`, `check-types`, `lint`); `nx` (`test`, `e2e`, `build`, `type-check`, `typecheck`, `check-types`, `lint`); `ng` (`test`, `t`, `e2e`, `e`, `build`, `b`, `lint`) |
-| Python | `pytest`; `unittest`; `manage.py` (`test`); `hatch` (`test`); `mypy`; `pyright` |
+| JavaScript | `tsc`, `tsgo`; `vitest`; `jest`; `playwright`; `eslint`, `oxlint`, `biome`; `npm`, `npx`, `pnpm`, `yarn`, `bun`, `bunx`, `corepack`; `node` (`--test`); `webpack`; `vite` (`build`); `next` (`build`, `lint`); `turbo` (`test`, `build`, `type-check`, `typecheck`, `check-types`, `lint`) |
+| Python | `pytest`; `unittest`; `manage.py` (`test`); `mypy`; `pyright` |
 | Rust | `cargo` (`test`, `t`, `nextest`, `bench`, `build`, `b`, `check`, `c`, `clippy`, `doc`, `d`, `install`) |
 | Go | `go` (`test`, `build`, `vet`, `install`) |
 | Java | `mvn`, `mvnw` (`test`, `verify`, `integration-test`, `install`, `deploy`, `compile`, `test-compile`, `package`); `gradle`, `gradlew` (`test`, `check`, `connectedCheck`, `connectedAndroidTest`, `integrationTest`, `build`, `assemble`, `compile`, `jar`, `bootJar`, `war`, `bootWar`, `bundle`) |
 | .NET | `dotnet` (`test`, `build`, `publish`, `pack`) |
 | Swift | `swift` (`test`, `build`) |
-| Ruby | `rspec`; `rake` (`test`, `spec`, `build`, `lint`, `rubocop`); `rails` (`test`, `t`) |
 | C, C++ | `make` (`test`, `check`, `build`, `all`, `type-check`, `typecheck`, `check-types`, `lint`); `cmake` (`--build`); `ctest` |
-| PHP | `phpunit` |
 
-Les installations de paquets JavaScript sont aussi mises en file. Les programmes de la ligne JavaScript sans mots sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme.
+Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
 
-- **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bundle exec` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run` et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
 - **Les questions passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
-- **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `ng test`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
+- **Ce qui ne finirait pas passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch` ou `gradle test -t`, garderait une place jusqu’à sa limite : le crochet la laisse.
 - **Un fichier de test passe.** Une exécution sur des fichiers de test nommés est légère.
-- **Un filtre apprend.** Une commande que Menisk n’a pas mesurée est censée demander ce que dit sa règle, souvent 4 Go. Pour les programmes des autres langages, `pytest -k a` et `pytest -k b` sont d’un même genre : dès que 3 exécutions du genre ont réussi en demandant peu, le crochet cesse de demander. Une exécution de tout, comme `go test ./...` ou un `cargo test` seul, est d’un autre genre.
+- **Un filtre apprend.** Une commande que Menisk n’a pas mesurée est censée demander ce que dit sa règle, souvent 4 Go. Pour les programmes listés avec leurs propres mots ou une forme seule (`node --test`, `webpack`, `vite`, `next`, `turbo` et ceux des autres langages), `pytest -k a` et `pytest -k b` sont d’un même genre : dès que 3 exécutions du genre ont réussi en demandant peu, le crochet cesse de demander. Seule la valeur d’un filtre est mise de côté : un chemin, un paquet, un projet ou une cible reste, si bien qu’une exécution de tout, comme `go test ./...` ou un `cargo test` seul, est d’un autre genre.
 
 Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
 
@@ -291,7 +289,7 @@ Une commande qui ne peut pas démarrer est dite en une ligne sur stderr, et sa p
 
 ### La mémoire qu’une commande demande
 
-Menisk la mesure sur les exécutions passées de la même commande dans le même dossier, et l’estime d’après une règle tant qu’il n’y en a pas eu assez qui ont réussi. Menisk retient les 10 dernières exécutions, et les 3 dernières qui ont compté, aussi anciennes soient-elles : tant que 3 d’entre elles ne comptent pas, ce que dit la règle est le minimum attendu. Pour les programmes des autres langages (de Python à PHP), 3 exécutions comptées d’un même genre, la même ligne aux filtres et noms de fichiers près, peuvent l’abaisser. Ce que la machine peut prendre est calculé d’après sa mémoire et ses cœurs.
+Menisk la mesure sur les exécutions passées de la même commande dans le même dossier, et l’estime d’après une règle tant qu’il n’y en a pas eu assez qui ont réussi. Menisk retient les 10 dernières exécutions, et les 3 dernières qui ont compté, aussi anciennes soient-elles : tant que 3 d’entre elles ne comptent pas, ce que dit la règle est le minimum attendu. Pour les programmes des autres langages, `node --test`, `webpack`, `vite`, `next` et `turbo`, 3 exécutions comptées d’un même genre, la même ligne aux valeurs de filtres près, peuvent l’abaisser. Ce que la machine peut prendre est calculé d’après sa mémoire et ses cœurs.
 
 Une exécution dont le système n’a pas dit toute la mémoire ne compte pas comme une réussite, et ne peut que relever ce qui est attendu. [Comment la mémoire est estimée](internals.md#how-memory-is-expected) en dit plus.
 
@@ -668,4 +666,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 0fef32119e17 -->
+<!-- From docs/usage.md, 7f36b6f154b4 -->
