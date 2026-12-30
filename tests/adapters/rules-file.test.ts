@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIELDS, parseRules, RulesFileError, readRules } from "../../src/adapters/rules-file.ts";
+import { RulesFileError, readRules } from "../../src/adapters/rules-file.ts";
+import { FIELDS, parseRules } from "../../src/adapters/rules-format.ts";
 
 const RULE = {
   class: "type-check",
@@ -105,8 +106,8 @@ describe("parseRules", () => {
 });
 
 describe("readRules", () => {
-  test("no file, no rule", () => {
-    expect(readRules("/nowhere/rules.json")).toEqual({ rules: [], caller: "menisk run --" });
+  test("no file, no rule", async () => {
+    expect(await readRules("/nowhere/rules.json")).toEqual({ rules: [], caller: "menisk run --" });
   });
 
   const NOTHING_THERE: Record<string, (folder: string) => string> = {
@@ -119,29 +120,31 @@ describe("readRules", () => {
       return join(folder, "file", "rules.json");
     },
   };
-  test.each(Object.entries(NOTHING_THERE))("in %s, no rule", (_, lay) => {
+  test.each(Object.entries(NOTHING_THERE))("in %s, no rule", async (_, lay) => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    expect(readRules(lay(folder))).toEqual({ rules: [], caller: "menisk run --" });
+    expect(await readRules(lay(folder))).toEqual({ rules: [], caller: "menisk run --" });
     rmSync(folder, { recursive: true });
   });
 
   test.each([
     ["a link that goes round", "rules.json", "ELOOP"],
     ["a link that leads nowhere", "nowhere", "ENOENT"],
-  ])("%s is a file that cannot be read", (_, target, code) => {
+  ])("%s is a file that cannot be read", async (_, target, code) => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const path = join(folder, "rules.json");
     symlinkSync(join(folder, target), path);
-    expect(() => readRules(path)).toThrow(new RulesFileError(`${path} cannot be read (${code})`));
+    await expect(readRules(path)).rejects.toThrow(
+      new RulesFileError(`${path} cannot be read (${code})`),
+    );
     rmSync(folder, { recursive: true });
   });
 
-  test("an error names the file", () => {
+  test("an error names the file", async () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const path = join(folder, "rules.json");
     writeFileSync(path, "{");
-    expect(() => readRules(path)).toThrow(RulesFileError);
-    expect(() => readRules(path)).toThrow(path);
+    await expect(readRules(path)).rejects.toThrow(RulesFileError);
+    await expect(readRules(path)).rejects.toThrow(path);
     rmSync(folder, { recursive: true });
   });
 });

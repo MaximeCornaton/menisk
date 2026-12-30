@@ -11,6 +11,11 @@ Each version has its section; the release of a tag takes its notes from here.
 - When only passes happened, the line on waits is gone: it said "half waited 0s".
 - `menisk tokens` no longer reads `0%` for every part of a total that has no price: it reads `-`.
 
+A wrong `rules.json` is now said where you look.
+
+- `menisk status` now says that no agent is told to queue while the file is wrong, not only that no new job can start.
+- The hook now writes one plain line about it for every shell command, `ls` included. Before, a command that only your rules knew passed without a word. Commands still run as they are.
+
 ## v0.18.1
 
 Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.

@@ -491,6 +491,29 @@ describe("architecture", () => {
     ).toEqual([]);
   });
 
+  // Two readers of one file once had two answers to a wrong one, and a command that read it twice.
+  test("the rules of this machine are found, read and asked for through one owner", () => {
+    expect(holding(/["'`/]rules\.json["'`]/)).toEqual(["cli/machine-rules.ts"]);
+    expect(holding(/\breadRules\b/)).toEqual(["adapters/rules-file.ts", "cli/machine-rules.ts"]);
+    // One call for each command of the program: what a command reads, it hands on.
+    expect(holding(/\bmachineRules\(/)).toEqual([
+      "cli/explain.ts",
+      "cli/hook.ts",
+      "cli/rules-notice.ts",
+      "cli/run.ts",
+    ]);
+  });
+
+  // The hook runs before every command: what a light one loads draws nothing, and reads no table of rules.
+  test("the hook loads no drawing and no table of rules before it needs them", () => {
+    const atOnce = reached(
+      "cli/hook.ts",
+      (taken) => taken.form !== "dynamic" && !isTypeOnly(taken),
+    );
+    const late = ["cli/terminal/blocks.ts", "adapters/rules-format.ts", "domain/default-rules.ts"];
+    expect(late.filter((name) => atOnce.has(name))).toEqual([]);
+  });
+
   // `install.sh` is held to them by its own test.
   test("the places of Menisk on disk are written in one place", () => {
     expect(holding(/["'`~/]\.(?:local|menisk)(?=[/"'`])/)).toEqual(["domain/places.ts"]);

@@ -420,7 +420,7 @@ describe("the rules file", () => {
     const { code, errors } = await machine.run("--", "true");
     expect(code).toBe(2);
     expect(errors).toContain('rules.json: rule 1: "class" must be a text');
-    expect(await told("status")).toContain("No new job can start: ");
+    expect(await told("status")).toContain("No new job can start, and no agent is told to queue: ");
   });
 
   test("status and explain say when only the general rules apply", async () => {

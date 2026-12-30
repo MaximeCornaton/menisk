@@ -16,7 +16,7 @@ import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
 import { daysIn } from "../site/text/numbers.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
-import { FIELDS } from "../src/adapters/rules-file.ts";
+import { FIELDS } from "../src/adapters/rules-format.ts";
 import { NOTICE_TIMEOUT } from "../src/app/update-notice.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
 import { COMMANDS } from "../src/cli/commands.ts";

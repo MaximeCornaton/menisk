@@ -368,6 +368,41 @@ test("Menisk broken says why on stderr and exits 1: the hook line turns that int
   await broken(call("npx tsc"));
 });
 
+// `menisk run` starts no job on rules it cannot read: an agent told to queue a command could then never run it.
+describe("a wrong rules.json", () => {
+  const WRONG = {
+    output: "",
+    errors:
+      "menisk: rules.json is wrong, so no command is told to queue: menisk status says where\n",
+    code: 1,
+  };
+  const path = () => join(machine.home, ".menisk", "rules.json");
+
+  test.each([
+    ["that is not JSON", "{"],
+    ["with a rule that lacks a field", '{"rules": [{}]}'],
+  ])("%s stops no command and is said in one line, whatever the command", async (_, content) => {
+    writeFileSync(path(), content);
+    for (const command of [
+      "npx tsc",
+      "ls",
+      "tox -e py",
+      "bun test",
+      "menisk run -- npx tsc",
+      "ls && npx tsc; bun test",
+    ])
+      expect([command, await hook(call(command))]).toEqual([command, WRONG]);
+  });
+
+  test("is told by menisk status, where it is", async () => {
+    writeFileSync(path(), '{"rules": [{}]}');
+    const { output } = await machine.result(machine.menisk("status"));
+    expect(output).toContain(
+      `No new job can start, and no agent is told to queue: ${path()}: rule 1: "class" must be a text`,
+    );
+  });
+});
+
 test("a question that no agent known asks passes in silence", async () => {
   for (const input of [
     "{}",

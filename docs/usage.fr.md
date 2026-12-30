@@ -508,7 +508,8 @@ Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` 
 | `refused`       | Facultatif. `unless-allowed` (`--allow-refused` la lance) ou `always`. |
 
 > [!NOTE]
-> Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.
+> Tant que le fichier de règles est faux, aucun nouveau travail ne démarre et aucun agent n’est prié de mettre une commande en file : ses commandes se lancent telles quelles.
+> `menisk status` dit ce qui est faux.
 
 Menisk ne vérifie pas le temps que prennent vos expressions, et l’agent arrête le hook au bout de 2 secondes puis lance la commande, y compris une qu’une règle refuse. Une expression est essayée depuis chaque position d’une ligne : une qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Une expression qui revient trop en arrière, comme `^(a+)+$` sur trente `a` et un `!`, occupe le moteur puis le fait abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
 
@@ -705,4 +706,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 4a1697186b49 -->
+<!-- From docs/usage.md, ffb38151f933 -->
