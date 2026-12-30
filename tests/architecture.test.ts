@@ -430,6 +430,12 @@ describe("architecture", () => {
     ]);
   });
 
+  test("what time removes is removed in one place", () => {
+    // A statement of SQL, in any of the three quotes, that deletes by a column of a time.
+    const byTime = /delete\s+from\s[^"`]*?\bwhere\b[^"`]*?\b(?:at|\w+_at)\s*(?:[<>=]|between\b)/i;
+    expect(holding(byTime)).toEqual(["adapters/queue/queue-schema.ts"]);
+  });
+
   // `removeStale` names its table in a variable, so a statement that names `history` or `pass` is another way out of
   // them, whatever its condition. One is wanted: a check that fails takes its pass back.
   test("a row of the history or a pass leaves by removeStale alone, forgetPass apart", () => {
