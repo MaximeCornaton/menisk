@@ -1,6 +1,6 @@
 /**
  * What an agent is told of a command, and in which order the answers come: decided here and nowhere else. The hook and
- * `explain` ask `adviceOf`, then each says it in its own words.
+ * `explain` ask it, then each says it in its own words.
  */
 import type { NormalLine } from "./command-line.ts";
 import { describesNothing } from "./default-rules.ts";
@@ -31,12 +31,6 @@ export type Advice =
   /** Its reason is asked only by whoever says it: telling it may read the files of the person. */
   | { kind: "untold"; why: () => Untold };
 
-/** A queued form that a rule of the person may speak of: `rule` is that of what it queues. */
-interface QueuedAround {
-  around: Refusal;
-  rule: Rule;
-}
-
 /** What the queue knows of a command. Telling it looks at the folder with git and reads the database. */
 interface Judged {
   rule: Rule;
@@ -44,9 +38,7 @@ interface Judged {
   lane: Lane;
 }
 
-/** Any other command. */
-interface Direct {
-  around?: undefined;
+interface Command {
   line: NormalLine;
   /** The rules of the person in `rules.json`: they make the hook look at programs it does not know. */
   own: readonly Rule[];
@@ -56,18 +48,26 @@ interface Direct {
   ruledBy: () => Refusal | undefined;
   /** Whether it runs inside a job. Asked only of a line the hook looks at. */
   inside: () => boolean;
-  /** Asked only of a command that no earlier answer silences: nothing is started or read for the others. */
+  /** Asked only of a command that no earlier answer silences: the others start no process, and leave the queue alone. */
   judged: () => Judged | Promise<Judged>;
 }
 
-export async function adviceOf(command: QueuedAround | Direct): Promise<Advice> {
-  // A rule of Menisk is answered first: writing the command plain would only be met by it.
-  if (command.around) {
-    return isRefused(command.rule, false)
-      ? { kind: "refused", rule: command.rule }
-      : { kind: "write-plain", ruledBy: command.around };
-  }
-  const { line, own, caller, ruledBy, inside } = command;
+/**
+ * For a queued form that a rule of the person may speak of, `rule` being that of what it queues. A rule of Menisk is
+ * answered first: writing the command plain would only be met by it.
+ */
+export const adviceOfAround = (ruledBy: Refusal, rule: Rule): Advice =>
+  isRefused(rule, false) ? { kind: "refused", rule } : { kind: "write-plain", ruledBy };
+
+/** For any other command. */
+export async function adviceOf({
+  line,
+  own,
+  caller,
+  ruledBy,
+  inside,
+  judged: judge,
+}: Command): Promise<Advice> {
   // A silence gives way to a deny or ask rule of the person that may speak of the command.
   const silent = (silence: Silence): Advice =>
     untold(() => {
@@ -78,7 +78,7 @@ export async function adviceOf(command: QueuedAround | Direct): Promise<Advice> 
   if (!hears(line, own)) return silent("unread");
   // Inside a job nothing is told, whatever the rest says.
   if (inside()) return untold(() => ({ kind: "silent", silence: "inside" }));
-  const judged = await command.judged();
+  const judged = await judge();
   const { rule } = judged;
   const refused = isRefused(rule, false);
   const silence = refused ? undefined : silenceOfSize(judged);

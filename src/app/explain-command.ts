@@ -1,4 +1,4 @@
-import { type Advice, adviceOf } from "../domain/advice.ts";
+import { type Advice, adviceOf, adviceOfAround } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import { basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
@@ -20,7 +20,7 @@ export interface Explanation {
   advice: Advice;
 }
 
-/** Who asks about a command, and what is known of it apart from the queue (see `adviceOf`). */
+/** Who asks about a command, and what is known of it apart from the queue (see `domain/advice.ts`). */
 export interface Asking {
   caller: string;
   /** The rule of the person that the command, a queued form, may go around. */
@@ -64,10 +64,8 @@ export async function explainCommand(
   read?: FolderReads,
 ): Promise<Explanation> {
   const view = await queueView(line, path, rules, pastOf, limits, digest, read);
-  const advice = await adviceOf(
-    around
-      ? { around, rule: view.rule }
-      : { line, own: rules, caller, ruledBy, inside, judged: () => view },
-  );
+  const advice = around
+    ? adviceOfAround(around, view.rule)
+    : await adviceOf({ line, own: rules, caller, ruledBy, inside, judged: () => view });
   return { ...view, advice };
 }

@@ -1,5 +1,5 @@
 import { readFolder } from "../adapters/git.ts";
-import { type Advice, adviceOf } from "../domain/advice.ts";
+import { type Advice, adviceOf, adviceOfAround } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
@@ -81,7 +81,7 @@ export async function adviceOnQueued(
   // One command after the other, as above.
   for (const { line, runs, ruledBy, folder = NOWHERE } of queued) {
     const { rule } = await judgedCommand(runs, folder, rules, once);
-    advised.push({ line, advice: await adviceOf({ around: ruledBy, rule }) });
+    advised.push({ line, advice: adviceOfAround(ruledBy, rule) });
   }
   return advised;
 }

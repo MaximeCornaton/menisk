@@ -918,14 +918,15 @@ the person speaks of. To judge what it heard, and the queued forms a rule of the
 of, it looks once with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
 is followed by its words, so that one folder has one name.
 
-What the agent is told of a command is decided by `adviceOf` (`domain/advice.ts`) alone, a pure function that `explain`
+What the agent is told of a command is decided by `domain/advice.ts` alone, pure functions that `explain`
 asks too, so that each only says the answer in its words (`tests/cli/advice.test.ts` runs every answer through both). A
 queued form that may go around a rule of the person is answered first, inside a job too: refused when a rule of
 `rules.json` refuses what it runs, else to be written plain. Any other command is told of nothing when it is behind the
-`caller` already, is not heard, or runs inside a job, in that order, and nothing is started or read for it: it is judged
-only past these. Then it is told of nothing when nothing refuses it and it has not the size to be queued, or a rule of
+`caller` already, is not heard, or runs inside a job, in that order, and no process is started for it nor the queue
+read: it is judged only past these. Then it is told of nothing when nothing refuses it and it has not the size to be queued, or a rule of
 the person speaks of it. What is left is refused, or told to be queued. `explain` gives a rule of the person that speaks
-of a silent command as the reason, except inside a job, where nothing is told whatever the rest says.
+of a silent command as the reason, except for a command it hears inside a job: nothing is told there, whatever the rest
+says.
 
 - It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
   refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs

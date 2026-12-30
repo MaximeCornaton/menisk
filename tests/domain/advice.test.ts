@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { type Advice, adviceOf, type Silence, type Untold } from "../../src/domain/advice.ts";
+import {
+  type Advice,
+  adviceOf,
+  adviceOfAround,
+  type Silence,
+  type Untold,
+} from "../../src/domain/advice.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import type { Estimate } from "../../src/domain/estimate.ts";
@@ -132,6 +138,6 @@ test.each<[string, Case, Read, Asked[]]>([
 test.each<[string, Rule, Advice]>([
   ["written plain", RULE, { kind: "write-plain", ruledBy: THEIRS }],
   ["refused first by a rule of Menisk", REFUSED, NO],
-])("a queued form that may go around a rule of the person is %s", async (_, rule, advice) => {
-  expect(await adviceOf({ around: THEIRS, rule })).toEqual(advice);
+])("a queued form that may go around a rule of the person is %s", (_, rule, advice) => {
+  expect(adviceOfAround(THEIRS, rule)).toEqual(advice);
 });

@@ -362,10 +362,10 @@ describe("architecture", () => {
     expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
   });
 
-  // What an agent is told of a command is decided by `adviceOf` alone: a command of the program only says it.
+  // What an agent is told of a command is decided by `domain/advice.ts` alone: a command of the program only says it.
   test("no command of the program decides what an agent is told of a command", () => {
     expect(
-      holding(/\b(?:isRefused|isBehind|adviceOf)\(/).filter((name) => name.startsWith("cli/")),
+      holding(/\b(?:isRefused|isBehind|adviceOf\w*)\(/).filter((name) => name.startsWith("cli/")),
     ).toEqual([]);
   });
 
