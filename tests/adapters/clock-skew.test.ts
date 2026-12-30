@@ -40,16 +40,20 @@ function fill(count: number, end = NOW) {
   for (let row = count - 1; row >= 0; row--) write(end - row * 1000);
 }
 
-/** Rows stamped as no run of writes can leave them, since each write removes some: put in the file itself. */
-function seed(stamps: readonly number[]) {
+/**
+ * Rows stamped as no run of writes can leave them, since each write removes some: put in the file itself, as passes
+ * of the command of `remembered`, each with its run time when one is given.
+ */
+function seed(stamps: readonly number[], runs: readonly number[] = []) {
   write(NOW);
   const file = new Database(path);
   file.run("delete from history");
   const add = file.query(
-    `insert into history (at, task, class, lane, outcome, waited, estimate)
-     values (?, 'task', 'tests', 'small', 'passed', 0, 0)`,
+    `insert into history (at, task, class, lane, outcome, waited, ran, estimate)
+     values (?, ?, 'tests', 'small', 'passed', 0, ?, 0)`,
   );
-  for (const at of stamps) add.run(at);
+  const { task } = remembered();
+  for (const [row, at] of stamps.entries()) add.run(at, task.text, runs[row] ?? null);
   file.close();
 }
 
@@ -91,6 +95,23 @@ describe("history under a wrong clock", () => {
     expect(readAt(NOW).map((row) => row.class)).toEqual(["real"]);
     expect(stepsAt(NOW).map((step) => step.class)).toEqual(["real"]);
     expect(inAct(store, () => store.history.finishedIn(EVER))).toHaveLength(2);
+  });
+
+  test("a session has no step older than its window, written after the clock was set back", () => {
+    for (const ago of [3, 2, 1]) write(NOW - ago);
+    // The write of a clock two hours behind removes two of the rows it takes to be ahead, and leaves one.
+    write(NOW - 2 * HOUR);
+    expect(stepsAt(NOW).map((step) => step.at)).toEqual([NOW - 1]);
+  });
+
+  test("the usual run of a command is told by the runs that are read, and by no other", () => {
+    // Whichever of the two that are not read were taken, the median would be another.
+    seed([NOW - HISTORY_LIFE, NOW + WRONG, NOW - 1], [1, 3, 5]);
+    write(NOW, { outcome: "kept", ran: null, peak: null });
+    expect(readAt(NOW).find((row) => row.outcome === "kept")?.ran).toEqual({
+      wall: 5,
+      awake: null,
+    });
   });
 
   test("a row as old as the life of the history is read no more, and the next write removes it", () => {
@@ -146,6 +167,16 @@ describe("a pass under a wrong clock", () => {
     expect(passed("ahead", NOW)).toBe(false);
     save("real", NOW);
     expect(rowsOf("pass")).toBe(1);
+  });
+
+  test("a write removes the passes older than the life of a pass, and no younger one", () => {
+    save("old", NOW - PASS_LIFE);
+    save("young", NOW - PASS_LIFE + 1);
+    save("new", NOW);
+    expect(stored<{ content: string }>("select content from pass order by at")).toEqual([
+      { content: "young" },
+      { content: "new" },
+    ]);
   });
 
   test("a write removes two passes at most", () => {

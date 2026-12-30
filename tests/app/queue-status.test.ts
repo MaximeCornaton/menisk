@@ -12,7 +12,7 @@ import { memoryShares, seenView, settledView } from "../../src/app/queue-status.
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { QueueReading, StoredQueue } from "../../src/domain/stored-queue.ts";
-import { BYTES_PER_GB, MINUTE } from "../../src/domain/units.ts";
+import { BYTES_PER_GB, HOUR, MINUTE } from "../../src/domain/units.ts";
 import {
   awakeOf,
   endRuns,
@@ -24,6 +24,7 @@ import {
   PAST_LAST_WAIT_AGO,
   readingAgo,
   readingSlept,
+  remembered,
   SENSED,
   shownAs,
   simulatedProcess,
@@ -64,6 +65,13 @@ test("no duration is ever negative, whatever another process wrote or the clock 
     expect(job.waited).toBeGreaterThanOrEqual(0);
     if ("ran" in job) expect(job.ran).toBeGreaterThanOrEqual(0);
   }
+});
+
+test("a job dated ahead of the clock is no step of its session", () => {
+  const now = clock.now().wall;
+  inAct(store, () => store.history.remember(remembered({ class: "real" }), now));
+  inAct(store, () => store.history.remember(remembered({ class: "ahead" }), now + HOUR));
+  expect([...seen(store).finished.values()].flat().map((step) => step.class)).toEqual(["real"]);
 });
 
 const left = (startedAgo: number, commandLives = true) => {

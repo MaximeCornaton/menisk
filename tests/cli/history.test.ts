@@ -205,6 +205,15 @@ describe("menisk history", () => {
     expect(await classes("--days", "2")).toEqual(["old", "plain"]);
   });
 
+  test("counts no row dated ahead of the clock", async () => {
+    await machine.run(...sh("exit 0"));
+    change(
+      `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
+       values (${Date.now() + HOUR}, 't', 'ahead', 'small', 'passed', 0, 1, 0.1, 0.1)`,
+    );
+    expect((await day()).classes.map((one) => one.class)).toEqual(["plain"]);
+  });
+
   test("asks for no more than what is kept", async () => {
     const { errors, code } = await machine.result(machine.menisk("history", "--days", "8"));
     expect({ code, errors }).toEqual({
