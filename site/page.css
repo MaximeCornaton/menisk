@@ -63,12 +63,22 @@
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
+  /* The cube of a window rises between two rows: more room there than between two columns. */
+  gap: var(--space-5) var(--space-4);
 }
+.agents .terminal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* A window taller than its lines keeps its bar as it is. */
+  align-content: start;
+}
+/* A cube is as big as its command is heavy: it stands on the line of the bar and rises from there, so that none covers
+   what is typed below, whatever its size */
 .agents .terminal svg {
   position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
   right: var(--space-4);
-  top: -20px;
+  bottom: 0;
   transition: rotate var(--settle);
 }
 .agents .waiting svg {

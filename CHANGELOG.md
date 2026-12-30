@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- The home page no longer lets the cube of a heavy command cover the command typed in the window of an agent, on a phone most of all.
+- The guide says [what was measured](docs/usage.md#when-it-helps-and-when-it-does-not) with five agents on a Mac with 7 GB, against no queue and against 2 commands at once.
+
 ## v0.17.0
 
 `menisk tokens` goes on when a transcript cannot be read, and its first run is shorter. An agent opened from a program that a job left behind is told to queue again.

@@ -23,24 +23,6 @@ function textOf(kind: Kind, language: Language): PageText {
   return { title: inTab(title), description, imageAlt };
 }
 
-function application(language: Language, text: PageText, url: string) {
-  return {
-    "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    name: "Menisk",
-    description: text.description,
-    inLanguage: language,
-    url,
-    image: `${SITE}${IMAGE.file}`,
-    operatingSystem: "macOS, Linux",
-    applicationCategory: "DeveloperApplication",
-    offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
-    license: LICENCE,
-    downloadUrl: INSTALL_SCRIPT,
-    sameAs: SOURCE,
-  };
-}
-
 export const { addressOfPage, allPages, placeOf, pageIn, sitemap } = heads<Kind, Language>({
   address: SITE,
   name: "Menisk",
@@ -51,6 +33,10 @@ export const { addressOfPage, allPages, placeOf, pageIn, sitemap } = heads<Kind,
   theme: await Bun.file(join(import.meta.dir, "..", "theme.css")).text(),
   paper: "--paper",
   textOf,
-  about: (kind, language, text, url) =>
-    kind === "home" ? application(language, text, url) : undefined,
+  software: {
+    operatingSystem: "macOS, Linux",
+    license: LICENCE,
+    source: SOURCE,
+    download: INSTALL_SCRIPT,
+  },
 });
