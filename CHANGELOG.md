@@ -7,6 +7,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - `menisk explain` given a whole shell line in one argument, such as `menisk explain -- 'cd web && npx tsc'`, now reads it as the hook does and says the same: it no longer takes the line for the name of a program.
 - `menisk explain` names a command as the hook does, without the variables set before it: `npm test` for `CI=1 npm test`.
 - What `menisk explain` says of a `menisk run` command that may go around a deny or ask rule of yours is reworded.
+- A clock that is wrong for a moment no longer empties `menisk history`, nor leaves a pass that answers for longer than a day.
 
 ## v0.18.0
 

@@ -566,7 +566,7 @@ for a system Menisk does not run on yet; no other system is claimed here.
   too.
 - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
   not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
-  `ANNEX_TABLES` of `src/adapters/queue/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
+  `ANNEX_TABLES` of `src/adapters/queue/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows whose id is below that of every row of `history`.
 
 ### Exit codes, and what is said at the end
 
@@ -755,7 +755,16 @@ as a share, `--json` in GB.h, and the classes are listed by it: a replay of one 
 worth lightening by it as well as by anything finer, which the number of runs did not. `other` is often first and names no command: when it held twice what the next class
 did (`unnamedLeads`), one line points to the rules of one's own.
 
-Rows older than 7 days are deleted by the insert of the next one. The session of each row (the process of
+`history` reads the last 7 days. What time keeps of the queue, a row of history (7 days), a pass (one day) or the
+last update check (one day), is recent when its stamp is within that life and not after now (`isRecent`,
+`src/domain/retention.ts`). What is not recent, too old or dated ahead, is not read and may be removed: each row or
+pass written removes two such at most (`removeStale`), the expired first, the oldest first, then those dated ahead.
+Two is the smallest number that lets a backlog shrink. So a clock that is wrong for a moment costs a few rows, never
+the week: a write destroys two rows at most for the one it writes. In return the old rows leave as new ones arrive,
+and after a long stop, or a very busy week then quiet use, they stay on disk for long, unread. An older version on the
+same file keeps its own rule, which deletes every older row at once.
+
+The session of each row (the process of
 the agent) is in `history_session`, a table of its own, so that the waits
 and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
 in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
