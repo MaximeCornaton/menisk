@@ -67,12 +67,13 @@ test("a release is built on the machines the check before it runs on", () => {
   expect<unknown>(built.map((one) => stringAt(one, "machine"))).toEqual(checked);
 });
 
+// `:?` stops the job when the list is empty or gone: apt-get would install nothing and pass.
 test("every Linux of the check is given the same packages", () => {
   const installs = [...workflowText("check.yml").matchAll(INSTALLED)].map(([, what]) =>
     what?.trim(),
   );
   expect(installs.length).toBeGreaterThan(1);
-  expect(new Set(installs)).toEqual(new Set(["$TEST_PACKAGES"]));
+  expect(new Set(installs)).toEqual(new Set(["${TEST_PACKAGES:?}"]));
 });
 
 // The build is given nothing but what the workflow watches, and the packages: a file it reads that the list misses is
