@@ -1466,7 +1466,7 @@ the package (`menisk/site/kit/...`, pinned to a version) and links its styleshee
 holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
 types them, cube blocks, labels and the arrival of a hero; the frame of a page, the addresses of its pages, their heads and
 the contents of a long one; the build of the site itself (`buildSite`, `site/kit/build/site.ts`), to which a site gives
-its pages, its plugins, its card and its sitemap; the maker of a film of a terminal (`site/kit/build/film.ts`, with its
+its pages, its plugins, its card and its sitemap; the reader of what the elements of a built page say (`textsOf`, `attributesOf`, `site/kit/build/elements.ts`), for the build and the tests of a site; the maker of a film of a terminal (`site/kit/build/film.ts`, with its
 sheet `film.css`, which no page links); `scale.css` (fonts, sizes of text, distances, widths, corners,
 breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page), `home.css` (the layouts
 of a home page) and `docs.css` (those of a page of reading), with its fonts. What it takes from a site comes in as an

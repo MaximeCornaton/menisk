@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { attributesOf, textsOf } from "../site/kit/build/elements.ts";
 import { buildSite } from "../site/kit/build/site.ts";
 
 // The build of any site (site/kit/build/site.ts), tried on one of two pages made from one shell.
@@ -97,4 +98,10 @@ test("refuses a shell that links a sheet of another server", async () => {
   const far = "https://site.test/far.css";
   writeFileSync(shell, readFileSync(shell, "utf8").replace("./far.css", far));
   await expect(build("<p>more</p>", "far.html")).rejects.toThrow(far);
+});
+
+test("reads what each element of a page says, its text whole and what one attribute holds", () => {
+  const html = '<p>one <b>two</b></p><p></p><a href="x">a</a><a>b</a>';
+  expect(textsOf(html, "p")).toEqual(["one two", ""]);
+  expect(attributesOf(html, "a", "href")).toEqual(["x", null]);
 });

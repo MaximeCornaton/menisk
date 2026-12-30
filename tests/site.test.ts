@@ -8,6 +8,7 @@ import shown, { SHOWN } from "../site/build/shown.ts";
 import { textPageOf } from "../site/build/texts.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
+import { attributesOf, textsOf } from "../site/kit/build/elements.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
 import { rootOf, rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
@@ -650,31 +651,6 @@ describe("site", () => {
     expect(longest).toBeGreaterThan(0);
   });
 });
-
-/** The text of each element of `html` that `selector` matches, as written, read by a parser. */
-function textsOf(html: string, selector: string): string[] {
-  const texts: string[] = [];
-  new HTMLRewriter()
-    .on(selector, {
-      element() {
-        texts.push("");
-      },
-      text({ text }) {
-        texts.push(texts.pop() + text);
-      },
-    })
-    .transform(html);
-  return texts;
-}
-
-/** What `name` says on each element of `html` that `selector` matches: null where it is not written. */
-function attributesOf(html: string, selector: string, name: string): (string | null)[] {
-  const values: (string | null)[] = [];
-  new HTMLRewriter()
-    .on(selector, { element: (one) => void values.push(one.getAttribute(name)) })
-    .transform(html);
-  return values;
-}
 
 // What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.
 describe("site metadata", () => {

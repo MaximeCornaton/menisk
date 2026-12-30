@@ -3,6 +3,7 @@
 // for all.
 import { licenceFiles } from "../fonts.ts";
 import { deadIn } from "./controls.ts";
+import { attributesOf } from "./elements.ts";
 import { scriptOf, type Unwritten } from "./written.ts";
 
 /** A page to publish: its file, from the folder of the site as served, its address, the shell it is made from, and its
@@ -31,19 +32,15 @@ export interface SiteToBuild {
 
 /** Everything the sheets say that a shell links, as bundled at `path`: those of another shell are not on its pages. */
 async function sheetsOf(shell: string, path: string): Promise<string> {
-  const sheets: Promise<string>[] = [];
   const folder = Bun.pathToFileURL(path);
-  new HTMLRewriter()
-    .on('link[rel="stylesheet"]', {
-      element(link) {
-        const sheet = new URL(link.getAttribute("href") ?? "", folder);
-        // A site asks nothing of another server, and what that one says could not be read.
-        if (sheet.protocol !== folder.protocol)
-          throw new Error(`${path} links a sheet of another server: ${sheet}`);
-        sheets.push(Bun.file(sheet).text());
-      },
-    })
-    .transform(shell);
+  const links = attributesOf(shell, 'link[rel="stylesheet"]', "href");
+  const sheets = links.map((href) => {
+    const sheet = new URL(href ?? "", folder);
+    // A site asks nothing of another server, and what that one says could not be read.
+    if (sheet.protocol !== folder.protocol)
+      throw new Error(`${path} links a sheet of another server: ${sheet}`);
+    return Bun.file(sheet).text();
+  });
   return (await Promise.all(sheets)).join("\n");
 }
 
