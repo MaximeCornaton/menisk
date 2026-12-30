@@ -28,7 +28,7 @@ const running = async () =>
 /** Its place is freed by the next sweep after the last of it ended, which a status makes. */
 const freed = () => until(async () => (await running()).length === 0);
 /** Where the jobs that run keep their processes: written before a contained command starts, removed when its job ends. */
-const containers = () => machine.rows<{ value: string }>("select value from job_container");
+const containers = () => machine.containers();
 /** One job runs in the queue, and no container was made for it. */
 async function runsWithoutContainer(): Promise<void> {
   expect(await running()).toHaveLength(1);

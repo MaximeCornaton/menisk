@@ -160,7 +160,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", ()
     const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     await until(async () => (await large())?.running[0]?.used);
-    expect(machine.rows("select * from job_container")).toEqual([]);
+    expect(machine.containers()).toEqual([]);
     process.kill(wrapper, "SIGKILL");
     await holder.exited;
     expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });

@@ -1108,6 +1108,13 @@ describe("architecture", () => {
     expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
   });
 
+  test("the rows of the containers of a queue file are read in one place for the tests", () => {
+    const readers = testFiles
+      .filter(({ source }) => /\bfrom job_container\b/.test(withoutComments(source)))
+      .map(({ name }) => name);
+    expect(readers).toEqual(["support.ts"]);
+  });
+
   test("the command of a job is started in one place", () => {
     const starts = files
       .filter(({ source }) => /\bBun\.spawn(?:Sync)?\(/.test(source))

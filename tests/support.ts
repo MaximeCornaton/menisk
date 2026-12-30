@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -435,22 +436,30 @@ export function inAct<T>(
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
-/**
- * The rows that say where jobs keep their processes, as the table of a queue file holds them: one whose job is gone
- * is among them, which the port never shows.
- */
-export function containerRows(file: string): { jobId: number; value: string }[] {
+/** Reads a queue file as it is now, for what the program does not say: no row while the queue is not made. */
+export function queueRows<T>(file: string, sql: string): T[] {
+  if (!existsSync(file)) return [];
   const db = new Database(file, { readonly: true });
   try {
-    return db
-      .query<{ jobId: number; value: string }, []>(
-        "select job_id as jobId, value from job_container",
-      )
-      .all();
+    // A program writes at the same time: reading waits for it, as a program of Menisk does.
+    db.run("pragma busy_timeout = 5000");
+    // The file lies a moment before its schema, which is made in one act: no table is no queue yet.
+    if (db.query("select 1 from sqlite_master").get() === null) return [];
+    return db.query<T, []>(sql).all();
   } finally {
     db.close();
   }
 }
+
+/**
+ * The rows that say where jobs keep their processes, as the table of a queue file holds them: one whose job is gone
+ * is among them, which the port never shows.
+ */
+export const containerRows = (file: string) =>
+  queueRows<{ jobId: number; value: string }>(
+    file,
+    "select job_id as jobId, value from job_container",
+  );
 
 /** Every job a queue holds, waiting or not: inside an act of the store. */
 export const storedJobs = (from: Pick<QueueReading, "jobs">) =>

@@ -1,7 +1,5 @@
-import { Database } from "bun:sqlite";
 import {
   closeSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -29,6 +27,7 @@ import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import { flagsOfShebang } from "../shebang.ts";
 import {
+  containerRows,
   endOf,
   forceOnce,
   GONE_COMMAND,
@@ -37,6 +36,7 @@ import {
   jsonAt,
   jsonObjects,
   leftJob,
+  queueRows,
   readingAgo,
   simulatedProcess,
   stopTree,
@@ -265,6 +265,7 @@ export const sh = (script: string, ...args: string[]) => {
 export class TestMachine {
   readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
   readonly repository = join(this.home, "repository");
+  readonly #queueFile = join(this.home, ".menisk", "queue.db");
   /** Outside of the repository: what a job writes in it does not change the content it checks. */
   readonly log = join(this.home, "log");
   /** What the machine started, with the process it was when it started: undefined when it had already ended. */
@@ -497,7 +498,7 @@ export class TestMachine {
    */
   leaveOneBehind(startedAgo: number): number {
     const command = identityOf(this.start(["sleep", "99"]).pid);
-    const store = openQueue(join(this.home, ".menisk", "queue.db"), simulatedProcess());
+    const store = openQueue(this.#queueFile, simulatedProcess());
     const now = clock.now();
     const id = inAct(store, () => {
       const run = this.#goneRun();
@@ -517,7 +518,7 @@ export class TestMachine {
   async abandonOne(startedAgo: number): Promise<number> {
     const identity = await this.#sessionOfOneSleep();
     this.#leaders.push(identity);
-    const store = openQueue(join(this.home, ".menisk", "queue.db"), simulatedProcess());
+    const store = openQueue(this.#queueFile, simulatedProcess());
     const now = clock.now();
     const id = inAct(store, () => {
       const run = this.#goneRun();
@@ -567,7 +568,7 @@ export class TestMachine {
    * be used. Gives the repair in place: the bytes that were there are written back.
    */
   damageQueue(at = 0, length = 32768): () => void {
-    const path = join(this.home, ".menisk", "queue.db");
+    const path = this.#queueFile;
     const before = readFileSync(path);
     const file = openSync(path, "r+");
     writeSync(file, Buffer.alloc(length, 7), 0, length, at);
@@ -576,20 +577,14 @@ export class TestMachine {
     return () => writeFileSync(path, before);
   }
 
-  /** Reads the queue as it is now, for what the program does not say: no row while the queue is not made. */
+  /** `queueRows` of the queue of this machine. */
   rows<T>(sql: string): T[] {
-    const path = join(this.home, ".menisk", "queue.db");
-    if (!existsSync(path)) return [];
-    const db = new Database(path, { readonly: true });
-    try {
-      // A program writes at the same time: reading waits for it, as a program of Menisk does.
-      db.run("pragma busy_timeout = 5000");
-      // The file lies a moment before its schema, which is made in one act: no table is no queue yet.
-      if (db.query("select 1 from sqlite_master").get() === null) return [];
-      return db.query<T, []>(sql).all();
-    } finally {
-      db.close();
-    }
+    return queueRows<T>(this.#queueFile, sql);
+  }
+
+  /** `containerRows` of the queue of this machine. */
+  containers() {
+    return containerRows(this.#queueFile);
   }
 
   result(child: Parameters<typeof endOf>[0]) {
