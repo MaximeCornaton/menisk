@@ -6,15 +6,19 @@ Each version has its section; the release of a tag takes its notes from here.
 
 `menisk history` no longer shows figures that look better than what was seen.
 
-- The share of runs above their estimate is now taken from the runs that were measured. Ten runs, two measured and both above, read 100%, no longer 2 of 10. With no run measured, it says so instead of 0%.
-- What passes saved is now called machine time, on the line and in the column `MACHINE SAVED`. It is not the time you saved.
+- The share of runs above their estimate is now taken from the measured runs alone. Ten runs, two measured and both above, read 100%, no longer 20%.
+- With none of the measured runs above their estimate, the column `UNDER` now reads 0%. It keeps `-` for no measured run.
+- The Memory line says how many runs are left out of that share, and how many of those ran away. With no run to count, it reads `no run counted`, no longer `no run was measured`.
+- `history --json` gains `measured`, the number of runs the share is taken from, and `ranAway`.
+- What passes saved is now called machine time, on the line and in the column `MACHINE SAVED`. It is not the time you saved. A window of 80 columns now leaves that column out.
+- The legend under the tables explains only the columns that the window shows.
 - When only passes happened, the line on waits is gone: it said "half waited 0s".
 - `menisk tokens` no longer reads `0%` for every part of a total that has no price: it reads `-`.
 
-A wrong `rules.json` is now said where you look.
+A wrong `rules.json` is to be seen with `menisk status`.
 
 - `menisk status` now says that no agent is told to queue while the file is wrong, not only that no new job can start.
-- The hook now writes one plain line about it for every shell command, `ls` included. Before, a command that only your rules knew passed without a word. Commands still run as they are.
+- The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer names the file and its fault: `menisk status` does. Commands still run as they are.
 
 ## v0.18.1
 

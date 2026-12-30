@@ -203,6 +203,8 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
 - A `signs` block says what `~`, `+` and `?` mean, each only when the window draws a value written with it (a table
   and a bar give back with their lines what they drew, the columns that left not among it): the sentences have one home
   (`SIGNS` in `values.ts`) and no command works out which to say.
+- A `legend` block works the same way for columns: each column may carry the sentence that explains it (`means`), and only those
+  of the columns drawn are told.
 - `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible: a command in a table longer than `COMMAND_MAX` is cut in its middle by the `cut` of a terminal, prose keeps it whole. A legend only explains the look and never carries a fact, because a pipe drops it.
 - `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
 - `forAgent` (in `agent-line.ts`) writes one line with the values of the pipe: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
@@ -747,7 +749,7 @@ before its first measure) and estimate, and one for each command not run because
 time that command usually takes (the median of its last 10 passes of the week) and how long it waited for the run it
 followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
 the largest peak, the runs seen above the estimate among the measured ones (`measured`: a run that teaches its peak and
-had it read), and the machine time passes saved, which is not the time of the person: a pass may have waited for the
+had it read; `ranAway` counts those left out for running away), and the machine time passes saved, which is not the time of the person: a pass may have waited for the
 run it follows. A figure taken from nothing is not shown as a zero: a share of nothing reads `-` (`percent`), and with no
 run there is no line on waits.
 It also tells the memory each held (`memoryHeld`): what was booked for a run times the time it ran, awake where known.
