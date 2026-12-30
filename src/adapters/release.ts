@@ -45,7 +45,7 @@ function parseBase(base: string): URL {
 }
 
 /** What Menisk asks of the network: one request, its answer. A test gives its own. */
-export type Web = (url: string, init: RequestInit) => Promise<Response>;
+export type Web = (url: string, init: BunFetchRequestInit) => Promise<Response>;
 
 /** GitHub itself: https for the address and for every redirect, asked through `web`, which a test replaces. */
 export function githubRelease(web: Web = fetch): Release {
@@ -148,8 +148,10 @@ async function ask(
   method: "HEAD" | "GET",
   signal: AbortSignal,
 ): Promise<Response> {
+  // A project may set NODE_TLS_REJECT_UNAUTHORIZED=0 for its own work: what answers here is run on this machine.
+  const tls = { rejectUnauthorized: true };
   try {
-    return await web(url, { method, redirect: "manual", signal });
+    return await web(url, { method, redirect: "manual", signal, tls });
   } catch (error) {
     throw new ReleaseError(`could not reach ${new URL(url).host}`, { cause: error });
   }
