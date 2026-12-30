@@ -73,7 +73,7 @@ test("every Linux of the check is given the same packages", () => {
     what?.trim(),
   );
   expect(installs.length).toBeGreaterThan(1);
-  expect(new Set(installs)).toEqual(new Set(["${TEST_PACKAGES:?}"]));
+  expect(new Set(installs)).toEqual(new Set([`\${TEST_PACKAGES:?}`]));
 });
 
 // The build is given nothing but what the workflow watches, and the packages: a file it reads that the list misses is
