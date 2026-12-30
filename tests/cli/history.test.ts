@@ -209,7 +209,7 @@ describe("menisk history", () => {
     const { errors, code } = await machine.result(machine.menisk("history", "--days", "8"));
     expect({ code, errors }).toEqual({
       code: 2,
-      errors: "menisk: --days takes at most 7, what is kept (see menisk history --help)\n",
+      errors: "menisk: --days takes at most 7, what history reads (see menisk history --help)\n",
     });
   });
 

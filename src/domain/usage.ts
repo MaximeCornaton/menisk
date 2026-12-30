@@ -24,12 +24,6 @@ export interface UsageGroup {
   usage: Usage;
 }
 
-/** The days that are looked at, from one moment of the calendar to another. */
-export interface Window {
-  since: number;
-  until: number;
-}
-
 /** Whether an amount of these calls holds the price of another model. */
 export const isEstimated = ({ pricedAs }: Usage): boolean => Object.keys(pricedAs).length > 0;
 

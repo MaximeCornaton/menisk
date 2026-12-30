@@ -419,6 +419,12 @@ describe("architecture", () => {
     ]);
   });
 
+  test("what time removes is removed in one place", () => {
+    // A statement of SQL, in any of the three quotes, that deletes by a column of a time.
+    const byTime = /delete\s+from\s[^"`]*?\bwhere\b[^"`]*?\b(?:at|\w+_at)\s*(?:[<>=]|between\b)/i;
+    expect(holding(byTime)).toEqual(["adapters/queue/queue-schema.ts"]);
+  });
+
   // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
   // `supervise.ts` listens for the stop of a command that runs, and `run.ts` for one that nothing waits for any more:
   // the command has ended, and only the reader of the last messages keeps the process.

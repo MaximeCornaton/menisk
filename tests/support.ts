@@ -50,8 +50,9 @@ import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
 import type { Machine } from "../src/domain/queue.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
+import type { Window } from "../src/domain/retention.ts";
 import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
-import type { NewJob, QueueReading, StoredQueue } from "../src/domain/stored-queue.ts";
+import type { NewJob, QueueReading, Remembered, StoredQueue } from "../src/domain/stored-queue.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { MINUTE } from "../src/domain/units.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
@@ -137,6 +138,33 @@ export const readingAt = (ms: number): Reading => ({
   awake: ORIGIN.awake + ms,
   local: ORIGIN.local + ms,
 });
+
+/** A span whose clocks differ, so that a test sees which one is read. */
+export const awakeSpan = (ms: number): Span => spanOf(ms * 1000, ms);
+
+/** A job that lived, as its history is written. */
+export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
+  task: taskNamed("run tests here"),
+  session: 100,
+  class: "tests",
+  lane: "small",
+  outcome: "passed",
+  waited: awakeSpan(5),
+  ran: awakeSpan(100),
+  peak: 0.4,
+  estimate: 0.5,
+  strain: null,
+  peakedAwake: null,
+  pressureAtStart: null,
+  ...given,
+});
+
+/** The window of the rows stamped from `at` on, however far ahead: for a test of what is kept of a row. */
+export const stampedFrom = (at: number): Window => ({
+  since: at - 1,
+  until: Number.MAX_SAFE_INTEGER,
+});
+export const EVER = stampedFrom(1);
 
 /** What passed in a span, as each clock tells it: `awake` is null for a span that no awake clock measured. */
 export const spanOf = (wall: number, awake: number | null = wall): Span => ({ wall, awake });

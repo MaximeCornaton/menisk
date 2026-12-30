@@ -8,6 +8,7 @@ import { stepDue } from "../../src/domain/end-of-place.ts";
 import type { NewJob } from "../../src/domain/stored-queue.ts";
 import {
   containerRows,
+  EVER,
   inAct,
   inReadAct,
   NOWHERE,
@@ -107,7 +108,7 @@ test("an old process writes after the new one changed the file", () => {
     { peak: 2, showsNeed: true },
   ]);
   expect(inAct(fresh, () => fresh.passes.hasPassed("content", 6))).toBe(true);
-  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(1);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toHaveLength(1);
   for (const one of [old, later]) one.close();
   fresh.close();
 });
@@ -148,7 +149,7 @@ test("the old one still keeps 10 runs per command, and the new one does not lose
   const old = new OldMenisk(path);
   for (let n = 0; n < 12; n++) old.finish(old.queue("task", n), "task", n, true);
   expect(old.runs("task")).toHaveLength(10);
-  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(1);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toHaveLength(1);
   old.close();
   fresh.close();
 });
@@ -176,7 +177,7 @@ test("a history written before the session table is completed by the new one, an
   inAct(fresh, () => fresh.history.remember(ended("new task"), Date.now()));
   const old = new OldMenisk(path);
   old.finish(old.queue("old task", 1), "old task", 2, true);
-  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(2);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toHaveLength(2);
   old.close();
   fresh.close();
 });
@@ -196,7 +197,7 @@ test("a history written before the strain table gets it from the new one at its 
   inAct(fresh, () => fresh.history.remember({ ...ended("new task"), strain }, Date.now()));
   const old = new OldMenisk(path);
   old.finish(old.queue("old task", 1), "old task", 2, true);
-  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(1);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toHaveLength(1);
   const read = new Database(path, { readonly: true });
   expect(read.query("select above, pressure from history_strain").all()).toEqual([
     { above: 90_000, pressure: "warning" },
@@ -239,10 +240,12 @@ test("a reader reads a missing awake column as unknown, in every list, whatever 
     ]);
     expect(reader.jobs.waiting().map((one) => one.queuedAwake)).toEqual([null]);
     expect(reader.jobs.running().map((one) => one.startedAwake)).toEqual([null]);
-    expect(reader.history.finishedSince(0)).toMatchObject([
+    expect(reader.history.finishedIn(EVER)).toMatchObject([
       { waited: spanOf(7, null), ran: spanOf(9, null) },
     ]);
-    expect(reader.history.finishedSteps(0, 5).get(100)).toMatchObject([{ ran: spanOf(9, null) }]);
+    expect(reader.history.finishedSteps(EVER, 5).get(100)).toMatchObject([
+      { ran: spanOf(9, null) },
+    ]);
   });
   reader.close();
 });
@@ -257,7 +260,7 @@ test("a reader with the awake clock reads the calendar of a row that a machine w
   );
   fresh.close();
   const reader = openReading(path, simulatedProcess(), "none");
-  expect(inReadAct(reader, () => reader.history.finishedSince(0))).toMatchObject([
+  expect(inReadAct(reader, () => reader.history.finishedIn(EVER))).toMatchObject([
     { waited: spanOf(5_000, null), ran: spanOf(100_000, null) },
   ]);
   reader.close();
@@ -484,12 +487,12 @@ test("a history of an older menisk has no awake time: it is read as unknown, and
   );
   before.close();
   const fresh = openQueue(path, simulatedProcess());
-  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toMatchObject([
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toMatchObject([
     { waited: spanOf(7, null), ran: spanOf(9, null) },
   ]);
   inAct(fresh, () => fresh.history.remember(ended("new task"), 2));
   expect(columnsOf("history")).toEqual(expect.arrayContaining(["waited_awake", "ran_awake"]));
-  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toMatchObject([
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toMatchObject([
     { waited: spanOf(7, null), ran: spanOf(9, null) },
     { waited: spanOf(5_000, 5), ran: spanOf(100_000, 100) },
   ]);
