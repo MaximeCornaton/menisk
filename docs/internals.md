@@ -887,7 +887,9 @@ it looks for `cd` (`command -v` stays whole; after `command cd` the folder is un
 wherever it stands, in a `${ }` or a list of values included, whose own words are no commands; backticks are not read.
 A `(( ))` or `$(( ))` is arithmetic when its two parentheses close together, else commands. A line is read as zsh does,
 and one that cannot be read so is read once more as bash does, where `'` quotes inside `"${ }"`. A line it cannot read
-holds no command, one nested deeper than `DEEPEST` allows included. After a `cd` to a folder
+holds no command, one nested deeper than `DEEPEST` allows included. A lone
+quoted parenthesis inside `((` can make a line unread, as in `x=$( ((echo "("; tsc) | cat))`. A line that both shells
+can read is taken zsh's way. After a `cd` to a folder
 only the shell can tell, general rules apply, without those of a repository nor any history.
 
 ### A rule of `rules.json`

@@ -45,6 +45,8 @@ const PIECES = [
   ...[`\${a:-'}'} `, `"\${a:-don't}" `, `\${a:-`],
   // What makes a line be read twice, and arithmetic: closed, and never closed.
   ...[`"\${a//'"'/b}" `, "$((1<<2)) ", "(( ", "$(( "],
+  // Parentheses in one command, which never ends: after its program, and after words of the shell alone.
+  ...["a (b) ", "[[ ((a|b)) ]] ", "! (b) "],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];

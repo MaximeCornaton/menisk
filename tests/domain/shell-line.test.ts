@@ -81,6 +81,9 @@ describe("simpleCommands", () => {
       "a $( (b) ) $((c) )",
       ["b", "c", "a $( (b) ) $((c) )"],
     ],
+    ["what arithmetic computes in single quotes", "a $((x['$(b)']))", ["b", "a $((x['$(b)']))"]],
+    ["a parenthesis escaped in a group in a group", "((a \\)); b)", ["a )", "b"]],
+    ["a parenthesis after a word, a function or values", "f (a); b", ["f", "b"]],
     ["a group first in a group", "((a); b) && c", ["a", "b", "c"]],
     ["a function", "f() { tsc; }", ["f { tsc", "}"]],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell
@@ -112,6 +115,11 @@ describe("simpleCommands", () => {
       "in double quotes, one inside another",
       `a "\${x:-\${y:-'}}"; tsc`,
       ["a ${x:-${y:-'}}", "tsc"],
+    ],
+    [
+      "in double quotes, a lone quote and then quotes of its own",
+      `a "\${x:-don't}" "\${x:-"}"}"; tsc`,
+      [`a \${x:-don't} \${x:-"}"}`, "tsc"],
     ],
   ])("reads a ${ } that holds %s", (_, line, commands) => {
     expect(read(line)).toEqual(commands);
@@ -155,6 +163,11 @@ describe("simpleCommands", () => {
     expect(read(line)).toEqual([]);
   });
 
+  test("counts how deep a line is, not how many it holds", () => {
+    const side = ["$(a) ", "${x} ", "$((1)) "].map((one) => one.repeat(DEEP)).join("");
+    expect(read(`b ${side}; tsc`).at(-1)).toBe("tsc");
+  });
+
   test("reads a hundred ${ } one in another", () => {
     const line = `a ${"${a:-".repeat(100)}${"}".repeat(100)}; tsc`;
     expect(read(line).at(-1)).toBe("tsc");
@@ -181,6 +194,7 @@ describe("simpleCommands", () => {
     ["a parenthesis without its end", "(tsc"],
     ["a parenthesis without its start", "case x in a) tsc;; esac"],
     ["a ${ without its end", `tsc \${x:-'}'`],
+    ["arithmetic closed by one parenthesis alone", `a $((\${x/(/} ) b))`],
     ["nothing", " \n"],
   ])("reports nothing of %s", (_, line) => {
     expect(read(line)).toEqual([]);

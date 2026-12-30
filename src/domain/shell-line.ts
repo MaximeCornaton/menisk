@@ -171,11 +171,13 @@ class Reader {
   list(start: Folder, end: ")" | undefined, keeps: boolean): void {
     this.#descend();
     let words: Word[] = [];
+    let started = false;
     let folder = start;
     let from = this.#at;
     const endCommand = () => {
       if (keeps) folder = this.#command(from, words, folder);
       words = [];
+      started = false;
     };
     for (;;) {
       const next = this.#line[this.#at];
@@ -203,10 +205,10 @@ class Reader {
         from = ++this.#at;
       } else if (next === "(") {
         // After a word of a command, it is a function or a list of values.
-        this.#parenthesis(
-          folder,
-          keeps && commandStart(words.map(({ text }) => text)) === words.length,
-        );
+        started ||= commandStart(words.map(({ text }) => text)) < words.length;
+        // Words of the shell alone before a group that is a command are done with, and no word is looked at twice.
+        if (!started) words = [];
+        this.#parenthesis(folder, keeps && !started);
       } else {
         const start = this.#at;
         words.push(this.#word(folder));
@@ -311,7 +313,8 @@ class Reader {
       if (next === undefined || (next === ")" && open === 0)) throw new Unreadable();
       if (next === "(") open++;
       else if (next === ")") open--;
-      if (!this.#quote(held, folder)) this.#character(held, next, folder, false);
+      // A quote hides nothing here: both shells run what `'$( )'` computes.
+      this.#character(held, next, folder, false);
     }
     this.#depth--;
   }
