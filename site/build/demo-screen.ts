@@ -13,7 +13,7 @@ import { NormalLine } from "../../src/domain/command-line.ts";
 import type { Hardware } from "../../src/domain/machine.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { type Command, TYPED } from "../draw/cube.ts";
-import { type Agent, simulate, type Work } from "../simulation.ts";
+import { type Agent, simulate, usedBy, type Work } from "../simulation.ts";
 
 /** The time of the first reading: any one, and always the same. */
 const EPOCH = 1_800_000_000_000;
@@ -94,12 +94,11 @@ export function recordedScreen(hardware: Hardware, work: Work[]) {
       startedAt: null,
       startedAwake: null,
     }));
-    // A made-up command takes what it was expected to.
     const view = viewOf(
       { waiting, running, now },
       { capacity: simulation.capacity, pressure: "normal" },
       hardware,
-      (job) => ({ used: job.cost, usedComplete: true }),
+      usedBy,
     );
     const inLanes = view.status.lanes.flatMap(({ lane, running }) =>
       running.map((job) => ({ ...job, lane, counted: true, stranded: null })),

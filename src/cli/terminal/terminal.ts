@@ -1,5 +1,5 @@
 /** Where the output goes, read once by `main.ts`, and the renderer that suits it. */
-import { b, type Doc, type Inline, type Report } from "./blocks.ts";
+import type { Doc, Report } from "./blocks.ts";
 import { renderPerson } from "./person.ts";
 import { renderPipe } from "./pipe.ts";
 import { cleaned, projectNames } from "./values.ts";
@@ -62,18 +62,3 @@ export function terminalOf(here: Surroundings): Terminal {
       here.json && json !== undefined ? JSON.stringify(json) : draw(doc, here.tty),
   };
 }
-
-/** The surroundings of an agent: what a line that an agent reads (on stderr, or in a hook answer) is drawn for. */
-const AGENT: Surroundings = {
-  tty: false,
-  columns: undefined,
-  plain: true,
-  unicode: false,
-  json: false,
-  home: "",
-  interactive: false,
-};
-
-/** One line for an agent, as the pipe renderer writes it: its units, and no control character. */
-export const forAgent = (text: string | Inline): string =>
-  terminalOf(AGENT).render([b.note(typeof text === "string" ? [text] : text)]);

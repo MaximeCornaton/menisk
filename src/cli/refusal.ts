@@ -16,8 +16,8 @@ import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
+import { forAgent } from "./terminal/agent-line.ts";
 import { v } from "./terminal/blocks.ts";
-import { forAgent } from "./terminal/terminal.ts";
 
 /** Enough to recognise a command its caller has just written. */
 const SHOWN = 60;

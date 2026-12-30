@@ -5,7 +5,7 @@ import { comeIn, widen } from "../kit/coming.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
-import { advanceByFrame, simulate, type Work } from "../simulation.ts";
+import { advanceByFrame, jobsThat, simulate, type Work } from "../simulation.ts";
 import { memoryTitle, sidesOf } from "../text/measures.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -102,10 +102,8 @@ function run(
 
   const parts = new Map<number, HTMLElement>();
   const paint = (widens: boolean) => {
-    const jobsThat = (state: string) =>
-      simulation.agents.filter((agent) => agent.state === state).map(({ job }) => job);
-    const running = jobsThat("running").sort((a, b) => a.id - b.id);
-    const waiting = jobsThat("waiting").length;
+    const running = jobsThat(simulation.agents, "running").sort((a, b) => a.id - b.id);
+    const waiting = jobsThat(simulation.agents, "waiting").length;
     const started = fill(jobs, parts, running, large.memory);
     if (widens) widen(life, started);
     const said = `${text.run(running.length)}, ${text.wait(waiting)}.`;

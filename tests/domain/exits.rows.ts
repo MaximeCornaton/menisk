@@ -19,10 +19,7 @@ import type {
   PassedThrough,
   RunEnding,
 } from "../../src/domain/exits.ts";
-
-type IsAssignable<A, B> = [A] extends [B] ? true : false;
-type Refused<A, B> = IsAssignable<A, B> extends true ? false : true;
-type Expect<T extends true> = T;
+import type { Expect, IsAssignable, Refused } from "./rows.ts";
 
 type RunConverter = Exits<keyof typeof EXIT_CODES>;
 type HookConverter = Exits<keyof typeof HOOK_EXIT_CODES>;

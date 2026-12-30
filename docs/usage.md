@@ -65,7 +65,7 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 - **A copy first.** It is saved beside the file as `<file>.menisk-<time>`. It keeps the file's mode and holds what the file held, `env` secrets included.
 - **Twice is once.** Running `menisk install` again changes nothing.
 - **Copilot.** GitHub Copilot CLI reads every `.json` file of its hooks folder. Menisk writes a file of its own there and touches none of yours.
-- **Hooks turned off.** The hook counts as present only when its group matches `Bash`. If your settings turn all hooks off (`disableAllHooks` for Claude Code and Copilot, `hooksConfig.enabled` for Gemini CLI), the message says so.
+- **Hooks turned off.** The hook counts as present only when its group matches `Bash`. If your settings turn all hooks off (`disableAllHooks` for Claude Code and GitHub Copilot CLI, `hooksConfig.enabled` for Gemini CLI), the message says so.
 - **Left alone.** The message says what to add by hand when a file is not valid JSON or not UTF-8, when it cannot be written back with the same values, when it is a link, or when it sits in a linked folder (any folder from the one of the agent to the file).
 - **Your data folder.** It is yours alone: Menisk takes back the access of other users when the folder has any, one you made by hand included. An access list (ACL) you added on macOS stays. A `~/.menisk` that is a link leads to a folder you chose, whose mode Menisk leaves as it is.
 
@@ -580,7 +580,7 @@ To remove Menisk, run:
 $ menisk uninstall
 ```
 
-It takes back exactly its hook, after saving a copy of the settings. A settings file that `menisk install` had to create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of Copilot CLI is in a file that only Menisk writes, `~/.copilot/hooks/menisk.json`, which is deleted once it holds nothing else: no copy is kept of it, and an empty `hooks/` folder is removed too.
+It takes back exactly its hook, after saving a copy of the settings. A settings file that `menisk install` had to create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of GitHub Copilot CLI is in a file that only Menisk writes, `~/.copilot/hooks/menisk.json`, which is deleted once it holds nothing else: no copy is kept of it, and an empty `hooks/` folder is removed too.
 
 It tells you how to delete the copies it kept (it lists them, with the `rm` line). It deletes no program and no data by itself, so it tells you to delete the rest:
 

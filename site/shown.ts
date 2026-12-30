@@ -1,11 +1,16 @@
 /// <reference path="./program.d.ts" />
+
 /**
- * What the program itself shows, made from its code by build/shown.ts, so that the page never holds a copy of what a
- * terminal prints.
+ * What the program itself shows, so that the page never holds a copy of what a terminal prints. What is fixed is made
+ * from its code by build/shown.ts, which may read its files; what moves, the page draws with the program's own pure
+ * modules.
  */
 export interface Shown {
   /** The beginning of what the install line prints on a Mac with Claude Code, one line each. */
   install: readonly string[];
-  /** The columns of the table of `menisk status`: their heads, and those a narrow window does without. */
-  statusColumns: readonly { head: string; spare: boolean }[];
+  /** The agents Menisk serves, each by its name and by the short one of a drawing with little room. */
+  agents: readonly { name: string; short: string }[];
 }
+
+/** What says, in a sample of the site or of the docs, that the program prints more than is shown. */
+export const MORE = "…";

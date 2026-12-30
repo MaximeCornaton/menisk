@@ -39,8 +39,6 @@ export const FRACTIONS = [
 ] as const;
 /** A share is said as the nearest simple fraction when it is within this of it, else as a percentage. */
 export const FRACTION_TOLERANCE = 0.02;
-/** The agents Menisk serves, by the names their makers give them: the same in every language. */
-export const AGENT_NAMES = ["Claude Code", "Codex", "Gemini CLI", "Copilot CLI"] as const;
 
 /** Each language by its own name. */
 export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };

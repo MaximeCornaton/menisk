@@ -280,6 +280,16 @@ a.guide::after {
   .rows .spare {
     display: none;
   }
+  /* As the program in a narrow terminal: the column that gives way is cut, and no column touches another. */
+  .rows :is(th, td) + :is(th, td) {
+    padding-left: 1ch;
+  }
+  .rows .flex {
+    width: 100%;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   ul.counted {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);

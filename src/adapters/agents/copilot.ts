@@ -16,6 +16,7 @@ const FOLDER_VARIABLE = "COPILOT_HOME";
  */
 export const COPILOT: Agent = {
   name: "GitHub Copilot CLI",
+  shortName: "Copilot",
   folderVariable: FOLDER_VARIABLE,
   folder: () => process.env[FOLDER_VARIABLE] || join(homedir(), ".copilot"),
   file: join("hooks", "menisk.json"),

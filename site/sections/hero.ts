@@ -1,3 +1,4 @@
+import shown from "program:shown";
 import { drawLiquid, flood, levelAlong } from "../draw/liquid.ts";
 import { arrive, finished, startOf } from "../kit/arrival.ts";
 import { showCommand } from "../kit/command.ts";
@@ -10,7 +11,7 @@ import { fillReel } from "../kit/reel.ts";
 import { cameFromOutside } from "../language.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import { drawScene } from "../scene/scene.ts";
-import { AGENT_NAMES, type Words } from "../text/words.ts";
+import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { climb, LAST, LEVELS, ON_THE_REEL } from "./climb.ts";
 
@@ -115,7 +116,7 @@ function supports(words: Words): HTMLElement {
   // A line breaks between names, never inside one, and never inside what is said of the systems.
   const whole = (text: string) => text.replaceAll(" ", "\u00a0");
   const agents = list
-    .formatToParts(AGENT_NAMES.map(whole))
+    .formatToParts(shown.agents.map(({ name }) => whole(name)))
     .map((part) => (part.type === "element" ? make("b", part.value) : part.value));
   const systems = whole(`${on} ${list.format(systemNames)}.`);
   return make("p.small", ...agents, `, ${systems}`, make("br"), once);

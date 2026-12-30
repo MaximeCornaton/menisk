@@ -205,7 +205,7 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
   (`SIGNS` in `values.ts`) and no command works out which to say.
 - `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible: a command in a table longer than `COMMAND_MAX` is cut in its middle by the `cut` of a terminal, prose keeps it whole. A legend only explains the look and never carries a fact, because a pipe drops it.
 - `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
-- `forAgent` (in `terminal.ts`) draws one line the way the pipe does: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
+- `forAgent` (in `agent-line.ts`) writes one line with the values of the pipe: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
 - `terminal.ts` reads the surroundings once (a terminal or not, its width, `NO_COLOR`, `--json`) and picks the renderer; `main.ts` calls it, nothing else does.
 
 One design holds for every command. At a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window and a long name or command is shortened with `…`. Through a pipe the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program. `explain` prints the command it is given, and `history` lists none.
@@ -1433,12 +1433,15 @@ A page to another is a plain change of page: the glass and the band stay, and th
 ### What the pages share with the program
 
 It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
-own `serve` and `capacityOf`: the code of a page imports `src/domain` and nothing else of the program, so a rule that changes
-there changes on the page.
+own `serve` and `capacityOf`, so a rule that changes there changes on the page.
 
-It shows what the program prints. The beginning of an install and the column heads of `status` are made from the
-program's own code by `site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the
-build and the server of the site load it (`bunfig.toml`), as they load the frame.
+It shows what the program prints. What is fixed, the beginning of an install and the names of the agents, is made from
+the program's own code by `site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the
+build and the server of the site load it (`bunfig.toml`), as they load the frame. What moves, the queue window and the
+wait line of "How it
+works", the page draws with the program's own pure modules (`cli/lane-blocks.ts`, `cli/wait-line.ts`, the values and the
+agent's line of `cli/terminal/`): besides them it imports `src/domain` only, and `tests/architecture.test.ts` refuses a module of
+`cli/` that would bring the outside world to a browser.
 
 ### The film of the README
 

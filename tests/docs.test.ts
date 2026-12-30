@@ -11,10 +11,13 @@ import {
   shownOnGitHub,
 } from "../site/kit/build/markdown.ts";
 import { TONE_NAMES } from "../site/kit/build/spoken.ts";
+import { HOOK_MS } from "../site/measured.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
+import { daysIn } from "../site/text/numbers.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
+import { NOTICE_TIMEOUT } from "../src/app/update-notice.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
 import { COMMANDS } from "../src/cli/commands.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
@@ -22,9 +25,11 @@ import { COMMAND_MAX } from "../src/cli/terminal/pipe.ts";
 import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../src/domain/estimate.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
+import { capacityOf, SHARE_OF_LARGE_JOBS } from "../src/domain/machine.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
+import { PASS_LIFE } from "../src/domain/pass-life.ts";
 import { GUIDE_PARTS } from "../src/domain/project.ts";
-import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
+import { HEAD_PATIENCE, LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
 import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
 import { LAUNCHERS } from "../src/domain/wrappers.ts";
@@ -196,7 +201,61 @@ const permissionSections = LANGUAGE_CODES.map((language) => {
   return [fileOf("usage", language), section, pasted, language] as const;
 });
 
+/** The machine the guide gives as an example. */
+const EXAMPLE_MAC = { memory: 16, cores: 10 };
+const EIGHTHS = 8;
+
+/** The sentences of the pages that hold a figure of the program, each written from its constant, per language. A
+    translation is checked against its first language by the digits alone, and a figure written in words has none. */
+function figuresSaid(language: Language): Record<string, string[]> {
+  const { count, figure } = wordsIn(language);
+  const eighths = count(SHARE_OF_LARGE_JOBS * EIGHTHS);
+  const large = figure(capacityOf(EXAMPLE_MAC, "balanced").large.memory);
+  const patience = count(HEAD_PATIENCE / MINUTE);
+  const notice = figure(NOTICE_TIMEOUT / SECOND);
+  const kept = daysIn(language)(PASS_LIFE);
+  const { usual, direct } = HOOK_MS;
+  const said: Record<Language, Record<string, string[]>> = {
+    en: {
+      "docs/usage.md": [
+        `book ${eighths} eighths of the memory, ${large} GB on a ${EXAMPLE_MAC.memory} GB Mac`,
+        `those that fit start for up to ${patience} minutes`,
+        `queued again within ${patience} minutes`,
+        `a check whose pass is kept for ${kept}`,
+        `is not run again on the same files for ${kept}`,
+        `The question waits ${notice} seconds at most`,
+        `about ${usual} ms for most commands and ${direct} ms`,
+      ],
+      [INTERNALS]: [
+        `large jobs use ${eighths} eighths of the memory`,
+        `(${patience} minutes the machine is awake)`,
+        `comes back within ${patience} minutes`,
+        `about ${usual} ms for most lines, ${direct} ms`,
+      ],
+    },
+    fr: {
+      "docs/usage.fr.md": [
+        `réservent ${eighths} huitièmes de la mémoire, ${large} GB sur un Mac de ${EXAMPLE_MAC.memory} GB`,
+        `démarrent pendant ${patience} minutes au plus`,
+        `en moins de ${patience} minutes`,
+        `dont la réussite est gardée ${kept}`,
+        `n’est pas relancée sur les mêmes fichiers pendant ${kept}`,
+        `Elle attend ${notice} seconde au plus`,
+        `environ ${usual} ms pour la plupart des commandes et ${direct} ms`,
+      ],
+    },
+  };
+  return said[language];
+}
+
 describe("docs", () => {
+  test.each(LANGUAGE_CODES)("the pages in %s give the figures of the program", (language) => {
+    for (const [file, sentences] of Object.entries(figuresSaid(language))) {
+      const written = read(file).replaceAll(/\s+/g, " ");
+      for (const sentence of sentences) expect(written, file).toContain(sentence);
+    }
+  });
+
   test.each(permissionSections)(
     "%s writes the permission rules that hold",
     (_, text, __, language) => {
@@ -273,6 +332,13 @@ describe("docs", () => {
     for (const [name, all] of texts)
       expect([name, all.map(prose).filter((text) => STRAIGHT.test(text))]).toEqual([name, []]);
   });
+
+  test.each(["CHANGELOG.md", "docs/usage.md", "docs/usage.fr.md"])(
+    "%s calls the CLI of GitHub Copilot by its whole name",
+    (file) => {
+      expect(read(file).match(/(?<!GitHub )Copilot CLI|and Copilot,|et Copilot,/g)).toBeNull();
+    },
+  );
 
   test("README.md shows a wait with the two lines the site shows", () => {
     for (const line of [DEMO_HOLDS, DEMO_WAITS]) expect(read(README)).toContain(`\n    ${line}\n`);

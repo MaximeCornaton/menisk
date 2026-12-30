@@ -65,7 +65,7 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 - **Une copie d’abord.** Elle est enregistrée à côté du fichier sous le nom `<file>.menisk-<time>`. Elle garde le mode du fichier et contient ce que le fichier contenait, secrets de `env` compris.
 - **Deux fois, c’est une.** Relancer `menisk install` ne change rien.
 - **Copilot.** GitHub Copilot CLI lit chaque fichier `.json` de son dossier de crochets. Menisk y écrit un fichier à lui et ne touche à aucun des vôtres.
-- **Crochets coupés.** Le crochet n’est compté présent que si son groupe correspond à `Bash`. Si vos réglages coupent tous les crochets (`disableAllHooks` pour Claude Code et Copilot, `hooksConfig.enabled` pour Gemini CLI), le message le dit.
+- **Crochets coupés.** Le crochet n’est compté présent que si son groupe correspond à `Bash`. Si vos réglages coupent tous les crochets (`disableAllHooks` pour Claude Code et GitHub Copilot CLI, `hooksConfig.enabled` pour Gemini CLI), le message le dit.
 - **Laissé tel quel.** Le message dit quoi ajouter à la main quand un fichier n’est pas du JSON valide ou pas de l’UTF-8, quand on ne peut pas le réécrire avec les mêmes valeurs, quand c’est un lien, ou quand il est dans un dossier lié (tout dossier depuis celui de l’agent jusqu’au fichier).
 - **Votre dossier de données.** Il est à vous seul : Menisk reprend l’accès des autres utilisateurs quand le dossier en a, même un dossier que vous avez créé à la main. Une liste d’accès (ACL) que vous avez ajoutée sur macOS reste. Un `~/.menisk` qui est un lien mène à un dossier que vous avez choisi, dont Menisk laisse le mode tel quel.
 
@@ -580,7 +580,7 @@ Pour retirer Menisk, lancez :
 $ menisk uninstall
 ```
 
-Il reprend exactement son crochet, après avoir enregistré une copie des réglages. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition. Le crochet de Copilot CLI est dans un fichier que seul Menisk écrit, `~/.copilot/hooks/menisk.json`, qui est supprimé dès qu’il ne contient plus rien d’autre : aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.
+Il reprend exactement son crochet, après avoir enregistré une copie des réglages. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition. Le crochet de GitHub Copilot CLI est dans un fichier que seul Menisk écrit, `~/.copilot/hooks/menisk.json`, qui est supprimé dès qu’il ne contient plus rien d’autre : aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.
 
 Il vous dit comment supprimer les copies qu’il a gardées (il les liste, avec la ligne `rm`). Il ne supprime ni programme ni données de lui-même, donc il vous dit de supprimer le reste :
 
@@ -689,4 +689,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 4c9ab6e796ca -->
+<!-- From docs/usage.md, 0f3b551eaa1f -->
