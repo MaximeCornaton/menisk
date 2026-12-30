@@ -7,13 +7,14 @@
 
 import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { WithHolder } from "../app/memory-holder.ts";
-import type { MemoryShares, QueueView, SeenView, Used } from "../app/queue-status.ts";
-import { memoryShares, toldOf } from "../app/queue-status.ts";
+import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
+import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import type { StuckPrograms } from "../app/stuck-programs.ts";
 import { duration } from "../domain/awake.ts";
 import { ANY_COMMAND } from "../domain/default-rules.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
+import { toldOf, type Used } from "../domain/memory.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { modeHead } from "./mode.ts";

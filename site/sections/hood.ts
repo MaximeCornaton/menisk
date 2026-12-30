@@ -1,3 +1,4 @@
+import shown from "program:shown";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { drawCube, hueOf, MEMORY } from "../draw/cube.ts";
 import { drawLabel, LABELS, type Label } from "../draw/label.ts";
@@ -227,7 +228,7 @@ function drawPlaces(svg: Element, { hood, gigabytes }: Words): void {
     write(svg, x + width / 2, 40, name, "zone-name", "ink");
     write(svg, x + width / 2, 64, more, "zone-more", "soft");
   };
-  zone(0, 262, hood.agentTool, hood.claude, "mist");
+  zone(0, 262, hood.agentTool, shown.agents.map(({ short }) => short).join(", "), "mist");
   zone(456, 312, "Menisk", hood.menisk, "glass");
   zone(920, 260, hood.machine, hood.systems, "mist");
   draw("rect", { x: 330, y: 588, width: 850, height: 122, rx: 32, fill: ink("mist") }, svg);

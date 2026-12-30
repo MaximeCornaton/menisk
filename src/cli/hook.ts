@@ -4,7 +4,6 @@ import { lineOf } from "../app/line-of.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { hears } from "../domain/heard.ts";
 import { parseJson } from "../domain/json.ts";
-import { JOB_VARIABLE } from "../domain/queue.ts";
 import { askedOf } from "../domain/queued-form.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -36,18 +35,19 @@ export async function hook(): Promise<HookEnding> {
         queued,
       }),
     );
-    // What a job starts is already under the queue: only what goes around a rule of the person is told of there.
-    const unqueued = process.env[JOB_VARIABLE] ? [] : commands;
     // The rules of the person are read only when a command is not heard without them.
-    const own = unqueued.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
-    const direct = unqueued.filter(({ line }) => hears(line, own?.rules ?? []));
+    const own = commands.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
+    const direct = commands.filter(({ line }) => hears(line, own?.rules ?? []));
     const queued = commands.flatMap(({ line, folder, queued }) =>
       queued ? [{ line, folder, asked: queued.asked, runs: lineOf(queued.runs) }] : [],
     );
     if (direct.length === 0 && queued.length === 0) return "nothingToSay";
     const { refusalsOn } = await import("../app/refusals-on.ts");
     const person = refusalsOn(cwd);
-    const around = queued.filter((command) => person.speakOf(command.asked));
+    const around = queued.flatMap((command) => {
+      const ruledBy = person.speakOf(command.asked);
+      return ruledBy ? [{ ...command, ruledBy }] : [];
+    });
     if (direct.length === 0 && around.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");

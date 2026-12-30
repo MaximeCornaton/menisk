@@ -8,7 +8,7 @@ import { latestVersion } from "./latest-release.ts";
 import { blocking } from "./while-busy.ts";
 
 /** Longer would make `menisk status` wait for the network. */
-const NOTICE_TIMEOUT = 1500;
+export const NOTICE_TIMEOUT = 1500;
 
 /** What is known of the update check, and whether the day's question is due for who asks. */
 export interface Notice {

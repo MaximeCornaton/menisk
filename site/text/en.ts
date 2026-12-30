@@ -1,9 +1,13 @@
+import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
+import { PASS_LIFE } from "../../src/domain/pass-life.ts";
 import { POLL } from "../../src/domain/queue.ts";
 import { SECOND } from "../../src/domain/units.ts";
+import { HOOK_MS } from "../measured.ts";
 import type { Marks } from "./marks.ts";
-import { capitalised, countIn } from "./numbers.ts";
+import { capitalised, countIn, daysIn } from "./numbers.ts";
 
 const count = countIn("en");
+const days = daysIn("en");
 /** How many run or wait: none, or a count. */
 const howMany = (n: number) => (n === 0 ? "none" : count(n));
 
@@ -93,7 +97,6 @@ export const en = {
     agentTool: "Your coding agent",
     title: "Under the hood.",
     lead: "Menisk plugs into your coding agent’s settings with one hook, a command it runs before each of its own. Here is one command, from your agent to its result.",
-    claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "one program, nothing in the background",
     machine: "Your machine",
     systems: "Mac or Linux",
@@ -101,7 +104,7 @@ export const en = {
     steps: [
       [
         "before it runs",
-        "Your agent shows every command to the hook first. It takes 15 to 40 thousandths of a second.",
+        `Your agent shows every command to the hook first. It takes ${HOOK_MS.usual} to ${HOOK_MS.direct} thousandths of a second.`,
       ],
       [
         "too big: queue it",
@@ -117,11 +120,14 @@ export const en = {
         "It reads the memory, the cores and the pressure. Short of memory, big ones go one at a time.",
       ],
       ["start", "The command starts as usual. A test runner gets a few workers, not one per core."],
-      ["how much it takes", "While it runs, its memory is measured up to four times a second."],
+      [
+        "how much it takes",
+        `While it runs, its memory is measured up to ${count(SECOND / SHORTEST_PAUSE)} times a second.`,
+      ],
       ["output and result", "The agent gets what the command printed and how it ended."],
       [
         "for next time",
-        "Its heaviest moment is written down, so the next estimate is closer. With your own rules, a check that passed can even be skipped on the same files for a day.",
+        `Its heaviest moment is written down, so the next estimate is closer. With your own rules, a check that passed can even be skipped on the same files for ${days(PASS_LIFE)}.`,
       ],
     ],
   },

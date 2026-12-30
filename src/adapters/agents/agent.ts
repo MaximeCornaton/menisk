@@ -34,6 +34,8 @@ export type RulesSource = Pick<Agent, "refusals" | "projectVariable">;
  */
 export interface Agent {
   name: string;
+  /** What a drawing with little room calls it. */
+  shortName: string;
   /** The variable of the environment that says where it keeps its folder, instead of the home. */
   folderVariable: string;
   /** Its folder, which exists once the agent has run. */

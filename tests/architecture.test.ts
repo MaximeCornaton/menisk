@@ -101,6 +101,19 @@ function reached(start: string, follows: (taken: Import) => boolean = () => true
   return seen;
 }
 
+/** The modules of the program's `cli/` that the pages of the site import, by their name in `src`. */
+const takenByPages = () => {
+  const site = join(import.meta.dir, "..", "site");
+  // What builds the site runs on Bun beside the pages, and is no part of them.
+  const pages = readSourceTree(site, "site", (name) => /^(?!(kit\/)?build[./]).*\.ts$/.test(name));
+  return pages.files.flatMap(({ name, source }) =>
+    importsIn(name, source).flatMap(({ specifier }) => {
+      const path = normalize(join("site", dirname(name), specifier));
+      return path.startsWith("src/cli/") ? [path.slice("src/".length)] : [];
+    }),
+  );
+};
+
 /** The names of the files whose code, comments left out, holds what `pattern` says. */
 const holding = (pattern: RegExp) =>
   files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
@@ -112,6 +125,22 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
   app: { layers: ["domain", "adapters"], runtime: false },
   cli: { layers: ["domain", "adapters", "app"], runtime: true },
 };
+
+// A page runs in a browser: what it takes of `cli/` to write what the program prints reaches, at run time, the rules and
+// the drawing alone, never the outside world.
+test("what the pages of the site take of cli/ is pure", () => {
+  const doors = [...new Set(takenByPages())];
+  expect(doors).toContain("cli/lane-blocks.ts");
+  const run = ({ clause }: Import) => !clause?.startsWith("type");
+  const reachedByPages = doors.flatMap((door) => [...reached(door, run)]);
+  const impure = [...new Set(reachedByPages)].filter(
+    (name) =>
+      !/^(cli|domain)\//.test(name) ||
+      importsOf(name).some((taken) => run(taken) && taken.path === undefined) ||
+      /\b(?:Bun|process)\./.test(withoutComments(sourceOf(name))),
+  );
+  expect(impure).toEqual([]);
+});
 
 describe("the reader of imports", () => {
   const specifiersOf = (source: string) =>
@@ -343,11 +372,9 @@ describe("architecture", () => {
   // `supervise.ts` listens for the stop of a command that runs, and `run.ts` for one that nothing waits for any more:
   // the command has ended, and only the reader of the last messages keeps the process.
   test("the wait between two asks has one home", () => {
-    const naming = (pattern: RegExp) =>
-      files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
     // Nobody else times a pause by `POLL`, or by the rule of the place.
-    expect(naming(/\b(?:POLL|pauseBeforeAsk)\b/)).toEqual(["app/next-poll.ts", "domain/queue.ts"]);
-    expect(naming(/\bstopped\.then\(/)).toEqual([
+    expect(holding(/\b(?:POLL|pauseBeforeAsk)\b/)).toEqual(["app/next-poll.ts", "domain/queue.ts"]);
+    expect(holding(/\bstopped\.then\(/)).toEqual([
       "app/next-poll.ts",
       "app/supervise.ts",
       "cli/run.ts",
@@ -360,6 +387,13 @@ describe("architecture", () => {
     ).toEqual([]);
     expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
     expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
+  });
+
+  // What an agent is told of a command is decided by `domain/advice.ts` alone: a command of the program only says it.
+  test("no command of the program decides what an agent is told of a command", () => {
+    expect(
+      holding(/\b(?:isRefused|isBehind|adviceOf\w*)\(/).filter((name) => name.startsWith("cli/")),
+    ).toEqual([]);
   });
 
   // `install.sh` is held to them by its own test.
@@ -384,14 +418,20 @@ describe("architecture", () => {
   // The variables of a job are named once. Whether a row runs is the sweep's to say, and whether a `menisk run`
   // lives is the mark's: nothing else asks the system who lives.
   test("the variables of a job are named once, and who lives is judged in two places", () => {
-    const naming = (pattern: RegExp) =>
-      files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
-    expect(naming(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/queue.ts"]);
-    expect(naming(/(?<!function )\blivingAmong\(/)).toEqual([
+    expect(holding(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/queue.ts"]);
+    expect(holding(/(?<!function )\blivingAmong\(/)).toEqual([
       "app/end-places.ts",
       "app/job-mark.ts",
     ]);
-    expect(naming(/(?<!function )\brunLives\(/)).toEqual(["app/beside.ts", "app/poll.ts"]);
+    expect(holding(/(?<!function )\brunLives\(/)).toEqual([
+      "app/beside.ts",
+      "app/job-mark.ts",
+      "app/poll.ts",
+    ]);
+    // A command of the program that read a variable itself would have a rule of its own for being inside a job.
+    expect(holding(/\b(?:JOB|RUN)_VARIABLE\b/).filter((name) => name.startsWith("cli/"))).toEqual(
+      [],
+    );
   });
 
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
@@ -798,7 +838,7 @@ describe("architecture", () => {
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
-  // The folder of the terminal has four doors. Every other module of it is its own, a new one without a word here.
+  // The folder of the terminal has five doors. Every other module of it is its own, a new one without a word here.
   test("from outside the terminal, only its doors are imported", () => {
     const folder = "cli/terminal/";
     const taken = files
@@ -806,6 +846,7 @@ describe("architecture", () => {
       .flatMap(({ name }) => importsOf(name).map(({ path }) => path ?? ""))
       .filter((path) => path.startsWith(folder));
     expect([...new Set(taken)].sort()).toEqual([
+      "cli/terminal/agent-line.ts", // the line an agent reads
       "cli/terminal/blocks.ts", // what a command builds
       "cli/terminal/screen.ts", // the live screen
       "cli/terminal/terminal.ts", // what draws
@@ -839,30 +880,17 @@ describe("architecture", () => {
     expect(reads).toEqual(["cli/explain.ts", "cli/refusal.ts"]);
   });
 
-  // The store takes a `Task` and a `ShownLine`, which only `taskOf` and `displayOf` make: a plain text never reaches a row.
-  test("the store takes only the branded task and shown line", () => {
-    const store = sourceOf("adapters/queue-store.ts");
-    const block = (name: string) =>
-      store.match(new RegExp(`interface ${name}\\b[^{]*\\{[^}]*\\}`))?.[0] ?? "";
-    expect(block("JobFacts")).toMatch(/\btask: Task;/);
-    expect(block("JobFacts")).toMatch(/\bline: ShownLine;/);
-    expect(store).toMatch(/interface NewJob extends JobFacts \{/);
-    expect(block("Remembered")).toMatch(/\btask: Task;/);
-    expect(store).toMatch(/saveRun\(\{ text: task \}: Task,/);
-    expect(store).toMatch(/\badd\(\{ task, line, priority, \.\.\.job \}: NewJob\)/);
-    // The brands are made in one file, by the two functions that hide.
-    const brands = files
-      .filter(({ source }) => /\[(NAMED|SHOWN)\]: true,/.test(source))
-      .map(({ name }) => name);
-    expect(brands).toEqual(["domain/task.ts"]);
+  // What the store takes and what a task is made of are types: tests/domain/task.rows.ts.
+  test("the brands of a task and a shown line are each made in one file", () => {
+    const makers = (brand: RegExp) =>
+      files.filter(({ source }) => brand.test(source)).map(({ name }) => name);
+    expect(makers(/\[(NAMED|SHOWN)\]: true,/)).toEqual(["domain/task.ts"]);
+    expect(makers(/\[HIDDEN\]: true,/)).toEqual(["domain/redaction.ts"]);
   });
 
   // One entry hides a line (`hideLine`, fed by `NormalLine`), and a task and a shown line are made from what it returns:
   // neither decides alone which raw text is a secret.
-  test("a task and a shown line are made of a hidden line, which one place makes", () => {
-    const task = sourceOf("domain/task.ts");
-    expect(task).toMatch(/export function taskOf\(\{[^)]*\}: HiddenLine,/);
-    expect(task).toMatch(/export function displayOf\(\{[^)]*\}: HiddenLine\)/);
+  test("one place hides a line", () => {
     const hides = files.filter(({ source }) => /\bhideLine\(/.test(source)).map(({ name }) => name);
     expect(hides).toEqual(["app/known-command.ts", "domain/redaction.ts"]);
     // The reader and the names that say a secret are reached through that one entry only.
@@ -872,10 +900,6 @@ describe("architecture", () => {
         .map(({ name }) => name);
     expect(importers("domain/secret-reader.ts")).toEqual(["domain/redaction.ts"]);
     expect(importers("domain/secret-name.ts")).toEqual(["domain/secret-reader.ts"]);
-    const marks = files
-      .filter(({ source }) => /\[HIDDEN\]: true,/.test(source))
-      .map(({ name }) => name);
-    expect(marks).toEqual(["domain/redaction.ts"]);
   });
 
   // What an assignment is has one rule per program that reads one: the shell's (`words.ts`) and that of `env`
@@ -1224,9 +1248,6 @@ test("only the ladder of a stop asks or forces what a look found", () => {
 
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.
 describe("the mode of a queue", () => {
-  const naming = (pattern: RegExp) =>
-    files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
-
   test("is unknown to what stops a process", () => {
     const stops = files.filter(
       ({ name, source }) =>
@@ -1242,11 +1263,11 @@ describe("the mode of a queue", () => {
   });
 
   test("is read with a look of the queue, and to be told", () => {
-    expect(naming(/\.chosenMode\(/).sort()).toEqual(["app/mode.ts", "app/queue-look.ts"]);
+    expect(holding(/\.chosenMode\(/).sort()).toEqual(["app/mode.ts", "app/queue-look.ts"]);
   });
 
   test("makes a machine only where it is judged or shown", () => {
-    expect(naming(/(?<!function )\bmachineOf\(/).sort()).toEqual([
+    expect(holding(/(?<!function )\bmachineOf\(/).sort()).toEqual([
       "app/look-then-act.ts",
       "app/queue-status.ts",
     ]);

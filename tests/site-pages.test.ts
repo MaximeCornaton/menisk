@@ -4,6 +4,8 @@ import shown, { programShows } from "../site/build/shown.ts";
 import { LONGEST_FRAME } from "../site/kit/dom.ts";
 import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
+import { MORE } from "../site/shown.ts";
+import { COLUMNS } from "../src/cli/lane-blocks.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
@@ -124,16 +126,16 @@ describe("the home page", () => {
     wish.turn(true);
     const places = placesOfHow();
     await open("main.ts", "/menisk/");
-    const { install, statusColumns } = programShows();
+    const { install } = programShows();
     for (const line of install) expect(elementOf("install").textContent).toContain(line);
 
     const [table] = places.get(".over")?.children[0]?.having("rows") ?? [];
     const [head, body] = table?.children ?? [];
     const rows = [...(head?.children ?? []), ...(body?.children ?? [])];
     expect(head?.children.map((row) => row.children.map((cell) => cell.textContent))).toEqual([
-      statusColumns.map(({ head }) => head),
+      COLUMNS.map(({ head }) => head),
     ]);
-    const spared = statusColumns.map(({ spare }) => spare);
+    const spared = COLUMNS.map(({ drop }) => drop !== undefined);
     for (const row of rows)
       expect(row.children.map((cell) => cell.classes.has("spare"))).toEqual(spared);
     const waiting = (body?.children ?? []).filter((row) => row.classes.has("waiting"));
@@ -141,6 +143,40 @@ describe("the home page", () => {
     expect(waiting.map((row) => row.children[0]?.textContent)).toEqual(
       waiting.map((_, at) => `waiting ${at + 1}`),
     );
+    // The heading of the lane and the line a waiting agent reads are the program's own.
+    const textOf = (place: string) => places.get(place)?.children.map((one) => one.textContent);
+    expect(textOf(".over")?.join()).toContain("Large jobs");
+    expect(textOf(".over")?.join()).toContain(`${waiting.length} waiting, `);
+    expect(textOf(".agents")?.join()).toContain(
+      `menisk: waiting, place 1 of ${waiting.length} in the large jobs, ${MORE}`,
+    );
+  });
+
+  // What the sheet shows of a box that keeps its room is checked by eye: no layout is computed here.
+  test("keeps in its queue and in its agents the room of their fullest", async () => {
+    const places = placesOfHow();
+    await open("main.ts", "/menisk/");
+    comeOnScreen();
+    const agents = () => places.get(".agents")?.children ?? [];
+    const rowsOf = (box: InstanceType<typeof FakeElement> | undefined) =>
+      box?.having("rows")[0]?.children[1]?.children.length;
+    const roomsOf = () => agents().map((one) => one.having("room").map((room) => room.textContent));
+    const atOpen = roomsOf();
+    let fewest = agents().length;
+    const start = performance.now();
+    for (let frame = 1; frame <= 1500; frame++) {
+      nextFrame(start + frame * LONGEST_FRAME);
+      const [shown, room] = places.get(".over")?.children[0]?.having("kept")[0]?.children ?? [];
+      expect(room?.classes.has("room")).toBe(true);
+      expect(rowsOf(room)).toBe(agents().length);
+      fewest = Math.min(fewest, rowsOf(shown) ?? 0);
+    }
+    // Some agent thought by itself meanwhile: the queue lost its row, not the room for it.
+    expect(fewest).toBeLessThan(agents().length);
+    const longest = `menisk: waiting, place ${agents().length} of ${agents().length} in the large jobs, ${MORE}`;
+    const call = expect.stringContaining("menisk run -- npx tsc --noEmit");
+    expect(atOpen).toEqual(agents().map(() => [call, longest]));
+    expect(roomsOf()).toEqual(atOpen);
   });
 
   test("changes its language at a press on the footer, and its brand leads to the page as it is", async () => {

@@ -17,8 +17,8 @@ import { machineRules } from "./machine-rules.ts";
 import { say } from "./messages.ts";
 import { processActs } from "./process-acts.ts";
 import { queueStore } from "./queue-file.ts";
+import { forAgent } from "./terminal/agent-line.ts";
 import { v } from "./terminal/blocks.ts";
-import { forAgent } from "./terminal/terminal.ts";
 import { waitLine } from "./wait-line.ts";
 
 export const RUN_HELP: HelpEntry = {

@@ -37,6 +37,8 @@ Un agent a une commande lourde à lancer : une suite de tests complète, une vé
 
 Le crochet ne fait que refuser, il ne réécrit jamais une commande et n’en autorise jamais une, l’agent garde donc le dernier mot sur ce qu’il peut lancer. Quand le crochet doute, la commande passe : voir [Crochets et agents](internals.md#hooks-and-agents).
 
+Ce qu’un agent apprend d’une commande, et quelle réponse passe avant quelle autre, est une seule fonction pure (`src/domain/advice.ts`). Le crochet et `menisk explain` l’interrogent tous les deux et chacun le dit avec ses mots, les deux ne peuvent donc pas se contredire.
+
 Nommer une commande n’est pas lire une ligne de texte. Menisk regarde derrière les enveloppes qui la précèdent et trouve la règle qui parle d’elle : voir [Ce qu’est une commande](internals.md#what-a-command-is). Vos propres règles vivent dans `~/.menisk/rules.json`, et leurs champs sont listés dans [Une règle de `rules.json`](internals.md#a-rule-of-rulesjson). Pour les outils des autres langages, ce qui est lourd est une donnée (`src/domain/tools.ts`) lue par un seul lecteur (`src/domain/tool-reading.ts`), et `src/domain/heard.ts` dit quelles lignes le crochet doit juger : voyez [The tools of the table](internals.md#the-tools-of-the-table).
 
 ### Dans la file
@@ -163,4 +165,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, d37e5af9ff60 -->
+<!-- From docs/architecture.md, 0017ce9af5a7 -->

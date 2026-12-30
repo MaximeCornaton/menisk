@@ -9,6 +9,9 @@ Each version has its section; the release of a tag takes its notes from here.
 - A count of tokens that is no whole number counts as 0 in `menisk tokens`, no longer ending it.
 - `npx jest@29`, with a version, is held to the workers of the machine as `npx jest` is.
 - A system that is neither Linux nor macOS is refused in one sentence, no longer taken for macOS.
+- An agent opened from a program that outlived a job of Menisk, such as a terminal server or an editor that the job had started, is told to queue its heavy commands again: it was never told to.
+- `menisk explain` says what the hook does in two cases where it did not: a command already written behind your `caller`, and one asked from inside a job of Menisk, of which the agent is told nothing.
+- The home page shows what the program says as it says it: the line a waiting agent reads, the queue of `menisk status`, and the names it gives the agents: in full at the top of the page, short under the hood.
 
 ## v0.16.0
 

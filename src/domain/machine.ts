@@ -36,7 +36,7 @@ export interface Capacity extends Limits {
 }
 
 /** In `balanced`: the rest is for the system, the editors, the agents and the small jobs. */
-const SHARE_OF_LARGE_JOBS = 5 / 8;
+export const SHARE_OF_LARGE_JOBS = 5 / 8;
 /** Of what large jobs leave in `balanced`: in every mode, so that the small lane never gives way to the large one. */
 const SHARE_OF_SMALL_JOBS = 1 / 2;
 /** Even the heaviest small job leaves room for another one, as long as the lane holds two of the lightest. */

@@ -1,7 +1,11 @@
 /**
- * What the page says it measured: the memory of real commands of AI agents, on one Mac. The balance draws it, "Your
- * memory" shows the share its cubes take, the footer says how many commands it rests on. This file is its one home.
+ * What the page says it measured, on one Mac: the memory of real commands of AI agents, and the time of the hook. The
+ * balance draws the commands, "Your memory" shows the share its cubes take, the footer says how many commands it rests
+ * on. This file is its one home.
  */
+
+/** Milliseconds the hook takes before a command: for most lines, and for one that holds a direct command. */
+export const HOOK_MS = { usual: 15, direct: 40 } as const;
 
 /** Cubes of the balance that stand for commands of about the same memory. */
 export interface Group {
