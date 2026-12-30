@@ -82,8 +82,13 @@ describe("simpleCommands", () => {
       ["b", "c", "a $( (b) ) $((c) )"],
     ],
     ["what arithmetic computes in single quotes", "a $((x['$(b)']))", ["b", "a $((x['$(b)']))"]],
+    [
+      "double quotes in arithmetic, with a quote and a parenthesis",
+      `a $(("\${x//'/}"+y["))"])); b`,
+      [`a $(("\${x//'/}"+y["))"]))`, "b"],
+    ],
     ["a parenthesis escaped in a group in a group", "((a \\)); b)", ["a )", "b"]],
-    ["a parenthesis after a word, a function or values", "f (a); b", ["f", "b"]],
+    ["a parenthesis after a word, a function or values", "f (a); (b)", ["f", "b"]],
     ["a group first in a group", "((a); b) && c", ["a", "b", "c"]],
     ["a function", "f() { tsc; }", ["f { tsc", "}"]],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell

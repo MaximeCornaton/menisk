@@ -257,6 +257,11 @@ class Reader {
     return true;
   }
 
+  /** The same where the shell reads as in double quotes already, a quoted `${ }` or arithmetic: `'` opens in bash only. */
+  #quoteWithin(word: Word, folder: Folder): boolean {
+    return (this.#shell === "bash" || this.#sees('"')) && this.#quote(word, folder);
+  }
+
   #quoted(word: Word, folder: Folder): void {
     for (;;) {
       const next = this.#line[this.#at];
@@ -313,8 +318,7 @@ class Reader {
       if (next === undefined || (next === ")" && open === 0)) throw new Unreadable();
       if (next === "(") open++;
       else if (next === ")") open--;
-      // A quote hides nothing here: both shells run what `'$( )'` computes.
-      this.#character(held, next, folder, false);
+      if (!this.#quoteWithin(held, folder)) this.#character(held, next, folder, false);
     }
     this.#depth--;
   }
@@ -329,8 +333,8 @@ class Reader {
     while (!this.#skip("}")) {
       const next = this.#line[this.#at];
       if (next === undefined) throw new Unreadable();
-      const opens = !quoted || this.#shell === "bash" || next === '"';
-      if (!(opens && this.#quote(held, folder))) this.#character(held, next, folder, quoted);
+      const passed = quoted ? this.#quoteWithin(held, folder) : this.#quote(held, folder);
+      if (!passed) this.#character(held, next, folder, quoted);
     }
     this.#depth--;
   }
