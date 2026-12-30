@@ -2,6 +2,15 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+`menisk history` no longer shows figures that look better than what was seen.
+
+- The share of runs above their estimate is now taken from the runs that were measured. Ten runs, two measured and both above, read 100%, no longer 2 of 10. With no run measured, it says so instead of 0%.
+- What passes saved is now called machine time, on the line and in the column `MACHINE SAVED`. It is not the time you saved.
+- When only passes happened, the line on waits is gone: it said "half waited 0s".
+- `menisk tokens` no longer reads `0%` for every part of a total that has no price: it reads `-`.
+
 ## v0.18.1
 
 Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.

@@ -746,7 +746,10 @@ ended (passed, failed, time limit, runaway, stopped) with its class, lane, wait,
 before its first measure) and estimate, and one for each command not run because a pass answered it, with the
 time that command usually takes (the median of its last 10 passes of the week) and how long it waited for the run it
 followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
-the largest peak, the runs seen above the estimate, the machine time passes saved.
+the largest peak, the runs seen above the estimate among the measured ones (`measured`: a run that teaches its peak and
+had it read), and the machine time passes saved, which is not the time of the person: a pass may have waited for the
+run it follows. A figure taken from nothing is not shown as a zero: a share of nothing reads `-` (`percent`), and with no
+run there is no line on waits.
 It also tells the memory each held (`memoryHeld`): what was booked for a run times the time it ran, awake where known.
 A stopped or runaway run counts, as it held its room, though its peak teaches nothing; a pass does not, its time being
 that of another run. The booking is read, never the peak: it is what keeps another command waiting. The tables show it

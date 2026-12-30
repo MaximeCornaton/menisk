@@ -164,6 +164,67 @@ describe("a history that cannot be written, as on a full disk", () => {
   });
 });
 
+/** Writes a run of `peak` GB (none when it was not measured), expected at 0.5 GB, as no program of Menisk does. */
+const addRun = (peak: number | null, outcome = "passed") =>
+  change(
+    `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
+     values (${Date.now()}, 't', 'plain', 'small', '${outcome}', 0, 1000, ${peak ?? "null"}, 0.5)`,
+  );
+const shownHistory = async () => (await machine.result(machine.menisk("history"))).output;
+/** The cells of the row of a name, by the key of each column. */
+function cellsOf(output: string, name: string) {
+  const lines = output.split("\n").map((line) => line.split("\t"));
+  const head = lines.find(([first]) => first === "class") ?? [];
+  const row = lines.find(([first]) => first === name) ?? [];
+  return Object.fromEntries(head.map((key, at) => [key, row[at]]));
+}
+
+describe("a figure of history is a share or a time of what it was taken from", () => {
+  // The first run makes the queue file: the others are written beside it.
+  beforeEach(async () => {
+    await machine.run("--cost", "0.1", ...sh("exit 0"));
+    change("delete from history");
+  });
+
+  test("the runs above their estimate are told among those that were measured", async () => {
+    addRun(0.6);
+    addRun(0.7);
+    for (let run = 0; run < 8; run++) addRun(null);
+    const output = await shownHistory();
+    expect(output).toContain(
+      "Memory: 2 of 2 measured runs seen above the estimate (100%), 8 not counted\n",
+    );
+    expect(cellsOf(output, "plain")).toMatchObject({ runs: "10", under: "100%" });
+    expect((await day()).total).toMatchObject({ runs: 10, measured: 2, under: 2 });
+  });
+
+  test("none above among the measured runs is 0%, and no run measured is no figure", async () => {
+    addRun(null);
+    const unmeasured = await shownHistory();
+    expect(unmeasured).toContain("Memory: no run was measured\n");
+    expect(cellsOf(unmeasured, "plain")).toMatchObject({ under: "-" });
+    addRun(0.4);
+    const measured = await shownHistory();
+    expect(measured).toContain(
+      "Memory: 0 of 1 measured run seen above the estimate (0%), 1 not counted\n",
+    );
+    expect(cellsOf(measured, "plain")).toMatchObject({ under: "0%" });
+  });
+
+  test("what passes saved is called machine time, and no wait is told when nothing ran", async () => {
+    change(
+      `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
+       values (${Date.now()}, 't', 'plain', 'small', 'kept', 0, 90000, null, 0.5)`,
+    );
+    const output = await shownHistory();
+    expect(output).toContain("1 more passed without running (about 1m30s of machine time saved).");
+    expect(output).not.toContain("Wait:");
+    expect(output).toMatch(/^Passes: answered in 0s for half/m);
+    expect(cellsOf(output, "plain")).toMatchObject({ "machine-saved": "1m30s" });
+    expect(jsonAt((await day()).total, "saved")).toBe(90_000);
+  });
+});
+
 describe("menisk history", () => {
   test("says there is nothing before anything ran", async () => {
     const { output, code } = await machine.result(machine.menisk("history"));
@@ -177,9 +238,9 @@ describe("menisk history", () => {
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
     expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
     // A run this short may end before its memory was read once: either sentence is then the true one.
-    expect(output).toMatch(/^Memory: no run was (measured|seen above the estimate)$/m);
+    expect(output).toMatch(/^Memory: (no run was measured$|0 of 1 measured run seen above)/m);
     expect(output).toContain(
-      "lane\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved",
+      "lane\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tmachine-saved",
     );
     expect(output).toMatch(/^plain\t(100%|-)\t1\t/m);
   });
@@ -189,7 +250,9 @@ describe("menisk history", () => {
     await machine.run(...check);
     await machine.run(...check);
     const { output } = await machine.result(machine.menisk("history"));
-    expect(output).toMatch(/1 more passed without running \(about \d+[sm][^)]* saved\)/);
+    expect(output).toMatch(
+      /1 more passed without running \(about \d+[sm][^)]* of machine time saved\)/,
+    );
     expect(output).toMatch(/^Passes: answered in \d+s for half, \d+s for 9 in 10$/m);
   });
 

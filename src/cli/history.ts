@@ -11,7 +11,15 @@ import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { processActs } from "./process-acts.ts";
 import { queueReader } from "./queue-file.ts";
-import { b, type Column, type Doc, type Report, type Row, v } from "./terminal/blocks.ts";
+import {
+  b,
+  type Column,
+  type Doc,
+  type Inline,
+  type Report,
+  type Row,
+  v,
+} from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
 const READ_DAYS = HISTORY_LIFE / DAY;
@@ -64,14 +72,14 @@ const columns = (first: string): Column[] => [
   { head: "ESTIMATE", key: "estimate", of: "size" },
   { head: "PEAK", key: "peak", of: "size" },
   { head: "UNDER", key: "under", of: "percent" },
-  { head: "SAVED", key: "saved", of: "duration" },
+  { head: "MACHINE SAVED", key: "machine-saved", of: "duration", drop: 3 },
 ];
 
 const sizeOf = (gb: number | null) => (gb === null ? v.none() : v.size(gb));
 
 /** `allHeld` is what every run of the period held: HELD is a share of it. */
 function row(name: string, digest: Digest, allHeld: number): Row {
-  const { runs, held, kept, waited, ran, peak, estimate, under, saved } = digest;
+  const { runs, held, kept, waited, ran, peak, estimate, measured, under, saved } = digest;
   const ran0 = runs === 0;
   return [
     v.text(name),
@@ -83,8 +91,23 @@ function row(name: string, digest: Digest, allHeld: number): Row {
     ran0 ? v.none() : v.duration(ran.median),
     sizeOf(estimate.median),
     sizeOf(peak.median),
-    under ? v.percent(under, runs) : v.none(),
+    v.percent(under, measured),
     saved ? v.duration(saved) : v.none(),
+  ];
+}
+
+/** The runs above their estimate, among the measured ones, and how many ran without counting. */
+function memoryWords({ runs, measured, under }: Digest): Inline {
+  if (measured === 0) return ["no run was measured"];
+  return [
+    v.count(under),
+    " of ",
+    v.count(measured),
+    measured === 1 ? " measured run" : " measured runs",
+    " seen above the estimate (",
+    v.percent(under, measured),
+    ")",
+    ...(runs > measured ? [", ", v.count(runs - measured), " not counted"] : []),
   ];
 }
 
@@ -98,7 +121,9 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
           ", ",
           v.count(total.kept),
           " more passed without running",
-          ...(total.saved > 0 ? [" (about ", v.duration(total.saved), " saved)"] : []),
+          ...(total.saved > 0
+            ? [" (about ", v.duration(total.saved), " of machine time saved)"]
+            : []),
         ];
   return [
     b.summary([
@@ -109,16 +134,21 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       ".",
     ]),
     b.facts([
-      {
-        label: "Wait",
-        text: [
-          "half waited ",
-          v.duration(total.waited.median),
-          " or less, 9 in 10 waited ",
-          v.duration(total.waited.ninetieth),
-          " or less",
-        ],
-      },
+      // With no run, there is no wait to tell: the passes have theirs.
+      ...(total.runs === 0
+        ? []
+        : [
+            {
+              label: "Wait",
+              text: [
+                "half waited ",
+                v.duration(total.waited.median),
+                " or less, 9 in 10 waited ",
+                v.duration(total.waited.ninetieth),
+                " or less",
+              ],
+            },
+          ]),
       ...(total.kept === 0
         ? []
         : [
@@ -133,22 +163,7 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
               ],
             },
           ]),
-      {
-        label: "Memory",
-        text:
-          total.peak.median === null
-            ? ["no run was measured"]
-            : total.under === 0
-              ? ["no run was seen above the estimate"]
-              : [
-                  v.percent(total.under, total.runs),
-                  " of runs were seen above the estimate (",
-                  v.count(total.under),
-                  " of ",
-                  v.count(total.runs),
-                  ")",
-                ],
-      },
+      { label: "Memory", text: memoryWords(total) },
     ]),
     b.section("By lane"),
     b.table(
@@ -161,7 +176,7 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       classes.map((one) => row(one.class, one, total.held)),
     ),
     b.legend([
-      "HELD is the share of the memory held: what each run booked, times the time it ran. WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs seen above their estimate. PASSES did not run; SAVED is their time.",
+      "HELD is the share of the memory held: what each run booked, times the time it ran. WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of the measured runs seen above their estimate: a run that ended before its first measure, was stopped or ran away is not measured. PASSES did not run; MACHINE SAVED is the time they would have run, from their usual one.",
     ]),
     ...(unnamedLeads(classes)
       ? [

@@ -88,7 +88,7 @@ export interface Digest {
   held: number;
   /** Commands not run because a pass answered. */
   kept: number;
-  /** Milliseconds of run time the passes saved, for the commands whose usual time is known. */
+  /** Milliseconds of machine time the passes saved (the usual run time), for the commands whose usual time is known. */
   saved: number;
   /** Milliseconds passes waited for the run of the same check they follow. */
   keptWaited: { median: number; ninetieth: number };
@@ -97,7 +97,9 @@ export interface Digest {
   /** GB of the runs that were measured, null when none was. */
   peak: { median: number | null; largest: number | null };
   estimate: { median: number | null };
-  /** Runs seen above what the queue expected. */
+  /** Runs whose peak teaches what they need (`TEACHES`) and was read: the runs that `peak`, `estimate` and `under` are of. */
+  measured: number;
+  /** Of the `measured` runs, those seen above what the queue expected. */
   under: number;
 }
 
@@ -139,6 +141,7 @@ function digest(finished: readonly Finished[]): Digest {
     runs: ended.length,
     held: sum(finished.map(memoryHeld)),
     kept: kept.length,
+    measured: measured.length,
     saved: sum(runs(kept)),
     keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
     waited: { median: percentile(waits(ended), 50), ninetieth: percentile(waits(ended), 90) },

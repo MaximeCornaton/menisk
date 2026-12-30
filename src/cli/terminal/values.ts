@@ -80,10 +80,10 @@ export const money = (usd: number, mode: Mode, estimated = false) => {
   return `${estimated ? ESTIMATE : ""}$${figure}`;
 };
 
-/** Never 0% for something, never 100% for almost all. */
+/** Never 0% for something, never 100% for almost all, and no figure for a share of nothing. */
 export function percent(n: number, of: number): string {
-  if (!known(n) || !known(of)) return UNKNOWN;
-  if (n <= 0 || of <= 0) return "0%";
+  if (!known(n) || !known(of) || of <= 0) return UNKNOWN;
+  if (n <= 0) return "0%";
   const share = (100 * n) / of;
   if (share < 0.5) return "<1%";
   return `${Math.min(Math.max(Math.round(share), 1), n >= of ? 100 : 99)}%`;

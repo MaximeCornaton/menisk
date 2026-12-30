@@ -237,19 +237,19 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. Older rows are not read, and leave the file two at a time as commands end, one more being written each time, so after a busy week some can stay on disk for a long time. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says whether a run was seen above its estimate.
+What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. Older rows are not read, and leave the file two at a time as commands end, one more being written each time, so after a busy week some can stay on disk for a long time. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. UNDER is a share of the measured runs, not of all of them: a run that ended before its first measure, was stopped or ran away is not measured, and with none measured it reads `-`. MACHINE SAVED is the time the machine would have run the commands that a pass answered, from their usual run time. It is not your time: you may have waited for the run that gave the pass. With `--json`, it is `saved`, in milliseconds, and `measured` is the number of runs that `peak`, `estimate` and `under` are taken from. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says how many of the measured runs were seen above their estimate, and how many runs are not counted.
 
 ```console
 $ menisk history
 Last 24 hours: 18 commands ran.
 
   Wait    half waited 0s or less, 9 in 10 waited 0s or less
-  Memory  no run was seen above the estimate
+  Memory  0 of 18 measured runs seen above the estimate (0%)
 
 By lane
-  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  MACHINE SAVED
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%              -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%              -
 
 By class
 …
