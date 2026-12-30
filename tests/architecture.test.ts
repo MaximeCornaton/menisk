@@ -134,6 +134,12 @@ const takenByPages = () => {
 const holding = (pattern: RegExp, among = files) =>
   among.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
 
+/** The file of each match of `pattern` (a global one) in the code, comments left out: two calls of a file are two. */
+const calls = (pattern: RegExp) =>
+  files.flatMap(({ name, source }) =>
+    (withoutComments(source).match(pattern) ?? []).map(() => name),
+  );
+
 /** The queued form typed in a source, by its words or by their names, where `queuedCaller` gives it. */
 const QUEUED_BY_HAND =
   /(?:\bmenisk|\$\{MENISK\}) run\s+-|\$\{QUEUE_COMMAND\}\s+-| run --[\s`"']|["'`>]menisk run\b|(?:without|behind) menisk run/;
@@ -491,6 +497,49 @@ describe("architecture", () => {
     ).toEqual([]);
   });
 
+  // Two readers of one file once had two answers to a wrong one, and a command that read it twice.
+  test("the rules of this machine are found, read and asked for through one owner", () => {
+    expect(holding(/["'`/]rules\.json["'`]/)).toEqual(["cli/machine-rules.ts"]);
+    expect(holding(/\breadRules\b/)).toEqual(["adapters/rules-file.ts", "cli/machine-rules.ts"]);
+    expect(holding(/\bparseRules\b/)).toEqual([
+      "adapters/rules-file.ts",
+      "adapters/rules-format.ts",
+    ]);
+    // One call for each command of the program: what a command reads, it hands on.
+    expect(calls(/\bmachineRules\(/g)).toEqual([
+      "cli/explain.ts",
+      "cli/hook.ts",
+      "cli/rules-notice.ts",
+      "cli/run.ts",
+    ]);
+  });
+
+  // Working out the caller searches the PATH: a command whose answer writes no reason does not pay for it.
+  test("the caller is worked out only where a reason is written", () => {
+    expect(calls(/\bcallerOf\(/g)).toEqual(["cli/explain.ts", "cli/refusal.ts"]);
+  });
+
+  // A module that loads its way back to itself, at once or later, is two modules that are one.
+  test("no file of src imports its way back to itself", () => {
+    const runs = (taken: Import) => !isTypeOnly(taken) && !taken.specifier.endsWith(".json");
+    const circling = files.filter(({ name }) =>
+      importsOf(name).some(
+        (taken) => taken.path !== undefined && runs(taken) && reached(taken.path, runs).has(name),
+      ),
+    );
+    expect(circling.map(({ name }) => name)).toEqual([]);
+  });
+
+  // The hook runs before every command: what a light one loads draws nothing, and reads no table of rules.
+  test("the hook loads no drawing and no table of rules before it needs them", () => {
+    const atOnce = reached(
+      "cli/hook.ts",
+      (taken) => taken.form !== "dynamic" && !isTypeOnly(taken),
+    );
+    const late = ["cli/terminal/blocks.ts", "adapters/rules-format.ts", "domain/default-rules.ts"];
+    expect(late.filter((name) => atOnce.has(name))).toEqual([]);
+  });
+
   // `install.sh` is held to them by its own test.
   test("the places of Menisk on disk are written in one place", () => {
     expect(holding(/["'`~/]\.(?:local|menisk)(?=[/"'`])/)).toEqual(["domain/places.ts"]);
@@ -498,10 +547,6 @@ describe("architecture", () => {
 
   // A job that lives leaves the queue by one act, and every run is started by one code.
   test("a row is left in one place, and a command is launched in one place", () => {
-    const calls = (pattern: RegExp) =>
-      files.flatMap(({ name, source }) =>
-        (withoutComments(source).match(pattern) ?? []).map(() => name),
-      );
     expect(calls(/\bacts\.run\("leave"/g)).toEqual(["app/leave-queue.ts"]);
     expect(calls(/(?<!function )\b(?:launch|startInContainer)\(/g)).toEqual([
       "app/start-command.ts",

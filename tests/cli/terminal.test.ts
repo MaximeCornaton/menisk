@@ -290,7 +290,7 @@ test("a run that had no measure reads no memory in the history, never 0", () => 
   const shown = piped(historyDoc(unmeasured, 1));
   expect(shown).toContain("tests\t100%\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
   expect(shown).not.toContain("GB");
-  expect(shown).toContain("no run was measured");
+  expect(shown).toContain("Memory: no run counted, 1 left out");
   expect(shown).not.toContain("above the estimate (");
 });
 

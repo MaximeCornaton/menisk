@@ -306,6 +306,10 @@ export const DOCS: Record<string, Doc> = {
       },
     ]),
     b.note(["A note under the facts."]),
-    b.legend(["A legend, for people only."]),
+    b.table(
+      [{ head: "COLUMN", key: "column", of: "text", means: "A legend, for people only." }],
+      [[v.text("a cell")]],
+    ),
+    b.legend(),
   ],
 };

@@ -60,6 +60,8 @@ export interface Column {
   flex?: boolean;
   /** Leaves when the line is too wide: the higher the number, the sooner. */
   drop?: number;
+  /** The sentence of the legend that explains the column, told only while it is drawn. */
+  means?: string;
 }
 
 export type Row = readonly Value[];
@@ -125,8 +127,8 @@ export type Block =
   | { kind: "note"; text: Inline }
   /** Needs attention; it sticks to the summary above it. */
   | { kind: "warning"; text: Inline }
-  /** Explains the look only (a sign, a column) and never carries a fact: a pipe leaves it out. */
-  | { kind: "legend"; text: Inline }
+  /** What the columns drawn mean (`Column.means`). It never carries a fact: a pipe leaves it out, as the signs. */
+  | { kind: "legend" }
   /** The legend of the signs (`~`, `+`, `?`); which it explains: docs/internals.md, the live screen and the plain output. */
   | { kind: "signs" };
 
@@ -192,6 +194,6 @@ export const b = {
   ): Block => ({ kind: "thread", title, ...steps }),
   note: (text: Inline): Block => ({ kind: "note", text }),
   warning: (text: Inline): Block => ({ kind: "warning", text }),
-  legend: (text: Inline): Block => ({ kind: "legend", text }),
+  legend: (): Block => ({ kind: "legend" }),
   signs: (): Block => ({ kind: "signs" }),
 };

@@ -1,5 +1,6 @@
 import type { KeyError } from "../adapters/key-error.ts";
 import { readLimits } from "../adapters/machine.ts";
+import type { MachineRules } from "../adapters/rules-file.ts";
 import { insideJob } from "../app/job-mark.ts";
 import { type Advised, adviceOnDirect, adviceOnQueued } from "../app/line-advice.ts";
 import { lineJudge, queueJudge } from "../app/line-judge.ts";
@@ -10,7 +11,7 @@ import type { NormalLine } from "../domain/command-line.ts";
 import { QUEUE_COMMAND } from "../domain/queued-form.ts";
 import type { Rule } from "../domain/rule.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
-import { machineRules } from "./machine-rules.ts";
+import { callerOf } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { forAgent } from "./terminal/agent-line.ts";
@@ -34,8 +35,10 @@ export async function refusalOf(
   direct: readonly Started[],
   around: readonly Around[],
   person: RefusalsOn,
+  machine: MachineRules,
 ): Promise<string | undefined> {
-  const { rules, caller } = machineRules();
+  const { rules } = machine;
+  const caller = callerOf(machine);
   const reason = answeredAlone(around)
     ? (await adviceOnQueued(around, lineJudge(rules))).flatMap((one) => render(one, caller))
     : await toQueue(direct, rules, caller, person);

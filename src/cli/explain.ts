@@ -14,10 +14,11 @@ import { quoted } from "../domain/words.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
-import { machineRules, noRuleNotice, rulesFile } from "./machine-rules.ts";
+import { callerOf, machineRules, rulesFile } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { foldersWords, ruleWords, unreadBlocks } from "./refusal-words.ts";
+import { noRuleNotice } from "./rules-notice.ts";
 import { b, type Doc, type Inline, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
@@ -66,14 +67,15 @@ export async function explainReport(
     file?: string;
   },
 ): Promise<Report> {
-  const machine = machineRules(file);
+  const machine = await machineRules(file);
+  const caller = callerOf(machine);
   const line = shellLine(command);
   const explained = await explainLine(
     commandsOf(line, path),
     queueJudge(machine.rules, { pastOf, limits, digest }),
-    { caller: machine.caller, person, inside },
+    { caller, person, inside },
   );
-  const said = { caller: machine.caller, folders: person.folders };
+  const said = { caller, folders: person.folders };
   const notice = noRuleNotice(machine, file);
   return {
     doc: [

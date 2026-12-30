@@ -54,7 +54,7 @@ export const countsSleep = (job: Finished) =>
   !isMeasured(job.waited) || (job.ran !== null && !isMeasured(job.ran));
 
 /** A peak of 0 is a command of which no memory was seen, as one that ended before its first measure: it shows nothing. */
-export const measured = (peak: number) => (peak > 0 ? peak : null);
+export const seenPeak = (peak: number) => (peak > 0 ? peak : null);
 
 /** Milliseconds a row says it ran, 0 when it says nothing. */
 const ranFor = (job: Finished) => (job.ran ? duration(job.ran) : 0);
@@ -88,7 +88,7 @@ export interface Digest {
   held: number;
   /** Commands not run because a pass answered. */
   kept: number;
-  /** Milliseconds of run time the passes saved, for the commands whose usual time is known. */
+  /** Milliseconds of machine time the passes saved (the usual run time), for the commands whose usual time is known. */
   saved: number;
   /** Milliseconds passes waited for the run of the same check they follow. */
   keptWaited: { median: number; ninetieth: number };
@@ -97,8 +97,12 @@ export interface Digest {
   /** GB of the runs that were measured, null when none was. */
   peak: { median: number | null; largest: number | null };
   estimate: { median: number | null };
-  /** Runs seen above what the queue expected. */
+  /** Runs whose peak teaches what they need (`TEACHES`) and was read: the runs that `peak`, `estimate` and `under` are of. */
+  measured: number;
+  /** Of the `measured` runs, those seen above what the queue expected. */
   under: number;
+  /** Runs that ran away: they are not in `measured`, their peak being what the guard let them take. */
+  ranAway: number;
 }
 
 export interface Day {
@@ -139,6 +143,7 @@ function digest(finished: readonly Finished[]): Digest {
     runs: ended.length,
     held: sum(finished.map(memoryHeld)),
     kept: kept.length,
+    measured: measured.length,
     saved: sum(runs(kept)),
     keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
     waited: { median: percentile(waits(ended), 50), ninetieth: percentile(waits(ended), 90) },
@@ -146,6 +151,7 @@ function digest(finished: readonly Finished[]): Digest {
     peak: { median: medianOf(peaks), largest: peaks.length === 0 ? null : Math.max(...peaks) },
     estimate: { median: medianOf(measured.map((job) => job.estimate)) },
     under: measured.filter((job) => (job.peak ?? 0) > job.estimate).length,
+    ranAway: ended.filter((job) => job.outcome === "runaway").length,
   };
 }
 

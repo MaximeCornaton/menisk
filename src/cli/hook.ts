@@ -1,11 +1,12 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
+import { RulesFileError } from "../adapters/rules-file-error.ts";
 import { commandsOf, goingAround } from "../app/line-of.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { hears } from "../domain/heard.ts";
 import { parseJson } from "../domain/json.ts";
 import type { HelpEntry } from "./help-entry.ts";
-import { meniskFile } from "./menisk-file.ts";
+import { machineRules, UNTOLD_BY_WRONG_RULES } from "./machine-rules.ts";
 
 export const HOOK_HELP: HelpEntry = {
   name: "hook",
@@ -26,9 +27,9 @@ export async function hook(): Promise<HookEnding> {
     if (!asked || asked.question.command === undefined) return "nothingToSay";
     const { command: written, cwd } = asked.question;
     const commands = commandsOf(written, cwd);
-    // The rules of the person are read only when a command is not heard without them.
-    const own = commands.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
-    const direct = commands.filter(({ line }) => hears(line, own?.rules ?? []));
+    // Read here once, for what is heard and for what is said of it. A wrong file ends the hook here, whatever the line.
+    const machine = await machineRules();
+    const direct = commands.filter(({ line }) => hears(line, machine.rules));
     if (direct.length === 0 && !commands.some(({ queued }) => queued)) return "nothingToSay";
     const { refusalsOn } = await import("../app/refusals-on.ts");
     const person = refusalsOn(cwd);
@@ -36,7 +37,7 @@ export async function hook(): Promise<HookEnding> {
     if (direct.length === 0 && around.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
-    const reason = await refusalOf(direct, around, person);
+    const reason = await refusalOf(direct, around, person, machine);
     if (!reason) return "nothingToSay";
     const { answer } = await import("./answer.ts");
     await answer(JSON.stringify(asked.answer(reason)));
@@ -45,21 +46,9 @@ export async function hook(): Promise<HookEnding> {
     // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
     if (error instanceof Unsupported) return "nothingToSay";
     const { say } = await import("./messages.ts");
-    await say(String(error instanceof Error ? error.message : error));
+    const told = error instanceof Error ? error.message : String(error);
+    await say(error instanceof RulesFileError ? UNTOLD_BY_WRONG_RULES : told);
     return "nonBlockingError";
-  }
-}
-
-/** The rules of the person, none without a file of theirs, or with a wrong one: a job says what is wrong with it. */
-async function ownRules() {
-  const file = meniskFile("rules.json");
-  if (!(await Bun.file(file).exists())) return undefined;
-  const { RulesFileError, readRules } = await import("../adapters/rules-file.ts");
-  try {
-    return readRules(file);
-  } catch (error) {
-    if (error instanceof RulesFileError) return undefined;
-    throw error;
   }
 }
 
