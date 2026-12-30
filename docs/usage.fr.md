@@ -217,7 +217,7 @@ full: large jobs may book 13.0 GB
 
 Si votre agent est prié de mettre la commande en file, sa classe et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
 
-Un argument seul est lu comme une ligne de shell, comme celle de votre agent : `menisk explain -- 'cd web && npx tsc'`. Des commandes d’une ligne, il parle de celles que votre agent est prié de traiter, ou de chacune quand il n’est prié de rien.
+Un argument seul est lu comme une ligne de shell, comme celle de votre agent : `menisk explain -- 'cd web && npx tsc'`. Des commandes d’une ligne, il parle de celles dont votre agent est averti, ou de chacune quand il n’est averti d’aucune.
 
 ```console
 $ menisk explain -- pnpm type-check

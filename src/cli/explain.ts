@@ -47,7 +47,7 @@ export async function explain(args: string[]): Promise<Report> {
   );
 }
 
-/** The whole of what `explain` says of a command: what the queue would do of it, then what to know of the rules. */
+/** The whole of what `explain` says of a line: what the queue would do of its commands, then what to know of the rules. */
 export async function explainReport(
   command: string[],
   {

@@ -4,7 +4,7 @@ import type { Rule } from "../domain/rule.ts";
 import { type FolderReads, type JudgedCommand, judgedCommand } from "./known-command.ts";
 import { type QueueReads, type QueueView, queueView } from "./queue-view.ts";
 
-/** A command of a line, and the folder it is judged in. */
+/** A command of a line, and the folder it is judged in. Known by itself: another one written alike is judged apart. */
 export interface Subject {
   line: NormalLine;
   folder: string;
@@ -25,12 +25,12 @@ export interface QueueJudge extends LineJudge {
   viewed: (subject: Subject) => Promise<QueueView>;
 }
 
-/** Finds a thing the first time it is asked for. */
-function once<Key, Found>(find: (key: Key) => Found): (key: Key) => Found {
-  const kept = new Map<Key, { found: Found }>();
+/** Finds a thing the first time it is asked for, and keeps the promise of it. */
+function once<Key, Found>(find: (key: Key) => Promise<Found>): (key: Key) => Promise<Found> {
+  const kept = new Map<Key, Promise<Found>>();
   return (key) => {
-    const { found } = kept.get(key) ?? { found: find(key) };
-    kept.set(key, { found });
+    const found = kept.get(key) ?? find(key);
+    kept.set(key, found);
     return found;
   };
 }

@@ -90,6 +90,11 @@ test.each([
   expect(found).toEqual({ looked: [folder], most: 1, answered: 40 });
 });
 
+test("a command in a folder that only the shell knows is judged in none of the person's", async () => {
+  const found = await looksFor(inW('cd "$X" && pytest'));
+  expect(found).toEqual({ looked: ["/"], most: 1, answered: 1 });
+});
+
 test("many folders are looked at one at a time", async () => {
   const line = Array.from({ length: 40 }, (_, at) => `cd /w/${at} && pytest`).join("; ");
   const found = await looksFor(inW(line));
@@ -149,4 +154,9 @@ test("explain says of a queued form around a rule what is known of the command i
     [REFUSED, "/w/web"],
   ]);
   expect(asked).toHaveLength(1);
+});
+
+test("explain speaks of each queued form around a rule", async () => {
+  const { named } = await explainedOf("menisk run -- git push a; menisk run -- git push b", SPEAKS);
+  expect(named).toEqual(["menisk run -- git push a", "menisk run -- git push b"]);
 });

@@ -21,8 +21,8 @@ export interface Written extends Started {
   queued: { runs: NormalLine; asked: Asked } | undefined;
 }
 
-/** A queued form that a rule of the person may speak of: what it runs, asked about as such, and that rule. */
-export interface Around extends Started {
+/** A queued form that a rule of the person may speak of: what it runs, and that rule. */
+export interface Around extends Omit<Started, "asked"> {
   runs: NormalLine;
   ruledBy: Refusal;
 }
@@ -42,5 +42,5 @@ export const commandsOf = (line: string, folder: string): Written[] =>
 export const goingAround = (commands: readonly Written[], person: RefusalsOn): Around[] =>
   commands.flatMap(({ line, folder, queued }) => {
     const ruledBy = queued && person.speakOf(queued.asked);
-    return ruledBy ? [{ line, folder, ...queued, ruledBy }] : [];
+    return ruledBy ? [{ line, folder, runs: queued.runs, ruledBy }] : [];
   });

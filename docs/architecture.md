@@ -20,7 +20,7 @@ The domain is pure: no file, no clock, no process. Time and the state of the mac
 - **Ports.** Where the program asks something of the outside, it asks through a port, and an adapter answers. The queue, the system and the containers are such ports.
 - **Nobody is named.** Nothing in the repository names a company, a repository or a person. Those are facts of the people who use Menisk, and they stay in their own files.
 
-A few names recur in the code. `enterQueue` is the one factory of a job that arrives in the queue, and `penOf` the one of what a terminal page is drawn with. The queue file is behind a port, `StoredQueue`: a facade in `src/adapters/queue` owns the connection, and a factory builds on it one repository for each part. A stop is one ladder that every caller climbs. Time is read through one facade, `src/adapters/clock.ts`, and each agent and each system is a strategy behind one shared shape.
+A few names recur in the code. `enterQueue` is the one factory of a job that arrives in the queue, `penOf` the one of what a terminal page is drawn with, and `lineJudge` the one of what judges the commands of a shell line, for the hook and `explain`. The queue file is behind a port, `StoredQueue`: a facade in `src/adapters/queue` owns the connection, and a factory builds on it one repository for each part. A stop is one ladder that every caller climbs. Time is read through one facade, `src/adapters/clock.ts`, and each agent and each system is a strategy behind one shared shape.
 
 ## The path of a command
 

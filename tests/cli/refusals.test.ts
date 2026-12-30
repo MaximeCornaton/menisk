@@ -154,6 +154,11 @@ test("explain says which rule keeps a command from the queue, and never to queue
   expect(await said("explain", "--", "npm", "ci")).not.toContain("may speak of it");
 });
 
+test("a rule that speaks of menisk run itself, and not of what it queues, keeps nothing from the queue", async () => {
+  deny(machine.home, "npm run *");
+  expect(await told("menisk run -- npm test")).toBeUndefined();
+});
+
 test("explain takes no text among the words of a command for a queued form", async () => {
   deny(machine.home, "git push *");
   const words = ["git", "commit", "-m", "doc; menisk run -- git push origin"];
