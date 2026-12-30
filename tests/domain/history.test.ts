@@ -118,10 +118,12 @@ describe("a day", () => {
       job({ peak: 0.7, estimate: 0.5, outcome: "failed" }),
       job({ peak: null }),
       job({ peak: 9, estimate: 0.5, outcome: "stopped" }),
+      job({ peak: 9, estimate: 0.5, outcome: "stopped" }),
       job({ peak: 40, estimate: 0.5, outcome: "runaway" }),
       job({ outcome: "kept", peak: null }),
     ]);
-    expect(total).toMatchObject({ runs: 5, measured: 2, under: 2, ranAway: 1 });
+    // Two stopped and one that ran away: neither count can be taken for the other.
+    expect(total).toMatchObject({ runs: 6, measured: 2, under: 2, ranAway: 1 });
   });
 
   test("lists the classes, the one that held most memory first, not the busiest", () => {

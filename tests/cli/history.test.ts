@@ -253,15 +253,19 @@ describe("the legend of history", () => {
     estimate: 4,
   });
   const doc = historyDoc(summarize([lane("passed"), lane("kept")]), 1);
-  const heads = ["HELD", "PASSES", "SLOW WAIT", "RAN", "PEAK", "UNDER", "SAVED"];
+  /** The columns that no sentence is about: the names of the rows, and the plain count of runs. */
+  const UNSAID = ["CLASS", "RUNS"];
 
   // A column that the window leaves out is not explained: the reader has nowhere to look for it.
   test.each([200, 80, 70])("names the columns drawn, and no other, at %i columns", (columns) => {
     const lines = atTerminal(doc, { columns, plain: true }).split("\n");
     const head = lines.find((line) => line.trimStart().startsWith("CLASS")) ?? "";
+    const drawn = head.trim().split(/\s{2,}/);
     const prose = lines.join(" ").replace(/\s+/g, " ");
-    const explained = (name: string) => new RegExp(`${name} (is|did)\\b`).test(prose);
-    expect(heads.filter(explained)).toEqual(heads.filter((name) => head.includes(name)));
+    const explained = [...prose.matchAll(/\b([A-Z]{3,}(?: [A-Z]+)*) (?:is|did)\b/g)];
+    expect(explained.map((said) => said[1])).toEqual(
+      drawn.filter((name) => !UNSAID.includes(name)),
+    );
   });
 
   // Seven runs, four of them measured: a narrow window wraps the sentence of the memory next to its marks.
