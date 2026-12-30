@@ -1,6 +1,6 @@
 // The one build of the program, for the releases and the tests: `bun run build --outfile <path>`. Compiled without the
-// .env and the bunfig.toml of the folder it will run in, made not to read the variables of its runtime
-// (`runtime-names.ts`), then signed where the system asks for it. It is made beside its place and moved there last: a
+// .env and the bunfig.toml of the folder it will run in, made not to read the variables of its runtime that
+// `runtime-names.ts` lists, then signed where the system asks for it. It is made beside its place and moved there last: a
 // step that fails leaves no program. Not part of the program.
 import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";

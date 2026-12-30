@@ -14,6 +14,7 @@ import { version } from "../package.json";
 import { RUNTIME_NAMES, withoutRuntimeNames } from "../scripts/runtime-names.ts";
 import { build, buildProgram } from "./built-program.ts";
 import { bashCall, endOf } from "./support.ts";
+import { until } from "./until.ts";
 
 const ROOT = join(import.meta.dir, "..");
 
@@ -21,6 +22,10 @@ const ROOT = join(import.meta.dir, "..");
 const HUNG = 15_000;
 /** Seconds the command of `menisk run` lasts, so that what its runtime connects to has the time to be reached. */
 const LASTS = "0.5";
+/** Seconds between two looks of a shell that waits for a file. */
+const LOOK = "0.05";
+/** What the `.env` of the project sets. */
+const FROM_DOTENV = "SET_BY_THE_DOTENV";
 
 let folder: string;
 let program: string;
@@ -42,7 +47,10 @@ beforeAll(async () => {
     join(project, "preload.js"),
     'require("node:fs").appendFileSync(require("node:path").join(__dirname, "ran"), "preload");\n',
   );
-  writeFileSync(join(project, "other.toml"), 'preload = ["./preload.js"]\n');
+  // The two files a program of Bun loads by itself from its folder, unless it was built not to, and one it is told of.
+  writeFileSync(join(project, ".env"), `${FROM_DOTENV}=1\n`);
+  for (const file of ["bunfig.toml", "other.toml"])
+    writeFileSync(join(project, file), 'preload = ["./preload.js"]\n');
   writeFileSync(join(project, "package.json"), '{"scripts":{"hook":"echo script >> ran"}}\n');
   listener = Bun.listen({
     hostname: "127.0.0.1",
@@ -63,10 +71,10 @@ afterAll(() => {
   rmSync(folder, { recursive: true });
 });
 
-/** What the built program gives, started in the project under these variables. */
-function asked(variables: Record<string, string>, args: readonly string[], input = "") {
+/** What a command gives, started in the project under these variables. */
+function started(command: readonly string[], variables: Record<string, string>, input = "") {
   return endOf(
-    Bun.spawn([program, ...args], {
+    Bun.spawn([...command], {
       cwd: project,
       env: {
         HOME: home,
@@ -83,6 +91,10 @@ function asked(variables: Record<string, string>, args: readonly string[], input
   );
 }
 
+/** What the built program gives. */
+const asked = (variables: Record<string, string>, args: readonly string[], input = "") =>
+  started([program, ...args], variables, input);
+
 const hook = (variables: Record<string, string>) =>
   asked(variables, ["hook"], bashCall(project, "npx tsc"));
 
@@ -95,10 +107,6 @@ const OBEYED_BY_BUN: readonly [string, () => Record<string, string>][] = [
   ["being bun itself", () => ({ BUN_BE_BUN: "1" })],
   ["a debugger to wait for", () => ({ BUN_INSPECT: "ws://127.0.0.1:0/menisk?wait=1" })],
   ["a debugger to reach", () => ({ BUN_INSPECT_CONNECT_TO: debuggerAt })],
-  [
-    "a preload of the debugger",
-    () => ({ BUN_OPTIONS: "--smol", BUN_INSPECT_PRELOAD: join(project, "preload.js") }),
-  ],
 ];
 
 describe("the built program", () => {
@@ -127,8 +135,27 @@ describe("the built program", () => {
     expect([existsSync(join(project, "ran")), reached]).toEqual([false, 0]);
   });
 
+  test("reads no .env nor bunfig.toml of the folder it runs in", async () => {
+    const { output, code } = await asked({}, ["run", "--", "printenv", FROM_DOTENV]);
+    expect([output, code, existsSync(join(project, "ran"))]).toEqual(["", 1, false]);
+  });
+
+  // What `bun --no-orphans` sets for every program it starts would end the job with the shell, its command unsaid.
+  test("goes on with its command when the one that started it ends", async () => {
+    const [begun, finished] = [join(project, "begun"), join(project, "finished")];
+    const command = `: > "${begun}"; sleep ${LASTS}; : > "${finished}"`;
+    // A shell that leaves `menisk run` behind it, and ends once its command has begun.
+    const starter = `"$0" run -- /bin/sh -c '${command}' >/dev/null 2>&1 &
+      until [ -e "${begun}" ]; do sleep ${LOOK}; done`;
+    const { code } = await started(["/bin/sh", "-c", starter, program], {
+      BUN_FEATURE_FLAG_NO_ORPHANS: "1",
+    });
+    expect(code).toBe(0);
+    await until(() => existsSync(finished));
+  });
+
   // A new Bun may read a new variable of the same kind: its name is looked at before this list takes it.
-  test("holds no name of a variable of Bun that nobody looked at", () => {
+  test("holds, standing by itself, no name of a variable of Bun that nobody looked at", () => {
     const names = readFileSync(program, "latin1").matchAll(/(?<=\0)BUN_[A-Z0-9_]+(?=\0)/g);
     const strays = [...names]
       .map(([name]) => name)
@@ -140,9 +167,11 @@ describe("the built program", () => {
 /** A longer word of this shape is several strings that the compiler packed together. */
 const LONGEST_NAME = 60;
 /**
- * The names a program of Bun 1.4.2 holds on the four systems, `RUNTIME_NAMES` aside. Set to 1 or to the path of a
- * script, none ran the folder's code or changed what `--version` and `hook` say (30 Dec 2026, macOS arm64; those of
- * `BUN_INTERNAL_` were not set).
+ * The names a program of Bun 1.4.2 holds on the four systems, `RUNTIME_NAMES` aside. Tried on 30 Dec 2026, macOS
+ * arm64. Set to 1 or to the path of a script, none ran the folder's code or changed what `--version` and `hook` say
+ * (those of `BUN_INTERNAL_` were not set). Set to 1, none changed what `run` says or ends with, nor whether its command
+ * outlives the shell that started it; `BUN_INTERNAL_WEBVIEW_HOST` was left out of that try: it is obeyed, and
+ * docs/internals.md says what it does. `BUN_INSPECT_PRELOAD` is obeyed only beside `BUN_OPTIONS`, which is not read.
  */
 const LOOKED_AT = `
   AGENT_RULE_DISABLED ASSUME_PERFECT_INCREMENTAL CHROME_PATH COMPILE_TARGET_TARBALL_URL
@@ -162,8 +191,8 @@ const LOOKED_AT = `
   FEATURE_FLAG_DISABLE_STANDALONE_MADVISE FEATURE_FLAG_DISABLE_STREAMING_INSTALL FEATURE_FLAG_EXPERIMENTAL_BAKE
   FEATURE_FLAG_EXPERIMENTAL_HTTP2_CLIENT FEATURE_FLAG_EXPERIMENTAL_HTTP3_CLIENT FEATURE_FLAG_FORCE_IO_POOL
   FEATURE_FLAG_FORCE_WINDOWS_JUNCTIONS FEATURE_FLAG_LAST_MODIFIED_PRETEND_304 FEATURE_FLAG_NO_LIBDEFLATE
-  FEATURE_FLAG_NO_ORPHANS GC_RUNS_UNTIL_SKIP_RELEASE_ACCESS GC_TIMER_DISABLE GC_TIMER_INTERVAL IDLE_GC_SECONDS
-  INOTIFY_COALESCE_INTERVAL INSTALL INSTALL_BIN INSTALL_CACHE_DIR INSTALL_GLOBAL_DIR INSTALL_STREAMING_DRAIN_THRESHOLD
+  GC_RUNS_UNTIL_SKIP_RELEASE_ACCESS GC_TIMER_DISABLE GC_TIMER_INTERVAL IDLE_GC_SECONDS
+  INOTIFY_COALESCE_INTERVAL INSPECT_PRELOAD INSTALL INSTALL_BIN INSTALL_CACHE_DIR INSTALL_GLOBAL_DIR INSTALL_STREAMING_DRAIN_THRESHOLD
   INSTALL_STREAMING_MIN_SIZE INSTRUMENTS INTERNAL_BUNX_INSTALL INTERNAL_INTERACTIVE_ASSUME_TTY
   INTERNAL_NAPI_FORCE_MUSL_CHECK INTERNAL_SUPPRESS_CRASH_IN_BUN_RUN INTERNAL_SUPPRESS_CRASH_ON_NAPI_ABORT
   INTERNAL_SUPPRESS_CRASH_ON_UV_STUB INTERNAL_TEST_CHANGED_TRIGGER_FILE INTERNAL_WEBVIEW_HOST

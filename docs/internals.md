@@ -1071,8 +1071,9 @@ Two `status` at the same moment ask once. The switch of the notice is an environ
 
 `scripts/build.ts` is the one build of the program: `bun run build --outfile <path>`, which the releases and the tests
 use. A program that Bun compiled still obeys variables of its runtime: `BUN_OPTIONS` can preload a file of the project
-into Menisk, `BUN_BE_BUN` makes it `bun` itself (so `menisk hook` runs the script `hook` of the folder), and
-`BUN_INSPECT` can hold it until a debugger answers. No flag of the build turns them off. So, once compiled, the names
+into Menisk, `BUN_BE_BUN` makes it `bun` itself (so `menisk hook` runs the script `hook` of the folder),
+`BUN_INSPECT` can hold it until a debugger answers, and `BUN_FEATURE_FLAG_NO_ORPHANS` ends it with the shell that
+started it. No flag of the build turns them off. So, once compiled, the names
 of `scripts/runtime-names.ts` are written over in the program by names as long that nobody sets: the person's variables
 still reach the command that `menisk run` starts, and no second process is started for it. Then macOS has the program
 signed again. It is made beside its place and moved there last, so a step that fails leaves no program.
@@ -1080,7 +1081,8 @@ signed again. It is made beside its place and moved there last, so a step that f
 This changes what another project built, so it is held twice. The build refuses a program that does not hold each name
 exactly once by itself. And `tests/build.test.ts` sets each variable on the built program, and holds the list of the
 `BUN_*` names that the program carries: at a change of `.bun-version`, a new name turns it red until somebody has looked
-at what it does.
+at what it does. That test sees only a name standing by itself, between two NUL bytes: one held inside a longer string
+is not seen.
 
 ### Releases
 
@@ -1409,8 +1411,16 @@ On macOS, with the clock set back, a job left in the queue from before a restart
 ### What a variable can still do to the program
 
 - The variables `BUN_JSC_*` set the JavaScript engine, which compares their names letter by letter: they cannot be
-  written over. An unknown name there makes `menisk` end with 1, and `BUN_JSC_functionOverrides` can replace a function of
+  written over. An unknown name there makes `menisk` end with 1. So does `BUN_JSC_useJIT=0`, a valid one: every command
+  ends with 1, `menisk run -- X` included, and `X` is not started. `BUN_JSC_functionOverrides` can replace a function of
   the program by its exact text, which takes somebody who means to.
+- `BUN_INTERNAL_WEBVIEW_HOST`, on macOS, turns the program into another process: the hook answers nothing and a
+  `menisk run` hangs. The Linux programs do not hold the name, and the build asks each name of every system, so it
+  cannot be written over.
+- `ICU_DATA=<path>` makes `menisk --version` and `menisk status` fail.
+- `NODE_EXTRA_CA_CERTS` adds a certificate to those the program trusts, as a company does (the `curl` of the installer
+  has settings of its own). `NODE_TLS_REJECT_UNAUTHORIZED` is no longer obeyed by `menisk update`: what answers it is
+  run on the machine.
 - `LD_PRELOAD` on Linux and `DYLD_*` on macOS act on any program before it starts: Menisk does nothing about them.
 
 ### Other limits

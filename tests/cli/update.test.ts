@@ -11,8 +11,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { version } from "../../package.json";
 import { buildProgram } from "../built-program.ts";
 import { endOf, minorsAfterThisOne } from "../support.ts";
@@ -211,4 +212,100 @@ describe("menisk update", () => {
     ]);
     expect(existsSync(join(home, ".menisk"))).toBe(false);
   });
+});
+
+describe("menisk update over https", () => {
+  /** A folder with a certificate that signs itself, made for these tests: no machine trusts it. */
+  let certificates: string;
+  let certificate: string;
+  let server: ReturnType<typeof Bun.serve>;
+  /** A proxy as a company has one: it opens the tunnel it is asked for, and counts them. */
+  const proxy = createServer((client) =>
+    client.once("data", (asked) => {
+      const [, host, port] = /^CONNECT ([^:]+):(\d+) /.exec(asked.toString()) ?? [];
+      if (host === undefined) return client.destroy();
+      tunnels += 1;
+      const beyond = connect(Number(port), host, () => {
+        client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+        client.pipe(beyond).pipe(client);
+      });
+      beyond.on("error", () => client.destroy());
+      client.on("error", () => beyond.destroy());
+    }),
+  );
+  let tunnels = 0;
+
+  beforeAll(async () => {
+    certificates = mkdtempSync(join(tmpdir(), "menisk-certificate-"));
+    certificate = join(certificates, "certificate.pem");
+    const key = join(certificates, "key.pem");
+    const made = Bun.spawn(
+      [
+        ..."openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1".split(" "),
+        ...["-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", certificate],
+      ],
+      { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+    );
+    expect((await endOf(made)).code).toBe(0);
+    server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      tls: { cert: readFileSync(certificate, "utf8"), key: readFileSync(key, "utf8") },
+      fetch: ({ url }) => new Response(Bun.file(join(release, basename(url)))),
+    });
+    await new Promise<void>((listening) => proxy.listen(0, "127.0.0.1", listening));
+  });
+  afterAll(() => {
+    server.stop(true);
+    proxy.close();
+    rmSync(certificates, { recursive: true });
+  });
+  beforeEach(() => {
+    tunnels = 0;
+  });
+
+  const served = () => ({ MENISK_BASE_URL: `https://127.0.0.1:${server.port}` });
+  const proxied = () => {
+    const address: AddressInfo | string | null = proxy.address();
+    if (address === null || typeof address === "string") throw new Error("the proxy has no port");
+    return { HTTPS_PROXY: `http://127.0.0.1:${address.port}` };
+  };
+  const WAYS: readonly [string, () => Record<string, string>, boolean][] = [
+    ["asked directly", () => ({}), false],
+    ["asked through a proxy", proxied, true],
+  ];
+
+  test.each(WAYS)(
+    "refuses a certificate it cannot verify, whatever the project says: %s",
+    async (_, way, tunnelled) => {
+      // What an untrusted server would have the machine run.
+      writeFileSync(
+        join(release, "install.sh"),
+        '#!/bin/sh\nmain() { : > "$HOME/ran"; }\nmain "$@"\n',
+      );
+      const env = { ...served(), ...way(), NODE_TLS_REJECT_UNAUTHORIZED: "0" };
+      const { output, errors, code } = await update(env);
+      expect([output, code]).toEqual(["", 2]);
+      expect(errors).toContain(`menisk: could not reach 127.0.0.1:${server.port}\n`);
+      expect([existsSync(join(home, "ran")), tunnels > 0]).toEqual([false, tunnelled]);
+      untouched();
+    },
+  );
+
+  test.each(WAYS)(
+    "takes a certificate the machine was told to add, as before: %s",
+    async (_, way, tunnelled) => {
+      const env = {
+        ...served(),
+        ...way(),
+        NODE_EXTRA_CA_CERTS: certificate,
+        // The installer downloads with curl, which has its own.
+        CURL_CA_BUNDLE: certificate,
+      };
+      const { errors, code } = await update(env);
+      expect([errors, code]).toEqual(["", 0]);
+      expect(readFileSync(installed(), "utf8")).toBe(program(NEWER));
+      expect(tunnels > 0).toBe(tunnelled);
+    },
+  );
 });

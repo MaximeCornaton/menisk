@@ -42,7 +42,7 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - run: bun run build --outfile "$ASSET"
-      # The build signs it. macOS kills a program whose signature does not match its content.
+      # The build signs it.
       - if: runner.os == 'macOS'
         run: codesign -v "$ASSET"
       - name: The tag says the version of the program

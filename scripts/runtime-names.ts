@@ -1,14 +1,14 @@
-// The variables by which the folder a program of Bun is started in can have code of its own run inside it, and how a
-// built program is made not to read them: its runtime looks for each under a name nobody sets. No flag of the build
-// turns them off. Pure. Not part of the program.
+// The variables of its runtime by which the folder a program of Bun is started in can change how it runs, by code of its
+// own inside it or by ending it with the shell that started it, and how a built program is made not to read them: its
+// runtime looks for each under a name nobody sets. No flag of the build turns them off. Pure. Not part of the program.
 import { Refusal } from "./refusal.ts";
 
 export const RUNTIME_NAMES = [
   "BUN_OPTIONS",
   "BUN_BE_BUN",
+  "BUN_FEATURE_FLAG_NO_ORPHANS",
   "BUN_INSPECT",
   "BUN_INSPECT_CONNECT_TO",
-  "BUN_INSPECT_PRELOAD",
 ] as const;
 
 /** What the name of the runtime is written over with: as long, so that nothing of the program moves. */
