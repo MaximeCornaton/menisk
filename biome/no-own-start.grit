@@ -3,7 +3,8 @@ language js(typescript)
 // The sources of Menisk are started by `fromSources` (tests/cli/machine.ts), with the flags of the shebang: without them
 // the runtime loads the .env and the bunfig.toml of the folder it starts in. So no list of words holds a runtime
 // (`process.execPath`, "bun") and `MAIN`, but one that begins with `MAIN`, which its shebang starts.
-// Not seen: a runtime or a path held under another name.
+// Not seen: a runtime or a path held under another name. Refused too: a list that holds both for another reason, as a
+// table with a row of each, whose rows go in constants of their own.
 // The spellings it is tried on: tests/test-rules.test.ts.
 JsArrayExpression() as $words where {
   $words <: contains `MAIN`,

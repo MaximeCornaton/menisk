@@ -257,6 +257,7 @@ describe("the type checker", () => {
         includes: ["tests/**"],
         plugins: [
           "./biome/no-own-limit.grit",
+          "./biome/no-own-start.grit",
           "./biome/no-own-terminal.grit",
           "./biome/no-raced-limit.grit",
         ],
