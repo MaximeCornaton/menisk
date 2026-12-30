@@ -9,8 +9,9 @@ Commands of npm and yarn workspaces are queued, and the limit on the workers of 
 - `npm -w app test`, `npm --workspace app run lint` and `yarn workspace app test` are now told to queue, as `npm test` and `npm run lint` are.
 - So are jest, tsc, eslint and the other heavy JavaScript programs Menisk knows, run through `node` from the `bin` folder of their package or from `node_modules/.bin`, as `node node_modules/jest/bin/jest.js`.
 - A command that only names a folder `jest`, such as `eslint packages/jest` or `tsc -p packages/jest`, is no longer given `--maxWorkers`, which made some of them fail.
-- jest now gets the limit on its workers when it is started by `bunx`, `npx --yes`, `pnpm dlx`, `npm exec`, `yarn dlx`, or `node` on its `jest.js`. Started by its path behind a program that Menisk does not read, as in `npx ts-node node_modules/.bin/jest`, it no longer gets it.
+- jest now gets the limit on its workers when it is started by `bunx`, `npx --yes`, `pnpm dlx`, `npm exec`, `yarn dlx`, or `node` on its `jest.js`, unless node watches or waits for a debugger. Started by its path behind a program that Menisk does not read, as in `npx ts-node node_modules/.bin/jest`, it no longer gets it.
 - A script named `ci`, `add` or `update` is no longer taken for an install when an option stands before `run`, as in `npm --silent run ci`.
+- Nor is `pnpm --filter=app migrate up`: the `up` after the name of a script is its argument.
 
 `menisk history` no longer shows figures that look better than what was seen.
 
@@ -26,7 +27,7 @@ Commands of npm and yarn workspaces are queued, and the limit on the workers of 
 A wrong `rules.json` is to be seen with `menisk status`.
 
 - `menisk status` now says that no agent is told to queue while the file is wrong, not only that no new job can start.
-- The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer names the file and its fault: `menisk status` does. Commands still run as they are.
+- The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer gives its path and its fault: `menisk status` does. Commands still run as they are.
 
 One line of `menisk run` is worded as its other durations are.
 
