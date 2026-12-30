@@ -19,8 +19,9 @@ import { change } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
+import { parseJson } from "../src/domain/json.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { AUTHOR, THEME } from "./kit-site.ts";
+import { AUTHOR, SOFTWARE, THEME } from "./kit-site.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -582,10 +583,10 @@ describe("the head of the pages of a site", () => {
     paper: "--ground",
     textOf: (kind: "home" | "guide", language: "de" | "en") => ({
       title: `${kind} "${language}" <`,
-      description: "d",
+      description: "</script>",
       imageAlt: "a",
     }),
-    about: (kind: "home" | "guide") => (kind === "home" ? { name: "</script>" } : undefined),
+    software: SOFTWARE,
   };
   const site = heads<"home" | "guide", "de" | "en">(facts);
   const body = (ids: string[], marks = "") =>
@@ -631,8 +632,23 @@ describe("the head of the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "en");
     expect(html).toContain("<title>home &quot;en&quot; &lt;</title>");
     expect(html).toContain('content="X &amp; Y"');
-    const author = JSON.stringify({ "@type": "Person", ...facts.author });
-    expect(html).toContain(`{"name":"\\u003c/script>","author":${author}}`);
+    const [, json = ""] = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/) ?? [];
+    expect(json).toContain('"description":"\\u003c/script>"');
+    expect(parseJson(json)).toEqual({
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: facts.name,
+      description: "</script>",
+      inLanguage: "en",
+      url: "https://example.org/x/en/",
+      image: "https://example.org/x/card.png",
+      operatingSystem: SOFTWARE.operatingSystem,
+      applicationCategory: "DeveloperApplication",
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+      license: SOFTWARE.license,
+      sameAs: SOFTWARE.source,
+      author: { "@type": "Person", ...facts.author },
+    });
     expect(site.pageIn(guide, "guide", "en").html).not.toContain("ld+json");
   });
 

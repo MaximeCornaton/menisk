@@ -10,3 +10,10 @@ export const THEME = `:root { --hue: 250; --ground: light-dark(#fff, oklch(0.19 
 
 /** Who made it. */
 export const AUTHOR = { name: "A", url: "https://example.org/a/" };
+
+/** The software it is that of. */
+export const SOFTWARE = {
+  operatingSystem: "Linux",
+  license: "https://example.org/licence",
+  source: "https://example.org/a/x",
+};
