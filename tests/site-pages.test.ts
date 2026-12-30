@@ -152,6 +152,33 @@ describe("the home page", () => {
     );
   });
 
+  // What the sheet shows of a box that keeps its room is checked by eye: no layout is computed here.
+  test("keeps in its queue and in its agents the room of their fullest", async () => {
+    const places = placesOfHow();
+    await open("main.ts", "/menisk/");
+    comeOnScreen();
+    const agents = () => places.get(".agents")?.children ?? [];
+    const rowsOf = (box: InstanceType<typeof FakeElement> | undefined) =>
+      box?.having("rows")[0]?.children[1]?.children.length;
+    const roomsOf = () => agents().map((one) => one.having("room").map((room) => room.textContent));
+    const atOpen = roomsOf();
+    let fewest = agents().length;
+    const start = performance.now();
+    for (let frame = 1; frame <= 1500; frame++) {
+      nextFrame(start + frame * LONGEST_FRAME);
+      const [shown, room] = places.get(".over")?.children[0]?.having("kept")[0]?.children ?? [];
+      expect(room?.classes.has("room")).toBe(true);
+      expect(rowsOf(room)).toBe(agents().length);
+      fewest = Math.min(fewest, rowsOf(shown) ?? 0);
+    }
+    // Some agent thought by itself meanwhile: the queue lost its row, not the room for it.
+    expect(fewest).toBeLessThan(agents().length);
+    const longest = `menisk: waiting, place ${agents().length} of ${agents().length} in the large jobs, ${MORE}`;
+    const call = expect.stringContaining("menisk run -- npx tsc --noEmit");
+    expect(atOpen).toEqual(agents().map(() => [call, longest]));
+    expect(roomsOf()).toEqual(atOpen);
+  });
+
   test("changes its language at a press on the footer, and its brand leads to the page as it is", async () => {
     wish.turn(true);
     await open("main.ts", "/menisk/?utm=1");

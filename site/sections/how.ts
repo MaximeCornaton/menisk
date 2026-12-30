@@ -24,6 +24,11 @@ const SPEED = 8;
 /** Seconds lived before the page opens: some run, some wait. */
 const OPENS_AT = 234;
 
+/** The command that takes the most room in the window of an agent. */
+const LONGEST_TYPED = Object.values(TYPED).reduce((longest, typed) =>
+  typed.length > longest.length ? typed : longest,
+);
+
 /** The reader's own computer, with four agents at work on it. */
 const simulation = simulate(VISITOR);
 // The page opens on agents already at work.
@@ -165,13 +170,24 @@ function agentWindow(
   waits: Parameters<typeof placeWords>[0] | undefined,
   words: Words,
 ): HTMLElement {
+  const waitsAs = (at: Parameters<typeof placeWords>[0]) =>
+    ownLine([...placeWords(at), ", ", MORE]);
   const says = waits
-    ? ownLine([...placeWords(waits), ", ", MORE])
+    ? waitsAs(waits)
     : state === "running"
       ? `Running\u2026 ${clock(since)}`
       : words.how.done;
-  const call = make("p", make("b", "Bash"), `(menisk run -- ${TYPED[job.command]})`);
-  const window = terminal(agentName(words, index), folder, call, make("p.says", says));
+  const calls = (command: string) => [make("b", "Bash"), `(menisk run -- ${command})`];
+  const call = make(
+    "p.kept",
+    make("span", ...calls(TYPED[job.command])),
+    make("span.room", ...calls(LONGEST_TYPED)),
+  );
+  // The longest of what it says: last in the longest line of the lane with the longest name.
+  const last = simulation.agents.length;
+  const longest = waitsAs({ place: last, of: last, lane: "large" });
+  const said = make("p.says.kept", make("span", says), make("span.room", longest));
+  const window = terminal(agentName(words, index), folder, call, said);
   window.classList.add(state);
   window.append(cubeAlone(job.command, 33 * Math.sqrt(job.cost), true));
   return window;
@@ -222,13 +238,21 @@ function queueWindow(
 ): HTMLElement {
   const { capacity } = simulation;
   const names = new Map(agents.map(({ job }, index) => [job.session, agentName(words, index)]));
-  const content = LANES.flatMap((lane) => {
-    const { shown, rows } = laneOfAgents(lane, agents, placeOf);
-    const blocks = laneBlocks(shown, { capacity, pressure: "normal" }, names);
-    const written = writerOf(blocks);
-    return blocks.map((block) => blockDrawn(block, rows, written));
-  });
-  const window = terminal(words.how.queue, "menisk status", ...content);
+  const drawnOf = (them: readonly Agent[]) =>
+    LANES.flatMap((lane) => {
+      const { shown, rows } = laneOfAgents(lane, them, placeOf);
+      const blocks = laneBlocks(shown, { capacity, pressure: "normal" }, names);
+      const written = writerOf(blocks);
+      return blocks.map((block) => blockDrawn(block, rows, written));
+    });
+  // The queue at its fullest: every agent has its row.
+  const fullest = agents.map((agent) => ({ ...agent, state: "running" as const }));
+  const lanes = make(
+    "div.kept",
+    make("div", ...drawnOf(agents)),
+    make("div.room", ...drawnOf(fullest)),
+  );
+  const window = terminal(words.how.queue, "menisk status", lanes);
   window.classList.add("dark");
   return window;
 }
@@ -245,7 +269,7 @@ function writerOf(blocks: readonly Block[]): (parts: Inline) => string {
   return (parts) => inline(parts, "person", context);
 }
 
-/** A block of a lane (lane-blocks.ts) as HTML. */
+/** A block of a lane (lane-blocks.ts) as HTML. Its cells say which of the columns they are of give way. */
 function blockDrawn(
   block: Block,
   rows: readonly Agent[],
@@ -256,8 +280,11 @@ function blockDrawn(
   if (block.kind !== "table") throw new Error(`a lane holds no ${block.kind} on the page`);
   const { columns } = block;
   /** A cell of the column at `at`, marked when a narrow window does without it. */
-  const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) =>
-    make(columns[at]?.drop === undefined ? tag : `${tag}.spare`, ...content);
+  const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) => {
+    const spare = columns[at]?.drop === undefined ? "" : ".spare";
+    const flex = columns[at]?.flex ? ".flex" : "";
+    return make(`${tag}${spare}${flex}`, ...content);
+  };
   const head = make("tr", ...columns.map((column, at) => cell("th", at, column.head)));
   const lines = block.rows.map((values, index) => {
     const agent = rows[index];
