@@ -7,13 +7,6 @@ import {
   processes,
   rootOf,
 } from "../adapters/processes.ts";
-import type {
-  FinishedStep,
-  QueueReading,
-  QueueStore,
-  StoredJob,
-  StoredRunningJob,
-} from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
@@ -38,10 +31,16 @@ import {
   serve,
 } from "../domain/queue.ts";
 import type { StopState } from "../domain/stop-record.ts";
+import type {
+  FinishedStep,
+  QueueReading,
+  StoredJob,
+  StoredRunningJob,
+} from "../domain/stored-queue.ts";
 import { HOUR } from "../domain/units.ts";
 import { freePlaces, placesSeen } from "./end-places.ts";
-import { type Judged, lookThenAct } from "./look-then-act.ts";
-import { jobsOf, lookAtQueue } from "./queue-look.ts";
+import { type Judged, type LookStore, lookThenAct } from "./look-then-act.ts";
+import { jobsOf, type LookReads, lookAtQueue } from "./queue-look.ts";
 import type { QueueJobs } from "./queue-state.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -134,7 +133,7 @@ export interface SeenView extends QueueView {
 const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
-export function settledView(store: QueueStore, act: Act): ReadView {
+export function settledView(store: LookStore, act: Act): ReadView {
   const hardware = readHardware();
   const read = () => readSensed(hardware);
   const { state, machine, rows } = lookThenAct(act, store, read, {
@@ -168,7 +167,7 @@ function withoutEnded({ look, verdict: ended, machine }: Judged<undefined, Set<n
  * for all of it.
  */
 export function seenView(
-  reading: QueueReading,
+  reading: LookReads & Pick<QueueReading, "readAct" | "history">,
   act: Act,
   members: typeof membersOf = membersOf,
 ): SeenView & ReadView {
@@ -187,7 +186,7 @@ export function seenView(
         uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
         stranded,
         rows: { waiting: all.waiting, running: all.running, stops },
-        finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),
+        finished: reading.history.finishedSteps(now.wall - STEPS.within, STEPS.most),
       };
     }),
   );

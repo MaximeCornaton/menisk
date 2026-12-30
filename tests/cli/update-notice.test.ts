@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import {
@@ -29,7 +29,7 @@ beforeEach(() => {
   mkdirSync(release);
   say(NEWER);
   // The memo is kept in a queue that is there: `menisk run` makes it, and a status never does.
-  const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+  const queue = openQueue(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
   inAct(queue, () => storedJobs(queue));
   queue.close();
 });
@@ -121,9 +121,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)(
     });
 
     test("a question that cannot be written, as on a full disk, never hides the queue", async () => {
-      const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+      const queue = openQueue(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
       // The table is there and the question is due.
-      inAct(queue, () => queue.saveUpdateCheck(0, null));
+      inAct(queue, () => queue.updates.saveUpdateCheck(0, null));
       queue.close();
       const db = new Database(join(machine.home, ".menisk", "queue.db"));
       db.run(

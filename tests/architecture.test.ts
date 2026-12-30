@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { SHOWN } from "../site/build/shown.ts";
 import { DAY } from "../src/domain/units.ts";
+import { flagsOfShebang } from "./shebang.ts";
 import { readSourceTree } from "./source-tree.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
@@ -61,6 +62,12 @@ function importsIn(name: string, source: string): Import[] {
   );
 }
 
+/**
+ * Whether an import takes types alone, so that nothing of it runs: the word `type` before what it takes, which a
+ * default name that is or starts with that word is not.
+ */
+const isTypeOnly = ({ clause }: Import) => /^type(?:\s*[{*]|\s+[\w$])/.test(clause ?? "");
+
 /** Every import of a file of `src`, read once when the file loads. */
 const importsOf = derive(({ name, source }) => importsIn(name, source));
 
@@ -88,6 +95,10 @@ const strayTraps = (source: string) => {
   const outside = code.replace(SET_UP, (setUp) => setUp.replace(/[^\n]/g, "")).split("\n");
   return code.split("\n").filter((_, at) => SETS_A_TRAP.test(outside[at] ?? ""));
 };
+
+/** The folder of the queue adapter, and its facade. */
+const QUEUE_ADAPTER = "adapters/queue/";
+const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -132,7 +143,7 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
 test("what the pages of the site take of cli/ is pure", () => {
   const doors = [...new Set(takenByPages())];
   expect(doors).toContain("cli/lane-blocks.ts");
-  const run = ({ clause }: Import) => !clause?.startsWith("type");
+  const run = (taken: Import) => !isTypeOnly(taken);
   const reachedByPages = doors.flatMap((door) => [...reached(door, run)]);
   const impure = [...new Set(reachedByPages)].filter(
     (name) =>
@@ -144,7 +155,9 @@ test("what the pages of the site take of cli/ is pure", () => {
 });
 
 // A test that runs a page registers what makes that module, in its first lines: its imports have run by then. One that
-// loads it earlier passes only behind another test that registered it in the same process.
+// loads it earlier passes only behind another test that registered it in the same process. Dynamic imports are left
+// out: the reader cannot tell one at the top of a file from one in the body of a test, so a top-level
+// `await import(...)` of such a module passes.
 test("no test loads, before it runs, a module that the build makes", () => {
   const root = join(import.meta.dir, "..");
   const importsAt = new Map<string, Import[]>();
@@ -153,7 +166,7 @@ test("no test loads, before it runs, a module that the build makes", () => {
     if (known) return known;
     const read = name.endsWith(".ts")
       ? importsIn(name, readFileSync(join(root, name), "utf8")).filter(
-          ({ form, clause }) => form !== "dynamic" && !clause?.startsWith("type"),
+          (one) => one.form !== "dynamic" && !isTypeOnly(one),
         )
       : [];
     importsAt.set(name, read);
@@ -186,6 +199,15 @@ describe("the reader of imports", () => {
 
   test("an import after a block comment counts", () => {
     expect(specifiersOf('/* a note */\nimport { a } from "./a.ts";')).toEqual(["./a.ts"]);
+  });
+
+  test("types alone are told from a default name that is or starts with the word", () => {
+    const told = (clause: string) =>
+      importsIn("cli/fixture.ts", `import ${clause} from "./a.ts";`).map(isTypeOnly);
+    for (const clause of ["type { A }", "type{ A }", "type A", "type * as a"])
+      expect([clause, told(clause)]).toEqual([clause, [true]]);
+    for (const clause of ["typed", "type", "type, { a }", "{ type A, b }"])
+      expect([clause, told(clause)]).toEqual([clause, [false]]);
   });
 
   test("a block comment hides no import that follows it", () => {
@@ -438,8 +460,8 @@ describe("architecture", () => {
       );
     expect(calls(/\bacts\.run\("leave"/g)).toEqual(["app/leave-queue.ts"]);
     expect(calls(/(?<!function )\b(?:launch|startInContainer)\(/g)).toEqual([
-      "app/run-job.ts",
-      "app/run-job.ts",
+      "app/start-command.ts",
+      "app/start-command.ts",
     ]);
     expect(calls(/the queue has not recorded this job/g)).toEqual(["app/not-recorded.ts"]);
   });
@@ -475,7 +497,7 @@ describe("architecture", () => {
       );
     expect(calls(/\borBeside(?:<\w+>)?\(/g)).toEqual({
       "app/beside.ts": 1,
-      "app/run-job.ts": 1,
+      "app/take-turn.ts": 1,
       "app/wait-for-turn.ts": 1,
     });
     expect(calls(/\bplaceBeside\.take\(/g)).toEqual({ "app/beside.ts": 1 });
@@ -743,17 +765,19 @@ describe("architecture", () => {
 
   // The guard has no access to the queue: it reads one socket and the processes of its session.
   test("the guard never reaches the queue", () => {
-    expect(
-      ["adapters/queue-store.ts", "adapters/connections.ts"].filter((name) =>
-        reached("adapters/posix/guard.ts").has(name),
-      ),
-    ).toEqual([]);
+    const queue = [...reached("adapters/posix/guard.ts")].filter(
+      (name) => name === "adapters/connections.ts" || name.startsWith(QUEUE_ADAPTER),
+    );
+    expect(queue).toEqual([]);
   });
 
   // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
   test("the hook reaches no code that writes to the queue or ends a place", () => {
     const writers = [
       "app/run-job.ts",
+      "app/take-turn.ts",
+      "app/start-command.ts",
+      "app/end-run.ts",
       "app/end-places.ts",
       "app/wait-for-turn.ts",
       "app/supervise.ts",
@@ -770,14 +794,14 @@ describe("architecture", () => {
   });
 
   // What only looks at the queue reads it with `readRuns`, which reads on a read connection, through `pastRuns`.
-  // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
+  // No other way in is taken: the queue that is written would write (create the file, and wait for a lock another
   // process holds) before every command, and `explain` runs nothing. The connection that does it is the one the
   // process holds, and no file but `connections.ts` opens a database.
   test.each(["cli/hook.ts", "cli/explain.ts"])(
     "%s reads the queue only through pastRuns",
     (entry) => {
       const own = new Set([
-        "adapters/queue-store.ts",
+        QUEUE_FACADE,
         "adapters/connections.ts",
         "adapters/open-database.ts",
         "cli/queue-file.ts",
@@ -786,7 +810,8 @@ describe("architecture", () => {
         .filter(({ name }) => reached(entry).has(name) && !own.has(name))
         .filter(
           ({ name, source }) =>
-            /\b[qQ]ueueStore\b|\bnew (Open)?Database\(/.test(source) || loads(name, "bun:sqlite"),
+            /\b(?:openQueue|queueStore)\b|\bnew (Open)?Database\(/.test(source) ||
+            loads(name, "bun:sqlite"),
         )
         .map(({ name }) => name);
       expect(opening).toEqual([]);
@@ -800,26 +825,58 @@ describe("architecture", () => {
   );
 
   test("the queue of the machine is opened by one factory", () => {
-    expect(holding(/\bnew QueueStore\(|(?<!function )\bopenReading\(|["'`]queue\.db/)).toEqual([
+    expect(holding(/(?<!function )\bopen(?:Queue|Reading)\(|["'`]queue\.db/)).toEqual([
       "cli/queue-file.ts",
     ]);
   });
 
+  // The queue is a port of the domain, and its adapter a facade over one file for each part.
+  const queueImports = () =>
+    files.flatMap(({ name }) =>
+      importsOf(name).flatMap(({ path = "" }) =>
+        path.startsWith(QUEUE_ADAPTER) ? [{ name, path }] : [],
+      ),
+    );
+
+  test("the queue adapter has one door, and one file goes through it", () => {
+    const fromOutside = queueImports().filter(({ name }) => !name.startsWith(QUEUE_ADAPTER));
+    expect(fromOutside).toEqual([{ name: "cli/queue-file.ts", path: QUEUE_FACADE }]);
+  });
+
+  test("a part of the queue adapter knows the schema, and no other part nor the facade", () => {
+    const between = queueImports().filter(
+      ({ name, path }) =>
+        name.startsWith(QUEUE_ADAPTER) &&
+        name !== QUEUE_FACADE &&
+        path !== `${QUEUE_ADAPTER}queue-schema.ts`,
+    );
+    expect(between).toEqual([]);
+  });
+
+  test("the port of the queue is types alone", () => {
+    const code = withoutComments(sourceOf("domain/stored-queue.ts"));
+    expect(code.match(/^export (?!type |interface )[^\n]*/m)?.[0]).toBeUndefined();
+  });
+
+  // The guard of a job is this program started again: from the sources, with the flags of their shebang.
+  test("the guard of a job is started with the flags of the shebang", () => {
+    const [, given = ""] =
+      /\[process\.execPath,\s*((?:"[^"]*",\s*)+)script\]/.exec(
+        sourceOf("adapters/posix/start.ts"),
+      ) ?? [];
+    expect([...given.matchAll(/"([^"]*)"/g)].map(([, flag]) => flag)).toEqual(
+      flagsOfShebang(sourceOf("cli/main.ts")),
+    );
+  });
+
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
   // joined first (Windows, later), a process started before is outside of it. The crash handler of the program above is
-  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour).
-  test.each(["enterContainers()", "leaveCrashHandler()"])(
-    "menisk run asks %s before it starts a process",
-    (act) => {
-      const source = sourceOf("app/run-job.ts");
-      const entered = source.indexOf(act);
-      expect(entered).toBeGreaterThan(0);
-      for (const spawning of ["judgedCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
-        const first = source.indexOf(spawning);
-        if (first >= 0) expect(first).toBeGreaterThan(entered);
-      }
-    },
-  );
+  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour). So no call is written before.
+  test("menisk run joins its container, then leaves the crash handler, before any other call", () => {
+    const code = withoutComments(sourceOf("app/run-job.ts"));
+    const calls = [...code.matchAll(/([\w.]+)(?:<[^<>()]*>)?\(/g)].map(([, name]) => name);
+    expect(calls.slice(0, 3)).toEqual(["runJob", "enterContainers", "leaveCrashHandler"]);
+  });
 
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
   // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for
@@ -891,7 +948,7 @@ describe("architecture", () => {
       .map(({ name }) => name);
     expect(importsHash).toEqual([
       "adapters/git.ts",
-      "adapters/queue-store.ts",
+      "adapters/queue/jobs.ts",
       "cli/machine-digest.ts",
     ]);
     const buildsDigest = files
@@ -1126,8 +1183,7 @@ describe("the record of waits", () => {
     const queue = [
       "adapters/database.ts",
       "adapters/connections.ts",
-      "adapters/queue-schema.ts",
-      "adapters/queue-store.ts",
+      ...files.map(({ name }) => name).filter((name) => name.startsWith(QUEUE_ADAPTER)),
       "adapters/usage-store.ts",
     ];
     expect(queue.filter((name) => reached(ADAPTER).has(name))).toEqual([]);

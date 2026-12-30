@@ -42,7 +42,7 @@ export function drawStep(
 }
 
 /** A block of Menisk's colour, its edge in the shade and its reflection, like the cubes. */
-export function drawBlock(
+export function drawMeniskBlock(
   svg: Element,
   x: number,
   y: number,

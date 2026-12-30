@@ -18,7 +18,7 @@ export async function leaveQueue(
   do {
     try {
       acts.run("leave", (act) =>
-        blocking(act, (attempt) => store.writeAct(attempt, () => store.leave(run))),
+        blocking(act, (attempt) => store.writeAct(attempt, () => store.jobs.leave(run))),
       );
       return;
     } catch (error) {

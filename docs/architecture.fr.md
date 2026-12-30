@@ -20,7 +20,7 @@ Le domaine est pur : ni fichier, ni horloge, ni processus. Le temps et l’état
 - **Des ports.** Là où le programme demande quelque chose à l’extérieur, il le demande par un port, et un adaptateur répond. La file, le système et les conteneurs sont de tels ports.
 - **Personne n’est nommé.** Rien dans le dépôt ne nomme une entreprise, un dépôt ou une personne. Ce sont des faits de ceux qui utilisent Menisk, et ils restent dans leurs propres fichiers.
 
-Quelques noms reviennent dans le code. `enterQueue` est la seule fabrique d’un travail qui arrive dans la file, et `penOf` celle de ce avec quoi une page de terminal est dessinée. Un dépôt, `QueueStore`, est la porte du fichier de la file, et un arrêt est une seule échelle que chaque appelant monte. Le temps se lit par une seule façade, `src/adapters/clock.ts`, et chaque agent et chaque système est une stratégie derrière une même forme.
+Quelques noms reviennent dans le code. `enterQueue` est la seule fabrique d’un travail qui arrive dans la file, et `penOf` celle de ce avec quoi une page de terminal est dessinée. Le fichier de la file est derrière un port, `StoredQueue` : une façade de `src/adapters/queue` détient la connexion, et une fabrique y construit un dépôt pour chaque partie. Un arrêt est une seule échelle que chaque appelant monte. Le temps se lit par une seule façade, `src/adapters/clock.ts`, et chaque agent et chaque système est une stratégie derrière une même forme.
 
 ## Le chemin d’une commande
 
@@ -145,7 +145,7 @@ La première ligne installe les outils, la deuxième lance ce que GitHub lance, 
 > [!TIP]
 > Lancez les tests avec `bun run check` ou `scripts/test.ts`. Un simple `bun test` depuis la racine est refusé, et depuis un sous-dossier il garde une limite de temps plus courte qui coupe les tests qui lancent des programmes.
 
-Cette porte donne à tout le lancement un seul dossier pour ses fichiers temporaires (`TMPDIR`) et le supprime à la fin, même sur un signal : ce qu’un test y laisse part avec lui. Un programme qu’un test a détaché n’est pas arrêté, et le dossier disparaît sous lui ; si le dossier ne peut pas partir, le lancement le dit. Un signal que la porte n’entend pas, comme SIGQUIT ou `kill -9`, laisse le dossier.
+Cette porte donne à tout le lancement un seul dossier pour ses fichiers temporaires (`TMPDIR`) et le supprime à la fin, même sur un signal : ce qu’un test y laisse part avec lui. Un programme qu’un test a détaché n’est pas arrêté, et le dossier disparaît sous lui ; si le dossier ne peut pas partir, le lancement le dit. Un tel programme, quand on lui dit de s’arrêter, peut écrire de nouveau son dossier personnel et faire ainsi revenir le dossier supprimé. Un signal que la porte n’entend pas, comme SIGQUIT ou `kill -9`, laisse le dossier.
 
 Le programme est en TypeScript sur Bun, compilé en un fichier. Comment une version est préparée, construite et publiée est dit dans [Les publications](internals.md#releases).
 
@@ -165,4 +165,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, 0017ce9af5a7 -->
+<!-- From docs/architecture.md, cc20c4289da5 -->

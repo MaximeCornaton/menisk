@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { HOOK_EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { ENDING_SIGNALS } from "../../src/domain/signals.ts";
@@ -35,7 +35,7 @@ const recorded = () =>
       )
     : [];
 const makeQueue = () => {
-  const store = new QueueStore(queueFile(), simulatedProcess());
+  const store = openQueue(queueFile(), simulatedProcess());
   inAct(store, () => {});
   store.close();
 };

@@ -3,18 +3,19 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { chooseMode, modeStatus } from "../../src/app/mode.ts";
 import type { Mode } from "../../src/domain/mode.ts";
+import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import { inAct, SENSED, simulatedProcess, testActs } from "../support.ts";
 
 let folder: string;
 let path: string;
-let store: QueueStore;
+let store: StoredQueue;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   path = join(folder, "queue.db");
-  store = new QueueStore(path, simulatedProcess());
+  store = openQueue(path, simulatedProcess());
 });
 afterEach(() => {
   store.close();
@@ -56,7 +57,7 @@ test("a system that kills never gets the full budget, even with full stored", ()
 
 test("a system that kills is not given full to keep", () => {
   expect(choose("full", 0, KILLS)).toBe("not offered");
-  expect(inAct(store, () => store.chosenMode())).toBeUndefined();
+  expect(inAct(store, () => store.mode.chosenMode())).toBeUndefined();
 });
 
 test("a word this menisk does not know reads as balanced", () => {

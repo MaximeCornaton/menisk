@@ -20,7 +20,7 @@ The domain is pure: no file, no clock, no process. Time and the state of the mac
 - **Ports.** Where the program asks something of the outside, it asks through a port, and an adapter answers. The queue, the system and the containers are such ports.
 - **Nobody is named.** Nothing in the repository names a company, a repository or a person. Those are facts of the people who use Menisk, and they stay in their own files.
 
-A few names recur in the code. `enterQueue` is the one factory of a job that arrives in the queue, and `penOf` the one of what a terminal page is drawn with. A repository, `QueueStore`, is the door to the queue file, and a stop is one ladder that every caller climbs. Time is read through one facade, `src/adapters/clock.ts`, and each agent and each system is a strategy behind one shared shape.
+A few names recur in the code. `enterQueue` is the one factory of a job that arrives in the queue, and `penOf` the one of what a terminal page is drawn with. The queue file is behind a port, `StoredQueue`: a facade in `src/adapters/queue` owns the connection, and a factory builds on it one repository for each part. A stop is one ladder that every caller climbs. Time is read through one facade, `src/adapters/clock.ts`, and each agent and each system is a strategy behind one shared shape.
 
 ## The path of a command
 
@@ -145,7 +145,7 @@ The first line installs the tools, the second runs what GitHub runs, the third r
 > [!TIP]
 > Run tests through `bun run check` or `scripts/test.ts`. A plain `bun test` from the root is refused, and from a subfolder it keeps a shorter time limit that ends the tests which start programs.
 
-The door gives the whole run one folder for its temporary files (`TMPDIR`) and removes it when the run ends, even by a signal: what a test leaves there goes with it. A program that a test detached is not stopped, and the folder goes from under it; if the folder cannot go, the run says so. A signal that the door does not hear, as SIGQUIT or `kill -9`, leaves the folder.
+The door gives the whole run one folder for its temporary files (`TMPDIR`) and removes it when the run ends, even by a signal: what a test leaves there goes with it. A program that a test detached is not stopped, and the folder goes from under it; if the folder cannot go, the run says so. Such a program, when it is told to stop, can write its home again and so bring the removed folder back. A signal that the door does not hear, as SIGQUIT or `kill -9`, leaves the folder.
 
 The program is TypeScript on Bun, compiled to one file. How a version is prepared, built and published is in [Releases](internals.md#releases).
 

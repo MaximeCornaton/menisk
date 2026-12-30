@@ -3,9 +3,10 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readLimits } from "../../src/adapters/machine.ts";
 
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { NOT_COMPARED } from "../../src/domain/pass.ts";
+import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import { readyScript } from "../ready-script.ts";
 import { runGit } from "../repository.ts";
 import { alive, inAct, simulatedProcess, storedJobs, stringAt } from "../support.ts";
@@ -337,8 +338,8 @@ describe("the same check on the same content", () => {
   describe("a git that answers nothing", () => {
     const blind = (...args: string[]) =>
       machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
-    const queue = <T>(read: (store: QueueStore) => T) => {
-      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+    const queue = <T>(read: (store: StoredQueue) => T) => {
+      const store = openQueue(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
       const answer = inAct(store, () => read(store));
       store.close();
       return answer;

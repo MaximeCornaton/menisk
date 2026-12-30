@@ -959,7 +959,9 @@ describe("the measured commands", () => {
   });
 
   test("the jobs of the agents in a state are picked in one place", () => {
-    const picking = /\.filter\([^;]*\bstate\b[^;]*\)\s*\.map\(\(\{ job \}\) => job\)/;
+    // The job is taken destructured or read off the agent. A loop or a `flatMap` that picks by state is not read.
+    const picking =
+      /\.filter\([^;]*\bstate\b[^;]*\)\s*\.map\(\s*(?:\(\{ job \}\) => job|\(?(\w+)\)? => \1\.job)\s*[,)]/;
     const picks = files.filter(({ source }) => picking.test(source));
     expect(picks.map(({ name }) => name)).toEqual(["simulation.ts"]);
   });

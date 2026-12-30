@@ -1,6 +1,6 @@
 import { clock } from "../adapters/clock.ts";
-import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
+import type { Remembered, StoredQueue } from "../domain/stored-queue.ts";
 import { notRecorded } from "./not-recorded.ts";
 import { performed } from "./while-busy.ts";
 
@@ -12,13 +12,13 @@ import { performed } from "./while-busy.ts";
  */
 export async function rememberIn(
   act: Act,
-  store: QueueStore,
+  store: Pick<StoredQueue, "writeAct" | "history">,
   job: Remembered,
   say: (text: string) => void,
 ): Promise<void> {
   try {
     await performed(act, (attempt) =>
-      store.writeAct(attempt, () => store.remember(job, clock.now().wall)),
+      store.writeAct(attempt, () => store.history.remember(job, clock.now().wall)),
     );
   } catch (error) {
     say(notRecorded(error, " in its history"));

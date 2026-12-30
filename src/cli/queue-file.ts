@@ -4,7 +4,8 @@
  */
 
 import type { BusyAdvice } from "../adapters/connections.ts";
-import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
+import { openQueue, openReading } from "../adapters/queue/queue-store.ts";
+import type { QueueReading, StoredQueue } from "../domain/stored-queue.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { processConnections } from "./process-acts.ts";
 
@@ -13,5 +14,5 @@ const queuePath = () => meniskFile("queue.db");
 export const queueReader = (busy: BusyAdvice): QueueReading =>
   openReading(queuePath(), processConnections, busy);
 
-export const queueStore = (options?: { create: boolean }): QueueStore =>
-  new QueueStore(queuePath(), processConnections, options);
+export const queueStore = (options?: { create: boolean }): StoredQueue =>
+  openQueue(queuePath(), processConnections, options);

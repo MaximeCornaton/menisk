@@ -3,7 +3,6 @@
 // simulation and `viewOf`) and each command is classed by its own (`ruleFor`): nothing is decided here.
 
 import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
-import type { FinishedStep } from "../../src/adapters/queue-store.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
 import type { ScreenData } from "../../src/cli/status-threads.ts";
@@ -11,6 +10,7 @@ import type { Reading } from "../../src/domain/awake.ts";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
 import type { Hardware } from "../../src/domain/machine.ts";
+import type { FinishedStep } from "../../src/domain/stored-queue.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { type Command, TYPED } from "../draw/cube.ts";
 import { type Agent, simulate, usedBy, type Work } from "../simulation.ts";

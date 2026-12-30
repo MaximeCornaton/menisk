@@ -1,7 +1,7 @@
 import { clock } from "../adapters/clock.ts";
-import type { QueueStore } from "../adapters/queue-store.ts";
 import type { Release } from "../adapters/release.ts";
 import type { Act } from "../domain/acts.ts";
+import type { StoredQueue } from "../domain/stored-queue.ts";
 import { isDue } from "../domain/update-check.ts";
 import { isNewer } from "../domain/version.ts";
 import { latestVersion } from "./latest-release.ts";
@@ -9,6 +9,9 @@ import { blocking } from "./while-busy.ts";
 
 /** Longer would make `menisk status` wait for the network. */
 export const NOTICE_TIMEOUT = 1500;
+
+/** What of the queue the update check takes. */
+export type UpdateStore = Pick<StoredQueue, "writeAct" | "hasQueue" | "updates">;
 
 /** What is known of the update check, and whether the day's question is due for who asks. */
 export interface Notice {
@@ -25,7 +28,7 @@ export interface Notice {
  * queue is asked before the act, which may not look for a file.
  */
 export function readUpdateCheck(
-  store: QueueStore,
+  store: UpdateStore,
   act: Act,
   check: { ask: boolean; now?: number } | undefined,
 ): Notice | undefined {
@@ -37,10 +40,10 @@ export function readUpdateCheck(
 
 /** Inside an act. */
 function noticeIn(
-  store: QueueStore,
+  store: UpdateStore,
   { ask, now = clock.now().wall }: { ask: boolean; now?: number },
 ): Notice {
-  const last = store.updateCheck();
+  const last = store.updates.updateCheck();
   return { now, due: ask && isDue(last?.askedAt ?? null, now), known: last?.latest ?? null };
 }
 
@@ -48,11 +51,11 @@ function noticeIn(
  * Claims the day's question in the transaction that finds it still due, so that two `status` at that moment ask
  * once. A question that failed counts as asked: it is repeated the next day, not at every `status`.
  */
-function claimQuestion(store: QueueStore, act: Act, now: number): boolean {
+function claimQuestion(store: UpdateStore, act: Act, now: number): boolean {
   return blocking(act, (attempt) =>
     store.writeAct(attempt, () => {
-      if (!isDue(store.updateCheck()?.askedAt ?? null, now)) return false;
-      store.saveUpdateCheck(now, null);
+      if (!isDue(store.updates.updateCheck()?.askedAt ?? null, now)) return false;
+      store.updates.saveUpdateCheck(now, null);
       return true;
     }),
   );
@@ -60,7 +63,7 @@ function claimQuestion(store: QueueStore, act: Act, now: number): boolean {
 
 /** The newer version to tell of, if one is known, asked first when it is due. Store errors reach the caller. */
 export async function newerVersion(
-  store: QueueStore,
+  store: UpdateStore,
   act: Act,
   { now, due, known }: Notice,
   release: Release,
@@ -70,7 +73,9 @@ export async function newerVersion(
   if (due && claimQuestion(store, act, now)) {
     const answer = await latestVersion(release, NOTICE_TIMEOUT).catch(() => null);
     if (answer !== null) {
-      blocking(act, (attempt) => store.writeAct(attempt, () => store.saveUpdateCheck(now, answer)));
+      blocking(act, (attempt) =>
+        store.writeAct(attempt, () => store.updates.saveUpdateCheck(now, answer)),
+      );
     }
     latest = answer ?? latest;
   }

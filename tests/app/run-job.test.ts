@@ -4,20 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as machine from "../../src/adapters/machine.ts";
 import * as processes from "../../src/adapters/processes.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
-import {
-  exitOf,
-  PLACE_HELD,
-  remembered,
-  runJob,
-  STILL_THERE,
-  settleRun,
-} from "../../src/app/run-job.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
+import { remembered, settleRun } from "../../src/app/end-run.ts";
+import { exitOf, PLACE_HELD, STILL_THERE } from "../../src/app/run-ending.ts";
+import { runJob } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
 import { estimate, NO_PAST, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { Exit, PassedThrough, type RunEnding } from "../../src/domain/exits.ts";
+import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import {
   endRuns,
   FAKE_DIGEST,
@@ -191,7 +187,7 @@ test("a runaway says the facts, not an advice that was followed", () => {
 describe("what a finished run leaves in the queue", () => {
   const TASK = taskNamed("bun test");
   const learned = async (...results: Supervised[]) => {
-    const store = new QueueStore(":memory:", simulatedProcess());
+    const store = openQueue(":memory:", simulatedProcess());
     for (const result of results) {
       await testActs().run("end", (act) =>
         whileBusy(act, (attempt) =>
@@ -199,17 +195,17 @@ describe("what a finished run leaves in the queue", () => {
         ),
       );
     }
-    const runs = inAct(store, () => store.past(TASK.text).own);
+    const runs = inAct(store, () => store.runs.past(TASK.text).own);
     store.close();
     return runs;
   };
 
   test("the place given back is the row of its run, and no other's", async () => {
-    const store = new QueueStore(":memory:", simulatedProcess());
+    const store = openQueue(":memory:", simulatedProcess());
     const mine = newJob();
     const [other] = inAct(store, () => [
-      store.add({ ...mine, born: "another run" }),
-      store.add(mine),
+      store.jobs.add({ ...mine, born: "another run" }),
+      store.jobs.add(mine),
     ]);
     const settled = { run: mine, task: TASK, result: EVERY_RESULT.exited, pass: undefined };
     await testActs().run("end", (act) =>
@@ -222,15 +218,15 @@ describe("what a finished run leaves in the queue", () => {
   // A queue file put back while its run already runs holds the row it waited with: that run's end takes it.
   test("a row of the run that was never started leaves at its end as any other, or keeps what its stop left", async () => {
     const after = async (left: Supervised["left"]) => {
-      const store = new QueueStore(":memory:", simulatedProcess());
+      const store = openQueue(":memory:", simulatedProcess());
       const mine = newJob();
-      inAct(store, () => store.add(mine));
+      inAct(store, () => store.jobs.add(mine));
       const result = { ...EVERY_RESULT.exited, left };
       const settled = { run: mine, task: TASK, result, pass: undefined };
       await testActs().run("end", (act) =>
         whileBusy(act, (attempt) => settleRun(store, attempt, settled)),
       );
-      const rows = inAct(store, () => [storedJobs(store).length, store.stops().size]);
+      const rows = inAct(store, () => [storedJobs(store).length, store.jobs.stops().size]);
       store.close();
       return rows;
     };
@@ -294,7 +290,7 @@ describe("a whole run", () => {
    * container, and its real stop is made to give something back, as one with a process that no KILL ends does.
    */
   async function run(
-    store: QueueStore,
+    store: StoredQueue,
     stopped: Promise<NodeJS.Signals> = new Promise(() => {}),
   ): Promise<{ said: string[]; ending: RunEnding; started: boolean }> {
     const { launch } = processes;
@@ -347,16 +343,16 @@ describe("a whole run", () => {
   }
 
   test("asked to stop before its command is started does not start it", async () => {
-    const store = new QueueStore(":memory:", simulatedProcess());
+    const store = openQueue(":memory:", simulatedProcess());
     const asked = Promise.resolve<NodeJS.Signals>("SIGTERM");
     expect(await run(store, asked)).toEqual({ said: [], ending: "stopped", started: false });
     store.close();
   });
 
   test("whose stop leaves something keeps its row with the stop written, and says its place is held", async () => {
-    const store = new QueueStore(":memory:", simulatedProcess());
+    const store = openQueue(":memory:", simulatedProcess());
     expect((await run(store)).said).toContain(PLACE_HELD);
-    expect(inAct(store, () => [storedJobs(store).length, store.stops().size])).toEqual([1, 1]);
+    expect(inAct(store, () => [storedJobs(store).length, store.jobs.stops().size])).toEqual([1, 1]);
     store.close();
   });
 
@@ -364,7 +360,7 @@ describe("a whole run", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-run-"));
     // A queue under a plain file cannot be used.
     writeFileSync(join(folder, "file"), "");
-    const store = new QueueStore(join(folder, "file", "queue.db"), simulatedProcess());
+    const store = openQueue(join(folder, "file", "queue.db"), simulatedProcess());
     try {
       const { said } = await run(store);
       expect(said).toContain(STILL_THERE);

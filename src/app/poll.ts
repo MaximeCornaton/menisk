@@ -1,5 +1,4 @@
 import type { Sensed } from "../adapters/machine.ts";
-import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import {
@@ -14,17 +13,21 @@ import type { Limits } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
 import { rowOf } from "../domain/processes.ts";
 import { laneOf, type Pressure } from "../domain/queue.ts";
+import type { Remembered, StoredQueue } from "../domain/stored-queue.ts";
 import type { Arrival } from "./arrival.ts";
 import type { Inside } from "./beside.ts";
 import { freePlaces } from "./end-places.ts";
 import { runLives } from "./job-mark.ts";
-import { type Judged, type Looked, lookThenAct } from "./look-then-act.ts";
+import { type Judged, type Looked, type LookStore, lookThenAct } from "./look-then-act.ts";
 import type { QueueLook } from "./queue-look.ts";
 import { weigh } from "./queue-state.ts";
 
+/** What of the queue a poll takes. */
+export type PollStore = LookStore & Pick<StoredQueue, "turns" | "passes">;
+
 /** What one poll is asked with: the job that asks, and the ports of its process. */
 interface Asking {
-  store: QueueStore;
+  store: PollStore;
   arrival: Arrival;
   /** The key of the files it is about. */
   key: string | null;
@@ -97,7 +100,7 @@ function take(asking: Asking, look: QueueLook): Taken {
   const own = rowOf(look.state.waiting, arrival.job);
   if (own) return { asker: { kind: "waiting", id: own.id }, keptWeight: undefined };
   const content = arrival.fresh ? null : key;
-  const passed = content !== null && store.hasPassed(content, look.now.wall);
+  const passed = content !== null && store.passes.hasPassed(content, look.now.wall);
   const parent = { id: arrival.parent.id, runs: runLives(arrival.parent) };
   return {
     asker: { kind: "arriving", parent, content, passed },
@@ -110,24 +113,24 @@ function judge({ look, taken: { asker }, alive, machine }: Looked<Taken>): Verdi
 }
 
 /** Writes what was decided, and nothing else. */
-function apply(store: QueueStore, changes: Changes, now: Reading): void {
+function apply(store: PollStore, changes: Changes, now: Reading): void {
   freePlaces(store, changes.ended);
-  for (const one of changes.refusals.ended) store.endRefusal(one);
-  for (const one of changes.refusals.kept) store.keepRefusal(one);
+  for (const one of changes.refusals.ended) store.turns.endRefusal(one);
+  for (const one of changes.refusals.kept) store.turns.keepRefusal(one);
   const { start, served } = changes;
-  if (start) store.start(start.id, start.cost, now);
-  for (const { lane, session, at } of served) store.serve(lane, session, at);
+  if (start) store.jobs.start(start.id, start.cost, now);
+  for (const { lane, session, at } of served) store.turns.serve(lane, session, at);
 }
 
 /** Asked at the one time the weight ends up in the books, with what only its owner knows. */
 function weightAtEntry({ store, arrival: { job, givenCost, ofWrapper } }: Asking): number {
-  return weigh(store.past(job.task.text), job, { given: givenCost, ofWrapper });
+  return weigh(store.runs.past(job.task.text), job, { given: givenCost, ofWrapper });
 }
 
 /** Gives the arriving job its row. */
 function enter(asking: Asking): void {
   const { store, arrival, key } = asking;
-  store.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
+  store.jobs.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
 }
 
 function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polled {

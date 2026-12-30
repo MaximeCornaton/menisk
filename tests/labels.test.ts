@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS, drawCube } from "../site/draw/cube.ts";
 import { LABELS } from "../site/draw/label.ts";
-import { drawBlock, drawStep, type Step } from "../site/draw/plan.ts";
+import { drawMeniskBlock, drawStep, type Step } from "../site/draw/plan.ts";
 import { blockAlone, SIDE } from "../site/kit/block.ts";
 import { rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { FACE, LABEL_ATTRIBUTES, LABEL_CLASS, LETTERS } from "../site/kit/label.ts";
@@ -133,7 +133,7 @@ describe("the labels of a drawing", () => {
       0,
       "Asks",
     );
-    drawBlock(svg, 0, 0, 10, 10, "hook", LABELS.hook);
+    drawMeniskBlock(svg, 0, 0, 10, 10, "hook", LABELS.hook);
     blockAlone("orange", "4", 52);
     drawCube("tsc", { x: 0, y: 0, side: 100 }, svg);
     drawGlass(svg, 1).pour(levelOf(10), 0);
@@ -163,9 +163,9 @@ describe("the labels of a drawing", () => {
     expect(linesOf(LABELS.step)).toEqual(["118"]);
     expect(linesOf(LABELS.stepNumber)).toEqual([null]);
     // A block's words are on the line of its middle.
-    drawBlock(svg, 480, 96, 264, 116, "hook", LABELS.hook);
+    drawMeniskBlock(svg, 480, 96, 264, 116, "hook", LABELS.hook);
     expect(linesOf(LABELS.hook)).toEqual(["154"]);
-    drawBlock(svg, 480, 310, 264, 198, "run", LABELS.run);
+    drawMeniskBlock(svg, 480, 310, 264, 198, "run", LABELS.run);
     expect(linesOf(LABELS.run)).toEqual(["409"]);
     // A cube's label is at the middle of the cube, which is the origin of its own group, and says its word's length.
     for (const command of COMMANDS) drawCube(command, { x: 0, y: 0, side: 100 }, svg);

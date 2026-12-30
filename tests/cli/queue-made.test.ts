@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { holdRead, refusesReaders } from "../adapters/holder.ts";
 import { leaveHotJournal } from "../adapters/hot-journal.ts";
@@ -64,7 +64,7 @@ describe("a queue of the oldest schema a current program opens", () => {
 describe("a queue that is there and has run nothing yet", () => {
   test("no command that never makes the queue makes a table in it", async () => {
     mkdirSync(folder(), { recursive: true });
-    const store = new QueueStore(queueFile(), simulatedProcess());
+    const store = openQueue(queueFile(), simulatedProcess());
     inAct(store, () => storedJobs(store));
     store.close();
     const before = tables();
@@ -105,7 +105,7 @@ describe("a queue that a program died in the middle of writing", () => {
 describe("status while another process reads the queue", () => {
   test("waits for it, then prints the queue on its output", async () => {
     mkdirSync(folder(), { recursive: true });
-    const store = new QueueStore(queueFile(), simulatedProcess());
+    const store = openQueue(queueFile(), simulatedProcess());
     inAct(store, () => storedJobs(store));
     store.close();
     const reader = await holdRead(queueFile());

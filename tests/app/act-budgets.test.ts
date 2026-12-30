@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { StrayBusy } from "../../src/adapters/connections.ts";
 import { Busy, NoAnswer } from "../../src/adapters/no-answer.ts";
-import { openReading, QueueStore, type Remembered } from "../../src/adapters/queue-store.ts";
-import { type EndedRun, endRun } from "../../src/app/run-job.ts";
+import { openQueue, openReading } from "../../src/adapters/queue/queue-store.ts";
+import { type EndedRun, endRun } from "../../src/app/end-run.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type Act, type ActTable, LockBusy, TRY_WAIT } from "../../src/domain/acts.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
+import type { Remembered, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { holdLock } from "../adapters/holder.ts";
 import {
   NO_STRAIN,
@@ -67,11 +68,11 @@ const ending: EndedRun = {
 
 let folder: string;
 let file: string;
-let store: QueueStore;
+let store: StoredQueue;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   file = join(folder, "queue.db");
-  store = new QueueStore(file, simulatedProcess());
+  store = openQueue(file, simulatedProcess());
   // The queue exists before another process holds it.
   testActs().run("runPoll", (act) =>
     blocking(act, (attempt) => store.writeAct(attempt, () => undefined)),
@@ -128,7 +129,7 @@ describe("the end of a run, held by another process for longer than its budget",
       table: { ...SHORT_TABLE, end: { ...ACT_WAITS.end, wait: 3 * TRY_WAIT } },
     });
     const real = store.writeAct.bind(store);
-    const runs = spyOn(store, "saveRun");
+    const runs = spyOn(store.runs, "saveRun");
     let calls = 0;
     spyOn(store, "writeAct").mockImplementation((attempt, work) => {
       // The first write is the run, the second is the first try of the history: its lock is busy, and charged.
@@ -215,7 +216,7 @@ describe("what a busy queue is told as", () => {
   // writer is the setup that breaks the first connection on the system SQLite of macOS.
   test("a reader says to try again", async () => {
     const other = join(folder, "other.db");
-    const made = new QueueStore(other, simulatedProcess());
+    const made = openQueue(other, simulatedProcess());
     testActs().run("runPoll", (act) =>
       blocking(act, (attempt) => made.writeAct(attempt, () => undefined)),
     );

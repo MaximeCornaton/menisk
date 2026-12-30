@@ -5,7 +5,6 @@
  * Only commands that were asked for are here: never a step that Menisk could not have seen.
  */
 
-import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { WithHolder } from "../app/memory-holder.ts";
 import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
@@ -17,6 +16,7 @@ import type { Stranded } from "../domain/end-of-place.ts";
 import { toldOf, type Used } from "../domain/memory.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
+import type { FinishedStep } from "../domain/stored-queue.ts";
 import { modeHead } from "./mode.ts";
 import { type Block, b, type Doc, type Step, type Value, v } from "./terminal/blocks.ts";
 import { passingStep, shortageBlocks, stationWords } from "./wait-reason-text.ts";

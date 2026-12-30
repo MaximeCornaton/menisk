@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import {
   copyFileSync,
   mkdirSync,
@@ -22,8 +23,7 @@ import {
   stopHeld,
   thisProcess,
 } from "../src/adapters/processes.ts";
-import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
-import { QueueStore } from "../src/adapters/queue-store.ts";
+import { openQueue } from "../src/adapters/queue/queue-store.ts";
 import { signalTo } from "../src/adapters/stop.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
 import { type Arrival, enterQueue, type Identity } from "../src/app/arrival.ts";
@@ -51,6 +51,7 @@ import type { Machine } from "../src/domain/queue.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
 import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
+import type { NewJob, QueueReading, StoredQueue } from "../src/domain/stored-queue.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { MINUTE } from "../src/domain/units.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
@@ -434,9 +435,26 @@ export function inAct<T>(
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
+/**
+ * The rows that say where jobs keep their processes, as the table of a queue file holds them: one whose job is gone
+ * is among them, which the port never shows.
+ */
+export function containerRows(file: string): { jobId: number; value: string }[] {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db
+      .query<{ jobId: number; value: string }, []>(
+        "select job_id as jobId, value from job_container",
+      )
+      .all();
+  } finally {
+    db.close();
+  }
+}
+
 /** Every job a queue holds, waiting or not: inside an act of the store. */
-export const storedJobs = (from: Pick<QueueReads, "waiting" | "running">) =>
-  jobsOf({ running: from.running(), waiting: from.waiting() });
+export const storedJobs = (from: Pick<QueueReading, "jobs">) =>
+  jobsOf({ running: from.jobs.running(), waiting: from.jobs.waiting() });
 
 /** The one blocking act of a test, on a reading of the queue: a look, under the shared lock. */
 export function inReadAct<T>(reading: QueueReading, work: () => T): T {
@@ -504,15 +522,24 @@ export const MACHINE: Machine = machineOf(SENSED, undefined);
 export const HEAVY = 9.5;
 
 /** A process on the queue that counts its write acts, and can be made to lag behind another before one. */
-export class CountingStore extends QueueStore {
-  writes = 0;
+export type CountingStore = StoredQueue & {
+  writes: number;
   beforeWrite: (() => void) | undefined;
+};
 
-  override writeAct<T>(attempt: Attempt, work: () => T): T {
-    this.writes += 1;
-    this.beforeWrite?.();
-    return super.writeAct(attempt, work);
-  }
+export function countingStore(path: string, connections: Connections): CountingStore {
+  const store = openQueue(path, connections);
+  const counting: CountingStore = {
+    ...store,
+    writes: 0,
+    beforeWrite: undefined,
+    writeAct<T>(attempt: Attempt, work: () => T): T {
+      counting.writes += 1;
+      counting.beforeWrite?.();
+      return store.writeAct(attempt, work);
+    },
+  };
+  return counting;
 }
 
 /** What a job that arrives says of itself: the job it was started by, and the files it is about. */

@@ -3,18 +3,19 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { type Release, ReleaseError } from "../../src/adapters/release.ts";
 import { latestVersion } from "../../src/app/latest-release.ts";
 import { newerVersion, readUpdateCheck } from "../../src/app/update-notice.ts";
+import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { inAct, simulatedProcess, testActs } from "../support.ts";
 
 let folder: string;
-let store: QueueStore;
+let store: StoredQueue;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-notice-"));
-  store = new QueueStore(join(folder, "queue.db"), simulatedProcess());
+  store = openQueue(join(folder, "queue.db"), simulatedProcess());
 });
 afterEach(() => {
   store.close();
@@ -25,7 +26,7 @@ const NOW = 1_800_000_000_000;
 
 /** The notice of `status`, as the act of its table sees it. */
 const noticeOf = (
-  target: QueueStore,
+  target: StoredQueue,
   release: Release,
   current: string,
   options: { ask: boolean; now?: number },
@@ -107,7 +108,7 @@ test("a question that fails is silent, counts as asked, and keeps the last answe
     await noticeOf(store, release, "0.2.0", { ask: true, now: NOW + CHECK_EVERY + 5000 }),
   ).toBe("0.3.0");
   expect(asked).toHaveLength(2);
-  expect(inAct(store, () => store.updateCheck())).toEqual({
+  expect(inAct(store, () => store.updates.updateCheck())).toEqual({
     askedAt: NOW + CHECK_EVERY,
     latest: "0.3.0",
   });
@@ -123,23 +124,23 @@ test("a first question that fails tells nothing and is not repeated before tomor
 test("an answer that is not a version counts as a failure", async () => {
   const { release } = releaseSaying(() => "soon");
   expect(await noticeOf(store, release, "0.2.0", { ask: true, now: NOW })).toBeUndefined();
-  expect(inAct(store, () => store.updateCheck())).toEqual({ askedAt: NOW, latest: null });
+  expect(inAct(store, () => store.updates.updateCheck())).toEqual({ askedAt: NOW, latest: null });
 });
 
 test("without ask, it tells what is remembered and neither asks nor writes", async () => {
   const { release, asked } = releaseSaying(() => "0.3.0");
   expect(await noticeOf(store, release, "0.2.0", { ask: false, now: NOW })).toBeUndefined();
-  expect(inAct(store, () => store.updateCheck())).toBeUndefined();
+  expect(inAct(store, () => store.updates.updateCheck())).toBeUndefined();
   await noticeOf(store, release, "0.2.0", { ask: true, now: NOW });
   expect(await noticeOf(store, release, "0.2.0", { ask: false, now: NOW + 2 * CHECK_EVERY })).toBe(
     "0.3.0",
   );
   expect(asked).toHaveLength(1);
-  expect(inAct(store, () => store.updateCheck())?.askedAt).toBe(NOW);
+  expect(inAct(store, () => store.updates.updateCheck())?.askedAt).toBe(NOW);
 });
 
 test("two statuses at the due moment ask once: the day is claimed before the question", async () => {
-  const other = new QueueStore(join(folder, "queue.db"), simulatedProcess());
+  const other = openQueue(join(folder, "queue.db"), simulatedProcess());
   const gate = Promise.withResolvers<string>();
   const asked: number[] = [];
   const slow: Release = {
@@ -160,7 +161,7 @@ test("two statuses at the due moment ask once: the day is claimed before the que
 });
 
 test("two statuses that both found the question due ask once: its claim decides again", async () => {
-  const other = new QueueStore(join(folder, "queue.db"), simulatedProcess());
+  const other = openQueue(join(folder, "queue.db"), simulatedProcess());
   const { release, asked } = releaseSaying(() => "0.3.0");
   await testActs().run("status", async (act) => {
     const found = [store, other].map((one) => {

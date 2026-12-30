@@ -50,7 +50,7 @@ No other class reads its kind: the cost of its
 rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
 would book the light ones large. `menisk explain` says "measured on commands like it", and only
 when no run of the line itself has the figure. The hook uses the same
-estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
+estimate (`estimate` is the one function, with `Past`, what `RunsReading.past` and `readRuns` give).
 
 ### Behind a wrapper
 
@@ -236,7 +236,7 @@ The queue uses the default rollback journal, not WAL, so that reading holds a sh
 
 No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once one is made; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again.
 
-One reading is one transaction and one clock: the jobs, the steps (`QueueStore.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane.
+One reading is one transaction and one clock: the jobs, the steps (`HistoryReading.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane.
 
 Three labels, which cannot overlap, say why nobody watches it (`Stranded` in `domain/end-of-place.ts`, keyed by job id): left behind (a command at its limit, no stop asked), abandoned (processes held that nobody watches, which the steps of the sweep end) and cannot be read (holdings unread: no clock, never due). `judged` in `app/end-places.ts` is the one place that applies the sweep predicates; the sweep (`sweep`) and the screen (`placesSeen`, which reads who is held in the same transaction) both call it, so they cannot differ. The printed `status` sweeps first and shows the sweep's result.
 
@@ -465,7 +465,7 @@ was asked, when its KILL step was first due, and every process that its looks fo
 
 A
 `menisk run` writes it as it stops its own job, a sweep as it stops another's (`StopRecord`, `domain/stop-record.ts`;
-one adapter, `app/stop-record.ts`; one writer, `QueueStore.keepStop`). The ladder hands it over after each look and
+one adapter, `app/stop-record.ts`; one writer, `Jobs.keepStop`). The ladder hands it over after each look and
 before the signal made from it, and only news is written (`StopLog`, which keeps what the record last took, so
 what it refused is told again): a stop that a TERM ends costs one write. The
 act waits for no lock (`stopRecord` in `ACT_WAITS`): a busy queue is asked again at the next look, and no signal
@@ -566,7 +566,7 @@ for a system Menisk does not run on yet; no other system is claimed here.
   too.
 - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
   not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
-  `ANNEX_TABLES` of `src/adapters/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
+  `ANNEX_TABLES` of `src/adapters/queue/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 
 ### Exit codes, and what is said at the end
 
@@ -617,7 +617,7 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   already runs may hold the row it waited with: the end of the run takes it by the same rule (`settleRun`), or keeps
   it with its stop when something is left, and the sweeps free it if the run dies first. While the run lives nothing
   sweeps it, so it holds back its lane at most until the command ends.
-- Every run is launched by one code (`follow` and `begin` in `src/app/run-job.ts`): beside the queue, a
+- Every run is launched by one code (`follow` and `begin` in `src/app/start-command.ts`): beside the queue, a
   command gets the worker limits, the memory watch and a container like any other.
 - A disk with no room left still lets the queue be read. A waiting job writes only when something changes, so it
   waits as for a healthy queue until its turn, an end to record or a refusal to write: that write fails, and it takes
@@ -1046,7 +1046,7 @@ function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), versions are
 created by the first write that needs it, as `history` is, so an older menisk is not affected
 (`tests/adapters/coexistence.test.ts`).
 
-It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`QueueStore.hasQueue`, asked once in `readUpdateCheck`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if one is made during the `status`.
+It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`StoredQueue.hasQueue`, asked once in `readUpdateCheck`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if one is made during the `status`.
 
 A question that fails counts as asked and keeps the last answer. The
 question waits 1.5 s and any failure is silent. A person at a terminal gets the line and the question;
@@ -1084,7 +1084,7 @@ place.
 The hidden line decides nothing: the rule, `isDirect`, the span of the job and the kept pass read the line as
 written, and only the key of the job (`taskOf`) and the line the history and the status show (`displayOf`) are made of
 the hidden one, never of the raw words. They are the branded types `Task` and `ShownLine` (`src/domain/task.ts`), the
-only ones `QueueStore.add`, `saveRun` and `remember` accept. In the kind of a command, a word that holds a hidden
+only ones `Jobs.add`, `Runs.saveRun` and `HistoryBook.remember` accept. In the kind of a command, a word that holds a hidden
 value (`holdsHidden`, on the mark that `src/domain/digest.ts` defines) never stands for any path.
 
 What stays in clear is named once, in `docs/usage.md`; `tests/secret-forms.ts` is the

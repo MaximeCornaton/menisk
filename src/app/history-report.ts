@@ -1,7 +1,7 @@
-import type { QueueReads } from "../adapters/queue-store.ts";
 import { type Day, summarize } from "../domain/history.ts";
+import type { QueueReading } from "../domain/stored-queue.ts";
 
 /** What the queue did since `since` (epoch milliseconds). */
-export function historyReport(store: QueueReads, since: number): Day {
-  return summarize(store.finishedSince(since));
+export function historyReport(store: Pick<QueueReading, "history">, since: number): Day {
+  return summarize(store.history.finishedSince(since));
 }

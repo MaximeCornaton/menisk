@@ -3,7 +3,9 @@ import { ownLine } from "../../src/cli/terminal/agent-line.ts";
 import type { Block, Inline } from "../../src/cli/terminal/blocks.ts";
 import { inline, projectNames } from "../../src/cli/terminal/values.ts";
 import { placeWords } from "../../src/cli/wait-line.ts";
+import { MENISK } from "../../src/domain/project.ts";
 import { LANES, type Lane, placesIn } from "../../src/domain/queue.ts";
+import { queuedCaller } from "../../src/domain/queued-form.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { cubeAlone, hueOf, sideOf, TYPED } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
@@ -123,7 +125,10 @@ function refresh(): void {
   if (newest) {
     const typed = TYPED[newest.command];
     picture(".asks", make("div.chip", make("code", typed)));
-    picture(".sent", make("div.chip.dark", make("code", "menisk run --"), make("code", typed)));
+    picture(
+      ".sent",
+      make("div.chip.dark", make("code", queuedCaller(MENISK)), make("code", typed)),
+    );
     const weight = make("span.measure", words.gigabytes(newest.cost));
     picture(".weighed", make("div", cubeAlone(newest.command, sideOf(newest.cost), true), weight));
   }
@@ -174,7 +179,7 @@ function agentWindow(
     : state === "running"
       ? `Running\u2026 ${clock(since)}`
       : words.how.done;
-  const calls = (command: string) => [make("b", "Bash"), `(menisk run -- ${command})`];
+  const calls = (command: string) => [make("b", "Bash"), `(${queuedCaller(MENISK)} ${command})`];
   const call = make(
     "p.kept",
     make("span", ...calls(TYPED[job.command])),

@@ -1,7 +1,7 @@
 import { clock } from "../adapters/clock.ts";
-import type { JobFacts } from "../adapters/queue-store.ts";
 import type { Reading } from "../domain/awake.ts";
 import type { JobMark } from "../domain/job-mark.ts";
+import type { JobFacts } from "../domain/stored-queue.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 
 /** What a job is before it queues: who it is, apart from the files and the instant it entered. */

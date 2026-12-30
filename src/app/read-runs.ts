@@ -1,6 +1,6 @@
-import type { QueueReading } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Past } from "../domain/estimate.ts";
+import type { QueueReading } from "../domain/stored-queue.ts";
 import { blocking } from "./while-busy.ts";
 
 /**
@@ -8,10 +8,14 @@ import { blocking } from "./while-busy.ts";
  * that the file is held for no longer. No file is no history, as on a new machine where nothing has run yet, and so is
  * a file with no `run` table yet. The wait for a writer is the one of `act`.
  */
-export function readRuns(open: () => QueueReading, act: Act, task: string): Past {
+export function readRuns(
+  open: () => Pick<QueueReading, "readAct" | "runs" | "close">,
+  act: Act,
+  task: string,
+): Past {
   const reading = open();
   try {
-    return blocking(act, (attempt) => reading.readAct(attempt, () => reading.past(task)));
+    return blocking(act, (attempt) => reading.readAct(attempt, () => reading.runs.past(task)));
   } finally {
     reading.close();
   }
