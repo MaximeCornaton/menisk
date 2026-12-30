@@ -75,9 +75,12 @@ const isTypeOnly = ({ clause }: Import) => /^type(?:\s*[{*]|\s+[\w$])/.test(clau
 /** Every import of a file of `src`, read once when the file loads. */
 const importsOf = derive(({ name, source }) => importsIn(name, source));
 
-/** Whether a file of `src` loads a module, in any form of import. */
+/** Whether a file of `src` loads a module that is not of `src`, by its name, in any form of import. */
 const loads = (name: string, module: string) =>
   importsOf(name).some(({ specifier }) => specifier === module);
+
+/** Whether a file of `src` imports the file `path` of `src`, however its specifier writes it. */
+const takes = (name: string, path: string) => importsOf(name).some((taken) => taken.path === path);
 
 const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsWith(".ts"));
 
@@ -103,6 +106,8 @@ const strayTraps = (source: string) => {
 /** The folder of the queue adapter, and its facade. */
 const QUEUE_ADAPTER = "adapters/queue/";
 const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
+/** The one ladder that every stop climbs. */
+const STOP_LADDER = "adapters/stop.ts";
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -1465,7 +1470,7 @@ describe("the units of time and of memory", () => {
 // A signal of a stop is made from the look made just before it: only the one act of the ladder calls a step's signals.
 test("only the ladder of a stop asks or forces what a look found", () => {
   const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
-  expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
+  expect(signals.map(({ name }) => name)).toEqual([STOP_LADDER]);
 });
 
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.
@@ -1473,9 +1478,10 @@ describe("the mode of a queue", () => {
   test("is unknown to what stops a process", () => {
     const stops = files.filter(
       ({ name, source }) =>
-        /\.kill\(|\bsteps\.(?:ask|force)\(/.test(source) || loads(name, "../adapters/stop.ts"),
+        /\.kill\(|\bsteps\.(?:ask|force)\(/.test(source) || takes(name, STOP_LADDER),
     );
-    expect(stops.length).toBeGreaterThan(0);
+    // The ladder is still where it is looked for.
+    expect(stops.filter(({ name }) => takes(name, STOP_LADDER))).not.toEqual([]);
     const knowing = stops.filter(
       ({ name, source }) =>
         importsOf(name).some(({ path }) => path?.endsWith("/mode.ts")) ||
