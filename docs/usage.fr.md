@@ -217,6 +217,8 @@ full: large jobs may book 13.0 GB
 
 Si votre agent est prié de mettre la commande en file, sa classe et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
 
+Un argument seul est lu comme une ligne de shell, comme celle de votre agent : `menisk explain -- 'cd web && npx tsc'`. Des commandes d’une ligne, il parle de celles dont votre agent est averti, ou de chacune quand il n’est averti d’aucune.
+
 ```console
 $ menisk explain -- pnpm type-check
 Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
@@ -703,4 +705,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 5206263a26a9 -->
+<!-- From docs/usage.md, 76d7ebdaec34 -->

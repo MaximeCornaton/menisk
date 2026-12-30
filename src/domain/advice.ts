@@ -53,6 +53,12 @@ interface Command {
 }
 
 /**
+ * Queued forms that go around a rule of the person are answered alone: the rest of their line is judged when it is
+ * written again.
+ */
+export const answeredAlone = (around: readonly unknown[]): boolean => around.length > 0;
+
+/**
  * For a queued form that a rule of the person may speak of, `rule` being that of what it queues. A rule of Menisk is
  * answered first: writing the command plain would only be met by it.
  */

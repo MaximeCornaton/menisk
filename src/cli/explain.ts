@@ -1,15 +1,15 @@
 import { currentFolder } from "../adapters/folder.ts";
 import { readLimits } from "../adapters/machine.ts";
-import { type Explanation, explainCommand } from "../app/explain-command.ts";
 import { insideJob } from "../app/job-mark.ts";
-import { lineOf } from "../app/line-of.ts";
+import { type Explained, explainLine } from "../app/line-advice.ts";
+import { queueJudge } from "../app/line-judge.ts";
+import { commandsOf } from "../app/line-of.ts";
+import type { QueueReads } from "../app/queue-view.ts";
 import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
 import type { Silence } from "../domain/advice.ts";
-import type { Digest } from "../domain/digest.ts";
-import type { Estimate, Past } from "../domain/estimate.ts";
-import type { Limits } from "../domain/machine.ts";
-import { askedOf, QUEUE_COMMAND } from "../domain/queued-form.ts";
-import { commandStart, simpleCommands } from "../domain/shell-line.ts";
+import type { Estimate } from "../domain/estimate.ts";
+import { QUEUE_COMMAND } from "../domain/queued-form.ts";
+import type { Location } from "../domain/task.ts";
 import { quoted } from "../domain/words.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -24,7 +24,7 @@ import { UsageError } from "./usage-error.ts";
 export const EXPLAIN_HELP: HelpEntry = {
   name: "explain",
   about:
-    "What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.",
+    "What the queue knows of a command: its class, the memory it needs, its lane. One argument is read as a shell line. Runs nothing.",
   options: "-- <command...>",
 };
 
@@ -47,7 +47,7 @@ export async function explain(args: string[]): Promise<Report> {
   );
 }
 
-/** The whole of what `explain` says of a command: what the queue would do of it, then what to know of the rules. */
+/** The whole of what `explain` says of a line: what the queue would do of its commands, then what to know of the rules. */
 export async function explainReport(
   command: string[],
   {
@@ -58,11 +58,8 @@ export async function explainReport(
     person,
     inside,
     file = rulesFile(),
-  }: {
+  }: QueueReads & {
     path: string;
-    pastOf: (task: string) => Past;
-    limits: Limits;
-    digest: Digest;
     person: RefusalsOn;
     /** Whether whoever asks runs inside a job. */
     inside: () => boolean;
@@ -70,41 +67,46 @@ export async function explainReport(
   },
 ): Promise<Report> {
   const machine = machineRules(file);
-  const written = command.join(" ");
-  // One command, whatever its words hold: a text that names a queued form is none.
-  const line = command.map(quoted).join(" ");
-  const queued = askedOf(line, simpleCommands(line, path)).find(({ queued }) => queued)?.queued;
-  const around = queued && person.speakOf(queued.asked);
-  const explanation = await explainCommand(
-    // Read as the hook reads it: the variables before a command are not its program, and a queued form that goes
-    // around a rule is judged by what it queues.
-    lineOf(around ? queued.runs : command.slice(commandStart(command))),
-    path,
-    machine.rules,
-    pastOf,
-    limits,
-    digest,
-    {
-      caller: machine.caller,
-      around,
-      ruledBy: () => person.speakOf({ line: written, command: written }),
-      inside,
-    },
+  const line = shellLine(command);
+  const explained = await explainLine(
+    commandsOf(line, path),
+    queueJudge(machine.rules, { pastOf, limits, digest }),
+    { caller: machine.caller, person, inside },
   );
+  const said = { caller: machine.caller, folders: person.folders };
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
-      ...explainDoc(written, explanation, { caller: machine.caller, folders: person.folders }),
+      ...(explained.length > 0
+        ? explained.flatMap((one) => explainDoc(one.line.raw.join(" "), one, said))
+        : [noCommand(line)]),
       ...unreadBlocks(person.unread()),
       ...(notice ? [notice] : []),
     ],
   };
 }
 
+/** The shell line the agent would run: one argument is that line itself, several are its words. */
+function shellLine(words: readonly string[]): string {
+  const [first = "", ...others] = words;
+  return others.length === 0 ? first : words.map(quoted).join(" ");
+}
+
+/** What is said of a line the hook reads nothing in. */
+const noCommand = (line: string) =>
+  b.summary([
+    "Your agent is not told to queue ",
+    v.command(line),
+    ": its hook reads no command in this line (it cannot be read, as with a quote left open, or it starts no program).",
+  ]);
+
 const REFUSALS = {
   always: "refused",
   "unless-allowed": "refused, unless --allow-refused",
 };
+
+/** What is said of a command, however its line was given. */
+type Explanation = Omit<Explained, "line">;
 
 /** What `explain` says of a command beside what the queue knows of it. */
 interface Said {
@@ -143,11 +145,11 @@ function verdict(line: string, { advice, lane }: Explanation, caller: string): I
       return ["Your agent is told that ", v.command(line), " is refused."];
     case "write-plain":
       return [
-        "Your agent is told to write ",
+        "Your agent is told that ",
         v.command(line),
-        ` without ${QUEUE_COMMAND}: your `,
+        " may go around your ",
         ...ruleWords(advice.ruledBy),
-        " may speak of it.",
+        `, and to write it without ${QUEUE_COMMAND}.`,
       ];
     case "queue":
       return [
@@ -180,7 +182,7 @@ const SOURCES: Record<Estimate["from"], string> = {
 };
 
 /** The folder as a rule with `folder` reads it: empty at the top, said in words. */
-function folderText({ repository, folder }: Explanation["location"]): string {
+function folderText({ repository, folder }: Location): string {
   if (repository === undefined) return "outside a repository";
   return folder === "" ? "the top of the repository" : folder;
 }

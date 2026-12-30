@@ -115,3 +115,45 @@ test.each([
   const told = await machine.result(machine.menisk("explain", "--", ...command.split(" ")));
   expect(told.output.startsWith(first)).toBe(true);
 });
+
+const queues = (command: string) => `Your agent is told to queue ${command}:`;
+const silent = (command: string) => `Your agent is not told to queue ${command}:`;
+
+/** The first line of each answer: one for each command that `explain` speaks of. */
+const verdicts = async (...words: string[]) => {
+  const told = await machine.result(machine.menisk("explain", "--", ...words));
+  expect([told.errors, told.code]).toEqual(["", 0]);
+  return told.output.split("\n").filter((line) => line.startsWith("Your agent"));
+};
+
+test.each([
+  ["a list of values", "x=($(npm test)); echo a", [queues("npm test")]],
+  ["a line that moves first", "cd app && npm test", [queues("npm test")]],
+  [
+    "two heavy commands",
+    "npm test && npm run build",
+    [queues("npm test"), queues("npm run build")],
+  ],
+  ["a line it is told nothing of", "echo a && ls", [silent("echo a"), silent("ls")]],
+])("explain reads one argument as the shell line, as the hook does: %s", async (_, line, said) => {
+  const lines = await verdicts(line);
+  expect(lines.map((verdict, at) => verdict.slice(0, said[at]?.length))).toEqual(said);
+});
+
+test.each(["npm test 'a", "cd app"])("explain says it reads no command in %s", async (line) => {
+  expect(await verdicts(line)).toEqual([
+    `${silent(line)} its hook reads no command in this line (it cannot be read, as with a quote left open, or it starts no program).`,
+  ]);
+});
+
+test("explain takes several arguments for the words of one command, whatever they hold", async () => {
+  const [verdict, ...others] = await verdicts("echo", "a; npm test");
+  expect(verdict).toStartWith(silent("echo a; npm test"));
+  expect(others).toEqual([]);
+});
+
+test("explain shows several words as the line it read when they start no program", async () => {
+  expect(await verdicts("cd", "web", "&&", "npm", "test")).toEqual([
+    expect.stringContaining(`${silent("'cd' 'web' '&&' 'npm' 'test'")} its hook reads no command`),
+  ]);
+});

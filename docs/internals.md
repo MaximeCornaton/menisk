@@ -921,11 +921,12 @@ its own: `adviceOnDirect` (`app/line-advice.ts`) asks the queue's rules and hist
 (`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
 nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
 the person speaks of. To judge what it heard, and the queued forms a rule of the person speaks
-of, it looks once with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
+of, it looks once (`app/line-judge.ts`) with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
 is followed by its words, so that one folder has one name.
 
-What the agent is told of a command is decided by `domain/advice.ts` alone, pure functions that `explain`
-asks too, so that each only says the answer in its words (`tests/cli/advice.test.ts` runs every answer through both). A
+The hook and `explain` read a shell line by `commandsOf` (`app/line-of.ts`); `explain` takes a single argument as that
+line, and several as the words of one command. What the agent is told of a command is decided by `domain/advice.ts` alone, pure functions that both
+ask through `app/line-advice.ts`, so that each only says the answer in its words (`tests/cli/advice.test.ts` runs every answer through both). A
 queued form that may go around a rule of the person is answered first, inside a job too: refused when a rule of
 `rules.json` refuses what it runs, else to be written plain. Any other command is told of nothing when it is behind the
 `caller` already, is not heard, or runs inside a job, in that order, and no process is started for it nor the queue

@@ -1,14 +1,11 @@
 import type { KeyError } from "../adapters/key-error.ts";
 import { readLimits } from "../adapters/machine.ts";
 import { insideJob } from "../app/job-mark.ts";
-import {
-  type Advised,
-  type Around,
-  adviceOnDirect,
-  adviceOnQueued,
-  type Started,
-} from "../app/line-advice.ts";
+import { type Advised, adviceOnDirect, adviceOnQueued } from "../app/line-advice.ts";
+import { lineJudge, queueJudge } from "../app/line-judge.ts";
+import type { Around, Started } from "../app/line-of.ts";
 import type { RefusalsOn } from "../app/refusals-on.ts";
+import { answeredAlone } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import { QUEUE_COMMAND } from "../domain/queued-form.ts";
 import type { Rule } from "../domain/rule.ts";
@@ -29,9 +26,9 @@ const SHOWN = 60;
 const NOTHING_RAN = "Nothing of this call ran.";
 
 /**
- * What an agent must do of the commands of a call, undefined when there is nothing. A queued form that goes around a
- * rule of the person is answered alone: what the queue must run asks the file of the queue, which may be busy or
- * damaged, and a refusal that is known never depends on it. The rest of the line is judged when it is written again.
+ * What an agent must do of the commands of a call, undefined when there is nothing. What the queue must run asks the
+ * file of the queue, which may be busy or damaged: a queued form that goes around a rule is answered without it, so
+ * that a refusal that is known never depends on it.
  */
 export async function refusalOf(
   direct: readonly Started[],
@@ -39,10 +36,9 @@ export async function refusalOf(
   person: RefusalsOn,
 ): Promise<string | undefined> {
   const { rules, caller } = machineRules();
-  const reason =
-    around.length > 0
-      ? (await adviceOnQueued(around, rules)).flatMap((one) => render(one, caller))
-      : await toQueue(direct, rules, caller, person);
+  const reason = answeredAlone(around)
+    ? (await adviceOnQueued(around, lineJudge(rules))).flatMap((one) => render(one, caller))
+    : await toQueue(direct, rules, caller, person);
   return reason.length === 0 ? undefined : [...reason, forAgent(NOTHING_RAN)].join("\n");
 }
 
@@ -63,7 +59,11 @@ async function toQueue(
   const acts = await processActs("hook");
   const inside = () => insideJob(process.env);
   const advised = await acts.run("hook", (act) =>
-    adviceOnDirect(commands, rules, pastRuns(act), limits, digest, { caller, person, inside }),
+    adviceOnDirect(commands, queueJudge(rules, { pastOf: pastRuns(act), limits, digest }), {
+      caller,
+      person,
+      inside,
+    }),
   );
   const reason = advised.flatMap((one) => render(one, caller));
   const [damaged] = damage;

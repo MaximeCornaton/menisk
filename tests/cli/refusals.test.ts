@@ -111,7 +111,7 @@ test("inside a job a queued form is refused, and no command is told to be queued
 
 test("explain reads a command past its variables, as the hook does, whatever their values name", async () => {
   expect(await said("explain", "--", "CACHE=/tmp/cache", "npm", "root")).toContain(
-    "Your agent is told to queue CACHE=/tmp/cache npm root",
+    "Your agent is told to queue npm root",
   );
 });
 
@@ -154,16 +154,21 @@ test("explain says which rule keeps a command from the queue, and never to queue
   expect(await said("explain", "--", "npm", "ci")).not.toContain("may speak of it");
 });
 
+test("a rule that speaks of menisk run itself, and not of what it queues, keeps nothing from the queue", async () => {
+  deny(machine.home, "npm run *");
+  expect(await told("menisk run -- npm test")).toBeUndefined();
+});
+
 test("explain takes no text among the words of a command for a queued form", async () => {
   deny(machine.home, "git push *");
   const words = ["git", "commit", "-m", "doc; menisk run -- git push origin"];
-  expect(await said("explain", "--", ...words)).not.toContain("is told to write");
+  expect(await said("explain", "--", ...words)).not.toContain("may go around your");
 });
 
 test("explain says of a queued form what the hook tells of it", async () => {
   deny(machine.home, "npm *");
   expect(await said("explain", "--", "menisk", "run", "--", "npm", "root")).toContain(
-    "Your agent is told to write menisk run -- npm root without menisk run: your rule npm * in ~/.claude/settings.json may speak of it",
+    "Your agent is told that menisk run -- npm root may go around your rule npm * in ~/.claude/settings.json, and to write it without menisk run.",
   );
   expect(await said("explain", "--", "menisk", "run", "--", "npm", "publish")).toContain(
     "is refused",
@@ -215,4 +220,11 @@ describe("a rule of rules.json is answered first", () => {
   test("and left to menisk run when no rule of the person speaks of it", async () => {
     expect(await told("menisk run -- npm publish")).toBeUndefined();
   });
+});
+
+test("explain answers a queued form that goes around a rule alone, as the hook does", async () => {
+  deny(machine.home, "git push *");
+  const told = await said("explain", "--", "menisk run -- git push origin && npm test");
+  expect(told).toContain("menisk run -- git push origin may go around your rule ");
+  expect(told).not.toContain("npm test");
 });

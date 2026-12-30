@@ -20,7 +20,7 @@ Le domaine est pur : ni fichier, ni horloge, ni processus. Le temps et l’état
 - **Des ports.** Là où le programme demande quelque chose à l’extérieur, il le demande par un port, et un adaptateur répond. La file, le système et les conteneurs sont de tels ports.
 - **Personne n’est nommé.** Rien dans le dépôt ne nomme une entreprise, un dépôt ou une personne. Ce sont des faits de ceux qui utilisent Menisk, et ils restent dans leurs propres fichiers.
 
-Quelques noms reviennent dans le code. `enterQueue` est la seule fabrique d’un travail qui arrive dans la file, et `penOf` celle de ce avec quoi une page de terminal est dessinée. Le fichier de la file est derrière un port, `StoredQueue` : une façade de `src/adapters/queue` détient la connexion, et une fabrique y construit un dépôt pour chaque partie. Un arrêt est une seule échelle que chaque appelant monte. Le temps se lit par une seule façade, `src/adapters/clock.ts`, et chaque agent et chaque système est une stratégie derrière une même forme.
+Quelques noms reviennent dans le code. `enterQueue` est la seule fabrique d’un travail qui arrive dans la file, `penOf` celle de ce avec quoi une page de terminal est dessinée, et `lineJudge` celle de ce qui juge les commandes d’une ligne de shell, pour le hook et `explain`. Le fichier de la file est derrière un port, `StoredQueue` : une façade de `src/adapters/queue` détient la connexion, et une fabrique y construit un dépôt pour chaque partie. Un arrêt est une seule échelle que chaque appelant monte. Le temps se lit par une seule façade, `src/adapters/clock.ts`, et chaque agent et chaque système est une stratégie derrière une même forme.
 
 ## Le chemin d’une commande
 
@@ -165,4 +165,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, cc20c4289da5 -->
+<!-- From docs/architecture.md, 555a3ef9f2ba -->

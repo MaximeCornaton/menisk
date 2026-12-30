@@ -1037,7 +1037,7 @@ describe("architecture", () => {
 
   // Run, the hook and explain read a line through `NormalLine`, never through its words alone.
   test("what knows a command takes a normal line", () => {
-    for (const name of ["app/known-command.ts", "app/explain-command.ts"]) {
+    for (const name of ["app/known-command.ts", "app/queue-view.ts"]) {
       expect(sourceOf(name)).toMatch(/line: NormalLine/);
     }
   });

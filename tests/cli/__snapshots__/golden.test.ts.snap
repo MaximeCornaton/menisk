@@ -421,7 +421,7 @@ status: What runs and what waits, in the order it will be served, printed once.
   --json  --live
 history: What the queue did: how many commands, how long they waited (awake time), what held the memory, whether runs were seen above their estimates.
   --days 1  --json
-explain: What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.
+explain: What the queue knows of a command: its class, the memory it needs, its lane. One argument is read as a shell line. Runs nothing.
   -- <command...>
 tokens: What Claude Code consumed on this machine, in dollars at API prices.
   --days 7  --by session|agent|type|model  --top 10  --json
@@ -452,7 +452,8 @@ exports[`what each command says, in every way it is shown help, 76 columns 1`] =
              above their estimates.
              \x1B[2m--days 1  --json\x1B[22m
   \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it
-             needs, its lane. Runs nothing.
+             needs, its lane. One argument is read as a shell line. Runs
+             nothing.
              \x1B[2m-- <command...>\x1B[22m
   \x1B[1mtokens\x1B[22m     What Claude Code consumed on this machine, in dollars at API
              prices.
@@ -496,8 +497,8 @@ exports[`what each command says, in every way it is shown help, 100 columns 1`] 
   \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited (awake time), what held the
              memory, whether runs were seen above their estimates.
              \x1B[2m--days 1  --json\x1B[22m
-  \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it needs, its lane. Runs
-             nothing.
+  \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it needs, its lane. One
+             argument is read as a shell line. Runs nothing.
              \x1B[2m-- <command...>\x1B[22m
   \x1B[1mtokens\x1B[22m     What Claude Code consumed on this machine, in dollars at API prices.
              \x1B[2m--days 7  --by session|agent|type|model  --top 10  --json\x1B[22m
@@ -536,8 +537,8 @@ Look
   history    What the queue did: how many commands, how long they waited (awake time), what held the
              memory, whether runs were seen above their estimates.
              --days 1  --json
-  explain    What the queue knows of a command: its class, the memory it needs, its lane. Runs
-             nothing.
+  explain    What the queue knows of a command: its class, the memory it needs, its lane. One
+             argument is read as a shell line. Runs nothing.
              -- <command...>
   tokens     What Claude Code consumed on this machine, in dollars at API prices.
              --days 7  --by session|agent|type|model  --top 10  --json

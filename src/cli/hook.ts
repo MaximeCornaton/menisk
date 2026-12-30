@@ -1,11 +1,9 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
-import { lineOf } from "../app/line-of.ts";
+import { commandsOf, goingAround } from "../app/line-of.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { hears } from "../domain/heard.ts";
 import { parseJson } from "../domain/json.ts";
-import { askedOf } from "../domain/queued-form.ts";
-import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
 
@@ -27,27 +25,14 @@ export async function hook(): Promise<HookEnding> {
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";
     const { command: written, cwd } = asked.question;
-    const commands = askedOf(written, simpleCommands(written, cwd)).map(
-      ({ command: { words, folder }, asked, queued }) => ({
-        line: lineOf(words),
-        folder,
-        asked,
-        queued,
-      }),
-    );
+    const commands = commandsOf(written, cwd);
     // The rules of the person are read only when a command is not heard without them.
     const own = commands.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
     const direct = commands.filter(({ line }) => hears(line, own?.rules ?? []));
-    const queued = commands.flatMap(({ line, folder, queued }) =>
-      queued ? [{ line, folder, asked: queued.asked, runs: lineOf(queued.runs) }] : [],
-    );
-    if (direct.length === 0 && queued.length === 0) return "nothingToSay";
+    if (direct.length === 0 && !commands.some(({ queued }) => queued)) return "nothingToSay";
     const { refusalsOn } = await import("../app/refusals-on.ts");
     const person = refusalsOn(cwd);
-    const around = queued.flatMap((command) => {
-      const ruledBy = person.speakOf(command.asked);
-      return ruledBy ? [{ ...command, ruledBy }] : [];
-    });
+    const around = goingAround(commands, person);
     if (direct.length === 0 && around.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
