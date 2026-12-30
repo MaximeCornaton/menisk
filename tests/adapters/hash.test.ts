@@ -17,6 +17,7 @@ import { KeyError } from "../../src/adapters/key-error.ts";
 import { Unsupported } from "../../src/adapters/no-answer.ts";
 import { writePrivateOnce } from "../../src/adapters/private-file.ts";
 import { NO_KEY } from "../../src/domain/digest.ts";
+import { endOf } from "../support.ts";
 
 const PERMISSIONS = 0o777;
 const CREATORS = 16;
@@ -116,11 +117,10 @@ describe("the digest of a machine", () => {
       ),
     );
     const results = await Promise.all(
-      creators.map(async (child) => ({
-        digests: (await new Response(child.stdout).text()).trim().split("\n"),
-        errors: await new Response(child.stderr).text(),
-        code: await child.exited,
-      })),
+      creators.map(async (child) => {
+        const { output, errors, code } = await endOf(child);
+        return { digests: output.trim().split("\n"), errors, code };
+      }),
     );
     expect(results.map(({ errors, code }) => [errors, code])).toEqual(results.map(() => ["", 0]));
     const keys = Array.from({ length: ROUNDS }, (_, round) =>

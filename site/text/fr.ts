@@ -1,10 +1,14 @@
+import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
+import { PASS_LIFE } from "../../src/domain/pass-life.ts";
 import { POLL } from "../../src/domain/queue.ts";
 import { SECOND } from "../../src/domain/units.ts";
+import { HOOK_MS } from "../measured.ts";
 import type { Marks } from "./marks.ts";
-import { capitalised, countIn } from "./numbers.ts";
+import { capitalised, countIn, daysIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
 
 const count = countIn("fr");
+const days = daysIn("fr");
 
 export const fr: Text = {
   meta: {
@@ -104,7 +108,6 @@ export const fr: Text = {
     agentTool: "Votre agent",
     title: "Sous le capot.",
     lead: "Menisk se branche sur les réglages de votre agent par un crochet, une commande qu’il lance avant chacune des siennes. Voici une commande, de votre agent jusqu’à son résultat.",
-    claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
     systems: "Mac ou Linux",
@@ -112,7 +115,7 @@ export const fr: Text = {
     steps: [
       [
         "avant de partir",
-        "Votre agent montre d’abord chaque commande au crochet. Ça prend 15 à 40 millièmes de seconde.",
+        `Votre agent montre d’abord chaque commande au crochet. Ça prend ${HOOK_MS.usual} à ${HOOK_MS.direct} millièmes de seconde.`,
       ],
       [
         "trop grosse\u00a0: la file",
@@ -133,12 +136,12 @@ export const fr: Text = {
       ],
       [
         "ce qu’elle prend",
-        "Pendant qu’elle tourne, sa mémoire est mesurée jusqu’à quatre fois par seconde.",
+        `Pendant qu’elle tourne, sa mémoire est mesurée jusqu’à ${count(SECOND / SHORTEST_PAUSE)} fois par seconde.`,
       ],
       ["sortie et résultat", "L’agent reçoit ce que la commande a affiché et comment elle a fini."],
       [
         "pour la prochaine",
-        "Son moment le plus lourd est noté, donc la prochaine estimation sera plus juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant un jour.",
+        `Son moment le plus lourd est noté, donc la prochaine estimation sera plus juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant ${days(PASS_LIFE)}.`,
       ],
     ],
   },

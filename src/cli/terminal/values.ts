@@ -7,7 +7,7 @@ import { GB_DECIMALS } from "../../domain/memory.ts";
 import { SECOND } from "../../domain/units.ts";
 import type { Block, Doc, Inline, Kind, SizeMark, Step, Value } from "./blocks.ts";
 
-export type Mode = "person" | "pipe";
+type Mode = "person" | "pipe";
 
 /** What a renderer knows of where it writes. */
 export interface Context {
@@ -249,8 +249,7 @@ export function projectNames(doc: Doc): (folder: string) => string {
  */
 const CONTROL = /\p{Cc}/gu;
 const SPACING = /[\t\n\r\p{Zl}\p{Zp}]/gu;
-export const clean = (shown: string): string =>
-  shown.replaceAll(SPACING, " ").replaceAll(CONTROL, "");
+const clean = (shown: string): string => shown.replaceAll(SPACING, " ").replaceAll(CONTROL, "");
 
 const cleanValue = (value: Value): Value => {
   switch (value.t) {
@@ -269,7 +268,7 @@ const cleanValue = (value: Value): Value => {
       return value;
   }
 };
-const cleanInline = (parts: Inline): Inline =>
+export const cleanInline = (parts: Inline): Inline =>
   parts.map((part) => (typeof part === "string" ? clean(part) : cleanValue(part)));
 
 function cleanBlock(block: Block): Block {

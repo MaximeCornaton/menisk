@@ -18,7 +18,14 @@ import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
 import { type Capacity, type Hardware, limitsOf } from "../domain/machine.ts";
-import { type JobMemory, tells, together } from "../domain/memory.ts";
+import {
+  type JobMemory,
+  reservedBy,
+  tells,
+  together,
+  type Used,
+  usedTogether,
+} from "../domain/memory.ts";
 import { type AgedFull, aged } from "../domain/mode.ts";
 import type { Process } from "../domain/processes.ts";
 import {
@@ -56,14 +63,6 @@ export interface JobStatus {
 /** A job that waits, at its place in its lane (`placesIn`). */
 export interface WaitingJobStatus extends JobStatus {
   place: number;
-}
-
-/** What processes hold now, as `status` tells it. */
-export interface Used {
-  /** GB of those the system tells of; null when it tells of none. */
-  used: number | null;
-  /** Whether `used` is all of it: else it is a minimum. */
-  usedComplete: boolean;
 }
 
 const NOTHING_TOLD: Used = { used: null, usedComplete: false };
@@ -111,7 +110,7 @@ export interface ReadView extends QueueView {
 }
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
-export interface SeenRunning extends RunningJobStatus {
+interface SeenRunning extends RunningJobStatus {
   lane: Lane;
   /** False when its place is free (its stop is over) but something of it lives: it is shown, not counted. */
   counted: boolean;
@@ -132,7 +131,7 @@ export interface SeenView extends QueueView {
 }
 
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
-export const STEPS = { within: HOUR, most: 30 };
+const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
 export function settledView(store: QueueStore, act: Act): ReadView {
@@ -299,14 +298,6 @@ const usedOf = (memory: JobMemory): Used =>
 const heldBy = (jobs: readonly Used[]): JobMemory =>
   together(jobs.map(({ used, usedComplete }) => ({ gb: used ?? 0, complete: usedComplete })));
 
-/** The memory a `Used` tells; undefined when it tells none. */
-export const toldOf = ({ used, usedComplete }: Used): JobMemory | undefined =>
-  used === null ? undefined : { gb: used, complete: usedComplete };
-
-/** The memory of those that have a figure. */
-export const usedTogether = (those: readonly Used[]): JobMemory =>
-  together(those.flatMap((one) => toldOf(one) ?? []));
-
 /**
  * How the memory that jobs may take is shared, for the bar of the screen: by what `serve` counts, the memory each
  * job is expected to need. What a job uses now is a second fact, never what is free.
@@ -319,10 +310,6 @@ export interface MemoryShares {
   /** `used` is null when no small job runs, or when one of them has no figure. */
   small: { expected: number; limit: number } & Used;
 }
-
-/** GB that running jobs have reserved: what each is expected to need, the figure `serve` counts them at. */
-export const reservedBy = (running: readonly RunningJobStatus[]): number =>
-  running.reduce((sum, job) => sum + job.estimate, 0);
 
 export function memoryShares({ capacity, lanes }: QueueStatus): MemoryShares {
   const running = (lane: Lane) => lanes.find((one) => one.lane === lane)?.running ?? [];

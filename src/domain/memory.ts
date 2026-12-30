@@ -34,6 +34,26 @@ export const together = (memories: readonly JobMemory[]): JobMemory => ({
   complete: memories.every((one) => one.complete),
 });
 
+/** What processes hold now, as `status` tells it. */
+export interface Used {
+  /** GB of those the system tells of; null when it tells of none. */
+  used: number | null;
+  /** Whether `used` is all of it: else it is a minimum. */
+  usedComplete: boolean;
+}
+
+/** The memory a `Used` tells; undefined when it tells none. */
+export const toldOf = ({ used, usedComplete }: Used): JobMemory | undefined =>
+  used === null ? undefined : { gb: used, complete: usedComplete };
+
+/** The memory of those that have a figure. */
+export const usedTogether = (those: readonly Used[]): JobMemory =>
+  together(those.flatMap((one) => toldOf(one) ?? []));
+
+/** GB that running jobs have reserved: what each is expected to need, the figure `serve` counts them at. */
+export const reservedBy = (running: readonly { estimate: number }[]): number =>
+  running.reduce((sum, job) => sum + job.estimate, 0);
+
 /** The one sum of the memory of processes, those of a container as those of a tree. */
 export const memoryOfProcesses = (
   pids: readonly number[],

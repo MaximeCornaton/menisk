@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MORE } from "../site/build/shown.ts";
 import { codeBlocks } from "../site/kit/build/markdown.ts";
+import { MORE } from "../site/shown.ts";
 import { parseRules } from "../src/adapters/rules-file.ts";
 import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
@@ -98,6 +98,7 @@ const explain = async (command: string[], file: string) =>
         limits: capacity,
         digest: FAKE_DIGEST,
         person: NO_RULES,
+        inside: () => false,
         file,
       })
     ).doc,

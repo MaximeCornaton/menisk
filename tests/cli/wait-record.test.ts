@@ -9,7 +9,7 @@ import { decodeLine, WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts"
 import { holdLock } from "../adapters/holder.ts";
 import { bashCall, inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
-import { MAIN, sh, TestMachine } from "./machine.ts";
+import { fromSources, sh, TestMachine } from "./machine.ts";
 
 // What the record of waits looks like from outside: written when a process ends, never when the hook runs.
 
@@ -117,9 +117,7 @@ Bun.plugin({
     return preload;
   };
   const program = (args: string[], input = "") =>
-    machine.result(
-      machine.start([process.execPath, "--preload", seeing(), MAIN, ...args], { input }),
-    );
+    machine.result(machine.start([...fromSources(seeing()), ...args], { input }));
 
   test("the hook and explain write nothing and load no adapter, a command that records loads it", async () => {
     makeQueue();

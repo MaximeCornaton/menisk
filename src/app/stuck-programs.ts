@@ -18,7 +18,7 @@ export interface StuckPrograms {
 const WORTH_TELLING = 1;
 
 /** What tells the time and waits, given by a test. */
-export interface Time extends Pick<Clock, "now"> {
+interface Time extends Pick<Clock, "now"> {
   pause(ms: number): Promise<unknown>;
 }
 const REAL_TIME: Time = { now: () => clock.now(), pause: Bun.sleep };

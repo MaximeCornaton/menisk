@@ -29,7 +29,7 @@ export interface Stopped {
 export type Asked<Answer> = { outcome: "answered"; answer: Answer } | Inside | Beside | Stopped;
 
 /** What the wait for the place beside the queue needs. */
-export interface BesideWaiting {
+interface BesideWaiting {
   placeBeside: PlaceBeside;
   /** The pauses of the job that asks, which a stop ends. */
   pauses: Pauses;

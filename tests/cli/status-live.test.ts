@@ -8,7 +8,7 @@ import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { minorsAfterThisOne, PAST_LAST_WAIT_AGO } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, settingsAt, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, runtimeOn, settingsAt, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { updateCheckOn } from "./readers.ts";
 import { ANSWERED_AGAIN } from "./unanswered-mark.ts";
@@ -261,7 +261,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal goes away", () => {
 });
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen that a shell holds as a job", () => {
-  const LIVE = '"$BUN" "$MAIN" status --live';
+  const LIVE = '"$MAIN" status --live';
   /** How many times the terminal was put on the screen. */
   const shows = (screen: ReturnType<typeof watch>) => screen.text().split(ALTERNATE_ON).length - 1;
   const shown = (screen: ReturnType<typeof watch>, times: number) =>
@@ -358,7 +358,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
   /** A screen on a terminal that never takes output again, and its process. */
   async function stalled(
     stall: 0 | "from the start" = 0,
-    loaded: { preload?: string[]; env?: Record<string, string> } = {},
+    loaded: { preload?: string; env?: Record<string, string> } = {},
   ) {
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"], { ...loaded, stall }));
@@ -410,14 +410,14 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
   );
 
   test("ends on q with the code of a person who left, within the one wait, and writes no picture to it", async () => {
-    const waits = machine.toldWaits();
+    const waits = machine.told();
     const { screen, program } = await stalled(0, waits);
     // What is typed reaches the process even when its output does not go out.
     screen.type(QUIT);
     await endsWith(screen, program);
     expect(screen.exit()).toBe(0);
     // The last picture is not offered to a terminal that took nothing: it would be a second wait as long.
-    expect(waits.asked("within").filter((wait) => wait === GIVE_BACK_WAIT)).toHaveLength(1);
+    expect(waits.figures("within").filter((wait) => wait === GIVE_BACK_WAIT)).toHaveLength(1);
   });
 
   test.each([
@@ -497,8 +497,8 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     const leaving = join(machine.home, "leaving");
     const screen = watch(
       machine.scriptOnScreen(
-        '"$BUN" "$1" leaving "$2"; read -r line; echo "read: $line"',
-        [SCREEN_THROWS, leaving],
+        '"$@"; read -r line; echo "read: $line"',
+        [...runtimeOn(SCREEN_THROWS), "leaving", leaving],
         { stall: SLOW },
       ),
     );
@@ -606,7 +606,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose readings get no answer now a
     const answered = join(machine.home, "answered-again");
     const screen = watch(
       machine.onScreen(["status", "--live"], {
-        preload: ["--preload", UNANSWERED],
+        preload: UNANSWERED,
         env: { [ANSWERED_AGAIN]: answered },
       }),
     );

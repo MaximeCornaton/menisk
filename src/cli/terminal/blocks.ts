@@ -75,7 +75,7 @@ export interface BarKey {
 }
 
 /** One part of a bar: `gb` of the memory, drawn as `look`, and its line in the key (none for a part left unnamed). */
-export interface BarPart {
+interface BarPart {
   gb: number;
   /** `job` is one that runs, `free` is what nothing uses, `small` is the share of the small jobs that runs. */
   look: "job" | "free" | "small";

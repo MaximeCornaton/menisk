@@ -12,6 +12,8 @@ permissions:
 # CI never asks which version is the latest: it stays offline, and nobody reads that line there.
 env:
   MENISK_NO_UPDATE_CHECK: "1"
+  # What the tests need of a Linux that comes without it.
+  TEST_PACKAGES: git curl unzip procps perl python3 jq
 
 jobs:
   check:
@@ -26,9 +28,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
+      - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - run: bun run check
 
@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 25
     env:
       # What Linux is told of the variables of Windows.
-      WSLENV: CI:MENISK_NO_UPDATE_CHECK
+      WSLENV: CI:MENISK_NO_UPDATE_CHECK:TEST_PACKAGES
     defaults:
       run:
         shell: pwsh
@@ -49,7 +49,7 @@ jobs:
       - run: wsl --install -d Ubuntu-24.04 --no-launch --web-download
       - run: >-
           wsl -d Ubuntu-24.04 -u root -- bash -c
-          'apt-get update -qq && apt-get install -y -qq git curl unzip python3 jq > /dev/null && useradd -m dev'
+          'apt-get update -qq && apt-get install -y -qq ${TEST_PACKAGES:?} > /dev/null && useradd -m dev'
       - run: wsl -d Ubuntu-24.04 -u dev -- bash scripts/check-in-wsl2.sh
 
   # What a tag published stays as it was. The tags come with the whole history.
@@ -60,9 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
+      - uses: ./.github/actions/setup-bun
       - run: bun scripts/changelog-kept.ts
 
   # A container with less than its machine: its limits count, not the hardware under it. As a user
@@ -74,7 +72,7 @@ jobs:
       image: oven/bun:1.4.2
       options: --memory 6g --cpus 1
     steps:
-      - run: apt-get update && apt-get install -y git procps curl perl python3 jq
+      - run: apt-get update && apt-get install -y ${TEST_PACKAGES:?}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: chown -R bun .
       - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"

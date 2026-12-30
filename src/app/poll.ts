@@ -23,7 +23,7 @@ import type { QueueLook } from "./queue-look.ts";
 import { weigh } from "./queue-state.ts";
 
 /** What one poll is asked with: the job that asks, and the ports of its process. */
-export interface Asking {
+interface Asking {
   store: QueueStore;
   arrival: Arrival;
   /** The key of the files it is about. */

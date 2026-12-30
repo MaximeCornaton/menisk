@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
-// The rules on how the tests are written (biome/no-own-limit.grit, biome/no-own-terminal.grit,
+// The rules on how the tests are written (biome/no-own-limit.grit, biome/no-own-start.grit, biome/no-own-terminal.grit,
 // biome/no-raced-limit.grit, biome/no-timed-limit.grit), read by Biome over tests/ (biome.json).
 
 const LIMIT_FIXTURES: Fixtures = {
@@ -34,6 +34,23 @@ const LIMIT_FIXTURES: Fixtures = {
 
 test("no test, group or hook has a limit of time of its own", () => {
   expect(flaggedBy("no-own-limit.grit", LIMIT_FIXTURES)).toEqual(namedAs(LIMIT_FIXTURES, FLAGGED));
+});
+
+const START_FIXTURES: Fixtures = {
+  "tests/runtime.ts": [FLAGGED, 'start([process.execPath, MAIN, "run"]);'],
+  "tests/bare.ts": [FLAGGED, 'start(["bun", MAIN]);'],
+  "tests/some-flags.ts": [FLAGGED, 'start([process.execPath, "--no-env-file", MAIN]);'],
+  "tests/loaded.ts": [FLAGGED, 'start([process.execPath, "--preload", files[0], MAIN]);'],
+  "tests/on-lines.ts": [FLAGGED, "start([\n  process.execPath,\n  ...flags,\n  MAIN,\n]);"],
+  "tests/by-the-factory.ts": [FINE, 'start([...fromSources(LOADED), "run"]);'],
+  "tests/by-its-shebang.ts": [FINE, 'start([MAIN, "run", "--", "bun", "--eval", "1"]);'],
+  "tests/other-program.ts": [FINE, 'start([process.execPath, "-e", script]);'],
+  "tests/variables.ts": [FINE, "shell({ bun: process.execPath, MAIN });"],
+  "src/elsewhere.ts": [FINE, "start([process.execPath, MAIN]);"],
+};
+
+test("no test starts the sources of Menisk by hand: one factory gives the runtime its flags", () => {
+  expect(flaggedBy("no-own-start.grit", START_FIXTURES)).toEqual(namedAs(START_FIXTURES, FLAGGED));
 });
 
 const TERMINAL_FIXTURES: Fixtures = {

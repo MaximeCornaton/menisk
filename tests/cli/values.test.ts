@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { forAgent } from "../../src/cli/terminal/agent-line.ts";
 import { v } from "../../src/cli/terminal/blocks.ts";
-import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, percent, size } from "../../src/cli/terminal/values.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";

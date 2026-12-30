@@ -3,7 +3,7 @@ import { present } from "./present.ts";
 import { MINUTE } from "./units.ts";
 
 /** Milliseconds given to a command that has to end. */
-export interface Patience {
+interface Patience {
   /** From the request to stop until it is forced. */
   grace: number;
   /** What its place lasts after that, when even the force does not end it: a process stuck in macOS may stay. */
@@ -17,7 +17,7 @@ const STOP_BOUND = PATIENCE.grace + PATIENCE.lastWait;
  * The signal to give the command before the stop, if any. A TERM is not given: the TERM of the stop is it, so
  * the command hears it once, and a program that force-quits on a second TERM is not forced.
  */
-export function forwardedBefore(stop: NodeJS.Signals): NodeJS.Signals | undefined {
+export function forwardedBefore<Signal extends string>(stop: Signal): Signal | undefined {
   return stop === "SIGTERM" ? undefined : stop;
 }
 

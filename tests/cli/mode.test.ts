@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt } from "../support.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { fromSources, HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 
 const LENDS_MARK = join(import.meta.dir, "lends-mark.ts");
 
@@ -17,7 +17,7 @@ const hasQueue = () => existsSync(join(machine.home, ".menisk", "queue.db"));
 
 /** `menisk` on a system that lends memory, or one that kills, without a terminal or at one. */
 async function asked(args: string[], { lends = true, person = false } = {}) {
-  const program = [process.execPath, "--preload", LENDS_MARK, MAIN, ...args];
+  const program = [...fromSources(LENDS_MARK), ...args];
   const env = { LENDS_MEMORY: lends ? "yes" : "no" };
   const child = person ? machine.inTerminalRunning(program, env) : machine.start(program, { env });
   // A terminal is given colours, which are no part of what is said.

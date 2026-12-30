@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
+import { MENISK } from "../domain/project.ts";
+import { queuedCaller } from "../domain/queued-form.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, REFUSALS, type Rule } from "../domain/rule.ts";
 import { cannotBeRead, isFileSystemError, readIfThere } from "./file-system-error.ts";
 
@@ -14,7 +16,7 @@ export interface MachineRules {
   caller: string;
 }
 
-const CALLER = "menisk run --";
+const CALLER = queuedCaller(MENISK);
 
 /** What a field holds once read, or undefined when what was written is not that. */
 type Reader<T> = (value: unknown) => T | undefined;

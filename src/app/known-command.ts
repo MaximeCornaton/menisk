@@ -14,7 +14,7 @@ export interface JudgedCommand extends ChosenRule {
   checks: string | undefined;
 }
 
-export interface NamedCommand {
+interface NamedCommand {
   task: Task;
   /** The line as a person reads it, its secrets hidden. */
   shown: ShownLine;

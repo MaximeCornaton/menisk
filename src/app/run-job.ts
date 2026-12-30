@@ -63,7 +63,7 @@ export interface JobRequest {
   timeout: number | undefined;
 }
 
-export interface Queue extends Waiting {
+interface Queue extends Waiting {
   rules: readonly Rule[];
   /** What stands for a value that is never kept: the secrets of a line are hidden by it before the store sees them. */
   digest: Digest;

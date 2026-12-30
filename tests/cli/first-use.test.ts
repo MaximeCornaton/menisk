@@ -5,7 +5,7 @@ import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { isObject, parseJson } from "../../src/domain/json.ts";
 import { bashCall, jsonAt, stringAt } from "../support.ts";
-import { MAIN } from "./machine.ts";
+import { fromSources } from "./machine.ts";
 import { Stranger } from "./stranger.ts";
 
 let stranger: Stranger;
@@ -108,8 +108,7 @@ describe("what a refusal tells an agent to put before the command works from whe
 
 describe("a system that cannot tell what a machine allows (Linux without cgroup v2)", () => {
   const unsupported = join(import.meta.dir, "unsupported-system.ts");
-  const withIt = (args: string[]) =>
-    stranger.run([process.execPath, "--preload", unsupported, "--no-env-file", MAIN, ...args]);
+  const withIt = (args: string[]) => stranger.run([...fromSources(unsupported), ...args]);
 
   test("the command runs at once, beside the queue and unguarded, and both are said", async () => {
     const { output, errors, code } = await withIt([
@@ -130,12 +129,34 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
   test("the hook lets everything pass, without a word", async () => {
     const hook = await menisk(["hook"], { input: call("pnpm type-check") });
     expect(denial(hook.output)).toBe("deny");
-    const passed = await stranger.run(
-      [process.execPath, "--preload", unsupported, "--no-env-file", MAIN, "hook"],
-      {
-        input: call("pnpm type-check"),
-      },
-    );
+    const passed = await stranger.run([...fromSources(unsupported), "hook"], {
+      input: call("pnpm type-check"),
+    });
     expect(passed).toEqual({ output: "", errors: "", code: 0 });
+  });
+});
+
+describe("a system Menisk does not know", () => {
+  const unknown = join(import.meta.dir, "unknown-platform.ts");
+  const withIt = (args: string[], options = {}) =>
+    stranger.run([...fromSources(unknown), ...args], options);
+
+  test.each([["status"], ["run", "--", "/bin/echo", "x"]].map((args) => ({ args })))(
+    "is refused in a sentence, never taken for macOS: $args",
+    async ({ args }) => {
+      const { output, errors } = await withIt(args);
+      expect([output, errors]).toEqual([
+        "",
+        "menisk: Menisk runs on macOS and Linux, and on Windows inside WSL2: not on freebsd\n",
+      ]);
+    },
+  );
+
+  test("the hook lets everything pass, without a word", async () => {
+    expect(await withIt(["hook"], { input: call("pnpm type-check") })).toEqual({
+      output: "",
+      errors: "",
+      code: 0,
+    });
   });
 });

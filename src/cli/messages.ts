@@ -1,5 +1,5 @@
 import { writeWhole } from "../adapters/whole-write.ts";
-import { forAgent } from "./terminal/terminal.ts";
+import { ownLine } from "./terminal/agent-line.ts";
 
 /** Settles once every message said so far was taken. It never fails. */
 let taken: Promise<void> = Promise.resolve();
@@ -19,7 +19,7 @@ function queue(text: string): Promise<void> {
  * It returns at once, so that nothing which holds a place in the queue waits for a reader. What it gives settles once
  * the line was taken, for a caller that has something to write after it. The process does not end by itself before that.
  */
-export const say = (message: string): Promise<void> => queue(`menisk: ${forAgent(message)}`);
+export const say = (message: string): Promise<void> => queue(ownLine(message));
 
 /** Says a bug with its stack, as the runtime does of an error that nobody caught. */
 export const sayBug = (error: unknown): Promise<void> => queue(Bun.inspect(error));

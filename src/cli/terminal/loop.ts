@@ -6,7 +6,7 @@
  * `stop`, even when `start` came since, is shown to no one and fails no one, since whoever stopped the loop owns
  * what happens next; the run that follows reads again at once.
  */
-export interface Loop {
+interface Loop {
   /** Reads now, then every `every` milliseconds, until `stop`. */
   start: () => void;
   /** No new reading begins; one in flight ends and is not followed by another. */

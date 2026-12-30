@@ -5,15 +5,14 @@
  */
 
 import { isList, isObject } from "./json.ts";
+import { PROGRAM } from "./places.ts";
 
 type Entry = Record<string, unknown>;
 
 /**
- * No path is written into the line: the shell reads $HOME, in quotes, whatever characters it holds.
  * A failure of the program (a missing one, an older one, a crash) must look like a silent pass to every
  * agent, whichever way it reads an exit code: so the line always ends `|| exit 0`.
  */
-export const PROGRAM = '"$HOME/.local/bin/menisk"';
 const LINE = `${PROGRAM} hook || exit 0`;
 /** The line of the versions before, which ended on `exit 1`. */
 const PREVIOUS = `${PROGRAM} hook || exit 1`;

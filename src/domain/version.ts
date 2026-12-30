@@ -1,5 +1,5 @@
 /** A version as semver writes it: three numbers, then what comes before the release, if anything. */
-export interface Version {
+interface Version {
   core: [number, number, number];
   /** "rc.1" is ["rc", "1"]; none for a release. */
   pre: string[];

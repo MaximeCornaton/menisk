@@ -16,7 +16,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { SOURCE } from "../../src/domain/project.ts";
 import { jsonAt, keysAt } from "../support.ts";
 import { piped } from "../terminal.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { fromSources, TestMachine } from "./machine.ts";
 
 const ADDED = { status: "added", copy: undefined, off: undefined } as const;
 const UPDATED = { status: "updated", copy: undefined, off: undefined } as const;
@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const menisk = (command: string, path = process.env.PATH ?? SYSTEM_PATH) =>
-  machine.result(machine.start([process.execPath, MAIN, command], { env: { PATH: path } }));
+  machine.result(machine.start([...fromSources(), command], { env: { PATH: path } }));
 const claude = (text: string) => {
   mkdirSync(dirname(settings), { recursive: true });
   writeFileSync(settings, text);
@@ -141,7 +141,7 @@ describe("menisk install", () => {
   test("Claude Code reads CLAUDE_CONFIG_DIR when it is set, and so does the hook", async () => {
     const elsewhere = join(machine.home, "config");
     mkdirSync(elsewhere);
-    const asked = machine.start([process.execPath, MAIN, "install"], {
+    const asked = machine.start([...fromSources(), "install"], {
       env: { CLAUDE_CONFIG_DIR: elsewhere },
     });
     const { output } = await machine.result(asked);
@@ -197,7 +197,7 @@ describe("menisk install", () => {
   });
 
   test("takes no argument", async () => {
-    const asked = machine.start([process.execPath, MAIN, "install", "--yes"]);
+    const asked = machine.start([...fromSources(), "install", "--yes"]);
     expect((await machine.result(asked)).code).toBe(2);
   });
 });

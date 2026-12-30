@@ -1,7 +1,8 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { livingAmong, thisProcess } from "../adapters/processes.ts";
-import type { JobMark } from "../domain/job-mark.ts";
+import { type JobMark, markOf } from "../domain/job-mark.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
+import type { Environment } from "../domain/workers.ts";
 
 /**
  * Whether the `menisk run` this mark names lives: what carries it is then inside its job. A dead run, or processes
@@ -9,6 +10,14 @@ import type { ProcessIdentity } from "../domain/processes.ts";
  */
 export function runLives({ run }: JobMark): boolean {
   return run !== undefined && told(() => livingAmong([run])(run)) === true;
+}
+
+/**
+ * Whether what carries these variables is inside a job, by the run they name alone: they stay for good in a program that
+ * outlives its job, and in all that is started from it. The hook and `explain` ask it; `menisk run` also has the row.
+ */
+export function insideJob(env: Environment): boolean {
+  return runLives(markOf(env));
 }
 
 /** This `menisk run` as a mark names it, undefined where the system does not describe it. */

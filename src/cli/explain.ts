@@ -1,15 +1,14 @@
 import { currentFolder } from "../adapters/folder.ts";
 import { readLimits } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
+import { insideJob } from "../app/job-mark.ts";
 import { lineOf } from "../app/line-of.ts";
 import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
+import type { Silence } from "../domain/advice.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Estimate, Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import type { Silence } from "../domain/needs-queue.ts";
-import type { Refusal } from "../domain/person-rules.ts";
-import { askedOf } from "../domain/queued-form.ts";
-import { isRefused } from "../domain/rule.ts";
+import { askedOf, QUEUE_COMMAND } from "../domain/queued-form.ts";
 import { commandStart, simpleCommands } from "../domain/shell-line.ts";
 import { quoted } from "../domain/words.ts";
 import { splitCommand } from "./arguments.ts";
@@ -38,6 +37,7 @@ export async function explain(args: string[]): Promise<Report> {
     explainReport(command, {
       path,
       person: refusalsOn(path),
+      inside: () => insideJob(process.env),
       pastOf: pastRuns(act),
       limits: readLimits(),
       digest: machineReadingDigest((damaged) => {
@@ -56,6 +56,7 @@ export async function explainReport(
     limits,
     digest,
     person,
+    inside,
     file = rulesFile(),
   }: {
     path: string;
@@ -63,6 +64,8 @@ export async function explainReport(
     limits: Limits;
     digest: Digest;
     person: RefusalsOn;
+    /** Whether whoever asks runs inside a job. */
+    inside: () => boolean;
     file?: string;
   },
 ): Promise<Report> {
@@ -72,7 +75,6 @@ export async function explainReport(
   const line = command.map(quoted).join(" ");
   const queued = askedOf(line, simpleCommands(line, path)).find(({ queued }) => queued)?.queued;
   const around = queued && person.speakOf(queued.asked);
-  const ruledBy = around ?? person.speakOf({ line: written, command: written });
   const explanation = await explainCommand(
     // Read as the hook reads it: the variables before a command are not its program, and a queued form that goes
     // around a rule is judged by what it queues.
@@ -82,17 +84,17 @@ export async function explainReport(
     pastOf,
     limits,
     digest,
-    () => ruledBy !== undefined,
+    {
+      caller: machine.caller,
+      around,
+      ruledBy: () => person.speakOf({ line: written, command: written }),
+      inside,
+    },
   );
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
-      ...explainDoc(written, explanation, {
-        caller: machine.caller,
-        ruledBy,
-        goesAround: around !== undefined,
-        folders: person.folders,
-      }),
+      ...explainDoc(written, explanation, { caller: machine.caller, folders: person.folders }),
       ...unreadBlocks(person.unread()),
       ...(notice ? [notice] : []),
     ],
@@ -108,64 +110,65 @@ const REFUSALS = {
 interface Said {
   /** What an agent puts before a command to queue it. */
   caller: string;
-  /** A deny or ask rule of the person that may speak of it. */
-  ruledBy: Refusal | undefined;
-  /** It is a queued form, which goes around that rule. */
-  goesAround: boolean;
   /** The folders whose rules were read. */
   folders: readonly string[];
 }
 
+/** The only way to queue a command the hook says nothing of. */
+const onlyQueued = (line: string, caller: string): Inline => [
+  ". Only ",
+  v.command(`${caller} ${line}`),
+  " would.",
+];
+
 /** Why an agent is not told of a command, said after its name. */
-const SILENCES: Record<Exclude<Silence, "ruled">, string> = {
-  unread:
+const SILENCES: Record<Silence, (line: string, caller: string) => Inline> = {
+  behind: (_, caller) => ["it is already written behind ", v.command(caller), "."],
+  unread: (line, caller) => [
     "its hook does not look at this line (a program it does not know, a shell, another folder, or nothing heavy in it that would end by itself)",
-  unmeasured: "no rule describes it, and it has not been measured large",
-  small: "it needs little enough to run at once",
+    ...onlyQueued(line, caller),
+  ],
+  unmeasured: (line, caller) => [
+    "no rule describes it, and it has not been measured large",
+    ...onlyQueued(line, caller),
+  ],
+  small: (line, caller) => ["it needs little enough to run at once", ...onlyQueued(line, caller)],
+  inside: () => ["it runs inside a job of Menisk, in the place of that job."],
 };
 
-/** The answer first: whether the agent is told of the command, the same answer as the hook gives. */
-function verdict(
-  line: string,
-  { rule, silence, estimate, lane }: Explanation,
-  { caller, ruledBy, goesAround }: Said,
-): Inline {
-  const refused: Inline = ["Your agent is told that ", v.command(line), " is refused."];
-  if (ruledBy && goesAround)
-    return isRefused(rule, false)
-      ? refused
-      : [
-          "Your agent is told to write ",
-          v.command(line),
-          " without menisk run: your ",
-          ...ruleWords(ruledBy),
-          " may speak of it.",
-        ];
-  // Never says how to queue a command a rule may speak of: that would be the way around it.
-  if (ruledBy && silence !== undefined)
-    return [
-      "Your agent is not told to queue ",
-      v.command(line),
-      ": your ",
-      ...ruleWords(ruledBy),
-      " may speak of it, so it is left to that rule.",
-    ];
-  if (silence && silence !== "ruled")
-    return [
-      "Your agent is not told to queue ",
-      v.command(line),
-      `: ${SILENCES[silence]}. Only `,
-      v.command(`${caller} ${line}`),
-      " would.",
-    ];
-  if (isRefused(rule, false)) return refused;
-  return [
-    "Your agent is told to queue ",
-    v.command(line),
-    `: it goes to the ${lane} jobs and needs about `,
-    v.size(estimate.cost),
-    ".",
-  ];
+/** The answer first: what the agent is told of the command, as the hook tells it. */
+function verdict(line: string, { advice, lane }: Explanation, caller: string): Inline {
+  switch (advice.kind) {
+    case "refused":
+      return ["Your agent is told that ", v.command(line), " is refused."];
+    case "write-plain":
+      return [
+        "Your agent is told to write ",
+        v.command(line),
+        ` without ${QUEUE_COMMAND}: your `,
+        ...ruleWords(advice.ruledBy),
+        " may speak of it.",
+      ];
+    case "queue":
+      return [
+        "Your agent is told to queue ",
+        v.command(line),
+        `: it goes to the ${lane} jobs and needs about `,
+        v.size(advice.cost),
+        ".",
+      ];
+    case "untold": {
+      const why = advice.why();
+      return [
+        "Your agent is not told to queue ",
+        v.command(line),
+        ": ",
+        ...(why.kind === "silent"
+          ? SILENCES[why.silence](line, caller)
+          : ["your ", ...ruleWords(why.ruledBy), " may speak of it, so it is left to that rule."]),
+      ];
+    }
+  }
 }
 
 /** Where an estimate comes from, said after its size: every source has its words. */
@@ -185,7 +188,7 @@ function folderText({ repository, folder }: Explanation["location"]): string {
 export function explainDoc(line: string, explanation: Explanation, said: Said): Doc {
   const { rule, location, estimate, lane, keepsPass } = explanation;
   return [
-    b.summary(verdict(line, explanation, said)),
+    b.summary(verdict(line, explanation, said.caller)),
     b.facts([
       { label: "class", text: [rule.class] },
       { label: "why", text: [rule.why] },

@@ -3,10 +3,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { NO_CACHE_IN_HOME } from "../../scripts/test-env.ts";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
-import { MAIN } from "./machine.ts";
+import { endOf } from "../support.ts";
+import { fromSources } from "./machine.ts";
 
 /** The arguments that start the sources of Menisk under the Bun of the tests. */
-const SOURCES = [process.execPath, "--no-env-file", MAIN];
+const SOURCES = fromSources();
 
 interface RunOptions {
   input?: string;
@@ -41,12 +42,7 @@ export class Stranger {
       stdout: "pipe",
       stderr: "pipe",
     });
-    const [output, errors, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return { output, errors, code };
+    return endOf(child);
   }
 
   menisk(args: string[], options: RunOptions = {}) {

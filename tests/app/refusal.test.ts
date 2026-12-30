@@ -13,6 +13,7 @@ import {
   HEAVY,
   inAct,
   MACHINE,
+  newJob,
   readingAt,
   runOfItsOwn,
   SENSED,
@@ -58,21 +59,18 @@ class World {
     const { wall, awake } = this.now();
     const run = runOfItsOwn();
     const id = inAct(this.store, () =>
-      this.store.add({
-        ...run,
-        session,
-        class: "other",
-        task: taskNamed(task),
-        line: shownAs([task]),
-        folder: "/",
-        content: null,
-        priority,
-        defaultCost: cost,
-        weight: cost,
-        timeout: 1,
-        queuedAt: wall,
-        queuedAwake: awake,
-      }),
+      this.store.add(
+        newJob({
+          ...run,
+          session,
+          task: taskNamed(task),
+          line: shownAs([task]),
+          priority,
+          defaultCost: cost,
+          queuedAt: wall,
+          queuedAwake: awake,
+        }),
+      ),
     );
     return { ...run, id };
   }

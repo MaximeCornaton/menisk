@@ -14,7 +14,7 @@ import { hookedLine } from "../../src/cli/hooked-line.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt } from "../support.ts";
 import { piped } from "../terminal.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { fromSources, TestMachine } from "./machine.ts";
 
 let machine: TestMachine;
 let settings: string;
@@ -25,8 +25,7 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-const menisk = (...args: string[]) =>
-  machine.result(machine.start([process.execPath, MAIN, ...args]));
+const menisk = (...args: string[]) => machine.result(machine.start([...fromSources(), ...args]));
 const claude = (text: string) => {
   mkdirSync(dirname(settings), { recursive: true });
   writeFileSync(settings, text);

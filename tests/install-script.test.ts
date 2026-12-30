@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PROGRAM_FOLDER, PROGRAM_IN_HOME } from "../src/domain/places.ts";
+import { endOf } from "./support.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "install.sh");
 
@@ -65,15 +67,10 @@ async function install(system = ["Linux", "x86_64"], script = readFileSync(SCRIP
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
+  return endOf(child);
 }
 
-const placed = () => join(home, ".local", "bin", "menisk");
+const placed = () => join(home, PROGRAM_IN_HOME);
 
 describe("install.sh", () => {
   test.each(SYSTEMS)(
@@ -82,12 +79,12 @@ describe("install.sh", () => {
       const { output, errors, code } = await install([os, machine]);
       expect([errors, code]).toEqual(["", 0]);
       expect(output.split("\n")).toEqual([
-        `menisk 9.9.9 (${asset.replace("-", " ")}, checksum verified) is in ~/.local/bin`,
+        `menisk 9.9.9 (${asset.replace("-", " ")}, checksum verified) is in ~/${PROGRAM_FOLDER}`,
         `${home} ran install of ${asset}`,
         "",
       ]);
       expect(readFileSync(placed(), "utf8")).toBe(program(asset));
-      expect(readdirSync(join(home, ".local", "bin"))).toEqual(["menisk"]);
+      expect(readdirSync(join(home, PROGRAM_FOLDER))).toEqual(["menisk"]);
       expect(readdirSync(home)).toEqual([".local"]);
     },
   );
@@ -107,14 +104,14 @@ describe("install.sh", () => {
   });
 
   test("a program that is not the one published is not installed, and the old one stays", async () => {
-    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    mkdirSync(join(home, PROGRAM_FOLDER), { recursive: true });
     writeFileSync(placed(), "old");
     writeFileSync(join(release, "menisk-linux-x64"), program("something else"));
     const { output, errors, code } = await install();
     expect([output, code]).toEqual(["", 1]);
     expect(errors).toContain("checksum of menisk-linux-x64 is not the one published");
     expect(readFileSync(placed(), "utf8")).toBe("old");
-    expect(readdirSync(join(home, ".local", "bin"))).toEqual(["menisk"]);
+    expect(readdirSync(join(home, PROGRAM_FOLDER))).toEqual(["menisk"]);
   });
 
   test("a program the checksums do not list is not installed", async () => {
@@ -148,7 +145,7 @@ describe("install.sh", () => {
     const { output, errors, code } = await install();
     expect([output, code]).toEqual(["", 1]);
     expect(errors).toContain("is a folder");
-    expect(readdirSync(join(home, ".local", "bin"))).toEqual(["menisk"]);
+    expect(readdirSync(join(home, PROGRAM_FOLDER))).toEqual(["menisk"]);
     expect(readdirSync(join(home, ".local", "bin", "menisk"))).toEqual([]);
   });
 
@@ -168,7 +165,7 @@ describe("install.sh", () => {
   });
 
   test("an update replaces the program by rename: a job that runs keeps the file it started from", async () => {
-    mkdirSync(join(home, ".local", "bin"), { recursive: true });
+    mkdirSync(join(home, PROGRAM_FOLDER), { recursive: true });
     writeFileSync(placed(), "the old program");
     linkSync(placed(), join(root, "held-by-a-running-job"));
     expect((await install()).code).toBe(0);

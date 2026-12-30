@@ -28,6 +28,7 @@ import {
   inAct,
   inReadAct,
   NO_STRAIN,
+  newJob,
   ORIGIN,
   readingAgo,
   readingSlept,
@@ -131,21 +132,14 @@ function pastItsLimit(
   into: QueueStore = store,
 ): void {
   inAct(into, () => {
-    const id = into.add({
-      ...wrapper,
-      session: 1,
-      class: "other",
-      task: taskNamed("task"),
-      line: shownAs(["command"]),
-      folder: "/",
-      content: null,
-      priority: false,
-      defaultCost: 1,
-      weight: 1,
-      timeout: 1,
-      queuedAt: ORIGIN.wall,
-      queuedAwake: ORIGIN.awake,
-    });
+    const id = into.add(
+      newJob({
+        ...wrapper,
+        line: shownAs(["command"]),
+        queuedAt: ORIGIN.wall,
+        queuedAwake: ORIGIN.awake,
+      }),
+    );
     into.start(id, 1, started);
     into.holdFor(wrapper, { pid: command.pid, born });
   });
@@ -270,21 +264,14 @@ describe("a job with a container", () => {
   function withContainer(ageMs: number, own: ProcessIdentity = KILLED, leader = command.pid) {
     const born = identityOf(leader)?.born ?? "";
     return inAct(store, () => {
-      const id = store.add({
-        ...own,
-        session: 1,
-        class: "other",
-        task: taskNamed("task"),
-        line: shownAs(["command"]),
-        folder: "/",
-        content: null,
-        priority: false,
-        defaultCost: 1,
-        weight: 1,
-        timeout: 1,
-        queuedAt: ORIGIN.wall,
-        queuedAwake: ORIGIN.awake,
-      });
+      const id = store.add(
+        newJob({
+          ...own,
+          line: shownAs(["command"]),
+          queuedAt: ORIGIN.wall,
+          queuedAwake: ORIGIN.awake,
+        }),
+      );
       store.start(id, 1, readingAgo(ageMs));
       store.holdFor(own, KILLED);
       // The leader is the process the test started: its session is that of this test, not its own.

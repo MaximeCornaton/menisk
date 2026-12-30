@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import frame from "../site/build/frame.ts";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
 import { PUBLISHED } from "../site/build/pages.ts";
+import shown, { SHOWN } from "../site/build/shown.ts";
 import { textPageOf } from "../site/build/texts.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
@@ -19,6 +21,7 @@ import {
   BIG,
   COMMANDS_MEASURED,
   cubesIn,
+  HOOK_MS,
   MEASURED,
   MEMORY_MEASURED,
   memoryIn,
@@ -31,7 +34,7 @@ import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
-import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
+import { capitalised, daysIn, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
 import {
   FRACTION_TOLERANCE,
   FRACTIONS,
@@ -40,7 +43,11 @@ import {
   type Language,
   wordsIn,
 } from "../site/text/words.ts";
+import { AGENTS } from "../src/adapters/agents/index.ts";
 import { parseJson } from "../src/domain/json.ts";
+import { SHORTEST_PAUSE } from "../src/domain/memory-watch.ts";
+import { PASS_LIFE } from "../src/domain/pass-life.ts";
+import { SECOND } from "../src/domain/units.ts";
 import { isBuildSheet, readSourceTree } from "./source-tree.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -116,8 +123,6 @@ const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
 /** The changes of page have their one rule of calm (base.css); every other motion of CSS is a transition of the
     interface, on a token that calm zeroes. */
 const OF_A_CHANGE_OF_PAGE = "::view-transition-";
-/** The module build/shown.ts makes. */
-const MADE_OF_THE_PROGRAM = "program:shown";
 
 /** The title of a page under the home page, and those of its parts. */
 function headed(kind: TextKind, language: Language): [string, string[]] {
@@ -134,16 +139,16 @@ describe("site", () => {
   );
 
   // The page shows what the program does because it runs its rules, and what it prints through the one module the
-  // build makes of it (build/shown.ts); it depends on nothing else.
+  // build makes of it (build/shown.ts) or its own pure modules of cli/, which architecture.test.ts holds pure.
   // The build runs on Bun beside the page, it is not part of it; what the kit gives it is held by site-kit.test.ts.
   test.each(files.filter(({ name }) => !/^(kit\/)?build[./]/.test(name)))(
-    "$name imports only the site and the domain",
+    "$name imports only the site, the domain and the drawing of the program",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
-        if (target === MADE_OF_THE_PROGRAM) continue;
+        if (target === SHOWN) continue;
         const path = normalize(join("site", dirname(name), target));
         // The manifest of the program: its version is the one the site shows (repository.ts).
-        const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
+        const owned = /^(site|src\/(domain|cli))\//.test(path) || path === "package.json";
         expect(target.startsWith(".") && owned).toBe(true);
       }
     },
@@ -941,6 +946,46 @@ describe("the measured commands", () => {
     }
   });
 
+  // The agents are the program's: a section or a text that typed them would not follow it.
+  test("no section or text types the name of an agent", () => {
+    const names = AGENTS.flatMap(({ name, shortName }) => [name, shortName]);
+    const typed = files
+      .filter(({ name }) => /^(sections|text)\/.*\.ts$/.test(name))
+      .flatMap(({ name, source }) => {
+        const code = TS.transformSync(source);
+        return names.filter((said) => code.includes(said)).map((said) => `${name}: ${said}`);
+      });
+    expect(typed).toEqual([]);
+  });
+
+  test("the jobs of the agents in a state are picked in one place", () => {
+    const picking = /\.filter\([^;]*\bstate\b[^;]*\)\s*\.map\(\(\{ job \}\) => job\)/;
+    const picks = files.filter(({ source }) => picking.test(source));
+    expect(picks.map(({ name }) => name)).toEqual(["simulation.ts"]);
+  });
+
+  test("the page says the figures of the program as they are", () => {
+    const { usual, direct } = HOOK_MS;
+    const kept = (language: Language) => daysIn(language)(PASS_LIFE);
+    const often = (language: Language) => wordsIn(language).count(SECOND / SHORTEST_PAUSE);
+    const figures: Record<Language, string[]> = {
+      en: [
+        `on the same files for ${kept("en")}.`,
+        `up to ${often("en")} times a second`,
+        `${usual} to ${direct} thousandths of a second`,
+      ],
+      fr: [
+        `sur les mêmes fichiers pendant ${kept("fr")}.`,
+        `jusqu’à ${often("fr")} fois par seconde`,
+        `${usual} à ${direct} millièmes de seconde`,
+      ],
+    };
+    for (const language of LANGUAGE_CODES) {
+      const said = JSON.stringify(wordsIn(language));
+      for (const figure of figures[language]) expect(said, language).toContain(figure);
+    }
+  });
+
   test("the count of the commands is written in one place, never in a text", () => {
     const typed = files.filter(
       ({ name, source }) => name !== "measured.ts" && /4[\s,.\u00a0\u202f]?042/.test(source),
@@ -1061,3 +1106,28 @@ describe("a count in a sentence", () => {
     );
   });
 });
+
+/** What no page has a use for: the program's reading of a command line, and what draws a whole screen of a terminal. */
+const NOT_FOR_A_PAGE =
+  /src\/(domain\/(command-line|options|tools|wrappers)|cli\/terminal\/(person|pipe|terminal))\.ts$/;
+
+// A constant taken from a module that reads command lines brings the whole reading into the script of every page.
+test.each(["index.html", "reading.html"])(
+  "the script of %s carries only what it draws with",
+  async (shell) => {
+    const built = await Bun.build({
+      entrypoints: [join(ROOT, "site", shell)],
+      plugins: [frame, shown],
+      minify: true,
+      metafile: true,
+      throw: true,
+    });
+    const carried = Object.values(built.metafile?.outputs ?? {}).flatMap(({ inputs }) =>
+      Object.entries(inputs).flatMap(([name, { bytesInOutput }]) =>
+        bytesInOutput > 0 ? [name] : [],
+      ),
+    );
+    expect(carried.filter((name) => name.endsWith("src/domain/queue.ts"))).toHaveLength(1);
+    expect(carried.filter((name) => NOT_FOR_A_PAGE.test(name))).toEqual([]);
+  },
+);

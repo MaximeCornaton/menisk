@@ -14,7 +14,7 @@ import {
   simulatedProcess,
   storedJobs,
 } from "../support.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { fromSources, HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = minorsAfterThisOne(1);
@@ -53,7 +53,7 @@ async function atTerminal(env: Record<string, string> = {}, ...args: string[]) {
 /** The same through pipes, as an agent runs it. */
 function piped(env: Record<string, string> = {}, ...args: string[]) {
   return machine.result(
-    machine.start([process.execPath, "--no-env-file", MAIN, "status", ...args], {
+    machine.start([...fromSources(), "status", ...args], {
       env: { ...asking(), ...env },
     }),
   );
@@ -182,11 +182,11 @@ describe("what an agent gets: it reads status through a pipe", () => {
   test.skipIf(!HAS_TERMINAL_TOOL)("a job and the hook leave no question behind", async () => {
     const env = asking();
     const ran = await machine.result(
-      machine.start([process.execPath, "--no-env-file", MAIN, "run", "--", "true"], { env }),
+      machine.start([...fromSources(), "run", "--", "true"], { env }),
     );
     expect(ran.code).toBe(0);
     expect(ran.output + ran.errors).not.toContain("is out");
-    const hook = machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
+    const hook = machine.start([...fromSources(), "hook"], {
       env,
       input: bashCall(machine.repository, "true"),
     });

@@ -37,6 +37,8 @@ An agent has a heavy command to run: a full test suite, a type check, a build. H
 
 The hook only refuses, it never rewrites a command and never allows one, so the agent keeps the last word on what it may run. When the hook is in doubt, the command passes: see [Hooks and agents](internals.md#hooks-and-agents).
 
+What an agent is told of a command, and which answer comes before which, is one pure function (`src/domain/advice.ts`). The hook and `menisk explain` both ask it and each says it in its own words, so the two cannot disagree.
+
 Naming a command is not reading a line of text. Menisk looks behind the wrappers in front of it and finds the rule that speaks of it: see [What a command is](internals.md#what-a-command-is). Your own rules live in `~/.menisk/rules.json`, and their fields are listed in [A rule of `rules.json`](internals.md#a-rule-of-rulesjson). For the tools of the other languages, what is heavy is data (`src/domain/tools.ts`) with one reader (`src/domain/tool-reading.ts`), and `src/domain/heard.ts` says which lines the hook has to judge: see [The tools of the table](internals.md#the-tools-of-the-table).
 
 ### In the queue
@@ -142,6 +144,8 @@ The first line installs the tools, the second runs what GitHub runs, the third r
 
 > [!TIP]
 > Run tests through `bun run check` or `scripts/test.ts`. A plain `bun test` from the root is refused, and from a subfolder it keeps a shorter time limit that ends the tests which start programs.
+
+The door gives the whole run one folder for its temporary files (`TMPDIR`) and removes it when the run ends, even by a signal: what a test leaves there goes with it. A program that a test detached is not stopped, and the folder goes from under it; if the folder cannot go, the run says so. A signal that the door does not hear, as SIGQUIT or `kill -9`, leaves the folder.
 
 The program is TypeScript on Bun, compiled to one file. How a version is prepared, built and published is in [Releases](internals.md#releases).
 

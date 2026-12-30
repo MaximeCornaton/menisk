@@ -1,23 +1,22 @@
 import { expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
-const WORKFLOWS = join(ROOT, ".github", "workflows");
+const GITHUB = join(ROOT, ".github");
 const pinned = readFileSync(join(ROOT, ".bun-version"), "utf8").trim();
-const workflows = readdirSync(WORKFLOWS)
-  .map((name) => readFileSync(join(WORKFLOWS, name), "utf8"))
+/** The workflows and the actions of the repository, as one text. */
+const workflows = [...new Bun.Glob("**/*.yml").scanSync(GITHUB)]
+  .map((name) => readFileSync(join(GITHUB, name), "utf8"))
   .join("\n");
 
 /** Every text of the workflows that a pattern matches. */
 const found = (pattern: RegExp) => [...workflows.matchAll(pattern)].map(([text]) => text);
 
-test("every step that sets up Bun reads .bun-version", () => {
-  const steps = found(/setup-bun@/g);
-  expect(steps.length).toBeGreaterThan(0);
-  expect(found(/\bbun-version(?:-file)?:[ \t]*\S+/g)).toEqual(
-    steps.map(() => "bun-version-file: .bun-version"),
-  );
+// Every job that runs Bun goes through .github/actions/setup-bun.
+test("one step sets up Bun, and it reads .bun-version", () => {
+  expect(found(/oven-sh\/setup-bun@/g)).toHaveLength(1);
+  expect(found(/\bbun-version(?:-file)?:[ \t]*\S+/g)).toEqual(["bun-version-file: .bun-version"]);
 });
 
 // A container image cannot read `.bun-version`.

@@ -1,21 +1,23 @@
 import type { KeyError } from "../adapters/key-error.ts";
 import { readLimits } from "../adapters/machine.ts";
+import { insideJob } from "../app/job-mark.ts";
 import {
+  type Advised,
   type Around,
-  aroundRules,
-  type HeavyCommand,
-  heavyCommands,
+  adviceOnDirect,
+  adviceOnQueued,
   type Started,
-} from "../app/heavy-commands.ts";
+} from "../app/line-advice.ts";
 import type { RefusalsOn } from "../app/refusals-on.ts";
 import type { NormalLine } from "../domain/command-line.ts";
-import { isRefused, type Rule } from "../domain/rule.ts";
+import { QUEUE_COMMAND } from "../domain/queued-form.ts";
+import type { Rule } from "../domain/rule.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
+import { forAgent } from "./terminal/agent-line.ts";
 import { v } from "./terminal/blocks.ts";
-import { forAgent } from "./terminal/terminal.ts";
 
 /** Enough to recognise a command its caller has just written. */
 const SHOWN = 60;
@@ -33,13 +35,13 @@ const NOTHING_RAN = "Nothing of this call ran.";
  */
 export async function refusalOf(
   direct: readonly Started[],
-  around: readonly (Started & { runs: NormalLine })[],
+  around: readonly Around[],
   person: RefusalsOn,
 ): Promise<string | undefined> {
   const { rules, caller } = machineRules();
   const reason =
     around.length > 0
-      ? (await aroundRules(around, rules)).map(renderAround)
+      ? (await adviceOnQueued(around, rules)).flatMap((one) => render(one, caller))
       : await toQueue(direct, rules, caller, person);
   return reason.length === 0 ? undefined : [...reason, forAgent(NOTHING_RAN)].join("\n");
 }
@@ -55,19 +57,17 @@ async function toQueue(
   caller: string,
   person: RefusalsOn,
 ): Promise<string[]> {
-  // A line that is already behind the caller is never judged.
-  const unqueued = commands.filter(({ line }) => !line.raw.join(" ").startsWith(`${caller} `));
   const limits = readLimits();
   const damage: KeyError[] = [];
   const digest = machineReadingDigest((error) => damage.push(error));
   const acts = await processActs("hook");
-  const heavy = await acts.run("hook", (act) =>
-    heavyCommands(unqueued, rules, pastRuns(act), limits, digest, person),
+  const inside = () => insideJob(process.env);
+  const advised = await acts.run("hook", (act) =>
+    adviceOnDirect(commands, rules, pastRuns(act), limits, digest, { caller, person, inside }),
   );
-  if (heavy.length === 0) return [];
-  const reason = heavy.map((command) => render(command, caller));
+  const reason = advised.flatMap((one) => render(one, caller));
   const [damaged] = damage;
-  if (damaged)
+  if (damaged && reason.length > 0)
     reason.push(
       forAgent(`a command with a hidden value is judged without history: ${damaged.message}`),
     );
@@ -79,26 +79,22 @@ const shortened = ({ raw }: NormalLine): string => {
   return written.length > SHOWN ? `${written.slice(0, SHOWN)}...` : written;
 };
 
-const renderRefused = (line: NormalLine, { why }: Rule): string =>
-  forAgent(["`", v.command(shortened(line)), `\` is refused: ${why}`]);
-
-const renderAround = ({ line, refusal }: Around): string =>
-  refusal
-    ? renderRefused(line, refusal)
-    : forAgent([
-        "`",
-        v.command(shortened(line)),
-        "` may go around a deny or ask rule of yours: write it without menisk run",
-      ]);
-
-/** Paid in tokens each time an agent reads it. */
-function render({ line, rule, estimate }: HeavyCommand, caller: string): string {
-  if (isRefused(rule, false)) return renderRefused(line, rule);
-  return forAgent([
-    "`",
-    v.command(shortened(line)),
-    "` needs ",
-    v.size(estimate.cost),
-    `: put ${caller} before it`,
-  ]);
+/** The hook's words for an advice, none for a command it says nothing of. Paid in tokens each time it is read. */
+function render({ line, advice }: Advised, caller: string): string[] {
+  const named = ["`", v.command(shortened(line))];
+  switch (advice.kind) {
+    case "refused":
+      return [forAgent([...named, `\` is refused: ${advice.rule.why}`])];
+    case "write-plain":
+      return [
+        forAgent([
+          ...named,
+          `\` may go around a deny or ask rule of yours: write it without ${QUEUE_COMMAND}`,
+        ]),
+      ];
+    case "queue":
+      return [forAgent([...named, "` needs ", v.size(advice.cost), `: put ${caller} before it`])];
+    case "untold":
+      return [];
+  }
 }

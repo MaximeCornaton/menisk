@@ -12,7 +12,7 @@ import { getPriority } from "node:os";
 import { delimiter, join } from "node:path";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine, untilThere } from "./machine.ts";
+import { fromSources, HAS_TERMINAL_TOOL, TestMachine, untilThere } from "./machine.ts";
 
 /** Root enters every folder. */
 const IS_ROOT = process.getuid?.() === 0;
@@ -30,8 +30,6 @@ const settled = () => ({
   history: machine.rows("select outcome from history where task like '%marker%'"),
 });
 const SETTLED = { places: [], history: [{ outcome: "failed" }] };
-/** Menisk from the sources, started by the runtime itself: with no path and no shell. */
-const FROM_SOURCES = [process.execPath, "--no-env-file", "--config=/dev/null", MAIN];
 const held = () => machine.rows("select id from job");
 
 /** A job that waits behind another, whose folder `lose` takes away before its turn comes. */
@@ -116,7 +114,7 @@ describe("a program that cannot be started is said by Menisk", () => {
     return bin;
   }
   /** `menisk run` that needs nothing of the path. */
-  const RUN = [...FROM_SOURCES, "run", "--"];
+  const RUN = [...fromSources(), "run", "--"];
   const runWith = (PATH: string, ...command: string[]) =>
     machine.result(machine.start([...RUN, ...command], { env: { PATH } }));
   const LOST_INTERPRETER = "#!/nonexistent/interpreter\n";
@@ -289,7 +287,7 @@ describe("menisk typed in a folder already lost says it in one line", () => {
     mkdirSync(folder);
     const enter = `cd "$0" && ${lose} && exec "$@"`;
     return machine.result(
-      machine.start(["/bin/sh", "-c", enter, folder, ...FROM_SOURCES, ...args]),
+      machine.start(["/bin/sh", "-c", enter, folder, ...fromSources(), ...args]),
     );
   }
   const ACTS = [["run"], ["explain"]] as const;

@@ -5,7 +5,7 @@ import { COPILOT } from "./copilot.ts";
 import { GEMINI } from "./gemini.ts";
 import { together } from "./refusal-files.ts";
 
-export type { Agent, AgentRefusals } from "./agent.ts";
+export type { Agent } from "./agent.ts";
 export { hooksFile } from "./agent.ts";
 
 /** One line for each agent: a new one is a file of this folder, and its line here. */

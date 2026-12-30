@@ -22,13 +22,14 @@ import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
+import { present } from "../../src/domain/present.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
+  endOf,
   forceOnce,
   GONE_COMMAND,
   GONE_RUN,
@@ -40,12 +41,26 @@ import {
   simulatedProcess,
   stopTree,
 } from "../support.ts";
-import { within } from "../until.ts";
+import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
-import { WAITS_TOLD, type Wait } from "./told-waits-mark.ts";
+import { TOLD, type Told } from "./told-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** The flags of the shebang of Menisk (`#!/usr/bin/env -S bun <flags>`): nothing is read of the folder it starts in. */
+const FLAGS = present(
+  /^#!\S+ -S bun (.+)/.exec(readFileSync(MAIN, "utf8"))?.[1]?.split(" "),
+  "flags of the shebang of Menisk",
+);
+/** A source started by the runtime itself, with no shell and those flags, once the files of `preloads` are loaded. */
+export const runtimeOn = (program: string, ...preloads: string[]) => [
+  process.execPath,
+  ...FLAGS,
+  ...preloads.flatMap((file) => ["--preload", file]),
+  program,
+];
+/** Menisk from the sources, as `runtimeOn`. */
+export const fromSources = (...preloads: string[]) => runtimeOn(MAIN, ...preloads);
 /**
  * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
  * as a file a shell has opened and not yet written to does not.
@@ -56,10 +71,10 @@ export const untilThere = (file: string, { written = false } = {}) =>
 export const PIPE_HOLDS = 65_536;
 /** The end of a command that stays until its test says, by `TestMachine.endJob`. */
 export const UNTIL_ENDED = untilThere("$LOG.end");
-/** Milliseconds after a job is ready for its memory to have been looked at several times. */
-export const MEASURED = 4 * SHORTEST_PAUSE;
+/** Looks to be told from now for one to have been taken whole from now: the first may have read the memory before. */
+const LOOKS_FOR_A_WHOLE_ONE = 2;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
-const TOLD_WAITS = join(import.meta.dir, "told-waits.ts");
+const TELLS = join(import.meta.dir, "told.ts");
 /** Minutes, short: a program looks at its clock again each time a limit of this length is over. */
 export const HELD_LIMIT_MINUTES = 0.01;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
@@ -203,8 +218,8 @@ interface Given {
 
 /** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
 interface ScreenOptions {
-  /** Arguments of `bun` before the program, such as those that load a file before it. */
-  preload?: string[];
+  /** The file to load before the program. */
+  preload?: string;
   rows?: number;
   columns?: number;
   env?: Record<string, string>;
@@ -280,20 +295,33 @@ export class TestMachine {
   }
 
   /**
-   * How a program tells what it asks to wait (`told-waits.ts`): the arguments of `bun` that load it, the variable it
-   * needs, and the milliseconds of each wait of one kind that it asked for.
+   * How a program tells what it does (`told.ts`): the file to load before it, the variable it needs, and the
+   * figure of each thing of one kind that it told.
    */
-  toldWaits() {
-    const file = join(this.home, "waits");
+  told() {
+    const file = join(this.home, "told");
     return {
-      preload: ["--preload", TOLD_WAITS],
-      env: { [WAITS_TOLD]: file },
-      asked: (kind: Wait) =>
-        readFileSync(file, "utf8")
-          .split("\n")
+      preload: TELLS,
+      env: { [TOLD]: file },
+      figures: (kind: Told) =>
+        writtenLines(file)
           .filter((line) => line.startsWith(`${kind} `))
           .map((line) => Number(line.slice(kind.length + 1))),
     };
+  }
+
+  /**
+   * `menisk run` that tells each look it takes at the memory of its command. `measured` ends once it has taken a whole
+   * one from then on: what the command already held is in what the wrapper saw of it.
+   */
+  underWatch(...args: string[]) {
+    const { preload, env, figures } = this.told();
+    const wrapper = this.start([...fromSources(preload), "run", ...args], { env });
+    const measured = async () => {
+      const enough = figures("look").length + LOOKS_FOR_A_WHOLE_ONE;
+      await until(() => figures("look").length >= enough);
+    };
+    return { wrapper, measured };
   }
 
   /** As `start`, with a standard input that stays open for the test to write to. */
@@ -358,10 +386,9 @@ export class TestMachine {
   underHeldLimitIn(shell: readonly string[], ...args: string[]) {
     const file = `${this.log}.limit`;
     const limit = ["--timeout", String(HELD_LIMIT_MINUTES)];
-    const wrapper = this.start(
-      [...shell, process.execPath, "--preload", HELD_CLOCK, MAIN, "run", ...limit, ...args],
-      { env: { [CLOCK_RUNS_ONCE]: file } },
-    );
+    const wrapper = this.start([...shell, ...fromSources(HELD_CLOCK), "run", ...limit, ...args], {
+      env: { [CLOCK_RUNS_ONCE]: file },
+    });
     return { wrapper, endLimit: () => writeFileSync(file, "") };
   }
 
@@ -413,11 +440,11 @@ export class TestMachine {
    * does not hide them. With `stall`, the terminal takes no output for that many seconds, for ever if it is 0.
    * `program` is the file that runs, `menisk` by default. `CLAUDE_PID` is cleared: the tests may run under that agent.
    */
-  onScreen(args: string[], { program = MAIN, preload = [], ...options }: ScreenOptions = {}) {
-    return this.#onScreen(["bun", ...preload, program, ...args], options);
+  onScreen(args: string[], { program = MAIN, preload, ...options }: ScreenOptions = {}) {
+    return this.#onScreen([...runtimeOn(program, ...(preload ? [preload] : [])), ...args], options);
   }
 
-  /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */
+  /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$MAIN"`. */
   shellOnScreen() {
     return this.#bashOnScreen(["-i"]);
   }
@@ -430,7 +457,7 @@ export class TestMachine {
   #bashOnScreen(args: string[], options: Pick<ScreenOptions, "stall"> = {}) {
     return this.#onScreen(["bash", "--noprofile", "--norc", ...args], {
       ...options,
-      env: { BUN: process.execPath, MAIN, PS1: "" },
+      env: { MAIN, PS1: "" },
     });
   }
 
@@ -568,15 +595,8 @@ export class TestMachine {
     }
   }
 
-  async result(
-    child: Pick<Bun.Subprocess<"pipe", "pipe", "pipe">, "stdout" | "stderr" | "exited">,
-  ) {
-    const [output, errors, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    return { output, errors, code };
+  result(child: Parameters<typeof endOf>[0]) {
+    return endOf(child);
   }
 
   /** `menisk run` to its end. */

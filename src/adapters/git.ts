@@ -12,7 +12,7 @@ const COMMIT = "# branch.oid ";
 const NO_COMMIT = "(initial)";
 
 /** The folder a command runs in. */
-export interface Folder extends Where {
+interface Folder extends Where {
   /** The top of its worktree, undefined outside of a repository. */
   top: string | undefined;
 }

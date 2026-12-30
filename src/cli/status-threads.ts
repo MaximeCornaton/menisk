@@ -7,13 +7,14 @@
 
 import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { WithHolder } from "../app/memory-holder.ts";
-import type { MemoryShares, QueueView, SeenView, Used } from "../app/queue-status.ts";
-import { memoryShares, toldOf } from "../app/queue-status.ts";
+import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
+import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import type { StuckPrograms } from "../app/stuck-programs.ts";
 import { duration } from "../domain/awake.ts";
 import { ANY_COMMAND } from "../domain/default-rules.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
+import { toldOf, type Used } from "../domain/memory.ts";
 import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { modeHead } from "./mode.ts";
@@ -21,7 +22,7 @@ import { type Block, b, type Doc, type Step, type Value, v } from "./terminal/bl
 import { passingStep, shortageBlocks, stationWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
-export const MOST_LINES = 3;
+const MOST_LINES = 3;
 
 /**
  * The answer, in the same words wherever it is given: what admission counts, then what still runs without a

@@ -18,16 +18,15 @@ import {
   GONE_RUN,
   inAct,
   leftJob,
+  newJob,
   OVER_ITS_LIMIT_AGO,
   PAST_LAST_WAIT_AGO,
   readingAgo,
   readingSlept,
-  runOfItsOwn,
   SENSED,
   shownAs,
   simulatedProcess,
   storedJobs,
-  taskNamed,
   testActs,
 } from "../support.ts";
 
@@ -47,21 +46,9 @@ const own = identityOf(process.pid);
 const queue = (queued: Reading) => queueIn(store, queued);
 const queueIn = (into: QueueStore, queued: Reading) =>
   inAct(into, () =>
-    into.add({
-      ...runOfItsOwn(),
-      session: 1,
-      class: "other",
-      task: taskNamed("task"),
-      line: shownAs(["command"]),
-      folder: "/",
-      content: null,
-      priority: false,
-      defaultCost: 1,
-      weight: 1,
-      timeout: 1,
-      queuedAt: queued.wall,
-      queuedAwake: queued.awake,
-    }),
+    into.add(
+      newJob({ line: shownAs(["command"]), queuedAt: queued.wall, queuedAwake: queued.awake }),
+    ),
   );
 
 test("no duration is ever negative, whatever another process wrote or the clock did", () => {
@@ -286,21 +273,7 @@ test("a status says who holds a lane, and begins no patience", async () => {
   const running = queue(readingAgo(0));
   inAct(store, () => store.start(running, 1000, clock.now()));
   inAct(store, () =>
-    store.add({
-      ...runOfItsOwn(),
-      session: 2,
-      class: "other",
-      task: taskNamed("task"),
-      line: shownAs(["command"]),
-      folder: "/",
-      content: null,
-      priority: false,
-      defaultCost: 1000,
-      weight: 1000,
-      timeout: 1,
-      queuedAt: clock.now().wall,
-      queuedAwake: clock.now().awake,
-    }),
+    store.add(newJob({ session: 2, line: shownAs(["command"]), defaultCost: 1000 })),
   );
   const acts = testActs();
   const view = await acts.run("status", (act) => settledView(store, act));

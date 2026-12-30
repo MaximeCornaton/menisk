@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { HookShape, Settings } from "../../domain/hook-file.ts";
 import type { Refusal } from "../../domain/person-rules.ts";
 import { guideAt } from "../../domain/project.ts";
+import { QUEUE_COMMAND } from "../../domain/queued-form.ts";
 
 /** What an agent asked, when it asked before a tool: no command when the tool is not a shell. */
 export interface Question {
@@ -33,6 +34,8 @@ export type RulesSource = Pick<Agent, "refusals" | "projectVariable">;
  */
 export interface Agent {
   name: string;
+  /** What a drawing with little room calls it. */
+  shortName: string;
   /** The variable of the environment that says where it keeps its folder, instead of the home. */
   folderVariable: string;
   /** Its folder, which exists once the agent has run. */
@@ -72,7 +75,7 @@ const PERMISSION_RULES = guideAt("permission-rules");
  * queue, so only its allow rules need a second form.
  */
 export const rulesRead = (rules: string) =>
-  `Your ${rules} do not match a command behind menisk run. The hook does not queue a command that a deny or ask rule of your files may speak of; an allow rule needs a second form (${PERMISSION_RULES}).`;
+  `Your ${rules} do not match a command behind ${QUEUE_COMMAND}. The hook does not queue a command that a deny or ask rule of your files may speak of; an allow rule needs a second form (${PERMISSION_RULES}).`;
 
 /** The one wording of rules that are not read: what holds them is named by the caller, in its own form. */
 export const notRead = <What>(what: What) =>

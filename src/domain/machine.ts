@@ -9,7 +9,7 @@ export interface Hardware {
 }
 
 /** What the jobs of one lane may take. */
-export interface Share {
+interface Share {
   /** GB they may use together. */
   memory: number;
   /** How many may run at once, however little they weigh. */
@@ -36,13 +36,13 @@ export interface Capacity extends Limits {
 }
 
 /** In `balanced`: the rest is for the system, the editors, the agents and the small jobs. */
-const SHARE_OF_LARGE_JOBS = 5 / 8;
+export const SHARE_OF_LARGE_JOBS = 5 / 8;
 /** Of what large jobs leave in `balanced`: in every mode, so that the small lane never gives way to the large one. */
 const SHARE_OF_SMALL_JOBS = 1 / 2;
 /** Even the heaviest small job leaves room for another one, as long as the lane holds two of the lightest. */
 const SMALL_AT_ONCE = 2;
 /** GB. However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
-export const SMALL_AT_MOST = 1.5;
+const SMALL_AT_MOST = 1.5;
 /**
  * GB of the lightest command, measured: the default rules give it to every command that is no load. A job
  * that needs no more than this is small wherever the lane can hold it (on a smaller machine the lane is

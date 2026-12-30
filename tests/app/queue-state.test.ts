@@ -6,7 +6,7 @@ import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HOUR } from "../../src/domain/units.ts";
-import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
+import { at, inAct, newJob, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 }, "balanced");
@@ -15,22 +15,17 @@ const RULE_COST = 4;
 
 const TASK = taskFor(["tool", "new.txt"], HERE);
 
-const jobOf = (given: Partial<NewJob>): NewJob => ({
-  ...thisProcess(),
-  session: 1,
-  class: ANY_COMMAND.class,
-  task: TASK,
-  line: shownAs(["tool", "new.txt"]),
-  folder: "/",
-  content: null,
-  priority: false,
-  defaultCost: RULE_COST,
-  weight: RULE_COST,
-  timeout: 1,
-  queuedAt: 1,
-  queuedAwake: 1,
-  ...given,
-});
+const jobOf = (given: Partial<NewJob>): NewJob =>
+  newJob({
+    ...thisProcess(),
+    class: ANY_COMMAND.class,
+    task: TASK,
+    line: shownAs(["tool", "new.txt"]),
+    defaultCost: RULE_COST,
+    queuedAt: 1,
+    queuedAwake: 1,
+    ...given,
+  });
 
 function taught(): QueueStore {
   const store = new QueueStore(":memory:", simulatedProcess());

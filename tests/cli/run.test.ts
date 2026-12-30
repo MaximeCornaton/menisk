@@ -120,7 +120,7 @@ describe("the place of a job", () => {
     const [command = 0] = await until(() => machine.logged().length === 1 && machine.logged());
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     // The memory of the command is told once its place is recorded.
-    while (!(await large())?.running[0]?.used) await Bun.sleep(50);
+    await until(async () => (await large())?.running[0]?.used);
     holder.kill("SIGKILL");
     await holder.exited;
     await until(() => !alive([Number(command)]).length);
@@ -158,7 +158,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", ()
     const wrapper = await wrapperOf(holder);
     const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
-    while (!(await large())?.running[0]?.used) await Bun.sleep(50);
+    await until(async () => (await large())?.running[0]?.used);
     expect(machine.rows("select * from job_container")).toEqual([]);
     process.kill(wrapper, "SIGKILL");
     await holder.exited;

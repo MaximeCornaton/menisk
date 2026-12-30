@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { aroundRules, heavyCommands, type Started } from "../../src/app/heavy-commands.ts";
 import type { FolderReads } from "../../src/app/known-command.ts";
+import { adviceOnDirect, adviceOnQueued, type Started } from "../../src/app/line-advice.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
 import { NO_PAST } from "../../src/domain/estimate.ts";
@@ -26,15 +26,15 @@ async function looksOf(judge: (read: FolderReads) => Promise<readonly unknown[]>
   return { looked, most, answered };
 }
 
-const looksFor = (commands: readonly Started[]) =>
+const looksFor = (commands: readonly Started[], inside = false) =>
   looksOf((read) =>
-    heavyCommands(
+    adviceOnDirect(
       commands,
       [],
       () => NO_PAST,
       capacityOf({ memory: 16, cores: 10 }, "balanced"),
       FAKE_DIGEST,
-      refusalsOn(undefined, [], {}),
+      { caller: "menisk run --", person: refusalsOn(undefined, [], {}), inside: () => inside },
       read,
     ),
   );
@@ -55,6 +55,14 @@ test("each folder of a line is looked at once, however many of its commands star
     asked: { line: "cargo test", command: "cargo test" },
   }));
   expect(await looksFor(commands)).toEqual({ looked: ["/a", "/b"], most: 1, answered: 4 });
+});
+
+test.each([
+  ["inside a job", "npm test", true],
+  ["already behind the caller", "menisk run -- npm test", false],
+])("a command %s is silenced without a look at its folder", async (_, line, inside) => {
+  const found = await looksFor(commandsOf(line), inside);
+  expect(found).toEqual({ looked: [], most: 0, answered: 1 });
 });
 
 test.each([
@@ -80,9 +88,17 @@ test.each([
   const queued = askedOf(line, simpleCommands(line, "/w")).flatMap(
     ({ command: { words, folder }, queued }) =>
       queued
-        ? [{ line: lineOf(words), folder, asked: queued.asked, runs: lineOf(queued.runs) }]
+        ? [
+            {
+              line: lineOf(words),
+              folder,
+              asked: queued.asked,
+              runs: lineOf(queued.runs),
+              ruledBy: { pattern: "git push *", source: "settings.json" },
+            },
+          ]
         : [],
   );
-  const found = await looksOf((read) => aroundRules(queued, [], read));
+  const found = await looksOf((read) => adviceOnQueued(queued, [], read));
   expect([found.looked.length, found.most, found.answered]).toEqual([folders, 1, 40]);
 });

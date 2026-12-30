@@ -20,7 +20,7 @@ export interface Judged<T, V> extends Looked<T> {
 }
 
 /** What one asker of the queue reads, judges, writes and says: `lookThenAct` owns when. */
-export interface Question<T, V, R> {
+interface Question<T, V, R> {
   /** Inside an act: what is read with the look, of the same moment. */
   take(look: QueueLook): T;
   judge(looked: Looked<T>): V;

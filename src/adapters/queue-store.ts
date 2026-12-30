@@ -17,7 +17,7 @@ import {
 } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import type { Choice, Mode } from "../domain/mode.ts";
-import { PASS_LIFE } from "../domain/pass.ts";
+import { PASS_LIFE } from "../domain/pass-life.ts";
 import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
@@ -53,7 +53,7 @@ import {
 const UNREAD = "null";
 
 /** The last time the latest version was asked for; `latest` is the last answer, null when there was none. */
-export interface UpdateCheck {
+interface UpdateCheck {
   askedAt: number;
   latest: string | null;
 }
@@ -124,7 +124,7 @@ export interface StoredJob extends Omit<JobFacts, "task" | "line"> {
 }
 
 /** What `job_container` keeps of one job. */
-export interface HeldContainer {
+interface HeldContainer {
   container: Container;
   /** The `menisk run` that watches it, whose death tells nothing of its command. */
   wrapper: ProcessIdentity;

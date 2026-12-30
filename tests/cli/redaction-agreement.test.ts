@@ -8,7 +8,8 @@ import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import { bashCall, FAKE_DIGEST, jsonAt, stringAt } from "../support.ts";
+import { at, bashCall, FAKE_DIGEST, jsonAt, stringAt } from "../support.ts";
+import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 import { reasonLines } from "./reason-lines.ts";
 
@@ -23,8 +24,6 @@ const LARGE = 4;
 const RULES = [
   { class: "agree", why: "w", match: "^bun check\\.js", cost: LARGE, timeout: 5, cached: true },
 ];
-/** Milliseconds a job lives for its peak to be read. */
-const MEASURED_AFTER = 1500;
 const SEEDED_PEAK = 0.1;
 const SEEDED_RUNS = 3;
 
@@ -40,22 +39,21 @@ const text = (row: unknown, name: string): string => stringAt(row, name);
 
 /** Runs the command and reads, while it runs and after it, what each table kept of it and what `menisk status` shows. */
 async function runAndRead(command: readonly string[] = COMMAND) {
-  const running = machine.start([MAIN, "run", "--", ...command]);
-  let live: { task: string; line: string; class: string }[] = [];
-  for (let tries = 0; live.length === 0 && tries < 200; tries++) {
-    await Bun.sleep(50);
-    live = machine.rows<{ task: string; line: string; class: string }>(
+  const { wrapper, measured } = machine.underWatch("--", ...command);
+  const live = await until(() => {
+    const rows = machine.rows<{ task: string; line: string; class: string }>(
       "select task, line, class from job",
     );
-  }
-  // The check waits at its gate, long enough for its memory to be measured.
+    return rows.length > 0 && rows;
+  });
+  const job = at(live, 0);
+  // The check waits at its gate, until its memory has been measured.
   const status = await machine.result(machine.meniskIn(machine.repository, "status"));
-  await Bun.sleep(MEASURED_AFTER);
+  await until(() => machine.logged().length === 1);
+  await measured();
   await Bun.write(`${machine.log}.gate`, "");
-  const ended = await machine.result(running);
+  const ended = await machine.result(wrapper);
   expect(ended.code).toBe(0);
-  const job = live[0];
-  if (!job) throw new Error("the job was never seen in the queue");
   return {
     job,
     status: status.output,

@@ -2,19 +2,19 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
+import { forAgent } from "../../src/cli/terminal/agent-line.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
-import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { guideAt } from "../../src/domain/project.ts";
-import { placed } from "../support.ts";
+import { endOf, placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
-import { MAIN } from "./machine.ts";
+import { fromSources } from "./machine.ts";
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
@@ -377,14 +377,12 @@ test("jobs that started before the machine ran short are counted beside what it 
 
 describe("--json is for the commands that have data", () => {
   const run = async (...args: string[]) => {
-    const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
+    const child = Bun.spawn([...fromSources(), ...args], {
       env: { PATH: SYSTEM_PATH, HOME: "/nonexistent-menisk-home" },
       stdout: "pipe",
       stderr: "pipe",
     });
-    const [output, code] = [await new Response(child.stdout).text(), await child.exited];
-    const errors = await new Response(child.stderr).text();
-    return { output, errors, code };
+    return endOf(child);
   };
   test("--version, help and an unknown command print their text", async () => {
     expect((await run("--version", "--json")).output.trim()).not.toBe("null");

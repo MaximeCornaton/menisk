@@ -10,6 +10,7 @@ import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { present } from "../../src/domain/present.ts";
+import type { Environment } from "../../src/domain/workers.ts";
 import {
   at,
   bashCall,
@@ -19,7 +20,8 @@ import {
   simulatedProcess,
   stringAt,
 } from "../support.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { INSIDE_A_JOB } from "./hook-door.ts";
+import { fromSources, MAIN, TestMachine } from "./machine.ts";
 import { reasonLines } from "./reason-lines.ts";
 
 const RULES = [
@@ -52,7 +54,7 @@ const withMenisk = () => {
   writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
   return `${bin}:${process.env.PATH}`;
 };
-const hook = (input: string, env: Record<string, string> = {}) =>
+const hook = (input: string, env: Environment = {}) =>
   machine.result(machine.start([MAIN, "hook"], { input, env: { PATH: withMenisk(), ...env } }));
 const call = (command: string) => bashCall(machine.repository, command);
 const PASSED = { output: "", errors: "", code: 0 };
@@ -118,11 +120,11 @@ describe("the hook writes nothing", () => {
 
   /** A hook whose waits are told: what it answers, and each lock it asked for, by how long it was ready to wait. */
   const toldHook = async (input: string) => {
-    const waits = machine.toldWaits();
-    const program = [globalThis.process.execPath, ...waits.preload, MAIN, "hook"];
+    const waits = machine.told();
+    const program = [...fromSources(waits.preload), "hook"];
     const env = { PATH: withMenisk(), ...waits.env };
     const told = await machine.result(machine.start(program, { input, env }));
-    return { told, locks: waits.asked("lock") };
+    return { told, locks: waits.figures("lock") };
   };
   // A hook that waits for a lock holds its agent: it asks the queue once, with the wait of its act.
   const ONLY_THE_WAIT_OF_THE_HOOK = [ACT_WAITS.hook.wait];
@@ -315,7 +317,7 @@ async function taskIn(command: string[]) {
 }
 
 test("so does a command its own runs have measured small, and one inside a job", async () => {
-  expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
+  expect(await hook(call("npx tsc"), INSIDE_A_JOB)).toEqual(PASSED);
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue, simulatedProcess());
   const task = await taskIn(["npx", "tsc"]);
@@ -323,6 +325,22 @@ test("so does a command its own runs have measured small, and one inside a job",
     inAct(store, () => store.saveRun(task, { peak: 0.5, showsNeed: true }));
   store.close();
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
+});
+
+// A system that does not answer describes no run, so the agent is told. The run it then starts must end, not wait for
+// the job it is inside.
+test("on a system that does not answer, the run a job is told to start ends at once", async () => {
+  const mute = fromSources(join(import.meta.dir, "mute-processes.ts"));
+  const options = { input: call("npx tsc"), env: { PATH: withMenisk(), ...INSIDE_A_JOB } };
+  expect(reasonIn(await machine.result(machine.start([...mute, "hook"], options)))).toContain(
+    "put ",
+  );
+  const run = machine.start([...mute, "run", "--", "true"], { env: INSIDE_A_JOB });
+  expect(await machine.result(run)).toEqual({
+    output: "",
+    errors: "menisk: the processes cannot be read\n",
+    code: 2,
+  });
 });
 
 test("a command no rule describes is as large as the commands like it have measured", async () => {
