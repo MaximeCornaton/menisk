@@ -609,7 +609,7 @@ Un arrêt met fin à tout ce que le travail tient, et force ce qui reste après 
 
 La file, son dossier ou la clé peuvent être hors d’atteinte : un dossier où l’on ne peut pas écrire, comme dans le bac à sable d’un agent, ou une base endommagée. Alors `menisk run` lance une seule commande à la fois à côté de la file, sur macOS comme sur Linux. Les autres attendent, le disent une fois, et continuent d’interroger la file, donc elles y reviennent quand elle est réparée.
 
-Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre. Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
+Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, sauf sur un Linux sans cgroup v2, qui ne donne à aucune commande de limites de workers ni de surveillance de la mémoire ([Limites](#limites)). Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
 
 Ce qu’il ne fait pas :
 
@@ -672,7 +672,7 @@ Menisk est jeune. Voici ce qu’il ne fait pas.
 - **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
 - **Windows.** Seulement dans WSL2. Menisk voit la mémoire que Windows donne à WSL2 (la moitié de celle du PC, sauf si vous l’avez changée) et rien de ce qui tourne en dehors. Les tests de Menisk y sont lancés sur une machine Windows Server, avec Ubuntu. Aucun agent de code n’y a été essayé.
 - **Non pris en charge.** WSL 1 et Linux Musl (Alpine).
-- **Sans cgroup v2.** Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans garde de la mémoire, dit les deux, et le crochet laisse tout passer.
+- **Sans cgroup v2.** Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans limite de ses workers ni garde de la mémoire, dit qu’elle tourne à côté de la file et sans garde, et le crochet laisse tout passer.
 - **Non signé.** Le programme n’est pas signé avec un certificat de développeur. Celui de macOS est signé ad hoc, ce qui suffit pour le lancer quand il vient de la ligne d’installation.
 
 <details>
@@ -707,4 +707,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, f64bcfa5874f -->
+<!-- From docs/usage.md, e448c6489932 -->

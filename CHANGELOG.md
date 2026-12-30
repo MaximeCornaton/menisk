@@ -32,6 +32,10 @@ One line of `menisk run` is worded as its other durations are.
 
 - A command not started because the queue stayed busy is now said as `for 1min`, no longer `for a minute`.
 
+The user guide says what a Linux without cgroup v2 does not give.
+
+- On such a Linux a command gets no limit on its workers and no memory guard. The guide promised the same worker limits to every command run beside the queue.
+
 ## v0.18.1
 
 Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.
