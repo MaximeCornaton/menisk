@@ -12,10 +12,12 @@ import { type Contained, NoContainer, type Running } from "../domain/container.t
 import { marked } from "../domain/job-mark.ts";
 import type { Limits } from "../domain/machine.ts";
 import type { StoredQueue } from "../domain/stored-queue.ts";
+import { MINUTE } from "../domain/units.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import type { Arrival } from "./arrival.ts";
 import { ownRun } from "./job-mark.ts";
 import { notRecorded, recorded } from "./not-recorded.ts";
+import type { Telling } from "./run-ending.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import { whileBusy } from "./while-busy.ts";
 
@@ -24,6 +26,7 @@ interface StartPorts {
   store: Pick<StoredQueue, "writeAct" | "jobs">;
   acts: Acts<RecordedName>;
   say: (text: string) => void;
+  units: Pick<Telling["units"], "minutes">;
 }
 
 /** What a command is started with. */
@@ -92,12 +95,14 @@ async function begin(
   placed: Placed | undefined,
   ports: StartPorts,
 ): Promise<Running | undefined> {
-  const { store, say, acts } = ports;
+  const { store, say, acts, units } = ports;
   const started = start.contained && !hasTerminal() ? await inContainer(start, say) : undefined;
   if (started) {
-    if (placed && !(await hold(ports, placed, started))) {
+    const gaveUp = placed && (await hold(ports, placed, started));
+    if (gaveUp !== undefined) {
       started.abort();
-      say("the queue stayed busy for a minute: the command was not started");
+      const waited = units.minutes(gaveUp / MINUTE);
+      say(`the queue stayed busy for ${waited}: the command was not started`);
       return undefined;
     }
     started.release();
@@ -137,18 +142,19 @@ async function inContainer(
 
 /**
  * The first of the two writes that must be done: what holds the place of the job, and where its
- * processes are kept. Only a busy database is waited for. False when it stayed busy: the command must not
- * start untracked. Any other failure is a queue that cannot be used: the command goes on beside it.
+ * processes are kept. Only a busy database is waited for. When it stayed busy, gives the milliseconds its act had
+ * for it: the command must not start untracked. Any other failure is a queue that cannot be used: the command goes on
+ * beside it.
  */
 async function hold(
   { store, say, acts }: StartPorts,
   { startedAt, job }: Placed,
   started: Contained,
-): Promise<boolean> {
+): Promise<number | undefined> {
   const wrapper = { pid: job.pid, born: job.born };
-  try {
-    await acts.run("start", (act) =>
-      whileBusy(act, (attempt) =>
+  return acts.run("start", async (act) => {
+    try {
+      await whileBusy(act, (attempt) =>
         store.writeAct(attempt, () => {
           store.jobs.holdFor(wrapper, started.command);
           store.jobs.holdContainer({
@@ -158,11 +164,11 @@ async function hold(
             startedAt,
           });
         }),
-      ),
-    );
-  } catch (error) {
-    if (error instanceof Busy) return false;
-    say(notRecorded(error));
-  }
-  return true;
+      );
+    } catch (error) {
+      if (error instanceof Busy) return act.budget;
+      say(notRecorded(error));
+    }
+    return undefined;
+  });
 }

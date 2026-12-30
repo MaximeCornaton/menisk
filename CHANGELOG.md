@@ -28,6 +28,10 @@ A wrong `rules.json` is to be seen with `menisk status`.
 - `menisk status` now says that no agent is told to queue while the file is wrong, not only that no new job can start.
 - The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer names the file and its fault: `menisk status` does. Commands still run as they are.
 
+One line of `menisk run` is worded as its other durations are.
+
+- A command not started because the queue stayed busy is now said as `for 1min`, no longer `for a minute`.
+
 ## v0.18.1
 
 Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.
