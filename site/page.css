@@ -63,7 +63,7 @@
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  /* Between two rows, the room that a cube rises in. */
+  /* The cube of a window rises between two rows: more room there than between two columns. */
   gap: var(--space-5) var(--space-4);
 }
 .agents .terminal {

@@ -214,16 +214,22 @@ describe("site", () => {
   // A cube is as big as its command is heavy: hung from the top of its window, a big one covered what is typed there.
   test("the cube of an agent's window stands on the line of its bar, whatever its size", () => {
     const rules = rulesOf(sourceOf("page.css"));
-    // Every rule that reaches it, of any state and any width: a later one would move it again.
+    // Every rule that names it, of any state and any width: a later one would move it again.
     const cube = rules
       .filter(({ selector }) =>
-        selectorsOf(selector).some((one) => /^\.agents\b.*\bsvg$/.test(one)),
+        selectorsOf(selector).some((one) =>
+          /\.(?:agents|terminal)\b.*[\s>]svg(?![\w-])[^\s>+~]*$/.test(one),
+        ),
       )
       .flatMap(({ declarations }) => declarations);
+    const PLACED =
+      /^(?:position|grid|align|place|top|bottom|inset|height|margin|translate|transform)\b/;
     // The area of the first row, which the bar fills, both of its lines said: an absolute box would else take the window.
-    expect(cube).toContain("grid-area: 1 / 1 / 2 / 2");
-    const PLACED = /^(?:top|bottom|inset|height|margin|translate|transform)\b/;
-    expect(cube.filter((one) => PLACED.test(one))).toEqual(["bottom: 0"]);
+    expect(cube.filter((one) => PLACED.test(one))).toEqual([
+      "position: absolute",
+      "grid-area: 1 / 1 / 2 / 2",
+      "bottom: 0",
+    ]);
     const window = rules.find(({ selector }) => selector === ".agents .terminal");
     expect(window?.declarations).toContain("display: grid");
     expect(window?.declarations).toContain("align-content: start");
