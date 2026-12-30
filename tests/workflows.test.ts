@@ -76,16 +76,30 @@ test("every Linux of the check is given the same packages", () => {
   expect(new Set(installs)).toEqual(new Set([`\${TEST_PACKAGES:?}`]));
 });
 
+/** What says whether a change of a file publishes the site anew. */
+const siteWatches = () => {
+  const globs = listIn("site.yml", "on", "push", "paths").map((path) => new Bun.Glob(String(path)));
+  return (file: string) => globs.some((glob) => glob.match(file));
+};
+
+// Nothing the build reads says these: the versions it installs, and the steps that run it.
+test("the site is published anew when what builds it changes", () => {
+  const actions = [...workflowText("site.yml").matchAll(/\buses: \.\/(\S+)/g)].map(
+    ([, folder]) => `${folder}/action.yml`,
+  );
+  expect(actions.length).toBeGreaterThan(0);
+  const builds = ["bun.lock", ".bun-version", ".github/workflows/site.yml", ...actions];
+  const watched = siteWatches();
+  expect(builds.filter((file) => !existsSync(join(ROOT, file)) || !watched(file))).toEqual([]);
+});
+
 // The build is given nothing but what the workflow watches, and the packages: a file it reads that the list misses is
 // a file whose change would leave the published site as it was.
 test("the site is published anew when any file its build reads changes", () => {
-  const watched = listIn("site.yml", "on", "push", "paths");
-  const globs = watched.map((path) => new Bun.Glob(String(path)));
+  const watched = siteWatches();
   const folder = mkdtempSync(join(tmpdir(), "menisk-site-"));
   try {
-    for (const file of filesOfRepository().filter((file) =>
-      globs.some((glob) => glob.match(file)),
-    )) {
+    for (const file of filesOfRepository().filter(watched)) {
       mkdirSync(dirname(join(folder, file)), { recursive: true });
       copyFileSync(join(ROOT, file), join(folder, file));
     }
