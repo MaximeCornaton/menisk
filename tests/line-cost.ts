@@ -41,6 +41,8 @@ const PIECES = [
   ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
   // Pipelines, the queued form and what stands before a program, for the rules of a person.
   ...["a | ", "a |\n", "menisk run -- ", "-- ", "timeout 5 ", "time ", ">o "],
+  // What the shell computes in braces: closed, held one in another, and never closed.
+  ...[`\${a:-'}'} `, `"\${a:-don't}" `, `\${a:-`],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];

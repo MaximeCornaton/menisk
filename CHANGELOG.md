@@ -2,6 +2,12 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.18.0
+
+The hook reads further past a `${ }` that holds quotes.
+
+- A line with a `${ }` whose quotes or whose `$( )` hold a `}`, such as `${(w)"$(git ls-files | awk '{print $0}')"}` in zsh, was not read at all, and no command behind it was told to queue. It is read now, the commands its `$( )` runs included.
+
 ## v0.17.0
 
 `menisk tokens` goes on when a transcript cannot be read, and its first run is shorter. An agent opened from a program that a job left behind is told to queue again.

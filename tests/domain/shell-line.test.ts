@@ -70,6 +70,34 @@ describe("simpleCommands", () => {
     expect(read(line)).toEqual(commands);
   });
 
+  // biome-ignore-start lint/suspicious/noTemplateCurlyInString: shell
+  test.each([
+    ["a } in single quotes", "a ${x:-'}'}; tsc", ["a ${x:-'}'}", "tsc"]],
+    ["a } in double quotes", 'a ${x:-"}"}; tsc', ['a ${x:-"}"}', "tsc"]],
+    ["a } in a quote with escapes", "a ${x:-$'}'}; tsc", ["a ${x:-$'}'}", "tsc"]],
+    ["a } escaped", "a ${x//\\}/y}; tsc", ["a ${x//\\}/y}", "tsc"]],
+    ["one inside another", "a ${x:-${y:-'}'}}; tsc", ["a ${x:-${y:-'}'}}", "tsc"]],
+    ["a brace alone, which is no pair", "a ${x:-{}; tsc", ["a ${x:-{}", "tsc"]],
+    ["a list of values, in zsh's words", `x=(\${(w)"$(a '{}')"}); tsc`, ["tsc"]],
+    [
+      "the output of a command, and the quotes of its own",
+      `x \${(w)"$(a | awk '{print $0}')"}; tsc`,
+      ["a", "awk {print $0}", `x \${(w)"$(a | awk '{print $0}')"}`, "tsc"],
+    ],
+    ["the output of a command that holds a }", "a ${x:-$(b '}')}", ["b }", "a ${x:-$(b '}')}"]],
+    ["a group in the output of a command", "a ${x:-$( { b; })}", ["b", "}", "a ${x:-$( { b; })}"]],
+    ["in double quotes, a lone quote", `a "\${x:-don't}"; tsc`, ["a ${x:-don't}", "tsc"]],
+    ["in double quotes, quotes of its own", 'a "${x:-"}"}"; tsc', ['a ${x:-"}"}', "tsc"]],
+    [
+      "in double quotes, one inside another",
+      `a "\${x:-\${y:-'}}"; tsc`,
+      ["a ${x:-${y:-'}}", "tsc"],
+    ],
+  ])("reads a ${ } that holds %s", (_, line, commands) => {
+    expect(read(line)).toEqual(commands);
+  });
+  // biome-ignore-end lint/suspicious/noTemplateCurlyInString: shell
+
   // To a shell, only a space, a tab and a new line stand between two words.
   test.each([
     ["a no-break space", "\u00a0"],
@@ -89,6 +117,7 @@ describe("simpleCommands", () => {
     ["a double quote without its end", 'tsc "a'],
     ["a parenthesis without its end", "(tsc"],
     ["a parenthesis without its start", "case x in a) tsc;; esac"],
+    ["a ${ without its end", `tsc \${x:-'}'`],
     ["nothing", " \n"],
   ])("reports nothing of %s", (_, line) => {
     expect(read(line)).toEqual([]);

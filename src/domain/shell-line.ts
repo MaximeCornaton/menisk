@@ -49,7 +49,8 @@ const LONE_DIGIT = new RegExp(`(^|[${BLANKS}\n])\\d$`);
 
 /**
  * The commands of a line started in a folder, those inside `( )` and `$( )` included, without their variables and their
- * redirections. None when the line cannot be read: a quote or a parenthesis without its end.
+ * redirections. None when the line cannot be read: a quote, a parenthesis or a `${` without its end. The patterns of a
+ * `case` are read as parentheses without their start, so a line that holds one is most often not read.
  */
 export function simpleCommands(line: string, folder: string): SimpleCommand[] {
   const reader = new Reader(line);
@@ -185,22 +186,27 @@ class Reader {
     const word = { text: "", from: this.#at };
     for (;;) {
       const next = this.#line[this.#at];
-      const start = this.#at;
-      if (this.#skip("$'")) {
-        this.#closing("'");
-        word.text += this.#line.slice(start, this.#at);
-      } else if (this.#skip("'")) {
-        word.text += this.#until("'");
-        this.#at++;
-      } else if (next === '"') {
-        this.#at++;
-        this.#quoted(word, folder);
-      } else if (next === "(" && word.text.endsWith("=")) {
+      if (this.#quote(word, folder)) continue;
+      if (next === "(" && word.text.endsWith("=")) {
         this.#at++;
         this.#ignored(folder);
       } else if (next === undefined || ENDS_WORD.test(next)) return word;
-      else this.#character(word, next, folder);
+      else this.#character(word, next, folder, false);
     }
+  }
+
+  /** What stands in quotes, when one opens here: nothing in it ends a word, nor a `${ }`. */
+  #quote(word: Word, folder: Folder): boolean {
+    const start = this.#at;
+    if (this.#skip("$'")) {
+      this.#closing("'");
+      word.text += this.#line.slice(start, this.#at);
+    } else if (this.#skip("'")) {
+      word.text += this.#until("'");
+      this.#at++;
+    } else if (this.#skip('"')) this.#quoted(word, folder);
+    else return false;
+    return true;
   }
 
   #quoted(word: Word, folder: Folder): void {
@@ -211,12 +217,12 @@ class Reader {
         this.#at++;
         return;
       }
-      this.#character(word, next, folder);
+      this.#character(word, next, folder, true);
     }
   }
 
   /** One character of a word, or what the shell puts in its place. */
-  #character(word: Word, next: string, folder: Folder): void {
+  #character(word: Word, next: string, folder: Folder, quoted: boolean): void {
     const start = this.#at;
     this.#at++;
     if (next === "\\") {
@@ -230,8 +236,25 @@ class Reader {
     }
     if (next === "`") this.#closing("`");
     else if (this.#skip("(")) this.list(folder, ")");
-    else if (this.#skip("{")) this.#closing("}");
+    else if (this.#skip("{")) this.#braced(folder, quoted);
     word.text += this.#line.slice(start, this.#at);
+  }
+
+  /**
+   * Reads a `${ }` up to its end: a `}` in quotes or in what it computes does not close it, and the commands it
+   * computes are kept. In double quotes, `'` is a character like any other, as in `"${x:-don't}"`. The ones it holds
+   * are counted, not entered one in another, so that no line nests deeper than the stack.
+   */
+  #braced(folder: Folder, quoted: boolean): void {
+    const held: Word = { text: "", from: this.#at };
+    for (let open = 1; open > 0; ) {
+      const next = this.#line[this.#at];
+      if (next === undefined) throw new Unreadable();
+      if (this.#skip("${")) open++;
+      else if (this.#skip("}")) open--;
+      else if (quoted && this.#skip('"')) this.#quoted(held, folder);
+      else if (quoted || !this.#quote(held, folder)) this.#character(held, next, folder, quoted);
+    }
   }
 
   #redirection(folder: Folder): void {
