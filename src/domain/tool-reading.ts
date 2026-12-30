@@ -168,7 +168,7 @@ export function runOf(words: readonly string[]): Run {
 }
 
 /**
- * What writes an option with the value that was its next word. No option holds it, so a rule tells such a value from
+ * What writes an option with the value that was its next word. The name of no option holds it, so a rule tells such a value from
  * one written with `=`.
  */
 export const JOINED = "+";

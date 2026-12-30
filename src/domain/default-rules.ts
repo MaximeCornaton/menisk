@@ -165,8 +165,8 @@ const MANAGER = String.raw`\b(?:${MANAGER_NAMES})${version(MANAGER_NAMES, String
 const READ_HERE = String.raw`(?!\S*${MANAGER}-)`;
 /** A word that stands before what a runner starts, and is so the value of no option. */
 const RUN_VERB = `(?:${JS.runVerbs.join("|")}) `;
-/** An option, then what may be its value. */
-const OPTION = String.raw`${READ_HERE}-\S+ (?:${READ_HERE}(?!${RUN_VERB})[^-\s]\S* )?`;
+/** An option that holds its value, or one that the next word may be the value of. */
+const OPTION = String.raw`${READ_HERE}-[^\s=${JOINED}]*(?:[=${JOINED}]\S* | (?:${READ_HERE}(?!${RUN_VERB})[^-\s]\S* )?)`;
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
 const CHANGES_DEPENDENCIES = new RegExp(
   `${MANAGER}(?:${OPTION})*(?:install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)`,

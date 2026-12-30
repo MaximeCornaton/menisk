@@ -200,6 +200,12 @@ describe("what any repository has", () => {
     ["npm --workspace=app run ci", "other", 4, false],
     ["npm --silent run ci", "other", 4, false],
     ["npm --silent run add", "other", 4, false],
+    // Nor is the argument of a script, after an option that holds its value.
+    ["pnpm --filter app migrate up", "other", 4, false],
+    ["pnpm --filter=app migrate up", "other", 4, false],
+    ["yarn workspace api migrate up", "other", 4, false],
+    ["npm -w app test add", "tests", 4, false],
+    ["pnpm --filter app test add --dry-run", "tests", 4, false],
     ["npm --loglevel silent ci", "install", 4, false],
     // A program of a package run by node is that program.
     ["node node_modules/jest/bin/jest.js", "tests", 4, false],

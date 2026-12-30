@@ -172,7 +172,7 @@ export const TOOLS: readonly Tool[] = [
       ...["--test-reporter-destination", "--test-concurrency", "--test-timeout"],
     ],
     questions: HELP,
-    stays: ["--watch", "--inspect-brk", "--inspect-wait"],
+    stays: ["--watch", "--watch-path", "--inspect-brk", "--inspect-wait"],
     named: JS.testFile,
   },
   {

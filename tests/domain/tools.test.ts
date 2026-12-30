@@ -542,6 +542,7 @@ test.each([
   ["npm -w app run test:watch", false],
   ["node node_modules/.bin/jest --watch", false],
   ["node --inspect-brk node_modules/.bin/jest", false],
+  ["node --watch-path=src node_modules/.bin/jest", false],
   ["node --inspect-brk=9229 node_modules/.bin/jest --runInBand", false],
   ["node --inspect-wait=9229 node_modules/.bin/jest", false],
 ] as const)("`%s` is heard: %p", (line, heard) => {
