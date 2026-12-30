@@ -111,7 +111,7 @@ test("inside a job a queued form is refused, and no command is told to be queued
 
 test("explain reads a command past its variables, as the hook does, whatever their values name", async () => {
   expect(await said("explain", "--", "CACHE=/tmp/cache", "npm", "root")).toContain(
-    "Your agent is told to queue CACHE=/tmp/cache npm root",
+    "Your agent is told to queue npm root",
   );
 });
 
@@ -163,7 +163,7 @@ test("explain takes no text among the words of a command for a queued form", asy
 test("explain says of a queued form what the hook tells of it", async () => {
   deny(machine.home, "npm *");
   expect(await said("explain", "--", "menisk", "run", "--", "npm", "root")).toContain(
-    "Your agent is told to write menisk run -- npm root without menisk run: your rule npm * in ~/.claude/settings.json may speak of it",
+    "Your agent is told that menisk run -- npm root may go around your rule npm * in ~/.claude/settings.json, and to write it without menisk run.",
   );
   expect(await said("explain", "--", "menisk", "run", "--", "npm", "publish")).toContain(
     "is refused",
@@ -215,4 +215,11 @@ describe("a rule of rules.json is answered first", () => {
   test("and left to menisk run when no rule of the person speaks of it", async () => {
     expect(await told("menisk run -- npm publish")).toBeUndefined();
   });
+});
+
+test("explain answers a queued form that goes around a rule alone, as the hook does", async () => {
+  deny(machine.home, "npm root");
+  const told = await said("explain", "--", "menisk run -- npm root && npm test");
+  expect(told).toContain("menisk run -- npm root may go around your rule ");
+  expect(told).not.toContain("npm test");
 });

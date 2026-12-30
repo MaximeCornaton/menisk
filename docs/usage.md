@@ -217,6 +217,8 @@ full: large jobs may book 13.0 GB
 
 Whether your agent is told to queue a command, its class and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
 
+A single argument is read as a shell line, as your agent's would be: `menisk explain -- 'cd web && npx tsc'`. Of the commands of a line, it speaks of those your agent is told of, or of each of them when it is told of none.
+
 ```console
 $ menisk explain -- pnpm type-check
 Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.

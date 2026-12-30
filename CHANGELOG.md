@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk explain` given a whole shell line in one argument, such as `menisk explain -- 'cd web && npx tsc'`, now reads it as the hook does and says the same: it no longer takes the line for the name of a program.
+- What `menisk explain` says of a `menisk run` command that may go around a deny or ask rule of yours is reworded.
+
 ## v0.18.0
 
 The hook finds more of the heavy commands of a line.

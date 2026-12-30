@@ -51,7 +51,7 @@ const left = (command: string) => `Your agent is not told to queue ${command}: y
 const silent = (command: string, why: string) =>
   `Your agent is not told to queue ${command}: ${why}`;
 const refused = (command: string) => `Your agent is told that ${command} is refused.`;
-const plain = (command: string) => `Your agent is told to write ${command} without menisk run`;
+const plain = (command: string) => `Your agent is told that ${command} may go around your rule `;
 
 /** The kind, the command, where it is asked from, what the hook says in part (nothing for silence), and `explain`. */
 type Row = [string, string, Environment, string | undefined, string];
@@ -146,8 +146,11 @@ test.each<Row>([
   const reason = await told(machine, command, machine.repository, env);
   if (hook === undefined) expect(reason).toBeUndefined();
   else expect(reason).toContain(hook);
-  const said = await machine.result(
-    machine.start([...fromSources(), "explain", "--", ...command.split(" ")], { env }),
-  );
-  expect(said.output.slice(0, explained.length)).toBe(explained);
+  // Given word by word, or as the one line the agent would write: the same answer.
+  for (const words of [command.split(" "), [command]]) {
+    const said = await machine.result(
+      machine.start([...fromSources(), "explain", "--", ...words], { env }),
+    );
+    expect(said.output.slice(0, explained.length)).toBe(explained);
+  }
 });

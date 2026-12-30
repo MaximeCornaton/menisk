@@ -1,15 +1,15 @@
 import { currentFolder } from "../adapters/folder.ts";
 import { readLimits } from "../adapters/machine.ts";
-import { type Explanation, explainCommand } from "../app/explain-command.ts";
+import type { Explanation } from "../app/explain-command.ts";
 import { insideJob } from "../app/job-mark.ts";
-import { lineOf } from "../app/line-of.ts";
+import { explainLine } from "../app/line-advice.ts";
+import { commandsOf } from "../app/line-of.ts";
 import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
 import type { Silence } from "../domain/advice.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Estimate, Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import { askedOf, QUEUE_COMMAND } from "../domain/queued-form.ts";
-import { commandStart, simpleCommands } from "../domain/shell-line.ts";
+import { QUEUE_COMMAND } from "../domain/queued-form.ts";
 import { quoted } from "../domain/words.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -24,7 +24,7 @@ import { UsageError } from "./usage-error.ts";
 export const EXPLAIN_HELP: HelpEntry = {
   name: "explain",
   about:
-    "What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.",
+    "What the queue knows of a command: its class, the memory it needs, its lane. One argument is read as a shell line. Runs nothing.",
   options: "-- <command...>",
 };
 
@@ -70,36 +70,41 @@ export async function explainReport(
   },
 ): Promise<Report> {
   const machine = machineRules(file);
-  const written = command.join(" ");
-  // One command, whatever its words hold: a text that names a queued form is none.
-  const line = command.map(quoted).join(" ");
-  const queued = askedOf(line, simpleCommands(line, path)).find(({ queued }) => queued)?.queued;
-  const around = queued && person.speakOf(queued.asked);
-  const explanation = await explainCommand(
-    // Read as the hook reads it: the variables before a command are not its program, and a queued form that goes
-    // around a rule is judged by what it queues.
-    lineOf(around ? queued.runs : command.slice(commandStart(command))),
-    path,
+  const line = shellLine(command);
+  const explained = await explainLine(
+    commandsOf(line, path),
     machine.rules,
     pastOf,
     limits,
     digest,
-    {
-      caller: machine.caller,
-      around,
-      ruledBy: () => person.speakOf({ line: written, command: written }),
-      inside,
-    },
+    { caller: machine.caller, person, inside },
   );
+  const said = { caller: machine.caller, folders: person.folders };
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
-      ...explainDoc(written, explanation, { caller: machine.caller, folders: person.folders }),
+      ...(explained.length > 0
+        ? explained.flatMap((one) => explainDoc(one.line.raw.join(" "), one.explanation, said))
+        : [noCommand(line)]),
       ...unreadBlocks(person.unread()),
       ...(notice ? [notice] : []),
     ],
   };
 }
+
+/** The shell line the agent would run: one argument is that line itself, several are its words. */
+function shellLine(words: readonly string[]): string {
+  const [first = "", ...others] = words;
+  return others.length === 0 ? first : words.map(quoted).join(" ");
+}
+
+/** What is said of a line the hook reads nothing in. */
+const noCommand = (line: string) =>
+  b.summary([
+    "Your agent is not told to queue ",
+    v.command(line),
+    ": its hook reads no command in this line (it cannot be read, as with a quote left open, or it starts no program).",
+  ]);
 
 const REFUSALS = {
   always: "refused",
@@ -143,11 +148,11 @@ function verdict(line: string, { advice, lane }: Explanation, caller: string): I
       return ["Your agent is told that ", v.command(line), " is refused."];
     case "write-plain":
       return [
-        "Your agent is told to write ",
+        "Your agent is told that ",
         v.command(line),
-        ` without ${QUEUE_COMMAND}: your `,
+        " may go around your ",
         ...ruleWords(advice.ruledBy),
-        " may speak of it.",
+        `, and to write it without ${QUEUE_COMMAND}.`,
       ];
     case "queue":
       return [

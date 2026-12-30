@@ -1,22 +1,15 @@
 import { readFolder } from "../adapters/git.ts";
-import { type Advice, adviceOf, adviceOfAround } from "../domain/advice.ts";
+import { type Advice, adviceOf, adviceOfAround, answeredAlone } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import type { Asked, Refusal } from "../domain/person-rules.ts";
+import type { Refusal } from "../domain/person-rules.ts";
 import type { Rule } from "../domain/rule.ts";
-import { type Asking, queueView } from "./explain-command.ts";
+import { type Asking, type Explanation, explainCommand, queueView } from "./explain-command.ts";
 import { type FolderReads, judgedCommand } from "./known-command.ts";
+import type { Started, Written } from "./line-of.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
-
-/** A line that the hook read, and the folder it starts in: undefined when a `cd` to a word the shell computes hides it. */
-export interface Started {
-  line: NormalLine;
-  folder: string | undefined;
-  /** What the rules of the person are asked about. */
-  asked: Asked;
-}
 
 /** A queued form that a rule of the person may speak of: what it runs, and that rule. */
 export interface Around extends Started {
@@ -84,4 +77,48 @@ export async function adviceOnQueued(
     advised.push({ line, advice: adviceOfAround(ruledBy, rule) });
   }
   return advised;
+}
+
+/** A command of a line as `explain` speaks of it. */
+export interface Explained {
+  line: NormalLine;
+  explanation: Explanation;
+}
+
+/**
+ * Of the commands of a line, those the agent is told of, each with what the queue knows of it: all of them when it is
+ * told of none, so that each says why.
+ */
+export async function explainLine(
+  commands: readonly Written[],
+  rules: readonly Rule[],
+  pastOf: (task: string) => Past,
+  limits: Limits,
+  digest: Digest,
+  { caller, person, inside }: Pick<Asking, "caller" | "inside"> & { person: RefusalsOn },
+  read: FolderReads = readFolder,
+): Promise<Explained[]> {
+  const once = lookingOnce(read);
+  const all: Explained[] = [];
+  const around: Explained[] = [];
+  // One command after the other, as above.
+  for (const { line, asked, queued, folder = NOWHERE } of commands) {
+    const ruledBy = queued && person.speakOf(queued.asked);
+    const explanation = await explainCommand(
+      // A queued form that goes around a rule is judged by what it queues.
+      queued && ruledBy ? queued.runs : line,
+      folder,
+      rules,
+      pastOf,
+      limits,
+      digest,
+      { caller, around: ruledBy, ruledBy: () => person.speakOf(asked), inside },
+      once,
+    );
+    all.push({ line, explanation });
+    if (ruledBy) around.push({ line, explanation });
+  }
+  if (answeredAlone(around)) return around;
+  const told = all.filter(({ explanation }) => explanation.advice.kind !== "untold");
+  return told.length > 0 ? told : all;
 }

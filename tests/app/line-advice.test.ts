@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { FolderReads } from "../../src/app/known-command.ts";
-import { adviceOnDirect, adviceOnQueued, type Started } from "../../src/app/line-advice.ts";
-import { lineOf } from "../../src/app/line-of.ts";
+import { adviceOnDirect, adviceOnQueued } from "../../src/app/line-advice.ts";
+import { lineOf, type Started } from "../../src/app/line-of.ts";
 import { refusalsOn } from "../../src/app/refusals-on.ts";
 import { NO_PAST } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
