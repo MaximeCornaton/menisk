@@ -9,6 +9,10 @@ import { readSourceTree } from "./source-tree.ts";
 const SRC = join(import.meta.dir, "..", "src");
 const TESTS = import.meta.dir;
 const { files, sourceOf, derive } = readSourceTree(SRC, "src", (name) => name.endsWith(".ts"));
+/** The site as it is written, what a build leaves in `dist/` apart. */
+const site = readSourceTree(join(import.meta.dir, "..", "site"), "site", (name) =>
+  /^(?!dist\/).*\.(ts|html)$/.test(name),
+);
 
 /** One import, export-from or dynamic import of a file, as the one reader of specifiers tells it. */
 interface Import {
@@ -127,8 +131,8 @@ const takenByPages = () => {
 };
 
 /** The names of the files whose code, comments left out, holds what `pattern` says. */
-const holding = (pattern: RegExp) =>
-  files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+const holding = (pattern: RegExp, among = files) =>
+  among.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -432,11 +436,11 @@ describe("architecture", () => {
     ]);
   });
 
-  test("the queued form is written in one place", () => {
-    expect(
-      holding(/ run --[\s`"']|["'`]menisk run\b|without menisk run|behind menisk run/),
-    ).toEqual([]);
-    expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
+  test("the queued form is written in one place, the site included", () => {
+    const written = / run --[\s`"']|["'`]menisk run\b|without menisk run|behind menisk run/;
+    expect(holding(written)).toEqual([]);
+    expect(holding(written, site.files)).toEqual([]);
+    expect(holding(/QUEUE_VERB,[^\]]*END_OF_OPTIONS\]/)).toEqual(["domain/queued-form.ts"]);
     expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
   });
 

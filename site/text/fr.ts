@@ -1,6 +1,8 @@
 import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
 import { PASS_LIFE } from "../../src/domain/pass-life.ts";
+import { MENISK } from "../../src/domain/project.ts";
 import { POLL } from "../../src/domain/queue.ts";
+import { queuedCaller } from "../../src/domain/queued-form.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";
 import type { Marks } from "./marks.ts";
@@ -121,7 +123,10 @@ export const fr: Text = {
         "trop grosse\u00a0: la file",
         "Une petite commande passe tout droit. Une grosse revient avec ce qu’il faut mettre devant.",
       ],
-      ["menisk run -- …", "L’agent renvoie la même commande, en passant par Menisk cette fois."],
+      [
+        `${queuedCaller(MENISK)} …`,
+        "L’agent renvoie la même commande, en passant par Menisk cette fois.",
+      ],
       [
         "quel poids\u00a0? mon tour\u00a0?",
         `Menisk regarde ce qu’elle a pris les fois précédentes, et qui est arrivé avant. Il redemande en ${count(POLL / SECOND)} secondes au plus, plus tôt quand son tour approche.`,
