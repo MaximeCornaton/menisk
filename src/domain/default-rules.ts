@@ -2,9 +2,9 @@ import { LIGHT } from "./machine.ts";
 import { MENISK } from "./project.ts";
 import { QUEUE_VERB } from "./queued-form.ts";
 import type { Pattern, Rule } from "./rule.ts";
-import { readTool, type ToolReading } from "./tool-reading.ts";
+import { JOINED, readTool, type ToolReading } from "./tool-reading.ts";
 import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
-import { ASSIGNS } from "./words.ts";
+import { ASSIGNS, SEPARATORS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
 const QUICK = { timeout: 10 } as const;
@@ -94,8 +94,6 @@ function heavyRules(tools: readonly Tool[]): Rule[] {
  * there is read from that place, and only from there, and a line costs its length (`tests/domain/line-cost.test.ts`).
  */
 
-/** What ends a command of a shell line, at the end of a word as a rule reads the line. */
-const SEPARATORS = ";&|";
 /** The option before which a shell stands, and after which it is given a line of its own. */
 const SHELL_OPTION = String.raw`-\w*c `;
 /** Where a command starts: the line, or what a shell runs next. */
@@ -146,9 +144,9 @@ const TEST_RUNNERS = `${UNIT_RUNNERS}|${JS.playwright}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 
 /** What may lead to the folder of the one command of a line. */
-const MOVE = String.raw`(?:cd [^\s;&|]+(?: &&| ?;) )?`;
+const MOVE = String.raw`(?:cd [^\s${SEPARATORS}]+(?: &&| ?;) )?`;
 /** No command follows: a redirection (`2>&1`, `&>`) starts none. What reads a pipe is let be, as it is most often `tail`. */
-const NO_OTHER = String.raw`(?:[^;&|<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
+const NO_OTHER = String.raw`(?:[^${SEPARATORS}<>\n]|(?:[<>]|\|(?!\|))(?:&(?!>))?|&>)*$`;
 /**
  * The line holds one command, in a shell or not, after at most a `cd`. Each rule that expects little asks for it, or for
  * no shell at all (`onlyFiles`): beside a command that no rule knows, the line needs what that one needs.
@@ -165,8 +163,10 @@ const MANAGER_NAMES = "npm|pnpm|yarn|bun";
 const MANAGER = String.raw`\b(?:${MANAGER_NAMES})${version(MANAGER_NAMES, String.raw`[^\w\s]`, String.raw`\w`)} `;
 /** No options of a manager start in this word: what follows such a word is read from there. */
 const READ_HERE = String.raw`(?!\S*${MANAGER}-)`;
+/** A word that stands before what a runner starts, and is so the value of no option. */
+const RUN_VERB = `(?:${JS.runVerbs.join("|")}) `;
 /** An option, then what may be its value. */
-const OPTION = String.raw`${READ_HERE}-\S+ (?:${READ_HERE}[^-\s]\S* )?`;
+const OPTION = String.raw`${READ_HERE}-\S+ (?:${READ_HERE}(?!${RUN_VERB})[^-\s]\S* )?`;
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
 const CHANGES_DEPENDENCIES = new RegExp(
   `${MANAGER}(?:${OPTION})*(?:install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)`,
@@ -229,8 +229,9 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
-    // An option that ends with `bun` is left to the try that starts there. A filter runs a script of each workspace.
-    match: new RegExp(String.raw`${ALONE}.*bun (?:(?!\S*bun |--filter|-F)-\S+ )*test `),
+    // An option that ends with `bun` is left to the try that starts there. Past an option whose value was the next
+    // word, bun runs the script `test`, and not its own runner.
+    match: new RegExp(String.raw`${ALONE}.*bun (?:(?!\S*bun )-[^\s=${JOINED}]*(?:=\S*)? )*test `),
     cost: LIGHT,
     ...QUICK,
     cached: false,

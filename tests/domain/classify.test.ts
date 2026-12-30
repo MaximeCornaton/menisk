@@ -182,11 +182,25 @@ describe("what any repository has", () => {
     ["yarn workspace app vitest run src/a.test.ts", "tests of named files", 0.5, false],
     ["yarn workspace app start", "other", 4, false],
     ["yarn workspace test start", "other", 4, false],
-    // A script of the workspaces, not bun's own test runner.
+    // Past an option whose value is the next word, bun runs the script `test`; with `=`, its own test runner.
     ["bun --filter app test --bail", "tests", 4, false],
-    ["bun --filter=app test --bail", "tests", 4, false],
     ["bun -F app test --bail", "tests", 4, false],
-    ["bun --cwd app test --bail", "bun test", 0.5, false],
+    ["bun --cwd app test --bail", "tests", 4, false],
+    ["bun --cwd packages/app --bun test", "tests", 4, false],
+    ["bun --cwd=app --filter app test", "tests", 4, false],
+    ["bun --filter=app test --bail", "bun test", 0.5, false],
+    ["bun --cwd=app test --bail", "bun test", 0.5, false],
+    ["bun --filter=app --silent test --bail", "bun test", 0.5, false],
+    ["bun --define=a+b test --bail", "bun test", 0.5, false],
+    // A script of a workspace, whatever its name: no word after `run` is a verb of the manager.
+    ["npm -w app run ci", "other", 4, false],
+    ["pnpm --filter app run ci", "other", 4, false],
+    ["pnpm --filter app run update", "other", 4, false],
+    ["yarn workspace app run rebuild", "other", 4, false],
+    ["npm --workspace=app run ci", "other", 4, false],
+    ["npm --silent run ci", "other", 4, false],
+    ["npm --silent run add", "other", 4, false],
+    ["npm --loglevel silent ci", "install", 4, false],
     // A program of a package run by node is that program.
     ["node node_modules/jest/bin/jest.js", "tests", 4, false],
     ["node node_modules/.bin/jest src/a.test.ts", "tests of named files", 0.5, false],

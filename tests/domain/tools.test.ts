@@ -542,14 +542,16 @@ test.each([
   ["npm -w app run test:watch", false],
   ["node node_modules/.bin/jest --watch", false],
   ["node --inspect-brk node_modules/.bin/jest", false],
+  ["node --inspect-brk=9229 node_modules/.bin/jest --runInBand", false],
+  ["node --inspect-wait=9229 node_modules/.bin/jest", false],
 ] as const)("`%s` is heard: %p", (line, heard) => {
   expect(hears(lineOf(line), [])).toBe(heard);
 });
 
 test.each([
-  ["npm -w app run lint", "npm -w=app run lint"],
-  ["yarn workspace app test", "yarn -orkspace=app test"],
-  ["node -r x node_modules/.bin/jest a", "-ode -r=x //////////////////jest a"],
+  ["npm -w app run lint", "npm -w+app run lint"],
+  ["yarn workspace app test", "yarn -orkspace+app test"],
+  ["node -r x node_modules/.bin/jest a", "-ode -r+x //////////////////jest a"],
   // Nothing of a program is read: its own options, and what only looks like a value of a runner.
   ["pnpm -w test  -w app", "pnpm -w test  -w app"],
   ["npm -w && tsc -p x", "npm -w && tsc -p x"],

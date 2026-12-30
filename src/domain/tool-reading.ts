@@ -3,7 +3,7 @@
  * (`tests/domain/tools.test.ts`). Pure, and it reads a line once, however many rules ask for it.
  */
 import { HEAVY_CLASSES, type HeavyClass, JS, TOOLS, type Tool } from "./tools.ts";
-import { isShellLine, nameOf } from "./words.ts";
+import { isShellLine, nameOf, SEPARATORS } from "./words.ts";
 
 export interface ToolReading {
   tool: Tool;
@@ -56,6 +56,32 @@ const JAVASCRIPT: ReadonlySet<string> = new Set(
 const runnerTakesValue = (runner: string, word: string): boolean =>
   BY_PROGRAM.get(runner)?.valued?.includes(word) === true;
 
+interface Option {
+  name: string;
+  /** The value written with it: after `=` or `:`, or glued to its letter as in `-kname`. */
+  value?: string;
+}
+
+const takesValue = (tool: Tool, name: string): boolean =>
+  [tool.valued, tool.targetOptions].some((list) => list?.includes(name) === true);
+
+const withValue = (name: string, value: string): Option => (value ? { name, value } : { name });
+
+function optionOf(tool: Tool, word: string): Option {
+  const letter = word.slice(0, 2);
+  const glued =
+    word.length > 2 && word[1] !== "-" && takesValue(tool, letter) && !takesValue(tool, word);
+  if (glued) return { name: letter, value: word.slice(2) };
+  const join = word.search(/[=:]/);
+  return join < 0 ? { name: word } : { name: word.slice(0, join), value: word.slice(join + 1) };
+}
+
+/** The program a path into a package is, when a script of a package may be that program. */
+function packagedProgram(word = ""): string | undefined {
+  const [, name] = JS.packageScript.exec(word) ?? [];
+  return name !== undefined && JAVASCRIPT.has(name) ? name : undefined;
+}
+
 /** The program a line runs, and how it is reached. */
 export interface Run {
   /** The index of the word that names it. */
@@ -73,29 +99,30 @@ export interface Run {
  * in the next word. The one walk of the words of a runner.
  */
 function pastRunner(words: readonly string[], from: number, runner: string) {
-  const shell = JS.shellOptions.get(runner);
+  const shell = JS.shellWords.get(runner);
   let at = from;
   let verb: string | undefined;
   let toShell = false;
   const valued: number[] = [];
   for (;;) {
     const word = words[at] ?? "";
+    toShell ||= shell?.includes(word) === true;
     if (runnerTakesValue(runner, word)) {
       valued.push(at);
       at += 2;
     } else if (RUN_VERBS.has(word)) {
       verb ??= word;
       at++;
-    } else if (word.startsWith("-")) {
-      toShell ||= shell?.includes(word) === true;
-      at++;
-    } else break;
+    } else if (word.startsWith("-")) at++;
+    else break;
   }
   const exec = verb !== undefined && EXEC_VERBS.has(verb);
   return {
     at,
     valued,
-    mayBeScript: toShell || !(exec || PROGRAM_RUNNERS.has(runner)),
+    // A path into a package is that file, whatever scripts the project has.
+    mayBeScript:
+      toShell || !(exec || PROGRAM_RUNNERS.has(runner) || packagedProgram(words[at]) !== undefined),
     runnerReadsOn: exec && READ_PAST_PROGRAM.has(runner),
   };
 }
@@ -106,17 +133,16 @@ function pastRunner(words: readonly string[], from: number, runner: string) {
  * node.
  */
 function pastNode(words: readonly string[], from: number) {
-  const node = BY_PROGRAM.get(JS.runtime);
+  const node = toolNamed(JS.runtime);
   const valued: number[] = [];
   let at = from + 1;
-  for (let word = words[at] ?? ""; word.startsWith("-"); word = words[at] ?? "") {
-    if (node?.stays?.includes(word) || node?.questions?.includes(word)) break;
-    if (node?.valued?.includes(word)) valued.push(at++);
+  for (let word = words[at] ?? ""; node && word.startsWith("-"); word = words[at] ?? "") {
+    const { name, value } = optionOf(node, word);
+    if (node.stays?.includes(name) || node.questions?.includes(name)) break;
+    if (value === undefined && takesValue(node, name)) valued.push(at++);
     at++;
   }
-  const [, name] = JS.packageScript.exec(words[at] ?? "") ?? [];
-  const script = name !== undefined && JAVASCRIPT.has(name) ? name : undefined;
-  return { at, valued, script };
+  return { at, valued, script: packagedProgram(words[at]) };
 }
 
 /**
@@ -141,8 +167,11 @@ export function runOf(words: readonly string[]): Run {
   return past?.script ? { ...run, at: past.at, name: past.script } : run;
 }
 
-/** A word that ends a command of a shell line: no runner takes it as a value. */
-const SEPARATOR = /^[;&|]/;
+/**
+ * What writes an option with the value that was its next word. No option holds it, so a rule tells such a value from
+ * one written with `=`.
+ */
+export const JOINED = "+";
 /** The word written as an option, of the same length: a rule reads past it. */
 const asOption = (word: string) => `-${word.slice(1)}`;
 
@@ -160,7 +189,8 @@ export function asRulesRead(line: string): string {
   const asOneOption = (at: number) => {
     read[at] = asOption(words[at] ?? "");
     const value = words[at + 1];
-    if (value && !SEPARATOR.test(value)) joined.add(at + 1);
+    // A sign that ends the command is no value.
+    if (value && !SEPARATORS.includes(value.charAt(0))) joined.add(at + 1);
   };
   for (let at = 0; at < words.length; at++) {
     const name = unversioned(words[at]);
@@ -180,31 +210,11 @@ export function asRulesRead(line: string): string {
       at = end - 1;
     }
   }
-  return read.map((word, at) => (at === 0 ? "" : joined.has(at) ? "=" : " ") + word).join("");
-}
-
-interface Option {
-  name: string;
-  /** The value written with it: after `=` or `:`, or glued to its letter as in `-kname`. */
-  value?: string;
+  return read.map((word, at) => (at === 0 ? "" : joined.has(at) ? JOINED : " ") + word).join("");
 }
 
 /** An option of the line, and a word that is a task: what questions and things that stay are looked for in. */
 type Said = { option: Option } | { verb: string };
-
-const takesValue = (tool: Tool, name: string): boolean =>
-  [tool.valued, tool.targetOptions].some((list) => list?.includes(name) === true);
-
-const withValue = (name: string, value: string): Option => (value ? { name, value } : { name });
-
-function optionOf(tool: Tool, word: string): Option {
-  const letter = word.slice(0, 2);
-  const glued =
-    word.length > 2 && word[1] !== "-" && takesValue(tool, letter) && !takesValue(tool, word);
-  if (glued) return { name: letter, value: word.slice(2) };
-  const join = word.search(/[=:]/);
-  return join < 0 ? { name: word } : { name: word.slice(0, join), value: word.slice(join + 1) };
-}
 
 /**
  * The options that one word holds: several when the tool reads letters written together, up to one that takes a value,

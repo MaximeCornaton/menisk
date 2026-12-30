@@ -63,6 +63,10 @@ export interface Tool {
 }
 
 const CODE = String.raw`\.[cm]?[jt]sx?$`;
+/** The words of npm and of npx whose value is the next word. */
+const NPM_VALUED = ["-w", "--workspace", "--prefix", "-C", "--cache"];
+/** The options of npm and of npx whose value is a line for a shell. */
+const NPM_CALL = ["-c", "--call"];
 
 /** The verbs of a runner after which what stands is a program of a package, and never a script of the project. */
 const EXEC_VERBS = ["exec", "dlx", "x"];
@@ -80,16 +84,17 @@ export const JS = {
   runnerValued: ["--filter", "-F", "--package", "-p"],
   /** Those of one runner alone: `-w` of pnpm, for one, takes none. */
   ownValued: new Map<string, readonly string[]>([
-    ["npm", ["-w", "--workspace", "--prefix", "-C", "--cache"]],
-    ["npx", ["-w", "--workspace", "--cache"]],
+    ["npm", NPM_VALUED],
+    ["npx", NPM_VALUED],
     ["pnpm", ["--dir", "-C"]],
     ["yarn", ["--cwd", "workspace"]],
     ["bun", ["--cwd"]],
   ]),
-  /** The options of a runner that hand what follows to a shell: an option added to the line is not the program's. */
-  shellOptions: new Map<string, readonly string[]>([
-    ["npm", ["-c", "--call"]],
-    ["npx", ["-c", "--call"]],
+  /** The words of a runner that hand what follows to a shell: an option added to the line is not the program's. */
+  shellWords: new Map<string, readonly string[]>([
+    ["npm", NPM_CALL],
+    ["npx", NPM_CALL],
+    ["bun", ["exec"]],
   ]),
   /** The runners that read the options that stand after the program they start, up to a `--`. */
   readPastProgram: ["npm"],
@@ -162,7 +167,7 @@ export const TOOLS: readonly Tool[] = [
     heavy: { tests: ["--test"] },
     valued: [
       ...["--test-name-pattern", "--test-skip-pattern", "-r", "--require", "--import"],
-      ...["--loader", "--experimental-loader", "--env-file"],
+      ...["--loader", "--experimental-loader", "--env-file", "--conditions", "-C"],
       ...["--env-file-if-exists", "--test-reporter"],
       ...["--test-reporter-destination", "--test-concurrency", "--test-timeout"],
     ],

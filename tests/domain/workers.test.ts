@@ -57,6 +57,14 @@ describe("limitedCommand", () => {
     "node ./node_modules/.bin/jest a",
     "node -r ts-node/register node_modules/jest/bin/jest.js",
     "npx node node_modules/.bin/jest",
+    "node --require=ts-node/register node_modules/.bin/jest",
+    "node --conditions dev node_modules/.bin/jest",
+    "node -C dev node_modules/.bin/jest",
+    // A path into a package is a file, not a script of the project.
+    "bun node_modules/.bin/jest",
+    "bun --bun node_modules/.bin/jest",
+    "npx --prefix app jest",
+    "npx -C app jest",
   ])("the workers of the machine for %s", (line) => {
     expect(limited(line)).toBe(`${line} --maxWorkers=4`);
     // The rules read the same program.
@@ -107,6 +115,13 @@ describe("limitedCommand", () => {
     // npm refuses a `--call` that is given arguments too.
     "npx -c jest",
     "npm exec --call jest",
+    "npx -c node_modules/.bin/jest",
+    // `bun exec` hands a line to the shell of bun.
+    "bun exec jest",
+    // A script may have a `/` in its name.
+    "bun ci/jest",
+    "npx --prefix packages/jest eslint .",
+    "npx -C packages/jest eslint .",
   ])("nothing for a line whose program is not jest: %s", (line) => {
     expect(limited(line)).toBe(line);
   });

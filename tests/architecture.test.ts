@@ -1075,10 +1075,15 @@ describe("architecture", () => {
 
   // Which program a line runs, and how it was reached, is one answer (`runOf`): the worker limit once had a pattern of
   // its own, and gave jest's option to `eslint packages/jest`.
-  test("one reader answers which program a line runs", () => {
+  test("the tables of the runners are read by the reader of the tools, and by the rules for their names", () => {
     const reachTables =
-      /\bJS\.(?:ownValued|execVerbs|programRunners|shellOptions|readPastProgram|packageScript|runtime)\b/;
+      /\bJS\.(?:ownValued|execVerbs|programRunners|shellWords|readPastProgram|packageScript|runtime)\b/;
     expect(holding(reachTables)).toEqual(["domain/tool-reading.ts", "domain/tools.ts"]);
+    expect(holding(/\bJS\.(?:runners|runVerbs)\b/)).toEqual([
+      "domain/default-rules.ts",
+      "domain/tool-reading.ts",
+      "domain/tools.ts",
+    ]);
     // A runner or jest is named by the data and the expressions of the rules alone: another file asks.
     expect(holding(/\b(?:npx|bunx|pnpm|corepack)\b|(?<![.\w])jest\b/)).toEqual([
       "domain/default-rules.ts",
@@ -1090,6 +1095,12 @@ describe("architecture", () => {
       "domain/workers.ts",
     ]);
     expect(holding(/\brunOf\(/)).toEqual(["domain/tool-reading.ts", "domain/workers.ts"]);
+  });
+
+  // What ends a command of a shell line is read by the shell reader, the rules and the reader of the tools.
+  test("the signs that end a command are written once", () => {
+    const writes = files.filter(({ source }) => source.includes(";&|")).map(({ name }) => name);
+    expect(writes).toEqual(["domain/words.ts"]);
   });
 
   // What the shell computes before a command sees a word has one rule, `isComputed`, and a rule that reads a word asks it.
