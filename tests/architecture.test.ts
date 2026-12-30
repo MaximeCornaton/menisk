@@ -136,10 +136,10 @@ const holding = (pattern: RegExp, among = files) =>
 
 /** The queued form typed in a source, by its words or by their names, where `queuedCaller` gives it. */
 const QUEUED_BY_HAND =
-  /(?:\bmenisk|\$\{MENISK\}) run\s+-|\$\{QUEUE_(?:COMMAND|VERB)\}\s+-| run --[\s`"']|["'`]menisk run\b|(?:without|behind) menisk run/;
+  /(?:\bmenisk|\$\{MENISK\}) run\s+-|\$\{QUEUE_COMMAND\}\s+-| run --[\s`"']|["'`>]menisk run\b|(?:without|behind) menisk run/;
 /** The table that says where jobs keep their processes, and a query of it. */
 const CONTAINERS = "job_container";
-const ASKS_CONTAINERS = new RegExp(`\\b(?:from|join)\\s+["\`[]?${CONTAINERS}\\b`, "i");
+const ASKS_CONTAINERS = new RegExp(`\\b(?:from|join)\\s[\\w\\s,."\`[]*?\\b${CONTAINERS}\\b`, "i");
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -452,7 +452,7 @@ describe("architecture", () => {
     "`${MENISK} run --cost 1000 --`",
     "`${program} run -- ${line}`",
     "`${QUEUE_COMMAND} --`",
-    "`${program} ${QUEUE_VERB} --cost 1000 --`",
+    "<code>menisk run …</code>",
     '"asked again without menisk run"',
   ])("the queued form typed by hand is seen in %s", (source) => {
     expect(source).toMatch(QUEUED_BY_HAND);
@@ -462,6 +462,9 @@ describe("architecture", () => {
   test("the queued form is written in one place, the site included", () => {
     expect(holding(QUEUED_BY_HAND)).toEqual([]);
     expect(holding(QUEUED_BY_HAND, site.files)).toEqual([]);
+    // The verb alone is all it takes to put the form together: one rule asks for it besides, to know a command by it.
+    expect(holding(/\bQUEUE_VERB\b/)).toEqual(["domain/default-rules.ts", "domain/queued-form.ts"]);
+    expect(holding(/\bQUEUE_VERB\b/, site.files)).toEqual([]);
     expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
   });
 
@@ -1135,6 +1138,7 @@ describe("architecture", () => {
     `select value\nfrom\n  ${CONTAINERS}`,
     `select value from "${CONTAINERS}"`,
     `select 1 from job join ${CONTAINERS} on job.id = job_id`,
+    `select 1 from job, main.${CONTAINERS}`,
   ])("a query of the containers is seen in %j", (query) => {
     expect(query).toMatch(ASKS_CONTAINERS);
   });
