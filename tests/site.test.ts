@@ -4,7 +4,7 @@ import { dirname, join, normalize } from "node:path";
 import frame from "../site/build/frame.ts";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
 import { PUBLISHED } from "../site/build/pages.ts";
-import shown from "../site/build/shown.ts";
+import shown, { SHOWN } from "../site/build/shown.ts";
 import { textPageOf } from "../site/build/texts.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
@@ -123,8 +123,6 @@ const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
 /** The changes of page have their one rule of calm (base.css); every other motion of CSS is a transition of the
     interface, on a token that calm zeroes. */
 const OF_A_CHANGE_OF_PAGE = "::view-transition-";
-/** The module build/shown.ts makes. */
-const MADE_OF_THE_PROGRAM = "program:shown";
 
 /** The title of a page under the home page, and those of its parts. */
 function headed(kind: TextKind, language: Language): [string, string[]] {
@@ -147,7 +145,7 @@ describe("site", () => {
     "$name imports only the site, the domain and the drawing of the program",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
-        if (target === MADE_OF_THE_PROGRAM) continue;
+        if (target === SHOWN) continue;
         const path = normalize(join("site", dirname(name), target));
         // The manifest of the program: its version is the one the site shows (repository.ts).
         const owned = /^(site|src\/(domain|cli))\//.test(path) || path === "package.json";
@@ -961,7 +959,7 @@ describe("the measured commands", () => {
   });
 
   test("the jobs of the agents in a state are picked in one place", () => {
-    const picking = /\.state === state\)\s*\.map\(\(\{ job \}\) => job\)/;
+    const picking = /\.filter\([^;]*\bstate\b[^;]*\)\s*\.map\(\(\{ job \}\) => job\)/;
     const picks = files.filter(({ source }) => picking.test(source));
     expect(picks.map(({ name }) => name)).toEqual(["simulation.ts"]);
   });

@@ -22,6 +22,7 @@ import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { present } from "../../src/domain/present.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
@@ -46,20 +47,20 @@ import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 import { TOLD, type Told } from "./told-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
-/**
- * Menisk from the sources, started by the runtime itself, with no shell and the flags of its shebang, once the files of
- * `preloads` are loaded.
- */
-export const fromSources = (...preloads: string[]) => runtimeOn(MAIN, preloads);
-
-/** The runtime on a file, `preloads` loaded before it, with nothing read of the folder it starts in. */
-const runtimeOn = (program: string, preloads: string[]) => [
+/** The flags of the shebang of Menisk (`#!/usr/bin/env -S bun <flags>`): nothing is read of the folder it starts in. */
+const FLAGS = present(
+  /^#!\S+ -S bun (.+)/.exec(readFileSync(MAIN, "utf8"))?.[1]?.split(" "),
+  "flags of the shebang of Menisk",
+);
+/** A source started by the runtime itself, with no shell and those flags, once the files of `preloads` are loaded. */
+export const runtimeOn = (program: string, ...preloads: string[]) => [
   process.execPath,
-  "--no-env-file",
-  "--config=/dev/null",
+  ...FLAGS,
   ...preloads.flatMap((file) => ["--preload", file]),
   program,
 ];
+/** Menisk from the sources, as `runtimeOn`. */
+export const fromSources = (...preloads: string[]) => runtimeOn(MAIN, ...preloads);
 /**
  * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
  * as a file a shell has opened and not yet written to does not.
@@ -440,10 +441,10 @@ export class TestMachine {
    * `program` is the file that runs, `menisk` by default. `CLAUDE_PID` is cleared: the tests may run under that agent.
    */
   onScreen(args: string[], { program = MAIN, preload, ...options }: ScreenOptions = {}) {
-    return this.#onScreen([...runtimeOn(program, preload ? [preload] : []), ...args], options);
+    return this.#onScreen([...runtimeOn(program, ...(preload ? [preload] : [])), ...args], options);
   }
 
-  /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */
+  /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$MAIN"`. */
   shellOnScreen() {
     return this.#bashOnScreen(["-i"]);
   }
@@ -456,7 +457,7 @@ export class TestMachine {
   #bashOnScreen(args: string[], options: Pick<ScreenOptions, "stall"> = {}) {
     return this.#onScreen(["bash", "--noprofile", "--norc", ...args], {
       ...options,
-      env: { BUN: process.execPath, MAIN, PS1: "" },
+      env: { MAIN, PS1: "" },
     });
   }
 

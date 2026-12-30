@@ -7,7 +7,7 @@ import { endOf } from "../support.ts";
 import { fromSources } from "./machine.ts";
 
 /** The arguments that start the sources of Menisk under the Bun of the tests. */
-const SOURCES = [...fromSources()];
+const SOURCES = fromSources();
 
 interface RunOptions {
   input?: string;

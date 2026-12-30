@@ -13,7 +13,7 @@ import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { BYTES_PER_GB, HOUR } from "../../src/domain/units.ts";
-import { MAIN } from "../cli/machine.ts";
+import { MAIN, runtimeOn } from "../cli/machine.ts";
 import { lateStarter, stopOnceBorn } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
 import { alive, endOf, readingAt, TOLD_BY_WEIGHT } from "../support.ts";
@@ -30,6 +30,9 @@ beforeEach(() => {
 afterAll(() => {
   process.argv[1] = program;
 });
+
+/** A program that starts a command in its container, and does nothing else. */
+const START_ONLY = join(import.meta.dir, "..", "cli", "start-only.ts");
 
 const folder = mkdtempSync(join(tmpdir(), "menisk-container-"));
 afterAll(() => rmSync(folder, { recursive: true }));
@@ -249,7 +252,7 @@ describe("a container that cannot be made", () => {
       old,
       'for (let line = 0; line < 32; line++) console.log("menisk help line " + line); console.error("usage"); process.exit(1);',
     );
-    const child = Bun.spawn(["bun", join(import.meta.dir, "..", "cli", "start-only.ts"), "true"], {
+    const child = Bun.spawn([...runtimeOn(START_ONLY), "true"], {
       env: { ...process.env, GUARD_PROGRAM: old },
       stdout: "pipe",
       stderr: "pipe",
@@ -260,12 +263,7 @@ describe("a container that cannot be made", () => {
 
   test("leaves no guard behind and starts nothing when its wrapper dies between ready and go", async () => {
     const marker = file("started");
-    const child = Bun.spawn(
-      ["bun", join(import.meta.dir, "..", "cli", "start-only.ts"), `touch ${marker}`],
-      {
-        stdout: "pipe",
-      },
-    );
+    const child = Bun.spawn([...runtimeOn(START_ONLY), `touch ${marker}`], { stdout: "pipe" });
     const reader = child.stdout.getReader();
     const said = new TextDecoder().decode((await reader.read()).value);
     const guard = Number(said.split(" ")[1]);

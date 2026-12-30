@@ -1,8 +1,9 @@
 import shown from "program:shown";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { drawCube, hueOf, MEMORY } from "../draw/cube.ts";
-import { drawLabel, LABELS, type Label } from "../draw/label.ts";
-import { type Point, pathOf, placeAlong } from "../draw/way.ts";
+import { LABELS } from "../draw/label.ts";
+import { drawBlock, drawStep, type Step } from "../draw/plan.ts";
+import { placeAlong } from "../draw/way.ts";
 import { poseOf } from "../kit/block.ts";
 import { comeIn } from "../kit/coming.ts";
 import { find, heading, make, whileSeen, writeText } from "../kit/dom.ts";
@@ -13,15 +14,9 @@ import { VISITOR } from "../visitor.ts";
 
 const WIDTH = 1180;
 const HEIGHT = 720;
-/** A step's words stand this far at the right of its number. */
-const LABEL_OFFSET = 23;
-/** A card's edge shows this far at the right of the card and below it, a block's edge a little more. */
+/** A card's edge shows this far at the right of the card and below it. */
 const CARD_EDGE = { x: 3, y: 7 };
-const BLOCK_EDGE = { x: 4, y: 9 };
 const CARD_ROUND = 20;
-const BLOCK_ROUND = 28;
-/** The reflection of a block: from its corner, the stroke goes up, bends and goes along. */
-const SHINE = { start: 40, rise: 32, corner: 14, curve: 32, end: 46 };
 /** A colour square in the queue window, its left and the part of its height above the baseline of its line. */
 const SWATCH = { x: 556, size: 12, above: 11, round: 3 };
 /** The size of a text of the drawing is its class in page.css. */
@@ -36,17 +31,6 @@ type Voice =
 /** Milliseconds on each step, and the part of them in which something moves. */
 const STAYS = 3200;
 const MOVES = 0.5;
-
-export interface Step {
-  /** From where to where. */
-  way: readonly Point[];
-  /** It goes there and comes back: a question and its answer. */
-  back?: true;
-  /** Where its number is, its words at the right. */
-  at: [x: number, y: number];
-  /** The command itself moves, or only a fact about it. */
-  carries: "command" | "fact";
-}
 
 /** In the order of `words.hood.steps`. */
 const STEPS: Step[] = [
@@ -126,24 +110,6 @@ const STEPS: Step[] = [
     carries: "fact",
   },
 ];
-
-/** A step of the drawing: its way, its number, and its words at the right of the number, on the line of its middle. */
-export function drawStep(
-  svg: Element,
-  { way, back, at: [x, y] }: Step,
-  index: number,
-  words: string,
-) {
-  const group = draw("g", { class: "step" }, svg);
-  const line = draw("path", { d: pathOf(way), class: "arrow", "marker-end": "url(#head)" }, group);
-  // One line for the two, a head at each end.
-  if (back) set(line, { "marker-start": "url(#head)" });
-  const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
-  draw("circle", { r: 14 }, number);
-  drawLabel(number, LABELS.stepNumber, { "text-anchor": "middle" }, String(index + 1));
-  drawLabel(group, LABELS.step, { x: x + LABEL_OFFSET, y, fill: ink("ink") }, words);
-  return group;
-}
 
 export function showHood(words: Words, rendering: Rendering): void {
   const { title, lead, steps } = words.hood;
@@ -290,27 +256,6 @@ function card(svg: Element, x: number, y: number, width: number, height: number)
   const shape = { width, height, rx: CARD_ROUND };
   draw("rect", { x: x + CARD_EDGE.x, y: y + CARD_EDGE.y, ...shape, fill: ink("card-edge") }, svg);
   draw("rect", { x, y, ...shape, fill: ink("card") }, svg);
-}
-
-/** A block of Menisk's colour, its edge in the shade and its reflection, like the cubes. */
-export function drawBlock(
-  svg: Element,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  name: string,
-  voice: Label,
-): void {
-  const shape = { width, height, rx: BLOCK_ROUND };
-  draw("rect", { x: x + BLOCK_EDGE.x, y: y + BLOCK_EDGE.y, ...shape, fill: ink("night") }, svg);
-  draw("rect", { x, y, ...shape, fill: ink("brand") }, svg);
-  const shine = { fill: "none", stroke: ink("brand-shine"), "stroke-linecap": "round" };
-  const [left, top] = [x + SHINE.corner, y + SHINE.corner];
-  const d = `M${left} ${y + SHINE.start}V${y + SHINE.rise}Q${left} ${top} ${x + SHINE.curve} ${top}H${x + SHINE.end}`;
-  draw("path", { d, "stroke-width": 6.5, ...shine }, svg);
-  const middle = { x: x + width / 2, y: y + height / 2, "text-anchor": "middle" };
-  drawLabel(svg, voice, { ...middle, fill: ink("on-cube") }, name);
 }
 
 function write(svg: Element, x: number, y: number, words: string, voice: Voice, hue: string): void {
