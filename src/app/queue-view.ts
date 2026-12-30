@@ -5,7 +5,7 @@ import type { Limits } from "../domain/machine.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
-import { type FolderReads, judgedCommand, namedCommand } from "./known-command.ts";
+import { type JudgedCommand, namedCommand } from "./known-command.ts";
 
 /** What the queue would do of a command. */
 export interface QueueView {
@@ -17,25 +17,26 @@ export interface QueueView {
   keepsPass: boolean;
 }
 
-/** Judges a command without running it. */
-export async function queueView(
+/** What is asked of the queue about a command. */
+export interface QueueReads {
+  pastOf: (task: string) => Past;
+  limits: Limits;
+  digest: Digest;
+}
+
+/** For a command already judged by the rules. Runs nothing. */
+export function queueView(
   line: NormalLine,
-  path: string,
-  rules: readonly Rule[],
-  pastOf: (task: string) => Past,
-  limits: Limits,
-  digest: Digest,
-  read?: FolderReads,
-): Promise<QueueView> {
-  const { rule, ofWrapper, location, checks } = await judgedCommand(line, path, rules, read);
+  { rule, ofWrapper, location, checks }: JudgedCommand,
+  { pastOf, limits, digest }: QueueReads,
+): QueueView {
   const { task } = namedCommand(line, location, digest);
   const expected = estimate(pastOf(task.text), basisOf(rule, { given: null, ofWrapper }));
-  const lane = laneOf(expected.cost, limits);
   return {
     rule,
     location,
     estimate: expected,
-    lane,
+    lane: laneOf(expected.cost, limits),
     keepsPass: checks !== undefined,
   };
 }

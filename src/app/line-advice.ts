@@ -1,13 +1,8 @@
-import { readFolder } from "../adapters/git.ts";
 import { type Advice, adviceOf, adviceOfAround, answeredAlone } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";
-import type { Digest } from "../domain/digest.ts";
-import type { Past } from "../domain/estimate.ts";
-import type { Limits } from "../domain/machine.ts";
-import type { Rule } from "../domain/rule.ts";
-import { type FolderReads, judgedCommand } from "./known-command.ts";
+import type { LineJudge, QueueJudge, Subject } from "./line-judge.ts";
 import { type Around, goingAround, type Started, type Written } from "./line-of.ts";
-import { type QueueView, queueView } from "./queue-view.ts";
+import type { QueueView } from "./queue-view.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
 
 /** Who asks about the commands of a line. */
@@ -22,48 +17,33 @@ export interface Asking {
 /** What the agent is told of a command of a line. */
 export interface Advised {
   line: NormalLine;
-  /** What was judged: the command itself, or what a queued form that goes around a rule runs. */
-  judged: NormalLine;
-  folder: string;
+  /** What is judged: the command itself, or what a queued form that goes around a rule runs. */
+  subject: Subject;
   advice: Advice;
 }
 
 /** In place of a folder that cannot be told: no repository, no history, and no word names a folder. */
 const NOWHERE = "/";
 
-/** One look at each folder, however many commands of a line start there: each look starts a git. */
-function lookingOnce(read: FolderReads): FolderReads {
-  const looks = new Map<string, ReturnType<FolderReads>>();
-  return (path) => {
-    const look = looks.get(path) ?? read(path);
-    looks.set(path, look);
-    return look;
-  };
-}
-
 /** For commands that are about to run outside of the queue. */
 export async function adviceOnDirect(
   commands: readonly Started[],
-  rules: readonly Rule[],
-  pastOf: (task: string) => Past,
-  limits: Limits,
-  digest: Digest,
+  { rules, viewed }: QueueJudge,
   { caller, person, inside }: Asking,
-  read: FolderReads = readFolder,
 ): Promise<Advised[]> {
-  const once = lookingOnce(read);
   const advised: Advised[] = [];
   // One command after the other, so that no more than one git is alive, whatever the line holds.
   for (const { line, asked, folder = NOWHERE } of commands) {
+    const subject = { line, folder };
     const advice = await adviceOf({
       line,
       own: rules,
       caller,
       ruledBy: () => person.speakOf(asked),
       inside,
-      judged: () => queueView(line, folder, rules, pastOf, limits, digest, once),
+      judged: () => viewed(subject),
     });
-    advised.push({ line, judged: line, folder, advice });
+    advised.push({ line, subject, advice });
   }
   return advised;
 }
@@ -71,15 +51,14 @@ export async function adviceOnDirect(
 /** For queued forms that a rule of the person may speak of: nothing is asked of the queue. */
 export async function adviceOnQueued(
   queued: readonly Around[],
-  rules: readonly Rule[],
-  read: FolderReads = readFolder,
+  { judged }: LineJudge,
 ): Promise<Advised[]> {
-  const once = lookingOnce(read);
   const advised: Advised[] = [];
   // One command after the other, as above.
   for (const { line, runs, ruledBy, folder = NOWHERE } of queued) {
-    const { rule } = await judgedCommand(runs, folder, rules, once);
-    advised.push({ line, judged: runs, folder, advice: adviceOfAround(ruledBy, rule) });
+    const subject = { line: runs, folder };
+    const { rule } = await judged(subject);
+    advised.push({ line, subject, advice: adviceOfAround(ruledBy, rule) });
   }
   return advised;
 }
@@ -96,24 +75,17 @@ export interface Explained extends QueueView {
  */
 export async function explainLine(
   commands: readonly Written[],
-  rules: readonly Rule[],
-  pastOf: (task: string) => Past,
-  limits: Limits,
-  digest: Digest,
+  judge: QueueJudge,
   asking: Asking,
-  read: FolderReads = readFolder,
 ): Promise<Explained[]> {
-  const once = lookingOnce(read);
   const around = goingAround(commands, asking.person);
   const advised = answeredAlone(around)
-    ? await adviceOnQueued(around, rules, once)
-    : await adviceOnDirect(commands, rules, pastOf, limits, digest, asking, once);
+    ? await adviceOnQueued(around, judge)
+    : await adviceOnDirect(commands, judge, asking);
   const told = advised.filter(({ advice }) => advice.kind !== "untold");
   const explained: Explained[] = [];
   // One command after the other, as above.
-  for (const { line, judged, folder, advice } of told.length > 0 ? told : advised) {
-    const view = await queueView(judged, folder, rules, pastOf, limits, digest, once);
-    explained.push({ line, advice, ...view });
-  }
+  for (const { line, subject, advice } of told.length > 0 ? told : advised)
+    explained.push({ line, advice, ...(await judge.viewed(subject)) });
   return explained;
 }

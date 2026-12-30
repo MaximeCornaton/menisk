@@ -6,11 +6,22 @@ import {
   adviceOnQueued,
   explainLine,
 } from "../../src/app/line-advice.ts";
+import { lineJudge, queueJudge } from "../../src/app/line-judge.ts";
 import { commandsOf, goingAround, lineOf, type Started } from "../../src/app/line-of.ts";
+import type { QueueReads } from "../../src/app/queue-view.ts";
 import { type RefusalsOn, refusalsOn } from "../../src/app/refusals-on.ts";
 import { NO_PAST } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import type { Rule } from "../../src/domain/rule.ts";
 import { FAKE_DIGEST } from "../support.ts";
+
+/** A folder outside of any repository. */
+const nowhereRead: FolderReads = async (path) => ({
+  top: undefined,
+  repository: undefined,
+  folder: path,
+  place: { isFolder: () => false, repositoryHas: () => false },
+});
 
 /** The folders looked at while `judge` runs, the most looks that were under way at once, and how many it answers. */
 async function looksOf(judge: (read: FolderReads) => Promise<readonly unknown[]>) {
@@ -22,14 +33,17 @@ async function looksOf(judge: (read: FolderReads) => Promise<readonly unknown[]>
     most = Math.max(most, ++alive);
     await Promise.resolve();
     alive--;
-    const place = { isFolder: () => false, repositoryHas: () => false };
-    return { top: undefined, repository: undefined, folder: path, place };
+    return nowhereRead(path);
   };
   const answered = (await judge(read)).length;
   return { looked, most, answered };
 }
 
-const MACHINE = capacityOf({ memory: 16, cores: 10 }, "balanced");
+const QUEUE: QueueReads = {
+  pastOf: () => NO_PAST,
+  limits: capacityOf({ memory: 16, cores: 10 }, "balanced"),
+  digest: FAKE_DIGEST,
+};
 const askedFrom = (inside: boolean): Asking => ({
   caller: "menisk run --",
   person: refusalsOn(undefined, [], {}),
@@ -37,9 +51,7 @@ const askedFrom = (inside: boolean): Asking => ({
 });
 
 const looksFor = (commands: readonly Started[], inside = false) =>
-  looksOf((read) =>
-    adviceOnDirect(commands, [], () => NO_PAST, MACHINE, FAKE_DIGEST, askedFrom(inside), read),
-  );
+  looksOf((read) => adviceOnDirect(commands, queueJudge([], QUEUE, read), askedFrom(inside)));
 
 /** A person with one rule, which speaks of every command. */
 const SPEAKS: RefusalsOn = {
@@ -90,7 +102,7 @@ test.each([
 ])("40 queued forms in %s give one look at each, one at a time", async (_, piece, folders) => {
   const line = Array.from({ length: 40 }, (_, at) => piece(at)).join("; ");
   const queued = goingAround(inW(line), SPEAKS);
-  const found = await looksOf((read) => adviceOnQueued(queued, [], read));
+  const found = await looksOf((read) => adviceOnQueued(queued, lineJudge([], read)));
   expect([found.looked.length, found.most, found.answered]).toEqual([folders, 1, 40]);
 });
 
@@ -100,25 +112,41 @@ test.each([
 ])("explain looks once at each folder of a line it is %s", async (_, piece) => {
   const line = Array.from({ length: 10 }, () => piece).join("; ");
   const found = await looksOf((read) =>
-    explainLine(inW(line), [], () => NO_PAST, MACHINE, FAKE_DIGEST, askedFrom(false), read),
+    explainLine(inW(line), queueJudge([], QUEUE, read), askedFrom(false)),
   );
   expect(found).toEqual({ looked: ["/w/a", "/w/b"], most: 1, answered: 20 });
 });
 
-test("explain asks the history only of the commands it speaks of, as the hook does", async () => {
+const RULE = { class: "c", why: "w", match: /^npm publish/, cost: 4, timeout: 5, cached: false };
+const REFUSED: Rule = { ...RULE, refused: "always" };
+
+/** What `explain` says of a line that starts in `/w`, no folder being in a repository, and what it asks the history. */
+async function explainedOf(line: string, person?: RefusalsOn) {
   const asked: string[] = [];
   const pastOf = (task: string) => {
     asked.push(task);
     return NO_PAST;
   };
-  const read: FolderReads = async (path) => ({
-    top: undefined,
-    repository: undefined,
-    folder: path,
-    place: { isFolder: () => false, repositoryHas: () => false },
-  });
-  const line = "curl http://localhost && npx tsc";
-  await explainLine(inW(line), [], pastOf, MACHINE, FAKE_DIGEST, askedFrom(false), read);
-  expect(asked.length).toBeGreaterThan(0);
-  expect(asked.join()).not.toContain("curl");
+  const judge = queueJudge([REFUSED], { ...QUEUE, pastOf }, nowhereRead);
+  const asking = askedFrom(false);
+  const explained = await explainLine(inW(line), judge, person ? { ...asking, person } : asking);
+  return { asked, explained, named: explained.map((one) => one.line.raw.join(" ")) };
+}
+
+test("explain asks the history once of a command it speaks of, and of no other", async () => {
+  const { asked, named } = await explainedOf("curl http://localhost && npx tsc");
+  expect(named).toEqual(["npx tsc"]);
+  expect(asked).toEqual([expect.stringContaining("tsc")]);
+});
+
+test("explain speaks of a refused command alone, the rest of its line being told of nothing", async () => {
+  expect((await explainedOf("npm publish && echo a")).named).toEqual(["npm publish"]);
+});
+
+test("explain says of a queued form around a rule what is known of the command it runs, where it runs", async () => {
+  const { explained, asked } = await explainedOf("cd web && menisk run -- npm publish", SPEAKS);
+  expect(explained.map(({ rule, location }) => [rule, location.folder])).toEqual([
+    [REFUSED, "/w/web"],
+  ]);
+  expect(asked).toHaveLength(1);
 });

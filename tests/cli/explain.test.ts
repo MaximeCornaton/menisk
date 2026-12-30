@@ -152,8 +152,8 @@ test("explain takes several arguments for the words of one command, whatever the
   expect(others).toEqual([]);
 });
 
-test("explain names the words it was given when they start no program", async () => {
-  expect(await verdicts("cd", "my app")).toEqual([
-    expect.stringContaining(`${silent("cd my app")} its hook reads no command`),
+test("explain shows several words as the line it read when they start no program", async () => {
+  expect(await verdicts("cd", "web", "&&", "npm", "test")).toEqual([
+    expect.stringContaining(`${silent("'cd' 'web' '&&' 'npm' 'test'")} its hook reads no command`),
   ]);
 });

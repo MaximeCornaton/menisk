@@ -2,12 +2,12 @@ import { currentFolder } from "../adapters/folder.ts";
 import { readLimits } from "../adapters/machine.ts";
 import { insideJob } from "../app/job-mark.ts";
 import { type Explained, explainLine } from "../app/line-advice.ts";
+import { queueJudge } from "../app/line-judge.ts";
 import { commandsOf } from "../app/line-of.ts";
+import type { QueueReads } from "../app/queue-view.ts";
 import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
 import type { Silence } from "../domain/advice.ts";
-import type { Digest } from "../domain/digest.ts";
-import type { Estimate, Past } from "../domain/estimate.ts";
-import type { Limits } from "../domain/machine.ts";
+import type { Estimate } from "../domain/estimate.ts";
 import { QUEUE_COMMAND } from "../domain/queued-form.ts";
 import type { Location } from "../domain/task.ts";
 import { quoted } from "../domain/words.ts";
@@ -58,11 +58,8 @@ export async function explainReport(
     person,
     inside,
     file = rulesFile(),
-  }: {
+  }: QueueReads & {
     path: string;
-    pastOf: (task: string) => Past;
-    limits: Limits;
-    digest: Digest;
     person: RefusalsOn;
     /** Whether whoever asks runs inside a job. */
     inside: () => boolean;
@@ -70,12 +67,10 @@ export async function explainReport(
   },
 ): Promise<Report> {
   const machine = machineRules(file);
+  const line = shellLine(command);
   const explained = await explainLine(
-    commandsOf(shellLine(command), path),
-    machine.rules,
-    pastOf,
-    limits,
-    digest,
+    commandsOf(line, path),
+    queueJudge(machine.rules, { pastOf, limits, digest }),
     { caller: machine.caller, person, inside },
   );
   const said = { caller: machine.caller, folders: person.folders };
@@ -84,7 +79,7 @@ export async function explainReport(
     doc: [
       ...(explained.length > 0
         ? explained.flatMap((one) => explainDoc(one.line.raw.join(" "), one, said))
-        : [noCommand(command.join(" "))]),
+        : [noCommand(line)]),
       ...unreadBlocks(person.unread()),
       ...(notice ? [notice] : []),
     ],

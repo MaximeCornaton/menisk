@@ -921,7 +921,7 @@ its own: `adviceOnDirect` (`app/line-advice.ts`) asks the queue's rules and hist
 (`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
 nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
 the person speaks of. To judge what it heard, and the queued forms a rule of the person speaks
-of, it looks once with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
+of, it looks once (`app/line-judge.ts`) with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
 is followed by its words, so that one folder has one name.
 
 The hook and `explain` read a shell line by `commandsOf` (`app/line-of.ts`); `explain` takes a single argument as that
