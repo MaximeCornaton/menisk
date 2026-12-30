@@ -12,7 +12,7 @@ import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
 import { MORE } from "../shown.ts";
-import { type Agent, advanceByFrame, simulate, usedBy } from "../simulation.ts";
+import { type Agent, advanceByFrame, jobsThat, simulate, usedBy } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 
@@ -135,9 +135,6 @@ function refresh(): void {
   );
   picture(".enters", gauge(running, capacity.large.memory, words));
 }
-
-const jobsThat = (agents: readonly Agent[], state: Agent["state"]): Job[] =>
-  agents.filter((agent) => agent.state === state).map(({ job }) => job);
 
 /** What the running commands take of the memory kept for the big ones. */
 function gauge(running: Job[], memory: number, { gigabytes }: Words): HTMLElement {

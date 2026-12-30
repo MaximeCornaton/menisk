@@ -47,6 +47,10 @@ export interface Simulation {
 /** What a running job holds: a made-up command takes what it was expected to. */
 export const usedBy = ({ cost }: { cost: number }): Used => ({ used: cost, usedComplete: true });
 
+/** The jobs of the agents that are in `state`, in the order of the agents. */
+export const jobsThat = (agents: readonly Agent[], state: Agent["state"]): Job[] =>
+  agents.filter((agent) => agent.state === state).map(({ job }) => job);
+
 /** Lets a frame of `elapsed` milliseconds pass for the agents, who live `speed` times faster than the reader. */
 export const advanceByFrame = (simulation: Simulation, elapsed: number, speed: number): void =>
   simulation.advance((elapsed / SECOND) * speed);
@@ -67,9 +71,6 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
     // One yet to arrive thinks, as after its last command, so that its first one is next.
     return { ...start, state: "thinking", job: ask(session, commands.at(-1) ?? first) };
   });
-  const jobsThat = (state: Agent["state"]) =>
-    agents.filter((agent) => agent.state === state).map(({ job }) => job);
-
   function next({ job }: Agent): Command {
     const commands = work[job.session]?.[1] ?? [];
     return commands[(commands.indexOf(job.command) + 1) % commands.length] ?? "build";
@@ -88,10 +89,14 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    const { starting: started, heads } = serve(jobsThat("waiting"), jobsThat("running"), {
-      capacity,
-      pressure: "normal",
-    });
+    const { starting: started, heads } = serve(
+      jobsThat(agents, "waiting"),
+      jobsThat(agents, "running"),
+      {
+        capacity,
+        pressure: "normal",
+      },
+    );
     // The demo keeps what the program writes in its queue: since when a head is refused.
     for (const head of heads) head.refusedFor ??= 0;
     for (const agent of agents) {

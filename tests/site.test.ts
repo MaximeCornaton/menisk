@@ -960,6 +960,12 @@ describe("the measured commands", () => {
     expect(typed).toEqual([]);
   });
 
+  test("the jobs of the agents in a state are picked in one place", () => {
+    const picking = /\.state === state\)\s*\.map\(\(\{ job \}\) => job\)/;
+    const picks = files.filter(({ source }) => picking.test(source));
+    expect(picks.map(({ name }) => name)).toEqual(["simulation.ts"]);
+  });
+
   test("the page says the figures of the program as they are", () => {
     const { usual, direct } = HOOK_MS;
     const kept = (language: Language) => daysIn(language)(PASS_LIFE);
