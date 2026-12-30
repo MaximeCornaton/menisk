@@ -43,7 +43,7 @@ test("one", async () => { ${body} });
   return file;
 }
 
-/** The pid that a started test wrote in `file`, undefined until then: never 0, which a signal reads as this whole group. */
+/** The pid that a started test wrote in `file`, undefined until then. */
 function toldPid(file: string): number | undefined {
   const [line] = writtenLines(file);
   return line === undefined ? undefined : Number(line);
@@ -193,5 +193,10 @@ while (fs.readdirSync(root).length === 0) await Bun.sleep(1);`;
 
 /** Past the 5 s that `bun test` gives a test: only the limit of the preload lets it end. */
 const PAST_THE_LIMIT_OF_BUN = 5_500;
+
+// Signal 0 reaches nobody: without the guard, this test harms nothing.
+test.each([0, -0, -1])("a signal to %p, which is no process a test started, is a fault", (pid) => {
+  expect(() => process.kill(pid, 0)).toThrow("its pid was not told");
+});
 
 test("a test has longer than the limit of bun", () => Bun.sleep(PAST_THE_LIMIT_OF_BUN));

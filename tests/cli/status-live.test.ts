@@ -8,7 +8,7 @@ import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { minorsAfterThisOne, PAST_LAST_WAIT_AGO } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, settingsAt, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, runtimeOn, settingsAt, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { updateCheckOn } from "./readers.ts";
 import { ANSWERED_AGAIN } from "./unanswered-mark.ts";
@@ -261,7 +261,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal goes away", () => {
 });
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen that a shell holds as a job", () => {
-  const LIVE = '"$BUN" "$MAIN" status --live';
+  const LIVE = '"$MAIN" status --live';
   /** How many times the terminal was put on the screen. */
   const shows = (screen: ReturnType<typeof watch>) => screen.text().split(ALTERNATE_ON).length - 1;
   const shown = (screen: ReturnType<typeof watch>, times: number) =>
@@ -497,8 +497,8 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     const leaving = join(machine.home, "leaving");
     const screen = watch(
       machine.scriptOnScreen(
-        '"$BUN" "$1" leaving "$2"; read -r line; echo "read: $line"',
-        [SCREEN_THROWS, leaving],
+        '"$@"; read -r line; echo "read: $line"',
+        [...runtimeOn(SCREEN_THROWS), "leaving", leaving],
         { stall: SLOW },
       ),
     );

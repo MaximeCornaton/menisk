@@ -330,7 +330,7 @@ test("so does a command its own runs have measured small, and one inside a job",
 // A system that does not answer describes no run, so the agent is told. The run it then starts must end, not wait for
 // the job it is inside.
 test("on a system that does not answer, the run a job is told to start ends at once", async () => {
-  const mute = [...fromSources(join(import.meta.dir, "mute-processes.ts"))];
+  const mute = fromSources(join(import.meta.dir, "mute-processes.ts"));
   const options = { input: call("npx tsc"), env: { PATH: withMenisk(), ...INSIDE_A_JOB } };
   expect(reasonIn(await machine.result(machine.start([...mute, "hook"], options)))).toContain(
     "put ",

@@ -135,7 +135,7 @@ describe("a message that nobody takes", () => {
     "ends a run that %s ended with the code of that error, when a signal comes",
     async (_what, args) => {
       writeFileSync(join(machine.home, ".menisk", "digest.key"), "short");
-      machine.start([...piped(WAITS_TO_READ, FILL), ...[...fromSources(LISTENS), "run", ...args]]);
+      machine.start([...piped(WAITS_TO_READ, FILL), ...fromSources(LISTENS), "run", ...args]);
       const pid = await until(() => /listens (\d+)/.exec(machine.logged().join("\n"))?.[1]);
       process.kill(Number(pid), "SIGTERM");
       expect(await until(ended)).toBe(String(EXIT_CODES.forThePerson));
