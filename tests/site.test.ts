@@ -211,6 +211,21 @@ describe("site", () => {
     for (const height of [from, to]) expect(height).toBeLessThanOrEqual(1);
   });
 
+  // A cube is as big as its command is heavy: hung from the top of its window, a big one covered what is typed there.
+  test("the cube of an agent's window stands on the line of its bar, whatever its size", () => {
+    const rules = rulesOf(sourceOf("page.css"));
+    const cube = rules
+      .filter(({ selector }) => selector === ".agents .terminal svg")
+      .flatMap(({ declarations }) => declarations);
+    // The area of the first row, which the bar fills, both of its lines said: an absolute box would else take the window.
+    expect(cube).toContain("grid-area: 1 / 1 / 2 / 2");
+    expect(cube).toContain("bottom: 0");
+    expect(cube.filter((one) => /^(?:top|inset|height):/.test(one))).toEqual([]);
+    const window = rules.find(({ selector }) => selector === ".agents .terminal");
+    expect(window?.declarations).toContain("display: grid");
+    expect(window?.declarations).toContain("align-content: start");
+  });
+
   test("every animation and transition of a stylesheet stops for who asks for less movement", () => {
     const moving = rulesOf(RULES)
       .filter(({ within }) => !within.some((rule) => rule.startsWith("@keyframes")))

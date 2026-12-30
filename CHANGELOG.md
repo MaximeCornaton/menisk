@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- The home page no longer lets the cube of a heavy command cover the command typed in the window of an agent, on a phone most of all.
+
 ## v0.17.0
 
 `menisk tokens` goes on when a transcript cannot be read, and its first run is shorter. An agent opened from a program that a job left behind is told to queue again.
