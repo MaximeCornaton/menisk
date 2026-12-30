@@ -1,8 +1,7 @@
 import { currentFolder } from "../adapters/folder.ts";
 import { readLimits } from "../adapters/machine.ts";
-import type { Explanation } from "../app/explain-command.ts";
 import { insideJob } from "../app/job-mark.ts";
-import { explainLine } from "../app/line-advice.ts";
+import { type Explained, explainLine } from "../app/line-advice.ts";
 import { commandsOf } from "../app/line-of.ts";
 import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
 import type { Silence } from "../domain/advice.ts";
@@ -10,6 +9,7 @@ import type { Digest } from "../domain/digest.ts";
 import type { Estimate, Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import { QUEUE_COMMAND } from "../domain/queued-form.ts";
+import type { Location } from "../domain/task.ts";
 import { quoted } from "../domain/words.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -70,9 +70,8 @@ export async function explainReport(
   },
 ): Promise<Report> {
   const machine = machineRules(file);
-  const line = shellLine(command);
   const explained = await explainLine(
-    commandsOf(line, path),
+    commandsOf(shellLine(command), path),
     machine.rules,
     pastOf,
     limits,
@@ -84,8 +83,8 @@ export async function explainReport(
   return {
     doc: [
       ...(explained.length > 0
-        ? explained.flatMap((one) => explainDoc(one.line.raw.join(" "), one.explanation, said))
-        : [noCommand(line)]),
+        ? explained.flatMap((one) => explainDoc(one.line.raw.join(" "), one, said))
+        : [noCommand(command.join(" "))]),
       ...unreadBlocks(person.unread()),
       ...(notice ? [notice] : []),
     ],
@@ -110,6 +109,9 @@ const REFUSALS = {
   always: "refused",
   "unless-allowed": "refused, unless --allow-refused",
 };
+
+/** What is said of a command, however its line was given. */
+type Explanation = Omit<Explained, "line">;
 
 /** What `explain` says of a command beside what the queue knows of it. */
 interface Said {
@@ -185,7 +187,7 @@ const SOURCES: Record<Estimate["from"], string> = {
 };
 
 /** The folder as a rule with `folder` reads it: empty at the top, said in words. */
-function folderText({ repository, folder }: Explanation["location"]): string {
+function folderText({ repository, folder }: Location): string {
   if (repository === undefined) return "outside a repository";
   return folder === "" ? "the top of the repository" : folder;
 }

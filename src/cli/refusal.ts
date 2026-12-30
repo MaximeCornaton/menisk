@@ -1,8 +1,8 @@
 import type { KeyError } from "../adapters/key-error.ts";
 import { readLimits } from "../adapters/machine.ts";
 import { insideJob } from "../app/job-mark.ts";
-import { type Advised, type Around, adviceOnDirect, adviceOnQueued } from "../app/line-advice.ts";
-import type { Started } from "../app/line-of.ts";
+import { type Advised, adviceOnDirect, adviceOnQueued } from "../app/line-advice.ts";
+import type { Around, Started } from "../app/line-of.ts";
 import type { RefusalsOn } from "../app/refusals-on.ts";
 import { answeredAlone } from "../domain/advice.ts";
 import type { NormalLine } from "../domain/command-line.ts";

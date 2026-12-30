@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { JOB_VARIABLE } from "../../src/domain/queue.ts";
@@ -26,6 +26,7 @@ const RULES = [
   rule("^npm publish", { refused: "unless-allowed" }),
   rule("^npm ls", { cost: 0.2 }),
   rule("^npm "),
+  rule("^make site", { folder: "^web/$" }),
   rule("^/tools/heavy\\.sh "),
 ];
 
@@ -153,4 +154,16 @@ test.each<Row>([
     );
     expect(said.output.slice(0, explained.length)).toBe(explained);
   }
+});
+
+test("a command is judged in the folder its line moved to, through both doors", async () => {
+  mkdirSync(join(machine.repository, "web"), { recursive: true });
+  const explained = async (line: string) =>
+    (await machine.result(machine.start([...fromSources(), "explain", "--", line]))).output;
+  const moved = "echo a && cd web && make site";
+  expect(await told(machine, moved)).toContain("`make site` needs 4.0GB: put");
+  expect(await explained(moved)).toStartWith("Your agent is told to queue make site:");
+  const stayed = "echo a && make site && cd web";
+  expect(await told(machine, stayed)).toBeUndefined();
+  expect(await explained(stayed)).not.toContain("is told to queue");
 });

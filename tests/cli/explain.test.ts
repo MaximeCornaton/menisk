@@ -146,7 +146,14 @@ test.each(["npm test 'a", "cd app"])("explain says it reads no command in %s", a
   ]);
 });
 
-test("explain keeps a program whose path holds a space, given word by word", async () => {
-  const [verdict] = await verdicts("/opt/my tools/check.sh", "a.txt");
-  expect(verdict).toStartWith(silent("/opt/my tools/check.sh a.txt"));
+test("explain takes several arguments for the words of one command, whatever they hold", async () => {
+  const [verdict, ...others] = await verdicts("echo", "a; npm test");
+  expect(verdict).toStartWith(silent("echo a; npm test"));
+  expect(others).toEqual([]);
+});
+
+test("explain names the words it was given when they start no program", async () => {
+  expect(await verdicts("cd", "my app")).toEqual([
+    expect.stringContaining(`${silent("cd my app")} its hook reads no command`),
+  ]);
 });

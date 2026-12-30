@@ -1,6 +1,6 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
-import { commandsOf } from "../app/line-of.ts";
+import { commandsOf, goingAround } from "../app/line-of.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { hears } from "../domain/heard.ts";
 import { parseJson } from "../domain/json.ts";
@@ -29,16 +29,10 @@ export async function hook(): Promise<HookEnding> {
     // The rules of the person are read only when a command is not heard without them.
     const own = commands.every(({ line }) => hears(line, [])) ? undefined : await ownRules();
     const direct = commands.filter(({ line }) => hears(line, own?.rules ?? []));
-    const queued = commands.flatMap(({ line, folder, queued }) =>
-      queued ? [{ line, folder, ...queued }] : [],
-    );
-    if (direct.length === 0 && queued.length === 0) return "nothingToSay";
+    if (direct.length === 0 && !commands.some(({ queued }) => queued)) return "nothingToSay";
     const { refusalsOn } = await import("../app/refusals-on.ts");
     const person = refusalsOn(cwd);
-    const around = queued.flatMap((command) => {
-      const ruledBy = person.speakOf(command.asked);
-      return ruledBy ? [{ ...command, ruledBy }] : [];
-    });
+    const around = goingAround(commands, person);
     if (direct.length === 0 && around.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
