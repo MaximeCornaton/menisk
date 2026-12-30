@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { RulesFileError, readRules } from "../../src/adapters/rules-file.ts";
+import { readRules } from "../../src/adapters/rules-file.ts";
+import { RulesFileError } from "../../src/adapters/rules-file-error.ts";
 import { FIELDS, parseRules } from "../../src/adapters/rules-format.ts";
 
 const RULE = {
@@ -88,7 +89,8 @@ describe("parseRules", () => {
   });
 
   test("what the machine puts before a command, menisk run when the file does not say", () => {
-    expect(parse().caller).toBe("menisk run --");
+    // None is written: the one who writes a reason works it out.
+    expect(parse().caller).toBeUndefined();
     expect(parseRules('{"caller": "/tools/heavy.sh", "rules": []}').caller).toBe("/tools/heavy.sh");
     expect(() => parseRules('{"caller": 3, "rules": []}')).toThrow('"caller" must be a text');
   });
@@ -107,7 +109,7 @@ describe("parseRules", () => {
 
 describe("readRules", () => {
   test("no file, no rule", async () => {
-    expect(await readRules("/nowhere/rules.json")).toEqual({ rules: [], caller: "menisk run --" });
+    expect(await readRules("/nowhere/rules.json")).toEqual({ rules: [], caller: undefined });
   });
 
   const NOTHING_THERE: Record<string, (folder: string) => string> = {
@@ -122,7 +124,7 @@ describe("readRules", () => {
   };
   test.each(Object.entries(NOTHING_THERE))("in %s, no rule", async (_, lay) => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    expect(await readRules(lay(folder))).toEqual({ rules: [], caller: "menisk run --" });
+    expect(await readRules(lay(folder))).toEqual({ rules: [], caller: undefined });
     rmSync(folder, { recursive: true });
   });
 

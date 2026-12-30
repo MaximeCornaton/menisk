@@ -3,7 +3,8 @@
 import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, REFUSALS, type Rule } from "../domain/rule.ts";
-import { DEFAULT_CALLER, type MachineRules, RulesFileError } from "./rules-file.ts";
+import type { MachineRules } from "./rules-file.ts";
+import { RulesFileError } from "./rules-file-error.ts";
 
 /** What a field holds once read, or undefined when what was written is not that. */
 type Reader<T> = (value: unknown) => T | undefined;
@@ -64,11 +65,11 @@ export const FIELDS: Fields<Rule> = {
 };
 
 /** {"rules": [...], "caller": "..."}, the caller being optional. */
-export function parseRules(content: string, fallback = DEFAULT_CALLER): MachineRules {
+export function parseRules(content: string): MachineRules {
   const file = jsonOf(content);
   if (!isObject(file) || !isList(file.rules)) throw new RulesFileError('"rules" must be a list');
-  const { caller = fallback } = file;
-  if (typeof caller !== "string" || caller === "")
+  const { caller } = file;
+  if (caller !== undefined && (typeof caller !== "string" || caller === ""))
     throw new RulesFileError('"caller" must be a text');
   const rules = file.rules.map((rule: unknown, index) => ruleOf(rule, `rule ${index + 1}`));
   return { rules, caller };

@@ -11,6 +11,7 @@ import type { NormalLine } from "../domain/command-line.ts";
 import { QUEUE_COMMAND } from "../domain/queued-form.ts";
 import type { Rule } from "../domain/rule.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
+import { callerOf } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { forAgent } from "./terminal/agent-line.ts";
@@ -34,8 +35,10 @@ export async function refusalOf(
   direct: readonly Started[],
   around: readonly Around[],
   person: RefusalsOn,
-  { rules, caller }: MachineRules,
+  machine: MachineRules,
 ): Promise<string | undefined> {
+  const { rules } = machine;
+  const caller = callerOf(machine);
   const reason = answeredAlone(around)
     ? (await adviceOnQueued(around, lineJudge(rules))).flatMap((one) => render(one, caller))
     : await toQueue(direct, rules, caller, person);

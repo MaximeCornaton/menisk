@@ -1,5 +1,6 @@
 // What a person is told of the rules of this machine, drawn: kept apart from their owner, which the hook loads.
-import { type MachineRules, RulesFileError } from "../adapters/rules-file.ts";
+import type { MachineRules } from "../adapters/rules-file.ts";
+import { RulesFileError } from "../adapters/rules-file-error.ts";
 import { machineRules, rulesFile } from "./machine-rules.ts";
 import { type Block, b, v } from "./terminal/blocks.ts";
 

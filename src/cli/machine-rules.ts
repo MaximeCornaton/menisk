@@ -7,17 +7,18 @@ import { queuedCaller } from "../domain/queued-form.ts";
 import { meniskFile } from "./menisk-file.ts";
 
 /**
- * What an agent puts before a command must work where it is read: `menisk` when this PATH finds it,
- * else the program where the install put it, which the shell expands. A caller in your own rules stays.
+ * What an agent puts before a command must work where it is read: a caller in your own rules, else `menisk` when
+ * this PATH finds it, else the program where the install put it, which the shell expands. Asked for only where a
+ * reason is written, since it searches the PATH.
  */
-const defaultCaller = () => queuedCaller(Bun.which(MENISK) ? MENISK : PROGRAM);
+export const callerOf = ({ caller }: MachineRules) =>
+  caller ?? queuedCaller(Bun.which(MENISK) ? MENISK : PROGRAM);
 
 /** Where the rules of this machine are written. */
 export const rulesFile = () => meniskFile("rules.json");
 
 /** Read once by each command that needs them. A wrong file throws a `RulesFileError`, which names it and its fault. */
-export const machineRules = (file = rulesFile()): Promise<MachineRules> =>
-  readRules(file, defaultCaller());
+export const machineRules = (file = rulesFile()): Promise<MachineRules> => readRules(file);
 
 /**
  * What the hook says of a wrong file. `menisk run` starts no job on rules it cannot read, so no agent is told to queue a
