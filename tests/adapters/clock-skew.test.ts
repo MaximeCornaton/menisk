@@ -93,10 +93,12 @@ describe("history under a wrong clock", () => {
     expect(inAct(store, () => store.history.finishedIn(EVER))).toHaveLength(2);
   });
 
-  test("a row as old as the life of the history is read no more", () => {
+  test("a row as old as the life of the history is read no more, and the next write removes it", () => {
     write(NOW - HISTORY_LIFE);
     write(NOW - HISTORY_LIFE + 1);
     expect(readAt(NOW)).toHaveLength(1);
+    write(NOW);
+    expect(kept()).toEqual([NOW - HISTORY_LIFE + 1, NOW]);
   });
 });
 

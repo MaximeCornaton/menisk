@@ -759,10 +759,11 @@ did (`unnamedLeads`), one line points to the rules of one's own.
 last update check (one day), is recent when its stamp is within that life and not after now (`isRecent`,
 `src/domain/retention.ts`). What is not recent, too old or dated ahead, is not read and may be removed: each row or
 pass written removes two such at most (`removeStale`), the expired first, the oldest first, then those dated ahead.
-Two is the smallest number that lets a backlog shrink. So a clock that is wrong for a moment costs a few rows, never
-the week: a write destroys two rows at most for the one it writes. In return the old rows leave as new ones arrive,
-and after a long stop, or a very busy week then quiet use, they stay on disk for long, unread. An older version on the
-same file keeps its own rule, which deletes every older row at once.
+Two is the smallest number that lets a backlog shrink. So a write destroys two rows at most for the one it writes,
+whatever its clock says: a clock that is wrong for a moment costs a few rows, and no single write empties the week
+(where there are fewer rows than twice the writes made under it, they can still all go). In return the old rows leave
+as new ones arrive, and after a long stop, or a very busy week then quiet use, they stay on disk for long, unread. An
+older version on the same file keeps its own rule, which deletes every older row at once.
 
 The session of each row (the process of
 the agent) is in `history_session`, a table of its own, so that the waits

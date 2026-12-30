@@ -1,8 +1,10 @@
 /**
  * What time keeps of the queue. A stamp is recent for the life of its kind: what is recent is read, and what is not,
  * too old or dated ahead of the clock alike, is not read and may be removed. No clock is taken to be right: a write
- * removes a bounded number of rows, so a wrong one costs a few rows and never all of them.
+ * removes a bounded number of rows, so what a wrong one destroys grows with the writes made under it, and no single
+ * write empties anything.
  */
+
 /** Rows a write removes at most: the smallest number above the one row it writes, so that a backlog shrinks. */
 export const REMOVED_PER_WRITE = 2;
 

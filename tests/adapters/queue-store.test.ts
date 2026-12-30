@@ -27,6 +27,7 @@ import {
 } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
+import type { Window } from "../../src/domain/retention.ts";
 import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { DAY, HOUR } from "../../src/domain/units.ts";
 import {
@@ -76,8 +77,6 @@ beforeEach(() => {
   store = openQueue(":memory:", simulatedProcess());
 });
 afterEach(() => store.close());
-
-/** A span that the awake clock measured: the machine slept, so the calendar saw a thousand times more. */
 
 const job = (given: Partial<NewJob> = {}): NewJob => ({
   pid: 1,
@@ -616,18 +615,18 @@ describe("history", () => {
     inAct(made, () => made.history.remember(remembered(), 1000));
     made.close();
     const reader = openReading(file, simulatedProcess(), "try again");
-    const readSince = (since: number) =>
+    const readIn = (window: Window) =>
       inReadAct(reader, () => {
         const asked: string[] = [];
         const restore = onEachQuery((_, sql) => asked.push(sql));
         try {
-          return { steps: reader.history.finishedSteps(stampedFrom(since), 9), asked };
+          return { steps: reader.history.finishedSteps(window, 9), asked };
         } finally {
           restore();
         }
       });
-    const { steps, asked } = readSince(0);
-    const past = readSince(1001);
+    const { steps, asked } = readIn(EVER);
+    const empty = [readIn(stampedFrom(1001)), readIn({ since: 0, until: 999 })];
     reader.close();
     expect(steps.size).toBe(1);
     const planner = new Database(file, { readonly: true });
@@ -642,9 +641,12 @@ describe("history", () => {
     rmSync(folder, { recursive: true });
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.filter((detail) => !BOUNDED_SEARCH.test(detail))).toEqual([]);
-    // A window with no row lists no session: the list would be every session that ever ran.
-    expect(past.steps.size).toBe(0);
-    expect(past.asked.filter((sql) => sql.includes("history_session"))).toEqual([]);
+    // A window with no row, all before it or all dated ahead of it, lists no session: the list would be every
+    // session that ever ran.
+    for (const none of empty) {
+      expect(none.steps.size).toBe(0);
+      expect(none.asked.filter((sql) => sql.includes("history_session"))).toEqual([]);
+    }
   });
 
   test("removes what is no longer recent by two searches of the index of the time", () => {
