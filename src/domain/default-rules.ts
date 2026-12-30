@@ -102,13 +102,15 @@ const SHELL_OPTION = String.raw`-\w*c `;
 const START = `(?:^|[${SEPARATORS}] |sh ${SHELL_OPTION})`;
 /** A word after which no command starts: it ends none, and is not a shell before a line of its own. */
 const OPEN_WORD = String.raw`(?!\S*sh ${SHELL_OPTION})\S*[^\s${SEPARATORS}]`;
-const TAKES_A_VALUE = `(?:${JS.runnerValued.join("|")}) `;
-/** What may stand before the name of a command: variables, runners and their options. No command starts after one. */
+/**
+ * What may stand before the name of a command: variables, runners and their options. No command starts after one. Which
+ * words are a value of a runner is not told here: a rule reads the line as `asRulesRead` writes it, the value inside its
+ * option.
+ */
 const BEFORE = [
   `${ASSIGNS}(?:${OPEN_WORD})? `,
   `(?:${[...JS.runners, ...JS.runVerbs].join("|")})(?:@${OPEN_WORD})? `,
-  `${TAKES_A_VALUE}${OPEN_WORD} `,
-  `(?!${TAKES_A_VALUE})-${OPEN_WORD} `,
+  `-${OPEN_WORD} `,
 ];
 /** The name is the whole word: `lint` is neither `lint-prod-db` nor a file of that name. */
 const COMMAND = `${START}(?:${BEFORE.join("|")})*`;
@@ -227,8 +229,8 @@ export const DEFAULT_RULES: readonly Rule[] = [
   {
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
-    // An option that ends with `bun` is left to the try that starts there.
-    match: new RegExp(String.raw`${ALONE}.*bun (?:(?!\S*bun )-\S+ )*test `),
+    // An option that ends with `bun` is left to the try that starts there. A filter runs a script of each workspace.
+    match: new RegExp(String.raw`${ALONE}.*bun (?:(?!\S*bun |--filter|-F)-\S+ )*test `),
     cost: LIGHT,
     ...QUICK,
     cached: false,

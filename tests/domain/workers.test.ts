@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { limitedCommand, limitedEnvironment } from "../../src/domain/workers.ts";
@@ -26,6 +27,9 @@ describe("limitedEnvironment", () => {
   });
 });
 
+const limited = (line: string) =>
+  limitedCommand(NormalLine.of(line.split(" ")), CAPACITY).join(" ");
+
 describe("limitedCommand", () => {
   test.each([
     "jest a.test.ts",
@@ -33,11 +37,80 @@ describe("limitedCommand", () => {
     "npx jest@29 a",
     "pnpm exec jest a",
     "node_modules/.bin/jest a",
+    "bunx jest",
+    "bunx --bun jest",
+    "bun x jest",
+    "npx --yes jest",
+    "npx -y jest",
+    "npx -p jest jest",
+    "npx -- jest a",
+    "pnpm dlx jest",
+    "pnpm exec jest@29",
+    "pnpm --filter app exec jest",
+    "pnpm -w exec jest",
+    "pnpm -c exec jest",
+    "yarn dlx jest",
+    "yarn exec jest",
+    "yarn workspace app exec jest",
+    "corepack pnpm exec jest",
+    "node node_modules/jest/bin/jest.js",
+    "node ./node_modules/.bin/jest a",
+    "node -r ts-node/register node_modules/jest/bin/jest.js",
+    "npx node node_modules/.bin/jest",
   ])("the workers of the machine for %s", (line) => {
-    expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual([
-      ...line.split(" "),
-      "--maxWorkers=4",
-    ]);
+    expect(limited(line)).toBe(`${line} --maxWorkers=4`);
+    // The rules read the same program.
+    const nowhere = { isFolder: () => false, repositoryHas: () => false };
+    const where = { repository: undefined, folder: "/", place: nowhere };
+    expect(ruleFor(NormalLine.of(line.split(" ")), [], where).rule.class).toStartWith("tests");
+  });
+
+  // npm reads the options that follow the program it starts, up to `--`: what jest is given stands past it.
+  test.each([
+    ["npm exec jest", "npm exec jest -- --maxWorkers=4"],
+    ["npm x jest a", "npm x jest a -- --maxWorkers=4"],
+    ["npm -w app exec jest", "npm -w app exec jest -- --maxWorkers=4"],
+    ["corepack npm exec jest", "corepack npm exec jest -- --maxWorkers=4"],
+    ["npm exec -- jest a", "npm exec -- jest a --maxWorkers=4"],
+    ["npm exec jest -- a", "npm exec jest -- a --maxWorkers=4"],
+    ["npm exec -- jest -- a", "npm exec -- jest --maxWorkers=4 -- a"],
+  ])("past the `--` that npm keeps for itself: %s", (line, expected) => {
+    expect(limited(line)).toBe(expected);
+  });
+
+  // After its own `--`, jest takes every word for the name of a test file.
+  test.each([
+    ["jest -- a.test.ts", "jest --maxWorkers=4 -- a.test.ts"],
+    ["npx jest --ci -- a", "npx jest --ci --maxWorkers=4 -- a"],
+    ["xargs npx jest --", "xargs npx jest --maxWorkers=4 --"],
+    ["find . -exec npx jest -- {} +", "find . -exec npx jest --maxWorkers=4 -- {} +"],
+  ])("before the `--` of jest: %s", (line, expected) => {
+    expect(limited(line)).toBe(expected);
+  });
+
+  test.each([
+    "eslint packages/jest",
+    "pytest tests/jest",
+    "tsc -p packages/jest",
+    "npx eslint node_modules/.bin/jest",
+    "pnpm --dir packages/jest exec eslint .",
+    "npm --prefix packages/jest exec eslint",
+    "npx --cache /tmp/jest eslint .",
+    "yarn --cwd packages/jest exec eslint",
+    "bun --cwd packages/jest x eslint",
+    "npm -w jest exec eslint",
+    "node scripts/jest",
+    "node node_modules/jest/bin/other.js",
+    "node build.js node_modules/.bin/jest",
+    // npm refuses a `--call` that is given arguments too.
+    "npx -c jest",
+    "npm exec --call jest",
+  ])("nothing for a line whose program is not jest: %s", (line) => {
+    expect(limited(line)).toBe(line);
+  });
+
+  test("an option of the runner is not one of jest's", () => {
+    expect(limited("npm -w app exec -- jest")).toBe("npm -w app exec -- jest --maxWorkers=4");
   });
 
   test.each(["npx jest --runInBand", "npx jest -i", "npx jest -w 4", "npx jest --maxWorkers=4"])(
@@ -75,12 +148,13 @@ describe("limitedCommand", () => {
     expect(limitedCommand(NormalLine.of(raw), CAPACITY)).toEqual(raw);
   });
 
-  test.each(["npm run jest -- a", "yarn jest a", "pnpm jest a", "bun run jest", "node --run jest"])(
-    "nothing for what may be a script named jest: %s",
-    (line) => {
-      expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual(line.split(" "));
-    },
-  );
+  test.each([
+    ...["npm run jest -- a", "yarn jest a", "pnpm jest a", "bun run jest", "node --run jest"],
+    ...["yarn workspace app jest", "npm -w app run jest", "bun jest", "yarn run exec jest"],
+    ...["yarn node node_modules/.bin/jest", "npx yarn jest"],
+  ])("nothing for what may be a script named jest: %s", (line) => {
+    expect(limitedCommand(NormalLine.of(line.split(" ")), CAPACITY)).toEqual(line.split(" "));
+  });
 
   test("nothing for another command", () => {
     expect(limitedCommand(NormalLine.of(["npx", "vitest", "run"]), CAPACITY)).toEqual([

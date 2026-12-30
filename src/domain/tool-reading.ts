@@ -19,8 +19,15 @@ export interface ToolReading {
   targets: readonly string[];
 }
 
+/** The tool as one of its programs: with the words that take a value for that one alone. */
+function asProgram(tool: Tool, program: string): Tool {
+  const own = tool.ownValued?.get(program);
+  return own ? { ...tool, valued: [...(tool.valued ?? []), ...own] } : tool;
+}
 const BY_PROGRAM: ReadonlyMap<string, Tool> = new Map(
-  TOOLS.flatMap((tool) => tool.programs.map((program) => [program, tool] as const)),
+  TOOLS.flatMap((tool) =>
+    tool.programs.map((program) => [program, asProgram(tool, program)] as const),
+  ),
 );
 
 /** The name of a program without the version it may be given, as in `webpack@5`. */
@@ -38,28 +45,142 @@ export const isTool = (word: string): boolean => toolNamed(word) !== undefined;
 
 const RUNNERS: ReadonlySet<string> = new Set(JS.runners);
 const RUN_VERBS: ReadonlySet<string> = new Set(JS.runVerbs);
+const EXEC_VERBS: ReadonlySet<string> = new Set(JS.execVerbs);
+const PROGRAM_RUNNERS: ReadonlySet<string> = new Set(JS.programRunners);
+const READ_PAST_PROGRAM: ReadonlySet<string> = new Set(JS.readPastProgram);
+/** The programs that a script of a package may be. */
+const JAVASCRIPT: ReadonlySet<string> = new Set(
+  TOOLS.flatMap(({ language, programs }) => (language === "JavaScript" ? programs : [])),
+);
 
-const runnerTakesValue = (runner: string, option: string): boolean =>
-  [JS.runnerValued, JS.ownValued.get(runner)].some((list) => list?.includes(option));
+const runnerTakesValue = (runner: string, word: string): boolean =>
+  BY_PROGRAM.get(runner)?.valued?.includes(word) === true;
 
-/** The index of the tool a line runs: past the runners, when what stands after one is a tool. */
-function programOf(words: readonly string[]): number {
-  let program = 0;
-  let at = 0;
-  for (let runner = unversioned(words[at]); RUNNERS.has(runner); runner = unversioned(words[at])) {
+/** The program a line runs, and how it is reached. */
+export interface Run {
+  /** The index of the word that names it. */
+  at: number;
+  /** Its name, without folder or version: of a script of a package that node runs, that of the program it is. */
+  name: string;
+  /** A runner may start a script of the project by this name, or hand it to a shell. */
+  mayBeScript: boolean;
+  /** A runner reads the options that follow the program, up to a `--` that it keeps for itself. */
+  runnerReadsOn: boolean;
+}
+
+/** What stands after a runner: where what it starts is, and what its words say of it. */
+function pastRunner(words: readonly string[], from: number, runner: string) {
+  const shell = JS.shellOptions.get(runner);
+  let at = from;
+  let verb: string | undefined;
+  let toShell = false;
+  for (;;) {
+    const word = words[at] ?? "";
+    if (runnerTakesValue(runner, word)) at += 2;
+    else if (RUN_VERBS.has(word)) {
+      verb ??= word;
+      at++;
+    } else if (word.startsWith("-")) {
+      toShell ||= shell?.includes(word) === true;
+      at++;
+    } else break;
+  }
+  const exec = verb !== undefined && EXEC_VERBS.has(verb);
+  return {
+    at,
+    mayBeScript: toShell || !(exec || PROGRAM_RUNNERS.has(runner)),
+    runnerReadsOn: exec && READ_PAST_PROGRAM.has(runner),
+  };
+}
+
+/**
+ * What node is given at `from`: where its options end, those that have their value in the next word, and the name of
+ * the program when the script there is that of a package. An option that makes node wait or ask leaves the line one of
+ * node.
+ */
+function pastNode(words: readonly string[], from: number) {
+  const node = BY_PROGRAM.get(JS.runtime);
+  const valued: number[] = [];
+  let at = from + 1;
+  for (let word = words[at] ?? ""; word.startsWith("-"); word = words[at] ?? "") {
+    if (node?.stays?.includes(word) || node?.questions?.includes(word)) break;
+    if (node?.valued?.includes(word)) valued.push(at++);
     at++;
-    for (;;) {
-      const word = words[at] ?? "";
-      if (runnerTakesValue(runner, word)) at += 2;
-      else if (RUN_VERBS.has(word) || word.startsWith("-")) at++;
-      else break;
-    }
+  }
+  const [, name] = JS.packageScript.exec(words[at] ?? "") ?? [];
+  const script = name !== undefined && JAVASCRIPT.has(name) ? name : undefined;
+  return { at, valued, script };
+}
+
+/**
+ * The one answer to "which program does this line run, and how was it reached": past the runners, when what stands after
+ * one is a tool, then past node, when it runs the script of a package.
+ */
+export function runOf(words: readonly string[]): Run {
+  let run = { at: 0, name: unversioned(words[0]), mayBeScript: false, runnerReadsOn: false };
+  let mayBeScript = false;
+  let runnerReadsOn = false;
+  for (let at = 0, runner = run.name; RUNNERS.has(runner); runner = unversioned(words[at])) {
+    const past = pastRunner(words, at + 1, runner);
+    at = past.at;
+    mayBeScript ||= past.mayBeScript;
+    runnerReadsOn ||= past.runnerReadsOn;
     const word = words[at] ?? "";
     // A line for a shell is no program, whatever its last path names.
     if (isShellLine(word) || !isTool(word)) break;
-    program = at;
+    run = { at, name: unversioned(word), mayBeScript, runnerReadsOn };
   }
-  return program;
+  const past = run.name === JS.runtime ? pastNode(words, run.at) : undefined;
+  return past?.script ? { ...run, at: past.at, name: past.script } : run;
+}
+
+/** A word that ends a command of a shell line: no runner takes it as a value. */
+const SEPARATOR = /^[;&|]/;
+/** The word written as an option, of the same length: a rule reads past it. */
+const asOption = (word: string) => `-${word.slice(1)}`;
+
+/**
+ * The line as the expressions of the rules read it: what stands before a program and is none of it is written as an
+ * option, a runner's word with its value as one. Each word keeps its place, so that where a rule found its command is
+ * where it stands in the line. What was read as the words of a runner or of node is not read again from among them.
+ */
+export function asRulesRead(line: string): string {
+  const words = line.split(" ");
+  const read = [...words];
+  /** The places of the words that are written with the one before them. */
+  const joined = new Set<number>();
+  /** Writes the word at `at` as an option, with the value that follows it, if any, as its own. */
+  const asOneOption = (at: number) => {
+    read[at] = asOption(words[at] ?? "");
+    const value = words[at + 1];
+    if (value && !SEPARATOR.test(value)) joined.add(at + 1);
+  };
+  for (let at = 0; at < words.length; at++) {
+    const name = unversioned(words[at]);
+    if (RUNNERS.has(name)) {
+      let next = at + 1;
+      for (;;) {
+        const word = words[next] ?? "";
+        if (runnerTakesValue(name, word)) {
+          asOneOption(next);
+          next += 2;
+        } else if (RUN_VERBS.has(word) || word.startsWith("-")) next++;
+        else break;
+      }
+      // The word that ended them may be a runner too.
+      at = next - 1;
+    } else if (name === JS.runtime) {
+      const { at: end, valued, script } = pastNode(words, at);
+      if (script) {
+        read[at] = asOption(words[at] ?? "");
+        valued.forEach(asOneOption);
+        const path = words[end] ?? "";
+        read[end] = "/".repeat(path.length - script.length) + script;
+      }
+      at = end - 1;
+    }
+  }
+  return read.map((word, at) => (at === 0 ? "" : joined.has(at) ? "=" : " ") + word).join("");
 }
 
 interface Option {
@@ -153,8 +274,10 @@ class Walk {
     } else if (this.tool.slashOption?.test(word)) {
       this.slashed.add(at);
       this.#option(word);
-    } else if (word.startsWith("-") || word.startsWith("+")) this.#option(word);
-    else if (taker && this.tool.targetOptions?.includes(taker.name)) this.chosen.push(word);
+    } else if (word.startsWith("-") || word.startsWith("+") || takesValue(this.tool, word)) {
+      // A word that takes a value is read as an option is, as `workspace` of yarn.
+      this.#option(word);
+    } else if (taker && this.tool.targetOptions?.includes(taker.name)) this.chosen.push(word);
     else this.#positional(word);
   }
 
@@ -237,8 +360,8 @@ export function readTool(line: readonly string[]): ToolReading | undefined {
 }
 
 function readingOf(line: readonly string[]): ToolReading | undefined {
-  const program = programOf(line);
-  const tool = toolNamed(line[program]);
+  const { at: program, name } = runOf(line);
+  const tool = BY_PROGRAM.get(name);
   if (!tool) return undefined;
   const walk = new Walk(tool, line, program + 1);
   const { slashed, targets } = walk;

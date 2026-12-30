@@ -13,7 +13,7 @@ import { refusalsOf } from "../src/domain/person-rules.ts";
 import { askedOf } from "../src/domain/queued-form.ts";
 import type { Rule } from "../src/domain/rule.ts";
 import { simpleCommands } from "../src/domain/shell-line.ts";
-import { readTool } from "../src/domain/tool-reading.ts";
+import { asRulesRead, readTool, runOf } from "../src/domain/tool-reading.ts";
 import { costRatio, roughRatio } from "./cost.ts";
 
 /**
@@ -47,6 +47,8 @@ const PIECES = [
   ...[`"\${a//'"'/b}" `, "$((1<<2)) ", "(( ", "$(( "],
   // Parentheses in one command, which never ends: after its program, and after words of the shell alone.
   ...["a (b) ", "[[ ((a|b)) ]] ", "! (b) "],
+  // A runner or node that is the value of the one before it, and the path of a script of a package.
+  ...["npm -w ", "node -r ", "yarn workspace ", "/node_modules/.bin/a"],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];
@@ -111,6 +113,8 @@ const READERS: readonly Reader[] = [
     read: (line) => readTool(line.split(" ")),
     pieces: piecesFor(DEFAULT_RULES),
   },
+  { name: "the line as the rules read it", read: asRulesRead, pieces: piecesFor(DEFAULT_RULES) },
+  { name: "the program of a line", read: (line) => runOf(line.split(" ")), pieces: PIECES },
   { name: "the reading of the hook", read: (line) => hookReading(line), pieces: PIECES },
   {
     name: "a rule of the person that reads on",

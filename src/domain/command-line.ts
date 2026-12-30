@@ -76,7 +76,8 @@ export class NormalLine {
  * A place in the words of a command, told in the words of the line as it was written: the command stands there as its
  * `span` says, and what its wrapper made up (the files `xargs` reads) stands at the end of its arguments.
  */
-const placeInRaw = (span: Span, place: number): number => Math.min(span.from - 1 + place, span.to);
+export const placeInRaw = (span: Span, place: number): number =>
+  Math.min(span.from - 1 + place, span.to);
 
 /** Whether its wrapper decides what the command is given, as `xargs` does: the line is then like no other. */
 export const isFedByWrapper = ({ words }: NormalLine): boolean => words.includes(XARGS_TARGETS);

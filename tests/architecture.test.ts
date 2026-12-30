@@ -1073,6 +1073,25 @@ describe("architecture", () => {
     }
   });
 
+  // Which program a line runs, and how it was reached, is one answer (`runOf`): the worker limit once had a pattern of
+  // its own, and gave jest's option to `eslint packages/jest`.
+  test("one reader answers which program a line runs", () => {
+    const reachTables =
+      /\bJS\.(?:ownValued|execVerbs|programRunners|shellOptions|readPastProgram|packageScript|runtime)\b/;
+    expect(holding(reachTables)).toEqual(["domain/tool-reading.ts", "domain/tools.ts"]);
+    // A runner or jest is named by the data and the expressions of the rules alone: another file asks.
+    expect(holding(/\b(?:npx|bunx|pnpm|corepack)\b|(?<![.\w])jest\b/)).toEqual([
+      "domain/default-rules.ts",
+      "domain/tools.ts",
+    ]);
+    expect(holding(/\bJS\.jest\b/)).toEqual([
+      "domain/default-rules.ts",
+      "domain/tools.ts",
+      "domain/workers.ts",
+    ]);
+    expect(holding(/\brunOf\(/)).toEqual(["domain/tool-reading.ts", "domain/workers.ts"]);
+  });
+
   // What the shell computes before a command sees a word has one rule, `isComputed`, and a rule that reads a word asks it.
   test("the character class of a computed word is written once", () => {
     const writes = files.filter(({ source }) => source.includes("[$`]")).map(({ name }) => name);
