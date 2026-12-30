@@ -27,7 +27,8 @@ import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import { flagsOfShebang } from "../shebang.ts";
 import {
-  containerRows,
+  CONTAINER_ROWS,
+  type ContainerRow,
   endOf,
   forceOnce,
   GONE_COMMAND,
@@ -577,14 +578,14 @@ export class TestMachine {
     return () => writeFileSync(path, before);
   }
 
-  /** `queueRows` of the queue of this machine. */
+  /** `queueRows` of the queue of this machine, which has none until a program makes it. */
   rows<T>(sql: string): T[] {
-    return queueRows<T>(this.#queueFile, sql);
+    return queueRows<T>(this.#queueFile, sql) ?? [];
   }
 
-  /** `containerRows` of the queue of this machine. */
+  /** Where the jobs of this machine keep their processes. */
   containers() {
-    return containerRows(this.#queueFile);
+    return this.rows<ContainerRow>(CONTAINER_ROWS);
   }
 
   result(child: Parameters<typeof endOf>[0]) {
