@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
+import { SHOWN } from "../site/build/shown.ts";
 import { DAY } from "../src/domain/units.ts";
 import { readSourceTree } from "./source-tree.ts";
 
@@ -140,6 +141,34 @@ test("what the pages of the site take of cli/ is pure", () => {
       /\b(?:Bun|process)\./.test(withoutComments(sourceOf(name))),
   );
   expect(impure).toEqual([]);
+});
+
+// A test that runs a page registers what makes that module, in its first lines: its imports have run by then. One that
+// loads it earlier passes only behind another test that registered it in the same process.
+test("no test loads, before it runs, a module that the build makes", () => {
+  const root = join(import.meta.dir, "..");
+  const importsAt = new Map<string, Import[]>();
+  const taken = (name: string): Import[] => {
+    const known = importsAt.get(name);
+    if (known) return known;
+    const read = name.endsWith(".ts")
+      ? importsIn(name, readFileSync(join(root, name), "utf8")).filter(
+          ({ form, clause }) => form !== "dynamic" && !clause?.startsWith("type"),
+        )
+      : [];
+    importsAt.set(name, read);
+    return read;
+  };
+  const loadedBy = (start: string) => {
+    const seen = new Set([start]);
+    // A set gives what is added to it while it is read.
+    for (const name of seen) for (const { path } of taken(name)) if (path) seen.add(path);
+    return [...seen].flatMap(taken).map(({ specifier }) => specifier);
+  };
+  const early = testFiles
+    .map(({ name }) => join("tests", name))
+    .filter((name) => loadedBy(name).includes(SHOWN));
+  expect(early).toEqual([]);
 });
 
 describe("the reader of imports", () => {

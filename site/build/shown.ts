@@ -13,7 +13,7 @@ import { MORE, type Shown } from "../shown.ts";
 /** The line of install.sh that says what it placed. */
 const PLACED = /^ *echo "(\$version .*)"$/m;
 /** The path of the module this plugin makes. */
-const SHOWN = /^program:shown$/;
+export const SHOWN = "program:shown";
 const NAMESPACE = "program";
 
 /** The terminal the install line is run in: a person's, without colours, as wide as one may be. */
@@ -57,7 +57,10 @@ export const programShows = (): Shown => ({
 export default {
   name: "menisk-shown",
   setup(build) {
-    build.onResolve({ filter: SHOWN }, ({ path }) => ({ path, namespace: NAMESPACE }));
+    build.onResolve({ filter: new RegExp(`^${SHOWN}$`) }, ({ path }) => ({
+      path,
+      namespace: NAMESPACE,
+    }));
     build.onLoad({ filter: /.*/, namespace: NAMESPACE }, () => ({
       // A module of JavaScript: the runtime of the tests reads no `json` from a plugin.
       contents: `export default ${JSON.stringify(programShows())};`,

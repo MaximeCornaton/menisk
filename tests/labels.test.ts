@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS, drawCube } from "../site/draw/cube.ts";
 import { LABELS } from "../site/draw/label.ts";
+import { drawBlock, drawStep, type Step } from "../site/draw/plan.ts";
 import { blockAlone, SIDE } from "../site/kit/block.ts";
 import { rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { FACE, LABEL_ATTRIBUTES, LABEL_CLASS, LETTERS } from "../site/kit/label.ts";
 import { draw } from "../site/kit/svg.ts";
 import { drawGlass, levelOf } from "../site/scene/glass.ts";
-import { drawBlock, drawStep, type Step } from "../site/sections/hood.ts";
 
 // The texts of a drawing that stand on the line they are written at: base.css drops their baseline by a third of
 // their letters, the one home of that fact, so code gives them the line and no offset of its own.
