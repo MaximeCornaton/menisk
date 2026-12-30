@@ -121,7 +121,7 @@ describe("a day", () => {
       job({ peak: 40, estimate: 0.5, outcome: "runaway" }),
       job({ outcome: "kept", peak: null }),
     ]);
-    expect(total).toMatchObject({ runs: 5, measured: 2, under: 2 });
+    expect(total).toMatchObject({ runs: 5, measured: 2, under: 2, ranAway: 1 });
   });
 
   test("lists the classes, the one that held most memory first, not the busiest", () => {

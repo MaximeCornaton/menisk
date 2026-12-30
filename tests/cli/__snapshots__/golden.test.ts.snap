@@ -177,10 +177,10 @@ blog     ✓ check 3m 41s                        ! waits for you 4m 00s"
 `;
 
 exports[`what each command says, in every way it is shown history, pipe 1`] = `
-"Last 24 hours: 2 commands ran, 1 more passed without running (about 4s saved).
+"Last 24 hours: 2 commands ran, 1 more passed without running (about 4s of machine time saved).
 Wait: half waited 3s or less, 9 in 10 waited 3s or less
 Passes: answered in 3s for half, 3s for 9 in 10
-Memory: 100% of runs were seen above the estimate (2 of 2)
+Memory: 2 of 2 measured runs seen above the estimate (100%)
 By lane
 lane	held	runs	passes	wait	slow	ran	estimate	peak	under	saved
 small	4%	1	1	3s	3s	4s	1.0GB	1.2GB	100%	4s
@@ -193,78 +193,84 @@ The largest peaks and every unrounded figure: menisk history --json."
 `;
 
 exports[`what each command says, in every way it is shown history, 76 columns 1`] = `
-"\x1B[1mLast 24 hours: \x1B[22m\x1B[1m2\x1B[22m\x1B[1m commands ran, \x1B[22m\x1B[1m1\x1B[22m\x1B[1m more passed without running (about \x1B[22m\x1B[1m4s\x1B[22m
-\x1B[1msaved).\x1B[22m
+"\x1B[1mLast 24 hours: \x1B[22m\x1B[1m2\x1B[22m\x1B[1m commands ran, \x1B[22m\x1B[1m1\x1B[22m\x1B[1m more passed without running (about \x1B[22m\x1B[1m4s\x1B[22m\x1B[1m of\x1B[22m
+\x1B[1mmachine time saved).\x1B[22m
 
   \x1B[2mWait\x1B[22m    half waited 3s or less, 9 in 10 waited 3s or less
   \x1B[2mPasses\x1B[22m  answered in 3s for half, 3s for 9 in 10
-  \x1B[2mMemory\x1B[22m  100% of runs were seen above the estimate (2 of 2)
+  \x1B[2mMemory\x1B[22m  2 of 2 measured runs seen above the estimate (100%)
 
 \x1B[1mBy lane\x1B[22m
-  \x1B[2mLANE\x1B[22m        \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mWAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
-  small         4%     1    3s      4s    1.0 GB  1.2 GB   100%     4s
-  large        96%     1    3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
+  \x1B[2mLANE\x1B[22m        \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m
+  small         4%     1    3s         3s      4s    1.0 GB  1.2 GB   100%
+  large        96%     1    3s         3s  1m 30s    1.0 GB  1.2 GB   100%
 
 \x1B[1mBy class\x1B[22m
-  \x1B[2mCLASS\x1B[22m       \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mWAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
-  type-check   96%     1    3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
-  lint          4%     1    3s      4s    1.0 GB  1.2 GB   100%     4s
+  \x1B[2mCLASS\x1B[22m       \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m
+  type-check   96%     1    3s         3s  1m 30s    1.0 GB  1.2 GB   100%
+  lint          4%     1    3s         3s      4s    1.0 GB  1.2 GB   100%
 
 \x1B[2mHELD is the share of the memory held: what each run booked, times the time\x1B[22m
-\x1B[2mit ran. WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the\x1B[22m
-\x1B[2msleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the\x1B[22m
-\x1B[2mshare of runs seen above their estimate. PASSES did not run; SAVED is their\x1B[22m
-\x1B[2mtime.\x1B[22m
+\x1B[2mit ran. WAIT is the median wait; the times leave out the sleep of the\x1B[22m
+\x1B[2mmachine. SLOW WAIT is what 9 in 10 waited under. RAN is the median run time.\x1B[22m
+\x1B[2mESTIMATE is the median of what the queue expected. PEAK is the median peak.\x1B[22m
+\x1B[2mUNDER is the share of the measured runs seen above their estimate: left out\x1B[22m
+\x1B[2mare a run that ended before its first measure, one that was stopped and one\x1B[22m
+\x1B[2mthat ran away.\x1B[22m
 
 \x1B[2mThe largest peaks and every unrounded figure: \x1B[22m\x1B[2m\x1B[1mmenisk history --json\x1B[22m\x1B[22m\x1B[2m.\x1B[22m"
 `;
 
 exports[`what each command says, in every way it is shown history, 100 columns 1`] = `
-"\x1B[1mLast 24 hours: \x1B[22m\x1B[1m2\x1B[22m\x1B[1m commands ran, \x1B[22m\x1B[1m1\x1B[22m\x1B[1m more passed without running (about \x1B[22m\x1B[1m4s\x1B[22m\x1B[1m saved).\x1B[22m
+"\x1B[1mLast 24 hours: \x1B[22m\x1B[1m2\x1B[22m\x1B[1m commands ran, \x1B[22m\x1B[1m1\x1B[22m\x1B[1m more passed without running (about \x1B[22m\x1B[1m4s\x1B[22m\x1B[1m of machine time saved).\x1B[22m
 
   \x1B[2mWait\x1B[22m    half waited 3s or less, 9 in 10 waited 3s or less
   \x1B[2mPasses\x1B[22m  answered in 3s for half, 3s for 9 in 10
-  \x1B[2mMemory\x1B[22m  100% of runs were seen above the estimate (2 of 2)
+  \x1B[2mMemory\x1B[22m  2 of 2 measured runs seen above the estimate (100%)
 
 \x1B[1mBy lane\x1B[22m
-  \x1B[2mLANE\x1B[22m        \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mPASSES\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
-  small         4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
-  large        96%     1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
+  \x1B[2mLANE\x1B[22m        \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mPASSES\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mMACHINE SAVED\x1B[22m
+  small         4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%             4s
+  large        96%     1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%              \x1B[2m-\x1B[22m
 
 \x1B[1mBy class\x1B[22m
-  \x1B[2mCLASS\x1B[22m       \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mPASSES\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
-  type-check   96%     1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
-  lint          4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  \x1B[2mCLASS\x1B[22m       \x1B[2mHELD\x1B[22m  \x1B[2mRUNS\x1B[22m  \x1B[2mPASSES\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mMACHINE SAVED\x1B[22m
+  type-check   96%     1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%              \x1B[2m-\x1B[22m
+  lint          4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%             4s
 
-\x1B[2mHELD is the share of the memory held: what each run booked, times the time it ran. WAIT, RAN,\x1B[22m
-\x1B[2mESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in\x1B[22m
-\x1B[2m10 waited under. UNDER is the share of runs seen above their estimate. PASSES did not run; SAVED is\x1B[22m
-\x1B[2mtheir time.\x1B[22m
+\x1B[2mHELD is the share of the memory held: what each run booked, times the time it ran. PASSES did not\x1B[22m
+\x1B[2mrun. WAIT is the median wait; the times leave out the sleep of the machine. SLOW WAIT is what 9 in\x1B[22m
+\x1B[2m10 waited under. RAN is the median run time. ESTIMATE is the median of what the queue expected. PEAK\x1B[22m
+\x1B[2mis the median peak. UNDER is the share of the measured runs seen above their estimate: left out are\x1B[22m
+\x1B[2ma run that ended before its first measure, one that was stopped and one that ran away. MACHINE SAVED\x1B[22m
+\x1B[2mis the time the passes would have run, from their usual one.\x1B[22m
 
 \x1B[2mThe largest peaks and every unrounded figure: \x1B[22m\x1B[2m\x1B[1mmenisk history --json\x1B[22m\x1B[22m\x1B[2m.\x1B[22m"
 `;
 
 exports[`what each command says, in every way it is shown history, 100 columns, NO_COLOR 1`] = `
-"Last 24 hours: 2 commands ran, 1 more passed without running (about 4s saved).
+"Last 24 hours: 2 commands ran, 1 more passed without running (about 4s of machine time saved).
 
   Wait    half waited 3s or less, 9 in 10 waited 3s or less
   Passes  answered in 3s for half, 3s for 9 in 10
-  Memory  100% of runs were seen above the estimate (2 of 2)
+  Memory  2 of 2 measured runs seen above the estimate (100%)
 
 By lane
-  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small         4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
-  large        96%     1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  MACHINE SAVED
+  small         4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%             4s
+  large        96%     1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%              -
 
 By class
-  CLASS       HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  type-check   96%     1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      -
-  lint          4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  CLASS       HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  MACHINE SAVED
+  type-check   96%     1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%              -
+  lint          4%     1       1    3s         3s      4s    1.0 GB  1.2 GB   100%             4s
 
-HELD is the share of the memory held: what each run booked, times the time it ran. WAIT, RAN,
-ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in
-10 waited under. UNDER is the share of runs seen above their estimate. PASSES did not run; SAVED is
-their time.
+HELD is the share of the memory held: what each run booked, times the time it ran. PASSES did not
+run. WAIT is the median wait; the times leave out the sleep of the machine. SLOW WAIT is what 9 in
+10 waited under. RAN is the median run time. ESTIMATE is the median of what the queue expected. PEAK
+is the median peak. UNDER is the share of the measured runs seen above their estimate: left out are
+a run that ended before its first measure, one that was stopped and one that ran away. MACHINE SAVED
+is the time the passes would have run, from their usual one.
 
 The largest peaks and every unrounded figure: menisk history --json."
 `;
@@ -579,7 +585,9 @@ money: $3.46 $1234
 percent: <1% 50% 99%
 3: 142k 30min 0123456789abcdef
 place: /Users/ana/.claude/settings.json /Users/ana/DEV/shop 1 2 waiting#2 -
-A note under the facts."
+A note under the facts.
+column
+a cell"
 `;
 
 exports[`what each command says, in every way it is shown every block and value, 76 columns 1`] = `
@@ -596,6 +604,9 @@ exports[`what each command says, in every way it is shown every block and value,
     \x1B[2mplace\x1B[22m     ~/.claude/settings.json shop \x1B[2mpid 1\x1B[22m named waiting 2 \x1B[2m-\x1B[22m
 
 \x1B[2mA note under the facts.\x1B[22m
+
+  \x1B[2mCOLUMN\x1B[22m
+  a cell
 
 \x1B[2mA legend, for people only.\x1B[22m"
 `;
@@ -615,6 +626,9 @@ exports[`what each command says, in every way it is shown every block and value,
 
 \x1B[2mA note under the facts.\x1B[22m
 
+  \x1B[2mCOLUMN\x1B[22m
+  a cell
+
 \x1B[2mA legend, for people only.\x1B[22m"
 `;
 
@@ -632,6 +646,9 @@ Facts  with an aside
     place     ~/.claude/settings.json shop pid 1 named waiting 2 -
 
 A note under the facts.
+
+  COLUMN
+  a cell
 
 A legend, for people only."
 `;

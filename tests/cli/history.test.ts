@@ -3,9 +3,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { openQueue } from "../../src/adapters/queue/queue-store.ts";
+import { historyDoc } from "../../src/cli/history.ts";
+import { summarize } from "../../src/domain/history.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
+import { atTerminal } from "../terminal.ts";
 import { until } from "../until.ts";
 import { sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
 
@@ -192,7 +195,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     for (let run = 0; run < 8; run++) addRun(null);
     const output = await shownHistory();
     expect(output).toContain(
-      "Memory: 2 of 2 measured runs seen above the estimate (100%), 8 not counted\n",
+      "Memory: 2 of 2 measured runs seen above the estimate (100%), 8 left out\n",
     );
     expect(cellsOf(output, "plain")).toMatchObject({ runs: "10", under: "100%" });
     expect((await day()).total).toMatchObject({ runs: 10, measured: 2, under: 2 });
@@ -201,14 +204,28 @@ describe("a figure of history is a share or a time of what it was taken from", (
   test("none above among the measured runs is 0%, and no run measured is no figure", async () => {
     addRun(null);
     const unmeasured = await shownHistory();
-    expect(unmeasured).toContain("Memory: no run was measured\n");
+    expect(unmeasured).toContain("Memory: no run counted, 1 left out\n");
     expect(cellsOf(unmeasured, "plain")).toMatchObject({ under: "-" });
     addRun(0.4);
     const measured = await shownHistory();
     expect(measured).toContain(
-      "Memory: 0 of 1 measured run seen above the estimate (0%), 1 not counted\n",
+      "Memory: 0 of 1 measured run seen above the estimate (0%), 1 left out\n",
     );
     expect(cellsOf(measured, "plain")).toMatchObject({ under: "0%" });
+  });
+
+  // A run that ran away was measured and is left out on purpose, its peak being that of the guard.
+  test("the runs that ran away are told among those left out", async () => {
+    addRun(9, "runaway");
+    expect(await shownHistory()).toContain(
+      "Memory: no run counted, 1 left out, 1 of them ran away\n",
+    );
+    addRun(0.4);
+    addRun(null, "stopped");
+    expect(await shownHistory()).toContain(
+      "Memory: 0 of 1 measured run seen above the estimate (0%), 2 left out, 1 of them ran away\n",
+    );
+    expect((await day()).total).toMatchObject({ runs: 3, measured: 1, ranAway: 1 });
   });
 
   test("what passes saved is called machine time, and no wait is told when nothing ran", async () => {
@@ -220,8 +237,31 @@ describe("a figure of history is a share or a time of what it was taken from", (
     expect(output).toContain("1 more passed without running (about 1m30s of machine time saved).");
     expect(output).not.toContain("Wait:");
     expect(output).toMatch(/^Passes: answered in 0s for half/m);
-    expect(cellsOf(output, "plain")).toMatchObject({ "machine-saved": "1m30s" });
+    expect(cellsOf(output, "plain")).toMatchObject({ saved: "1m30s" });
     expect(jsonAt((await day()).total, "saved")).toBe(90_000);
+  });
+});
+
+describe("the legend of history", () => {
+  const lane = (outcome: "passed" | "kept") => ({
+    class: "type-check",
+    lane: "large" as const,
+    outcome,
+    waited: { wall: 0, awake: 0 },
+    ran: { wall: 90_000, awake: 90_000 },
+    peak: outcome === "kept" ? null : 3,
+    estimate: 4,
+  });
+  const doc = historyDoc(summarize([lane("passed"), lane("kept")]), 1);
+  const heads = ["HELD", "PASSES", "SLOW WAIT", "RAN", "PEAK", "UNDER", "MACHINE SAVED"];
+
+  // A column that the window leaves out is not explained: the reader has nowhere to look for it.
+  test.each([200, 80, 70])("names the columns drawn, and no other, at %i columns", (columns) => {
+    const lines = atTerminal(doc, { columns, plain: true }).split("\n");
+    const head = lines.find((line) => line.trimStart().startsWith("CLASS")) ?? "";
+    const prose = lines.join(" ").replace(/\s+/g, " ");
+    const explained = (name: string) => new RegExp(`${name} (is|did)\\b`).test(prose);
+    expect(heads.filter(explained)).toEqual(heads.filter((name) => head.includes(name)));
   });
 });
 
@@ -238,9 +278,11 @@ describe("menisk history", () => {
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
     expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
     // A run this short may end before its memory was read once: either sentence is then the true one.
-    expect(output).toMatch(/^Memory: (no run was measured$|0 of 1 measured run seen above)/m);
+    expect(output).toMatch(
+      /^Memory: (no run counted, 1 left out$|0 of 1 measured run seen above)/m,
+    );
     expect(output).toContain(
-      "lane\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tmachine-saved",
+      "lane\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved",
     );
     expect(output).toMatch(/^plain\t(100%|-)\t1\t/m);
   });

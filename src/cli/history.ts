@@ -63,16 +63,49 @@ export async function history(args: string[]): Promise<Report> {
 
 const columns = (first: string): Column[] => [
   { head: first, key: first.toLowerCase(), of: "text", flex: true },
-  { head: "HELD", key: "held", of: "percent" },
+  {
+    head: "HELD",
+    key: "held",
+    of: "percent",
+    means: "HELD is the share of the memory held: what each run booked, times the time it ran.",
+  },
   { head: "RUNS", key: "runs", of: "count" },
-  { head: "PASSES", key: "passes", of: "count", drop: 3 },
-  { head: "WAIT", key: "wait", of: "duration" },
-  { head: "SLOW WAIT", key: "slow", of: "duration", drop: 2 },
-  { head: "RAN", key: "ran", of: "duration", drop: 1 },
-  { head: "ESTIMATE", key: "estimate", of: "size" },
-  { head: "PEAK", key: "peak", of: "size" },
-  { head: "UNDER", key: "under", of: "percent" },
-  { head: "MACHINE SAVED", key: "machine-saved", of: "duration", drop: 3 },
+  { head: "PASSES", key: "passes", of: "count", drop: 3, means: "PASSES did not run." },
+  {
+    head: "WAIT",
+    key: "wait",
+    of: "duration",
+    means: "WAIT is the median wait; the times leave out the sleep of the machine.",
+  },
+  {
+    head: "SLOW WAIT",
+    key: "slow",
+    of: "duration",
+    drop: 2,
+    means: "SLOW WAIT is what 9 in 10 waited under.",
+  },
+  { head: "RAN", key: "ran", of: "duration", drop: 1, means: "RAN is the median run time." },
+  {
+    head: "ESTIMATE",
+    key: "estimate",
+    of: "size",
+    means: "ESTIMATE is the median of what the queue expected.",
+  },
+  { head: "PEAK", key: "peak", of: "size", means: "PEAK is the median peak." },
+  {
+    head: "UNDER",
+    key: "under",
+    of: "percent",
+    means:
+      "UNDER is the share of the measured runs seen above their estimate: left out are a run that ended before its first measure, one that was stopped and one that ran away.",
+  },
+  {
+    head: "MACHINE SAVED",
+    key: "saved",
+    of: "duration",
+    drop: 3,
+    means: "MACHINE SAVED is the time the passes would have run, from their usual one.",
+  },
 ];
 
 const sizeOf = (gb: number | null) => (gb === null ? v.none() : v.size(gb));
@@ -96,9 +129,14 @@ function row(name: string, digest: Digest, allHeld: number): Row {
   ];
 }
 
-/** The runs above their estimate, among the measured ones, and how many ran without counting. */
-function memoryWords({ runs, measured, under }: Digest): Inline {
-  if (measured === 0) return ["no run was measured"];
+/** The runs above their estimate, among the measured ones, and how many are left out of them. */
+function memoryWords({ runs, measured, under, ranAway }: Digest): Inline {
+  const leftOut = runs - measured;
+  const others: Inline = [
+    ...(leftOut > 0 ? [", ", v.count(leftOut), " left out"] : []),
+    ...(ranAway > 0 ? [", ", v.count(ranAway), " of them ran away"] : []),
+  ];
+  if (measured === 0) return ["no run counted", ...others];
   return [
     v.count(under),
     " of ",
@@ -107,7 +145,7 @@ function memoryWords({ runs, measured, under }: Digest): Inline {
     " seen above the estimate (",
     v.percent(under, measured),
     ")",
-    ...(runs > measured ? [", ", v.count(runs - measured), " not counted"] : []),
+    ...others,
   ];
 }
 
@@ -175,9 +213,7 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       columns("CLASS"),
       classes.map((one) => row(one.class, one, total.held)),
     ),
-    b.legend([
-      "HELD is the share of the memory held: what each run booked, times the time it ran. WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of the measured runs seen above their estimate: a run that ended before its first measure, was stopped or ran away is not measured. PASSES did not run; MACHINE SAVED is the time they would have run, from their usual one.",
-    ]),
+    b.legend(),
     ...(unnamedLeads(classes)
       ? [
           b.note([

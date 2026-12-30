@@ -176,10 +176,10 @@ function valuesOf(block: Block): Value[] {
     case "summary":
     case "note":
     case "warning":
-    case "legend":
       return only(block.text);
     case "section":
       return only(block.aside);
+    case "legend":
     case "signs":
       return [];
     case "bar":
@@ -224,6 +224,15 @@ export function signsMeant(doc: Doc): string[] {
   const values = doc.flatMap(valuesOf);
   return SIGNS.filter(({ shownBy }) => values.some(shownBy)).map(({ means }) => means);
 }
+
+/** What the columns that blocks hold mean, each sentence once, in the order of the columns. */
+export const columnsMeant = (doc: Doc): string[] => [
+  ...new Set(
+    doc.flatMap((block) =>
+      block.kind === "table" ? block.columns.flatMap(({ means }) => means ?? []) : [],
+    ),
+  ),
+];
 
 /** The name of a folder is its last part, and its parent is added only where two folders share a name. */
 export function projectNames(doc: Doc): (folder: string) => string {
@@ -276,8 +285,8 @@ function cleanBlock(block: Block): Block {
     case "summary":
     case "note":
     case "warning":
-    case "legend":
       return { ...block, text: cleanInline(block.text) };
+    case "legend":
     case "signs":
       return block;
     case "bar":
