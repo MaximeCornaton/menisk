@@ -46,21 +46,57 @@ const BLANK = new RegExp(`[${BLANKS}]`);
 const ENDS_WORD = new RegExp(`[${BLANKS}\n${METACHARACTERS}]`);
 /** A digit that is a word of its own at the end of what was read, as the `2` of `2>`. */
 const LONE_DIGIT = new RegExp(`(^|[${BLANKS}\n])\\d$`);
+/**
+ * How many `( )` and `${ }` may stand one in another: far more than anyone writes, and far fewer than the stack holds.
+ * A deeper line cannot be read.
+ */
+const DEEPEST = 1000;
+/**
+ * The two readings of one rule: in a `${ }` that stands in double quotes, `'` is a character to zsh, as in
+ * `"${x//'/_}"`, and opens a quote to bash, as in `"${x//'"'/y}"`. A line is read as zsh does, and one that cannot be
+ * read so is read once more as bash does.
+ */
+type Shell = "zsh" | "bash";
 
 /**
  * The commands of a line started in a folder, those inside `( )` and `$( )` included, without their variables and their
- * redirections. None when the line cannot be read: a quote, a parenthesis or a `${` without its end. The patterns of a
- * `case` are read as parentheses without their start, so a line that holds one is most often not read.
+ * redirections. None when the line cannot be read: a quote, a parenthesis or a `${` without its end, or too many one in
+ * another. The patterns of a `case` are read as parentheses without their start, so a line that holds one is most often
+ * not read.
  */
 export function simpleCommands(line: string, folder: string): SimpleCommand[] {
-  const reader = new Reader(line);
+  return readAs("zsh", line, folder) ?? readAs("bash", line, folder) ?? [];
+}
+
+/** The commands of the line as this shell reads it, undefined when it cannot be read so. */
+function readAs(shell: Shell, line: string, folder: string): SimpleCommand[] | undefined {
+  const reader = new Reader(line, shell);
   try {
-    reader.list(folder, undefined);
+    reader.list(folder, undefined, true);
     return reader.found;
   } catch (error) {
-    if (error instanceof Unreadable) return [];
+    if (error instanceof Unreadable) return undefined;
     throw error;
   }
+}
+
+/**
+ * Where a `((` of the line opens arithmetic: what closes its second `(` is followed at once by what closes the first,
+ * as bash and zsh tell it from a group in a group. Parentheses are paired in one pass over the line, quotes not looked
+ * at: a lone one in quotes inside the `((` leaves it read as commands, or not at all.
+ */
+function arithmeticIn(line: string): ReadonlySet<number> {
+  const found = new Set<number>();
+  const open: number[] = [];
+  for (let at = 0; at < line.length; at++) {
+    if (line[at] === "\\") at++;
+    else if (line[at] === "(") open.push(at);
+    else if (line[at] === ")") {
+      const from = open.pop();
+      if (from !== undefined && line[from - 1] === "(" && line[at + 1] === ")") found.add(from - 1);
+    }
+  }
+  return found;
 }
 
 function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder {
@@ -116,21 +152,29 @@ class Unreadable extends Error {}
 class Reader {
   readonly found: SimpleCommand[] = [];
   readonly #line: string;
+  readonly #shell: Shell;
   #at = 0;
+  #depth = 0;
+  #arithmetics: ReadonlySet<number> | undefined;
   /** The ends of the heredocs whose text starts on the next line. */
   #heredocs: { end: string; indented: boolean }[] = [];
 
-  constructor(line: string) {
+  constructor(line: string, shell: Shell) {
     this.#line = line;
+    this.#shell = shell;
   }
 
-  /** Reads commands up to `end`. A `cd` inside parentheses holds until they close. */
-  list(start: Folder, end: ")" | undefined): void {
+  /**
+   * Reads commands up to `end`. A `cd` inside parentheses holds until they close. When the list keeps none, as one of
+   * values, its words are no commands: what they compute still is.
+   */
+  list(start: Folder, end: ")" | undefined, keeps: boolean): void {
+    this.#descend();
     let words: Word[] = [];
     let folder = start;
     let from = this.#at;
     const endCommand = () => {
-      folder = this.#command(from, words, folder);
+      if (keeps) folder = this.#command(from, words, folder);
       words = [];
     };
     for (;;) {
@@ -138,6 +182,7 @@ class Reader {
       if (next === end) {
         endCommand();
         this.#at++;
+        this.#depth--;
         return;
       }
       if (next === undefined || next === ")") throw new Unreadable();
@@ -157,10 +202,11 @@ class Reader {
         endCommand();
         from = ++this.#at;
       } else if (next === "(") {
-        this.#at++;
         // After a word of a command, it is a function or a list of values.
-        if (commandStart(words.map(({ text }) => text)) === words.length) this.list(folder, ")");
-        else this.#ignored(folder);
+        this.#parenthesis(
+          folder,
+          keeps && commandStart(words.map(({ text }) => text)) === words.length,
+        );
       } else {
         const start = this.#at;
         words.push(this.#word(folder));
@@ -189,7 +235,7 @@ class Reader {
       if (this.#quote(word, folder)) continue;
       if (next === "(" && word.text.endsWith("=")) {
         this.#at++;
-        this.#ignored(folder);
+        this.list(folder, ")", false);
       } else if (next === undefined || ENDS_WORD.test(next)) return word;
       else this.#character(word, next, folder, false);
     }
@@ -235,26 +281,59 @@ class Reader {
       return;
     }
     if (next === "`") this.#closing("`");
-    else if (this.#skip("(")) this.list(folder, ")");
+    else if (this.#sees("(")) this.#parenthesis(folder, true);
     else if (this.#skip("{")) this.#braced(folder, quoted);
     word.text += this.#line.slice(start, this.#at);
   }
 
+  /** Reads what a `(` opens: arithmetic, or commands. */
+  #parenthesis(folder: Folder, keeps: boolean): void {
+    if (this.#opensArithmetic()) this.#arithmetic(folder);
+    else {
+      this.#at++;
+      this.list(folder, ")", keeps);
+    }
+  }
+
+  #opensArithmetic(): boolean {
+    if (!this.#sees("((")) return false;
+    this.#arithmetics ??= arithmeticIn(this.#line);
+    return this.#arithmetics.has(this.#at);
+  }
+
+  /** Reads a `(( ))` up to its end: `<<` shifts there and no word is a command, but what it computes is run. */
+  #arithmetic(folder: Folder): void {
+    this.#descend();
+    this.#at += "((".length;
+    const held: Word = { text: "", from: this.#at };
+    for (let open = 0; open > 0 || !this.#skip("))"); ) {
+      const next = this.#line[this.#at];
+      if (next === undefined || (next === ")" && open === 0)) throw new Unreadable();
+      if (next === "(") open++;
+      else if (next === ")") open--;
+      if (!this.#quote(held, folder)) this.#character(held, next, folder, false);
+    }
+    this.#depth--;
+  }
+
   /**
    * Reads a `${ }` up to its end: a `}` in quotes or in what it computes does not close it, and the commands it
-   * computes are kept. In double quotes, `'` is a character like any other, as in `"${x:-don't}"`. The ones it holds
-   * are counted, not entered one in another, so that no line nests deeper than the stack.
+   * computes are kept.
    */
   #braced(folder: Folder, quoted: boolean): void {
+    this.#descend();
     const held: Word = { text: "", from: this.#at };
-    for (let open = 1; open > 0; ) {
+    while (!this.#skip("}")) {
       const next = this.#line[this.#at];
       if (next === undefined) throw new Unreadable();
-      if (this.#skip("${")) open++;
-      else if (this.#skip("}")) open--;
-      else if (quoted && this.#skip('"')) this.#quoted(held, folder);
-      else if (quoted || !this.#quote(held, folder)) this.#character(held, next, folder, quoted);
+      const opens = !quoted || this.#shell === "bash" || next === '"';
+      if (!(opens && this.#quote(held, folder))) this.#character(held, next, folder, quoted);
     }
+    this.#depth--;
+  }
+
+  #descend(): void {
+    if (++this.#depth > DEEPEST) throw new Unreadable();
   }
 
   #redirection(folder: Folder): void {
@@ -262,7 +341,7 @@ class Reader {
     const heredoc = indented || (!this.#sees("<<<") && this.#skip("<<"));
     if (!heredoc) while (/[<>&|]/.test(this.#line[this.#at] ?? "")) this.#at++;
     if (this.#skip("(")) {
-      this.list(folder, ")");
+      this.list(folder, ")", true);
       return;
     }
     while (BLANK.test(this.#line[this.#at] ?? "")) this.#at++;
@@ -278,13 +357,6 @@ class Reader {
         if ((indented ? line.replace(/^\t+/, "") : line) === end) break;
       }
     }
-  }
-
-  /** Reads up to the end of parentheses, and keeps no command of what they hold. */
-  #ignored(folder: Folder): void {
-    const kept = this.found.length;
-    this.list(folder, ")");
-    this.found.length = kept;
   }
 
   /** Passes the next `end` that no backslash hides. */

@@ -43,6 +43,8 @@ const PIECES = [
   ...["a | ", "a |\n", "menisk run -- ", "-- ", "timeout 5 ", "time ", ">o "],
   // What the shell computes in braces: closed, held one in another, and never closed.
   ...[`\${a:-'}'} `, `"\${a:-don't}" `, `\${a:-`],
+  // What makes a line be read twice, and arithmetic: closed, and never closed.
+  ...[`"\${a//'"'/b}" `, "$((1<<2)) ", "(( ", "$(( "],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];

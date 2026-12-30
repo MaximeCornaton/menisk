@@ -4,9 +4,10 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## v0.18.0
 
-The hook reads further past a `${ }` that holds quotes.
+The hook finds more of the heavy commands of a line.
 
-- A line with a `${ }` whose quotes or whose `$( )` hold a `}`, such as `${(w)"$(git ls-files | awk '{print $0}')"}` in zsh, was not read at all, and no command behind it was told to queue. It is read now, the commands its `$( )` runs included.
+- A command that `$( )` runs inside `x=${y:-$(tsc)}` or inside a list of values, such as `x=($(tsc))`, is now told to queue.
+- So is a command that stood behind a `${ }` with a quoted `}`, or on a line after a `<<` of `$(( ))`: neither was read.
 
 ## v0.17.0
 

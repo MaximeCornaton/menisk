@@ -63,6 +63,25 @@ describe("simpleCommands", () => {
     ["a heredoc without its end", "a <<E\ntsc", ["a"]],
     ["a text in place of a file", "a <<< tsc\nb", ["a", "b"]],
     ["a list of values", "x=(tsc b); c", ["c"]],
+    ["what a list of values computes", "x=($(a) b); c", ["a", "c"]],
+    ["what a list added to computes", "x+=(b $(a)); c", ["a", "c"]],
+    ["what a list after a word computes", "local x=($(a)); c", ["a", "local x=", "c"]],
+    ["what a list computes in quotes", 'x=("$(a)" b); c', ["a", "c"]],
+    ["the files of a list", "x=(<(a)); c", ["a", "c"]],
+    ["groups in a list, which are words of it", "x=( (a|b)* *(.) ); c", ["c"]],
+    ["arithmetic, where << shifts", "(( 1 << 2 ))\nc", ["c"]],
+    ["arithmetic in a word, as written", "a $((i*(2+1))) b; c", ["a $((i*(2+1))) b", "c"]],
+    ["arithmetic in quotes", 'a "$((1<<2))"\nc', ["a $((1<<2))", "c"]],
+    ["the arithmetic of a loop", "for ((i=0; i<<2; i++))\ndo c; done", ["for", "c", "done"]],
+    ["what arithmetic computes", "a $((1+$(b 'x y')))", ["b x y", "a $((1+$(b 'x y')))"]],
+    ["a group first in the output of a command", "a $((b); c)", ["b", "c", "a $((b); c)"]],
+    ["a group first, piped", "a $((b) | c)", ["b", "c", "a $((b) | c)"]],
+    [
+      "a group alone in the output of a command",
+      "a $( (b) ) $((c) )",
+      ["b", "c", "a $( (b) ) $((c) )"],
+    ],
+    ["a group first in a group", "((a); b) && c", ["a", "b", "c"]],
     ["a function", "f() { tsc; }", ["f { tsc", "}"]],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: shell
     ["what the shell computes, as written", "a $x ${y:-'b c'} `d`", ["a $x ${y:-'b c'} `d`"]],
@@ -78,7 +97,8 @@ describe("simpleCommands", () => {
     ["a } escaped", "a ${x//\\}/y}; tsc", ["a ${x//\\}/y}", "tsc"]],
     ["one inside another", "a ${x:-${y:-'}'}}; tsc", ["a ${x:-${y:-'}'}}", "tsc"]],
     ["a brace alone, which is no pair", "a ${x:-{}; tsc", ["a ${x:-{}", "tsc"]],
-    ["a list of values, in zsh's words", `x=(\${(w)"$(a '{}')"}); tsc`, ["tsc"]],
+    ["what a list of values computes", `x=(\${(w)"$(a '{}')"}); tsc`, ["a {}", "tsc"]],
+    ["arithmetic, where << shifts", "a ${x:$((i<<1)):2}\ntsc", ["a ${x:$((i<<1)):2}", "tsc"]],
     [
       "the output of a command, and the quotes of its own",
       `x \${(w)"$(a | awk '{print $0}')"}; tsc`,
@@ -95,6 +115,49 @@ describe("simpleCommands", () => {
     ],
   ])("reads a ${ } that holds %s", (_, line, commands) => {
     expect(read(line)).toEqual(commands);
+  });
+
+  // bash opens a quote at such a `'`, zsh does not.
+  test.each([
+    ["in a replacement", `a "\${x//'"'/y}"; tsc`, [`a \${x//'"'/y}`, "tsc"]],
+    ["in a prefix", `a "\${x#'"'}"; tsc`, [`a \${x#'"'}`, "tsc"]],
+    ["in a suffix", `a "\${x%%'"'*}"; tsc`, [`a \${x%%'"'*}`, "tsc"]],
+    ["in a value by default", `a "\${x:-'"'}"; tsc`, [`a \${x:-'"'}`, "tsc"]],
+    [
+      "twice on a line",
+      `a "\${x//'"'/y}"; { tsc; }; b "\${x//'"'/z}"`,
+      [`a \${x//'"'/y}`, "tsc", "}", `b \${x//'"'/z}`],
+    ],
+    ["before a pipe", `a "\${x//'"'/y}" | tsc`, [`a \${x//'"'/y}`, "tsc"]],
+  ])("reads a quote of bash %s", (_, line, commands) => {
+    expect(read(line)).toEqual(commands);
+  });
+
+  test("reads a ' of zsh as a character", () => {
+    expect(read(`a "\${x//'/_}"; tsc; b "\${x//'/_}"`)).toEqual([
+      "a ${x//'/_}",
+      "tsc",
+      "b ${x//'/_}",
+    ]);
+  });
+
+  const DEEP = 20_000;
+  const nested = (opening: string, closing: string) =>
+    `${opening.repeat(DEEP)}1${closing.repeat(DEEP)}`;
+
+  test.each([
+    ["${ } never closed", "${a:-".repeat(DEEP)],
+    ["${ }", nested("${a:-", "}")],
+    ["parentheses", nested("(", " )")],
+    ["outputs of commands in quotes", nested('"$(a ', ')"')],
+    ["arithmetic", nested("$((", "))")],
+  ])("cannot read a line of too many %s", (_, line) => {
+    expect(read(line)).toEqual([]);
+  });
+
+  test("reads a hundred ${ } one in another", () => {
+    const line = `a ${"${a:-".repeat(100)}${"}".repeat(100)}; tsc`;
+    expect(read(line).at(-1)).toBe("tsc");
   });
   // biome-ignore-end lint/suspicious/noTemplateCurlyInString: shell
 

@@ -883,7 +883,11 @@ comes before the first rule, personal then built in, that applies to the command
 
 A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
 quotes, substitutions and here-documents, and takes the words of the shell `exec`, `command` and `time` with their own options before
-it looks for `cd` (`command -v` stays whole; after `command cd` the folder is unknown). A line it cannot read holds no command. After a `cd` to a folder
+it looks for `cd` (`command -v` stays whole; after `command cd` the folder is unknown). What a `$( )` computes is run
+wherever it stands, in a `${ }` or a list of values included, whose own words are no commands; backticks are not read.
+A `(( ))` or `$(( ))` is arithmetic when its two parentheses close together, else commands. A line is read as zsh does,
+and one that cannot be read so is read once more as bash does, where `'` quotes inside `"${ }"`. A line it cannot read
+holds no command, one nested deeper than `DEEPEST` allows included. After a `cd` to a folder
 only the shell can tell, general rules apply, without those of a repository nor any history.
 
 ### A rule of `rules.json`
@@ -959,7 +963,7 @@ It is asked of words, not of texts. An agent rewrites a line before it compares 
 - Of the `.rules` files of Codex only literals are read. A `prefix_rule` named without a call, as for an alias, or given arguments spread from a value, makes its file told as not read; a rule that a loop or a function of the file builds is read as its words are written, any word for a computed one. Of the settings of Gemini CLI, only those whose `tools.exclude` or policy paths hold something are told: `tools.core`, a list of what is allowed, refuses `menisk run` too.
 - `refusalsOn` (`app/refusals-on.ts`) is the one door for the hook, `explain`, `status` and `install`. The hook reads the files only for a command it is about to tell of, or a queued form that was typed.
 
-A refusal of `rules.json` is answered first, plain or queued. The queued form is recognised at any word of a command by its program, `menisk`, its verb and the `--` that ends its options: a `caller` of your own in `rules.json` is not, so a rule then only keeps the plain form from being told. Nor is a queued form that the reader of a line does not see, for example one inside one word, as in `env -S 'menisk run -- x'` or a string given to another shell, inside backticks, inside `${x:-$(...)}` or a list of values, in a here-document given to a shell, on a line after `$((1<<2))`, in a `case` whose patterns have no opening parenthesis, or in a function whose body is between parentheses.
+A refusal of `rules.json` is answered first, plain or queued. The queued form is recognised at any word of a command by its program, `menisk`, its verb and the `--` that ends its options: a `caller` of your own in `rules.json` is not, so a rule then only keeps the plain form from being told. Nor is a queued form that the reader of a line does not see, for example one inside one word, as in `env -S 'menisk run -- x'` or a string given to another shell, inside backticks, in a here-document given to a shell, in a `case` whose patterns have no opening parenthesis, or in a function whose body is between parentheses.
 
 ### In doubt the command passes
 
