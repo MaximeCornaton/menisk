@@ -2,7 +2,7 @@ import { readFolder } from "../adapters/git.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import type { Rule } from "../domain/rule.ts";
 import { type FolderReads, type JudgedCommand, judgedCommand } from "./known-command.ts";
-import { type QueueReads, type QueueView, queueView } from "./queue-view.ts";
+import { type CommandForecast, type QueueReads, queueView } from "./queue-view.ts";
 
 /** A command of a line, and the folder it is judged in. Known by itself: another one written alike is judged apart. */
 export interface Subject {
@@ -22,7 +22,7 @@ export interface LineJudge {
 
 /** With what the queue would do of them, its history asked once of each. */
 export interface QueueJudge extends LineJudge {
-  viewed: (subject: Subject) => Promise<QueueView>;
+  viewed: (subject: Subject) => Promise<CommandForecast>;
 }
 
 /** Finds a thing the first time it is asked for, and keeps the promise of it. */

@@ -8,7 +8,7 @@ import type { Location } from "../domain/task.ts";
 import { type JudgedCommand, namedCommand } from "./known-command.ts";
 
 /** What the queue would do of a command. */
-export interface QueueView {
+export interface CommandForecast {
   rule: Rule;
   /** The folder a rule with `folder` is tested against. */
   location: Location;
@@ -29,7 +29,7 @@ export function queueView(
   line: NormalLine,
   { rule, ofWrapper, location, checks }: JudgedCommand,
   { pastOf, limits, digest }: QueueReads,
-): QueueView {
+): CommandForecast {
   const { task } = namedCommand(line, location, digest);
   const expected = estimate(pastOf(task.text), basisOf(rule, { given: null, ofWrapper }));
   return {
