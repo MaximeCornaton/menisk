@@ -106,6 +106,8 @@ const strayTraps = (source: string) => {
 /** The folder of the queue adapter, and its facade. */
 const QUEUE_ADAPTER = "adapters/queue/";
 const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
+/** What says how the queue is written, and what answers it: neither writes by naming it. */
+const QUEUE_DOORS = ["domain/stored-queue.ts", QUEUE_FACADE];
 /** The one ladder that every stop climbs. */
 const STOP_LADDER = "adapters/stop.ts";
 
@@ -867,17 +869,9 @@ describe("architecture", () => {
 
   // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
   test("the hook reaches no code that writes to the queue or ends a place", () => {
-    const writers = [
-      "app/run-job.ts",
-      "app/take-turn.ts",
-      "app/start-command.ts",
-      "app/end-run.ts",
-      "app/end-places.ts",
-      "app/wait-for-turn.ts",
-      "app/supervise.ts",
-      "app/beside.ts",
-      "app/leave-queue.ts",
-    ];
+    // Every write of the queue, the end of a place included, goes through `writeAct`: who names it is who writes.
+    const writers = holding(/\bwriteAct\b/).filter((name) => !QUEUE_DOORS.includes(name));
+    expect(writers).not.toEqual([]);
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
 
