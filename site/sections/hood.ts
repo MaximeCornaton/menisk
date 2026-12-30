@@ -2,7 +2,7 @@ import shown from "program:shown";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { drawCube, hueOf, MEMORY } from "../draw/cube.ts";
 import { LABELS } from "../draw/label.ts";
-import { drawBlock, drawStep, type Step } from "../draw/plan.ts";
+import { drawMeniskBlock, drawStep, type Step } from "../draw/plan.ts";
 import { placeAlong } from "../draw/way.ts";
 import { poseOf } from "../kit/block.ts";
 import { comeIn } from "../kit/coming.ts";
@@ -207,8 +207,8 @@ function drawPlaces(svg: Element, { hood, gigabytes }: Words): void {
   draw("rect", { x: 44, y: 184, width: 9, height: 17, rx: 2, fill: ink("orange") }, svg);
 
   // Menisk: two blocks of its own colour, shining like the cubes.
-  drawBlock(svg, 480, 96, 264, 116, "hook", LABELS.hook);
-  drawBlock(svg, 480, 310, 264, 198, "run", LABELS.run);
+  drawMeniskBlock(svg, 480, 96, 264, 116, "hook", LABELS.hook);
+  drawMeniskBlock(svg, 480, 310, 264, 198, "run", LABELS.run);
 
   // The system: the bar of the memory section, the command and another one in the share of the large.
   card(svg, 942, 92, 216, 120);
