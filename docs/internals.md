@@ -408,8 +408,7 @@ Where the system has `nice`, an interpreter that is missing or cannot be run is 
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
 test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
-and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
-`package.json` (the release workflow runs the same one); see [Install, updates and releases](#install-updates-and-releases).
+and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder; see [The program](#the-program).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
 the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
@@ -1068,11 +1067,26 @@ only. `tests/architecture.test.ts` checks that no file but `adapters/release.ts`
 
 Two `status` at the same moment ask once. The switch of the notice is an environment variable and not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. For tests, `MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number, where GitHub has the redirect.
 
+### The program
+
+`scripts/build.ts` is the one build of the program: `bun run build --outfile <path>`, which the releases and the tests
+use. A program that Bun compiled still obeys variables of its runtime: `BUN_OPTIONS` can preload a file of the project
+into Menisk, `BUN_BE_BUN` makes it `bun` itself (so `menisk hook` runs the script `hook` of the folder), and
+`BUN_INSPECT` can hold it until a debugger answers. No flag of the build turns them off. So, once compiled, the names
+of `scripts/runtime-names.ts` are written over in the program by names as long that nobody sets: the person's variables
+still reach the command that `menisk run` starts, and no second process is started for it. Then macOS has the program
+signed again. It is made beside its place and moved there last, so a step that fails leaves no program.
+
+This changes what another project built, so it is held twice. The build refuses a program that does not hold each name
+exactly once by itself. And `tests/build.test.ts` sets each variable on the built program, and holds the list of the
+`BUN_*` names that the program carries: at a change of `.bun-version`, a new name turns it red until somebody has looked
+at what it does.
+
 ### Releases
 
 The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
 reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
-system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the
+system (macOS arm64 and Intel, Linux x64 and arm64), checks the signature of the macOS ones and that the tag says the
 version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a
 draft release with `SHA256SUMS` and `install.sh`. A person publishes it.
 
@@ -1391,6 +1405,13 @@ would run the programs its `config` names (a git older than 2.38 does not know t
 ### A clock set back
 
 On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own, and can be stopped when the abandoned job is swept. The other way round also happens: macOS moves its boot time with the clock, so set forward, it can make a job whose leader has ended hold nothing, which is then left alone.
+
+### What a variable can still do to the program
+
+- The variables `BUN_JSC_*` set the JavaScript engine, which compares their names letter by letter: they cannot be
+  written over. An unknown name there makes `menisk` end with 1, and `BUN_JSC_functionOverrides` can replace a function of
+  the program by its exact text, which takes somebody who means to.
+- `LD_PRELOAD` on Linux and `DYLD_*` on macOS act on any program before it starts: Menisk does nothing about them.
 
 ### Other limits
 
