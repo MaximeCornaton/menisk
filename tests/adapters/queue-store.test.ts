@@ -27,17 +27,22 @@ import {
 } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
-import type { NewJob, Remembered, StoredQueue } from "../../src/domain/stored-queue.ts";
+import type { Window } from "../../src/domain/retention.ts";
+import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { DAY, HOUR } from "../../src/domain/units.ts";
 import {
+  awakeSpan,
   containerRows,
+  EVER,
   inAct,
   inReadAct,
   ORIGIN,
   readingAt,
+  remembered,
   shownAs,
   simulatedProcess,
   spanOf,
+  stampedFrom,
   storedJobs,
   taskFor,
   taskNamed,
@@ -72,9 +77,6 @@ beforeEach(() => {
   store = openQueue(":memory:", simulatedProcess());
 });
 afterEach(() => store.close());
-
-/** A span that the awake clock measured: the machine slept, so the calendar saw a thousand times more. */
-const awakeSpan = (ms: number) => spanOf(ms * 1000, ms);
 
 const job = (given: Partial<NewJob> = {}): NewJob => ({
   pid: 1,
@@ -533,25 +535,9 @@ test("a busy met by the work of an act, like any other problem, stays what it is
 });
 
 describe("history", () => {
-  const ended = (given: Partial<Remembered> = {}): Remembered => ({
-    task: taskNamed("run tests here"),
-    session: 100,
-    class: "tests",
-    lane: "small",
-    outcome: "passed",
-    waited: awakeSpan(5),
-    ran: awakeSpan(100),
-    peak: 0.4,
-    estimate: 0.5,
-    strain: null,
-    peakedAwake: null,
-    pressureAtStart: null,
-    ...given,
-  });
-
   test("keeps what a job lived, in one insert", () => {
-    inAct(store, () => store.history.remember(ended({ outcome: "failed" }), 1000));
-    expect(inAct(store, () => store.history.finishedSince(0))).toEqual([
+    inAct(store, () => store.history.remember(remembered({ outcome: "failed" }), 1000));
+    expect(inAct(store, () => store.history.finishedIn(EVER))).toEqual([
       {
         class: "tests",
         lane: "small",
@@ -562,14 +548,14 @@ describe("history", () => {
         estimate: 0.5,
       },
     ]);
-    expect(inAct(store, () => store.history.finishedSince(1001))).toEqual([]);
+    expect(inAct(store, () => store.history.finishedIn(stampedFrom(1001)))).toEqual([]);
   });
 
   test("keeps the session of each row in a table of its own, and forgets it with the row", () => {
     const file = join(mkdtempSync(join(tmpdir(), "menisk-")), "queue.db");
     const kept = openQueue(file, simulatedProcess());
-    inAct(kept, () => kept.history.remember(ended({ session: 7 }), 1000));
-    inAct(kept, () => kept.history.remember(ended({ session: 8 }), 1000 + 7 * DAY + 1));
+    inAct(kept, () => kept.history.remember(remembered({ session: 7 }), 1000));
+    inAct(kept, () => kept.history.remember(remembered({ session: 8 }), 1000 + 7 * DAY + 1));
     const read = new Database(file, { readonly: true });
     expect(read.query("select session from history_session").all()).toEqual([{ session: 8 }]);
     expect(read.query("select count(*) as n from history").get()).toEqual({ n: 1 });
@@ -579,62 +565,68 @@ describe("history", () => {
   });
 
   test("tells what a session ended lately: newest first, as many as asked, what was run only", () => {
-    inAct(store, () => store.history.remember(ended({ class: "a", ran: awakeSpan(1) }), 1000));
+    inAct(store, () => store.history.remember(remembered({ class: "a", ran: awakeSpan(1) }), 1000));
     inAct(store, () =>
-      store.history.remember(ended({ class: "b", outcome: "kept", ran: null, peak: null }), 2000),
+      store.history.remember(
+        remembered({ class: "b", outcome: "kept", ran: null, peak: null }),
+        2000,
+      ),
     );
     inAct(store, () =>
-      store.history.remember(ended({ class: "c", outcome: "failed", ran: awakeSpan(3) }), 3000),
+      store.history.remember(
+        remembered({ class: "c", outcome: "failed", ran: awakeSpan(3) }),
+        3000,
+      ),
     );
     inAct(store, () =>
-      store.history.remember(ended({ class: "d", session: 8, ran: awakeSpan(4) }), 4000),
+      store.history.remember(remembered({ class: "d", session: 8, ran: awakeSpan(4) }), 4000),
     );
-    inAct(store, () => store.history.remember(ended({ class: "e", ran: awakeSpan(5) }), 5000));
-    const steps = inAct(store, () => store.history.finishedSteps(0, 2));
+    inAct(store, () => store.history.remember(remembered({ class: "e", ran: awakeSpan(5) }), 5000));
+    const steps = inAct(store, () => store.history.finishedSteps(EVER, 2));
     expect(steps.get(100)?.map((one) => one.class)).toEqual(["e", "c"]);
     expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: awakeSpan(4), at: 4000 }]);
     expect(
-      inAct(store, () => store.history.finishedSteps(3000, 9))
+      inAct(store, () => store.history.finishedSteps(stampedFrom(3000), 9))
         .get(100)
         ?.map((one) => one.class),
     ).toEqual(["e", "c"]);
   });
 
-  test("counts a step by its end, on either side of the edge of the window and after a clock set back", () => {
+  test("counts a step by its end, on either side of the edge of the window", () => {
     const EDGE = 5000;
     const rows = [
       { class: "old", session: 7, at: EDGE - 2 },
       { class: "before", session: 100, at: EDGE - 1 },
       { class: "at", session: 100, at: EDGE },
-      { class: "set back", session: 100, at: EDGE - 1 },
       { class: "after", session: 100, at: EDGE + 1 },
     ];
-    for (const { at, ...row } of rows) inAct(store, () => store.history.remember(ended(row), at));
-    const steps = inAct(store, () => store.history.finishedSteps(EDGE, 9));
+    for (const { at, ...row } of rows)
+      inAct(store, () => store.history.remember(remembered(row), at));
+    const steps = inAct(store, () => store.history.finishedSteps(stampedFrom(EDGE), 9));
     expect([...steps.keys()]).toEqual([100]);
     expect(steps.get(100)?.map((one) => one.class)).toEqual(["after", "at"]);
-    expect(inAct(store, () => store.history.finishedSteps(EDGE + 2, 9)).size).toBe(0);
+    expect(inAct(store, () => store.history.finishedSteps(stampedFrom(EDGE + 2), 9)).size).toBe(0);
   });
 
   test("reads the steps of a window without walking the history", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const made = openQueue(file, simulatedProcess());
-    inAct(made, () => made.history.remember(ended(), 1000));
+    inAct(made, () => made.history.remember(remembered(), 1000));
     made.close();
     const reader = openReading(file, simulatedProcess(), "try again");
-    const readSince = (since: number) =>
+    const readIn = (window: Window) =>
       inReadAct(reader, () => {
         const asked: string[] = [];
         const restore = onEachQuery((_, sql) => asked.push(sql));
         try {
-          return { steps: reader.history.finishedSteps(since, 9), asked };
+          return { steps: reader.history.finishedSteps(window, 9), asked };
         } finally {
           restore();
         }
       });
-    const { steps, asked } = readSince(0);
-    const past = readSince(1001);
+    const { steps, asked } = readIn(EVER);
+    const empty = [readIn(stampedFrom(1001)), readIn({ since: 0, until: 999 })];
     reader.close();
     expect(steps.size).toBe(1);
     const planner = new Database(file, { readonly: true });
@@ -649,9 +641,41 @@ describe("history", () => {
     rmSync(folder, { recursive: true });
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.filter((detail) => !BOUNDED_SEARCH.test(detail))).toEqual([]);
-    // A window with no row lists no session: the list would be every session that ever ran.
-    expect(past.steps.size).toBe(0);
-    expect(past.asked.filter((sql) => sql.includes("history_session"))).toEqual([]);
+    // A window with no row, all before it or all dated ahead of it, lists no session: the list would be every
+    // session that ever ran.
+    for (const none of empty) {
+      expect(none.steps.size).toBe(0);
+      expect(none.asked.filter((sql) => sql.includes("history_session"))).toEqual([]);
+    }
+  });
+
+  test("removes what is no longer recent by two searches of the index of the time", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = openQueue(file, simulatedProcess());
+    const asked: string[] = [];
+    const restore = onEachQuery((_, sql) => asked.push(sql));
+    try {
+      inAct(made, () => made.history.remember(remembered(), 1000));
+    } finally {
+      restore();
+    }
+    made.close();
+    const planner = new Database(file, { readonly: true });
+    const removal = asked.filter((sql) => sql.startsWith("delete from history where"));
+    const reads = removal.flatMap((sql) =>
+      planner
+        .query<{ detail: string }, []>(`explain query plan ${sql}`)
+        .all()
+        .map((line) => line.detail)
+        .filter((detail) => /^(SCAN|SEARCH) /.test(detail)),
+    );
+    planner.close();
+    rmSync(folder, { recursive: true });
+    expect(removal).toHaveLength(1);
+    expect(reads).toContain("SEARCH history USING COVERING INDEX history_at (at<?)");
+    expect(reads).toContain("SEARCH history USING COVERING INDEX history_at (at>?)");
+    expect(reads.filter((detail) => /^SCAN history\b/.test(detail))).toEqual([]);
   });
 
   test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {
@@ -669,7 +693,7 @@ describe("history", () => {
     expect(tables()).not.toContain("history_strain");
     expect(tables()).not.toContain("history_start");
     const reader = openReading(file, simulatedProcess(), "try again");
-    expect(inReadAct(reader, () => reader.history.finishedSteps(0, 9)).size).toBe(0);
+    expect(inReadAct(reader, () => reader.history.finishedSteps(EVER, 9)).size).toBe(0);
     reader.close();
     expect(tables()).not.toContain("history_session");
     expect(tables()).not.toContain("history_strain");
@@ -691,9 +715,12 @@ describe("history", () => {
 
     test("keeps what the memory of a run did, for each run, with the pressure unknown as none", () => {
       const { file, kept } = onDisk();
-      inAct(kept, () => kept.history.remember(ended({ strain: WARNED }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ strain: WARNED }), 1000));
       inAct(kept, () =>
-        kept.history.remember(ended({ strain: { above: 0, pressureAtPeak: undefined } }), 1001),
+        kept.history.remember(
+          remembered({ strain: { above: 0, pressureAtPeak: undefined } }),
+          1001,
+        ),
       );
       expect(rows(file, "select id, above, pressure from history_strain order by id")).toEqual([
         { id: 1, above: 90_000, pressure: "warning" },
@@ -708,7 +735,7 @@ describe("history", () => {
       const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
       watch.sample({ gb: 9, complete: true }, () => unread(0.25));
       watch.sample({ gb: 9, complete: true }, () => unread(61_234.75));
-      inAct(kept, () => kept.history.remember(ended({ strain: watch.strain() }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ strain: watch.strain() }), 1000));
       expect(rows(file, "select above from history_strain")).toEqual([{ above: 61_235 }]);
       expect(rows(file, "select count(*) as n from history")).toEqual([{ n: 1 }]);
       kept.close();
@@ -716,7 +743,7 @@ describe("history", () => {
 
     test("looks the sessions up by an index that keeps the name and the columns it always had", () => {
       const { file, kept } = onDisk();
-      inAct(kept, () => kept.history.remember(ended(), 1000));
+      inAct(kept, () => kept.history.remember(remembered(), 1000));
       expect(
         rows(
           file,
@@ -731,9 +758,9 @@ describe("history", () => {
 
     test("keeps the pressure a run started under, and none for a command that did not run", () => {
       const { file, kept } = onDisk();
-      inAct(kept, () => kept.history.remember(ended({ pressureAtStart: "warning" }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ pressureAtStart: "warning" }), 1000));
       inAct(kept, () =>
-        kept.history.remember(ended({ outcome: "kept", ran: null, peak: null }), 1001),
+        kept.history.remember(remembered({ outcome: "kept", ran: null, peak: null }), 1001),
       );
       expect(rows(file, "select id, pressure from history_start")).toEqual([
         { id: 1, pressure: "warning" },
@@ -745,7 +772,7 @@ describe("history", () => {
       const { file, kept } = onDisk();
       inAct(kept, () =>
         kept.history.remember(
-          ended({ outcome: "kept", ran: null, peak: null, strain: null }),
+          remembered({ outcome: "kept", ran: null, peak: null, strain: null }),
           1000,
         ),
       );
@@ -756,8 +783,8 @@ describe("history", () => {
 
     test("forgets each table's rows with the history row they belong to", () => {
       const { file, kept } = onDisk();
-      inAct(kept, () => kept.history.remember(ended({ strain: WARNED }), 1000));
-      inAct(kept, () => kept.history.remember(ended({ strain: WARNED }), 1000 + 7 * DAY + 1));
+      inAct(kept, () => kept.history.remember(remembered({ strain: WARNED }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ strain: WARNED }), 1000 + 7 * DAY + 1));
       expect(rows(file, "select id from history_strain")).toEqual([{ id: 2 }]);
       expect(rows(file, "select id from history_session")).toEqual([{ id: 2 }]);
       kept.close();
@@ -772,7 +799,7 @@ describe("history", () => {
 
     test("runs the prune of every entry of the list inside a write", () => {
       const { file, kept } = onDisk();
-      inAct(kept, () => kept.history.remember(ended(), 1000));
+      inAct(kept, () => kept.history.remember(remembered(), 1000));
       const raw = new Database(file);
       for (const { table } of ANNEX_TABLES) {
         const orphan = ORPHAN[table];
@@ -780,7 +807,7 @@ describe("history", () => {
         raw.run(orphan);
       }
       raw.close();
-      inAct(kept, () => kept.history.remember(ended(), 1001));
+      inAct(kept, () => kept.history.remember(remembered(), 1001));
       for (const { table } of ANNEX_TABLES)
         expect(rows(file, `select id from ${table} where id = 0`)).toEqual([]);
       kept.close();
@@ -788,7 +815,7 @@ describe("history", () => {
 
     test("is the list of every history_ table that a write makes, and none has an insert written by hand", () => {
       const { file, kept } = onDisk();
-      inAct(kept, () => kept.history.remember(ended({ strain: WARNED }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ strain: WARNED }), 1000));
       const made = rows(
         file,
         "select name from sqlite_master where type = 'table' and name like 'history\\_%' escape '\\' order by name",
@@ -808,10 +835,10 @@ describe("history", () => {
   });
 
   test("forgets what is older than a week, and only that", () => {
-    inAct(store, () => store.history.remember(ended({ class: "old" }), 1000));
-    inAct(store, () => store.history.remember(ended({ class: "week" }), 1000 + 7 * DAY - 1));
-    inAct(store, () => store.history.remember(ended({ class: "now" }), 1000 + 7 * DAY + 1));
-    expect(inAct(store, () => store.history.finishedSince(0).map((one) => one.class))).toEqual([
+    inAct(store, () => store.history.remember(remembered({ class: "old" }), 1000));
+    inAct(store, () => store.history.remember(remembered({ class: "week" }), 1000 + 7 * DAY - 1));
+    inAct(store, () => store.history.remember(remembered({ class: "now" }), 1000 + 7 * DAY + 1));
+    expect(inAct(store, () => store.history.finishedIn(EVER).map((one) => one.class))).toEqual([
       "week",
       "now",
     ]);
@@ -820,52 +847,55 @@ describe("history", () => {
   test("a command usually runs as long as the median of its last 10 passes", () => {
     const kept = () => {
       inAct(store, () =>
-        store.history.remember(ended({ outcome: "kept", ran: null, peak: null }), 1),
+        store.history.remember(remembered({ outcome: "kept", ran: null, peak: null }), 1),
       );
-      return inAct(store, () => store.history.finishedSince(0)).at(-1)?.ran;
+      return inAct(store, () => store.history.finishedIn(EVER)).at(-1)?.ran;
     };
     expect(kept()).toBeNull();
     for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000])
-      inAct(store, () => store.history.remember(ended({ ran: awakeSpan(ran) }), 1));
+      inAct(store, () => store.history.remember(remembered({ ran: awakeSpan(ran) }), 1));
     inAct(store, () =>
-      store.history.remember(ended({ outcome: "failed", ran: awakeSpan(99_999) }), 1),
+      store.history.remember(remembered({ outcome: "failed", ran: awakeSpan(99_999) }), 1),
     );
     inAct(store, () =>
-      store.history.remember(ended({ task: taskNamed("other"), ran: awakeSpan(99_999) }), 1),
+      store.history.remember(remembered({ task: taskNamed("other"), ran: awakeSpan(99_999) }), 1),
     );
     expect(kept()).toEqual(awakeSpan(6));
   });
 
   test("the usual run of a command is the median on each clock on its own: an unread awake time hides no calendar one", () => {
     for (const ran of [spanOf(1000, 10), spanOf(2000, null), spanOf(3000, 30)])
-      inAct(store, () => store.history.remember(ended({ ran }), 1));
+      inAct(store, () => store.history.remember(remembered({ ran }), 1));
     inAct(store, () =>
-      store.history.remember(ended({ outcome: "kept", ran: null, peak: null }), 1),
+      store.history.remember(remembered({ outcome: "kept", ran: null, peak: null }), 1),
     );
-    expect(inAct(store, () => store.history.finishedSince(0)).at(-1)?.ran).toEqual(
+    expect(inAct(store, () => store.history.finishedIn(EVER)).at(-1)?.ran).toEqual(
       spanOf(2000, 10),
     );
   });
 
   test("the usual run of a command whose passes read no awake time has none, and still has its calendar time", () => {
     for (const ran of [spanOf(1000, null), spanOf(3000, null)])
-      inAct(store, () => store.history.remember(ended({ ran }), 1));
+      inAct(store, () => store.history.remember(remembered({ ran }), 1));
     inAct(store, () =>
-      store.history.remember(ended({ outcome: "kept", ran: null, peak: null }), 1),
+      store.history.remember(remembered({ outcome: "kept", ran: null, peak: null }), 1),
     );
-    expect(inAct(store, () => store.history.finishedSince(0)).at(-1)?.ran).toEqual(
+    expect(inAct(store, () => store.history.finishedIn(EVER)).at(-1)?.ran).toEqual(
       spanOf(1000, null),
     );
   });
 
   test("a machine that cannot read the awake clock writes no awake time, and a reader that can reads the calendar's", () => {
     inAct(store, () =>
-      store.history.remember(ended({ waited: spanOf(5000, null), ran: spanOf(9000, null) }), 1000),
+      store.history.remember(
+        remembered({ waited: spanOf(5000, null), ran: spanOf(9000, null) }),
+        1000,
+      ),
     );
-    expect(inAct(store, () => store.history.finishedSince(0))).toMatchObject([
+    expect(inAct(store, () => store.history.finishedIn(EVER))).toMatchObject([
       { waited: spanOf(5000, null), ran: spanOf(9000, null) },
     ]);
-    expect(inAct(store, () => store.history.finishedSteps(0, 5).get(100))).toEqual([
+    expect(inAct(store, () => store.history.finishedSteps(EVER, 5).get(100))).toEqual([
       { class: "tests", outcome: "passed", ran: spanOf(9000, null), at: 1000 },
     ]);
   });
@@ -874,7 +904,7 @@ describe("history", () => {
     inAct(store, () =>
       store.runs.saveRun(taskNamed("run tests here"), { peak: 1, showsNeed: true }),
     );
-    inAct(store, () => store.history.remember(ended(), 1));
+    inAct(store, () => store.history.remember(remembered(), 1));
     expect(inAct(store, () => store.runs.past(taskNamed("run tests here").text)).own).toEqual([
       { peak: 1, showsNeed: true },
     ]);
@@ -887,6 +917,10 @@ describe("the container of a job", () => {
     wrapper: { pid: 1, born: "then" },
     command: { pid: id, born: "then" },
     startedAt: readingAt(20).wall,
+  });
+
+  test("is not said to be none of a file that holds no queue", () => {
+    filed((_, path) => expect(() => containerRows(`${path}.absent`)).toThrow("there is no queue"));
   });
 
   test("is kept with the job, and ends with it", () => {
@@ -976,7 +1010,7 @@ describe("a store that only reads", () => {
     const before = readFileSync(file);
     const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.jobs.running())).toMatchObject([{ id, cost: 3 }]);
-    expect(inReadAct(reader, () => reader.history.finishedSteps(0, 5).get(100))).toHaveLength(1);
+    expect(inReadAct(reader, () => reader.history.finishedSteps(EVER, 5).get(100))).toHaveLength(1);
     reader.close();
     expect(readFileSync(file).equals(before)).toBe(true);
     // The check can see a change: a writer's job changes the same bytes.
@@ -993,7 +1027,7 @@ describe("a store that only reads", () => {
     const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.jobs.running())).toEqual([]);
     expect(inReadAct(reader, () => reader.jobs.waiting())).toEqual([]);
-    expect(inReadAct(reader, () => reader.history.finishedSteps(0, 5)).size).toBe(0);
+    expect(inReadAct(reader, () => reader.history.finishedSteps(EVER, 5)).size).toBe(0);
     expect(existsSync(file)).toBe(false);
     const writer = openQueue(file, simulatedProcess());
     const id = inAct(writer, () => writer.jobs.add(job()));

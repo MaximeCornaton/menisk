@@ -21,9 +21,12 @@ export const QUEUE_VERB = "run";
 export const QUEUE_COMMAND = `${MENISK} ${QUEUE_VERB}`;
 const END_OF_OPTIONS = "--";
 
-/** What an agent puts before a command to queue it, `program` being Menisk as its shell finds it. */
-export const queuedCaller = (program: string): string =>
-  `${program} ${QUEUE_VERB} ${END_OF_OPTIONS}`;
+/**
+ * What stands before a command to queue it, `program` being Menisk as its shell finds it, with the options of `run`
+ * when it is given some.
+ */
+export const queuedCaller = (program: string, ...options: readonly string[]): string =>
+  [program, QUEUE_VERB, ...options, END_OF_OPTIONS].join(" ");
 
 /** Whether a line is already behind this caller, one of a person's own included. */
 export const isBehind = (words: readonly string[], caller: string): boolean =>

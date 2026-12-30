@@ -5,7 +5,7 @@ import { succeeded } from "./exit-codes.ts";
 import { LANES, type Lane } from "./queue.ts";
 import { DAY, HOUR } from "./units.ts";
 
-/** Milliseconds a finished job is remembered: enough to compare the days of a week. */
+/** Milliseconds a finished job is read: enough to compare the days of a week. */
 export const HISTORY_LIFE = 7 * DAY;
 /** The runs of a command that tell its usual time. */
 export const USUAL_RUNS = 10;

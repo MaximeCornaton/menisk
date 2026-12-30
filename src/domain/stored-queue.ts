@@ -13,6 +13,7 @@ import type { Choice, Mode } from "./mode.ts";
 import type { ProcessIdentity } from "./processes.ts";
 import type { Lane, Pressure } from "./queue.ts";
 import type { HeldRefusal, RefusalKey } from "./refusal.ts";
+import type { Window } from "./retention.ts";
 import type { StopState } from "./stop-record.ts";
 import type { ShownLine, Task } from "./task.ts";
 
@@ -169,22 +170,22 @@ export interface Runs extends RunsReading {
 
 export interface HistoryReading {
   /**
-   * What jobs finished since `since` (epoch milliseconds), inside an act. Reads only: no history is none. Each
-   * time comes with both clocks, the awake one null for a row that has none: the choice is `duration`'s.
+   * What jobs finished in `window` (epoch milliseconds, `recentWindow`), inside an act. Reads only: no history is
+   * none. Each time comes with both clocks, the awake one null for a row that has none: the choice is `duration`'s.
    */
-  finishedSince(since: number): Finished[];
+  finishedIn(window: Window): Finished[];
   /**
-   * Inside an act, reads only, as `finishedSince`: for each session, the jobs it ran that ended since `since`, newest
+   * Inside an act, reads only, as `finishedIn`: for each session, the jobs it ran that ended in `window`, newest
    * first, at most `most` of them.
    */
-  finishedSteps(since: number, most: number): Map<number, FinishedStep[]>;
+  finishedSteps(window: Window, most: number): Map<number, FinishedStep[]>;
 }
 
 /** What jobs lived, for the days. */
 export interface HistoryBook extends HistoryReading {
   /**
-   * Keeps one job and forgets what is older than the memory of the days, in an act of its own: what decides
-   * or ends a job never depends on it. A `kept` job gets the time its command usually takes, on each clock.
+   * Keeps one job and removes a few rows that are no longer recent (`removeStale`), in an act of its own: what
+   * decides or ends a job never depends on it. A `kept` job gets the time its command usually takes, on each clock.
    */
   remember(job: Remembered, now: number): void;
 }

@@ -5,6 +5,7 @@ import { blocking } from "../app/while-busy.ts";
 import { ANY_COMMAND } from "../domain/default-rules.ts";
 import { type Day, type Digest, HISTORY_LIFE, unnamedLeads } from "../domain/history.ts";
 import { guideAt } from "../domain/project.ts";
+import { recentWindow } from "../domain/retention.ts";
 import { DAY } from "../domain/units.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -13,7 +14,7 @@ import { queueReader } from "./queue-file.ts";
 import { b, type Column, type Doc, type Report, type Row, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
-const KEPT_DAYS = HISTORY_LIFE / DAY;
+const READ_DAYS = HISTORY_LIFE / DAY;
 
 /** What each option is worth when it is not given. */
 export const HISTORY_DEFAULTS = { days: 1 } as const;
@@ -34,13 +35,16 @@ export async function history(args: string[]): Promise<Report> {
     },
   });
   const days = positive("--days", values.days);
-  if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
+  if (days > READ_DAYS)
+    throw new UsageError(`--days takes at most ${READ_DAYS}, what history reads`);
   const reading = queueReader("none");
   try {
     const acts = await processActs("history");
     const report = acts.run("history", (act) =>
       blocking(act, (attempt) =>
-        reading.readAct(attempt, () => historyReport(reading, clock.now().wall - days * DAY)),
+        reading.readAct(attempt, () =>
+          historyReport(reading, recentWindow(days * DAY, clock.now().wall)),
+        ),
       ),
     );
     return { doc: historyDoc(report, days), json: { days, ...report } };

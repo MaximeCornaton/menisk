@@ -34,6 +34,7 @@ import {
   awakeOf,
   boundedStop,
   countingStore,
+  EVER,
   endRuns,
   identity,
   inAct,
@@ -713,7 +714,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
     waitingOn(store),
   );
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
-  const [, kept] = inAct(store, () => store.history.finishedSince(0));
+  const [, kept] = inAct(store, () => store.history.finishedIn(EVER));
   expect(kept).toMatchObject({
     outcome: "kept",
     lane: "large",
@@ -809,7 +810,7 @@ test("a clock set back never gives a negative wait", async () => {
     await arrival({}, reads(content("content")), false, () => queued),
     waitingOn(store),
   );
-  expect(inAct(store, () => store.history.finishedSince(0))).toMatchObject([
+  expect(inAct(store, () => store.history.finishedIn(EVER))).toMatchObject([
     { outcome: "kept", waited: spanOf(0, null) },
   ]);
   store.close();
@@ -835,7 +836,7 @@ describe("a pass answers for the files as they are when it answers", () => {
       }),
       () => SENSED,
     );
-    const kept = inAct(store, () => store.history.finishedSince(0)).filter(
+    const kept = inAct(store, () => store.history.finishedIn(EVER)).filter(
       (one) => one.outcome === "kept",
     );
     store.close();
@@ -904,7 +905,7 @@ describe("a pass answers for the files as they are when it answers", () => {
     files = B;
     inAct(store, () => store.passes.savePass("A", Date.now()));
     expect(await turn).toMatchObject({ outcome: "started", content: B });
-    expect(inAct(store, () => store.history.finishedSince(0))).toEqual([]);
+    expect(inAct(store, () => store.history.finishedIn(EVER))).toEqual([]);
     expect(said).toHaveLength(2);
     expect(said[1]).toBe(CHANGED);
     store.close();

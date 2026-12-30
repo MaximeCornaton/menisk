@@ -30,6 +30,7 @@ import {
   type Refused,
   serve,
 } from "../domain/queue.ts";
+import { recentWindow } from "../domain/retention.ts";
 import type { StopState } from "../domain/stop-record.ts";
 import type {
   FinishedStep,
@@ -186,7 +187,7 @@ export function seenView(
         uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
         stranded,
         rows: { waiting: all.waiting, running: all.running, stops },
-        finished: reading.history.finishedSteps(now.wall - STEPS.within, STEPS.most),
+        finished: reading.history.finishedSteps(recentWindow(STEPS.within, now.wall), STEPS.most),
       };
     }),
   );

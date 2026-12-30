@@ -3,7 +3,8 @@ import type { UsageStore } from "../adapters/usage-store.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import { type OneHourSaving, oneHourCache } from "../domain/one-hour-cache.ts";
-import { type Usage, type UsageGroup, usageBy, type Window } from "../domain/usage.ts";
+import type { Window } from "../domain/retention.ts";
+import { type Usage, type UsageGroup, usageBy } from "../domain/usage.ts";
 import { blocking } from "./while-busy.ts";
 
 type KeyOf = (call: Call, conversation: Conversation | undefined) => string;

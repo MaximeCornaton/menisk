@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "bun build --compile --splitting --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli/main.ts",
+    "build": "bun scripts/build.ts",
     "check": "biome check . && tsc --noEmit && tsc --noEmit -p site && bun scripts/test.ts",
     "fix": "biome check --write .",
     "release": "bun scripts/release.ts",

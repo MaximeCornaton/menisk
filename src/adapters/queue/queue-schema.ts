@@ -3,10 +3,38 @@
  * that reads them does alike.
  */
 import type { Pressure } from "../../domain/queue.ts";
+import { REMOVED_PER_WRITE, type Window } from "../../domain/retention.ts";
 import type { Handle, Schema, Statements } from "../connections.ts";
 
 /** The handle of the act in progress: a part is made with it, and asks it at each statement. */
 export type Db = () => Handle;
+
+/** The SQL of a stamp that is recent (`recentWindow`): its column, and the parameters the bounds are bound to. */
+export const recentSql = (column: string, since: string, until: string) =>
+  `${column} > ${since} and ${column} <= ${until}`;
+
+/** The tables whose rows time removes, each with its key. */
+const STAMPED = { history: "id", pass: "content" } as const;
+
+/**
+ * Removes rows that are no longer recent, `REMOVED_PER_WRITE` at most: the expired ones first, the oldest first, then
+ * those dated ahead. Two searches under one limit and never an `or`, which would read the whole table: `history` has
+ * an index on `at`, and `pass`, which holds the checks of about a day, is read whole.
+ */
+export function removeStale(
+  db: Handle,
+  table: keyof typeof STAMPED,
+  { since, until }: Window,
+): void {
+  const key = STAMPED[table];
+  db.query(
+    `delete from ${table} where ${key} in (
+       select ${key} from (select ${key} from ${table} where at <= ?1 order by at limit ?3)
+       union all
+       select ${key} from (select ${key} from ${table} where at > ?2 order by at limit ?3)
+       limit ?3)`,
+  ).run(since, until, REMOVED_PER_WRITE);
+}
 
 /** What a late column is read as where a queue has not been upgraded: a missing column reads as null, everywhere. */
 export const UNREAD = "null";
@@ -153,7 +181,7 @@ export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addLateC
 /**
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
  * what decides or ends a job never depends on it. Apart from run, which an older menisk still writes and
- * prunes to 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
+ * prunes to 10 per command: history is pruned by time (`removeStale`), and nothing of it changes how a job is estimated.
  * The session of a row is in a table of its own (see `ANNEX_TABLES`): the processes that wrote `history` before it do not
  * know it, and a column added to their table would be a change of what they run on. The awake columns of a row are
  * not here: history gains them lazily, by each write (`addLate`), because an older menisk can create the table

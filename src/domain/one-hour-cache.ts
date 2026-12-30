@@ -1,8 +1,9 @@
 import type { Call, Tokens } from "./call.ts";
 import { priceOf, totalCost } from "./prices.ts";
 import { ONE_HOUR_CACHE_LIFE, type Rebuild, rebuildsOf } from "./rebuild.ts";
+import type { Window } from "./retention.ts";
 import { DAY } from "./units.ts";
-import { byConversation, isEstimated, usageBy, type Window } from "./usage.ts";
+import { byConversation, isEstimated, usageBy } from "./usage.ts";
 
 /** A type of conversation whose calls would have cost less with a cache of one hour, in dollars. */
 export interface OneHourSaving {

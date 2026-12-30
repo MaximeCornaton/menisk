@@ -408,8 +408,7 @@ Where the system has `nice`, an interpreter that is missing or cannot be run is 
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
 test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
-and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
-`package.json` (the release workflow runs the same one); see [Install, updates and releases](#install-updates-and-releases).
+and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder; see [The program](#the-program).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
 the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
@@ -566,7 +565,7 @@ for a system Menisk does not run on yet; no other system is claimed here.
   too.
 - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
   not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
-  `ANNEX_TABLES` of `src/adapters/queue/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
+  `ANNEX_TABLES` of `src/adapters/queue/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows whose id is below that of every row of `history`.
 
 ### Exit codes, and what is said at the end
 
@@ -755,7 +754,17 @@ as a share, `--json` in GB.h, and the classes are listed by it: a replay of one 
 worth lightening by it as well as by anything finer, which the number of runs did not. `other` is often first and names no command: when it held twice what the next class
 did (`unnamedLeads`), one line points to the rules of one's own.
 
-Rows older than 7 days are deleted by the insert of the next one. The session of each row (the process of
+`history` reads the last 7 days. What time keeps of the queue, a row of history (7 days), a pass (one day) or the
+last update check (one day), is recent when its stamp is within that life and not after now (`isRecent`,
+`src/domain/retention.ts`). What is not recent, too old or dated ahead, is not read and may be removed: each row or
+pass written removes two such at most (`removeStale`), the expired first, the oldest first, then those dated ahead.
+Two is the smallest number that lets a backlog shrink. So a write destroys two rows at most for the one it writes,
+whatever its clock says: a clock that is wrong for a moment costs a few rows, and no single write empties the week
+(where there are fewer rows than twice the writes made under it, they can still all go). In return the old rows leave
+as new ones arrive, and after a long stop, or a very busy week then quiet use, they stay on disk for long, unread. An
+older version on the same file keeps its own rule, which deletes every older row at once.
+
+The session of each row (the process of
 the agent) is in `history_session`, a table of its own, so that the waits
 and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
 in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
@@ -1068,11 +1077,28 @@ only. `tests/architecture.test.ts` checks that no file but `adapters/release.ts`
 
 Two `status` at the same moment ask once. The switch of the notice is an environment variable and not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. For tests, `MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number, where GitHub has the redirect.
 
+### The program
+
+`scripts/build.ts` is the one build of the program: `bun run build --outfile <path>`, which the releases and the tests
+use. A program that Bun compiled still obeys variables of its runtime: `BUN_OPTIONS` can preload a file of the project
+into Menisk, `BUN_BE_BUN` makes it `bun` itself (so `menisk hook` runs the script `hook` of the folder),
+`BUN_INSPECT` can hold it until a debugger answers, and `BUN_FEATURE_FLAG_NO_ORPHANS` ends it with the shell that
+started it. No flag of the build turns them off. So, once compiled, the names
+of `scripts/runtime-names.ts` are written over in the program by names as long that nobody sets: the person's variables
+still reach the command that `menisk run` starts, and no second process is started for it. Then macOS has the program
+signed again. It is made beside its place and moved there last, so a step that fails leaves no program.
+
+This changes what another project built, so it is held twice. The build refuses a program that does not hold each name
+exactly once by itself. And `tests/build.test.ts` sets each variable on the built program, and holds the list of the
+`BUN_*` names that the program carries: at a change of `.bun-version`, a new name turns it red until somebody has looked
+at what it does. That test sees only a name standing by itself, between two NUL bytes: one held inside a longer string
+is not seen.
+
 ### Releases
 
 The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
 reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
-system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the
+system (macOS arm64 and Intel, Linux x64 and arm64), checks the signature of the macOS ones and that the tag says the
 version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a
 draft release with `SHA256SUMS` and `install.sh`. A person publishes it.
 
@@ -1391,6 +1417,21 @@ would run the programs its `config` names (a git older than 2.38 does not know t
 ### A clock set back
 
 On macOS, with the clock set back, a job left in the queue from before a restart of the machine can be read as one of since it: macOS tells when it started by the clock. Processes that have been given its session number since, and whose own leader has ended, are then taken for its own, and can be stopped when the abandoned job is swept. The other way round also happens: macOS moves its boot time with the clock, so set forward, it can make a job whose leader has ended hold nothing, which is then left alone.
+
+### What a variable can still do to the program
+
+- The variables `BUN_JSC_*` set the JavaScript engine, which compares their names letter by letter: they cannot be
+  written over. An unknown name there makes `menisk` end with 1. So does `BUN_JSC_useJIT=0`, a valid one: every command
+  ends with 1, `menisk run -- X` included, and `X` is not started. `BUN_JSC_functionOverrides` can replace a function of
+  the program by its exact text, which takes somebody who means to.
+- `BUN_INTERNAL_WEBVIEW_HOST`, on macOS, turns the program into another process: the hook answers nothing and a
+  `menisk run` hangs. The Linux programs do not hold the name, and the build asks each name of every system, so it
+  cannot be written over.
+- `ICU_DATA=<path>` makes `menisk --version` and `menisk status` fail.
+- `NODE_EXTRA_CA_CERTS` adds a certificate to those the program trusts, as a company does (the `curl` of the installer
+  has settings of its own). `NODE_TLS_REJECT_UNAUTHORIZED` is no longer obeyed by `menisk update`: what answers it is
+  run on the machine.
+- `LD_PRELOAD` on Linux and `DYLD_*` on macOS act on any program before it starts: Menisk does nothing about them.
 
 ### Other limits
 

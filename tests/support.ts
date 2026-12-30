@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -50,10 +51,11 @@ import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
 import type { Machine } from "../src/domain/queue.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
+import type { Window } from "../src/domain/retention.ts";
 import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
-import type { NewJob, QueueReading, StoredQueue } from "../src/domain/stored-queue.ts";
+import type { NewJob, QueueReading, Remembered, StoredQueue } from "../src/domain/stored-queue.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
-import { MINUTE } from "../src/domain/units.ts";
+import { MINUTE, SECOND } from "../src/domain/units.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
 /** All a program that was started printed, once it has ended, and how it ended. */
@@ -137,6 +139,33 @@ export const readingAt = (ms: number): Reading => ({
   awake: ORIGIN.awake + ms,
   local: ORIGIN.local + ms,
 });
+
+/** A span whose clocks differ, so that a test sees which one is read. */
+export const awakeSpan = (ms: number): Span => spanOf(ms * 1000, ms);
+
+/** A job that lived, as its history is written. */
+export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
+  task: taskNamed("run tests here"),
+  session: 100,
+  class: "tests",
+  lane: "small",
+  outcome: "passed",
+  waited: awakeSpan(5),
+  ran: awakeSpan(100),
+  peak: 0.4,
+  estimate: 0.5,
+  strain: null,
+  peakedAwake: null,
+  pressureAtStart: null,
+  ...given,
+});
+
+/** The window of the rows stamped from `at` on, however far ahead: for a test of what is kept of a row. */
+export const stampedFrom = (at: number): Window => ({
+  since: at - 1,
+  until: Number.MAX_SAFE_INTEGER,
+});
+export const EVER = stampedFrom(1);
 
 /** What passed in a span, as each clock tells it: `awake` is null for a span that no awake clock measured. */
 export const spanOf = (wall: number, awake: number | null = wall): Span => ({ wall, awake });
@@ -435,22 +464,33 @@ export function inAct<T>(
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
-/**
- * The rows that say where jobs keep their processes, as the table of a queue file holds them: one whose job is gone
- * is among them, which the port never shows.
- */
-export function containerRows(file: string): { jobId: number; value: string }[] {
+/** How long a test waits for the program that writes in a queue file it reads, in milliseconds. */
+const WRITER_WAIT = 5 * SECOND;
+
+/** Reads a queue file as it is now, for what the program does not say: undefined while the queue is not made. */
+export function queueRows<T>(file: string, sql: string): T[] | undefined {
+  if (!existsSync(file)) return undefined;
   const db = new Database(file, { readonly: true });
   try {
-    return db
-      .query<{ jobId: number; value: string }, []>(
-        "select job_id as jobId, value from job_container",
-      )
-      .all();
+    db.run(`pragma busy_timeout = ${WRITER_WAIT}`);
+    // The file lies a moment before its schema, which is made in one act: no table is no queue yet.
+    if (db.query("select 1 from sqlite_master").get() === null) return undefined;
+    return db.query<T, []>(sql).all();
   } finally {
     db.close();
   }
 }
+
+/** A row that says where a job keeps its processes. */
+export interface ContainerRow {
+  jobId: number;
+  value: string;
+}
+/** Asks for them as the table of a queue file holds them, those whose job is gone included: the port never shows one. */
+export const CONTAINER_ROWS = "select job_id as jobId, value from job_container";
+/** The rows of `CONTAINER_ROWS` in the queue of a file, which must be there. */
+export const containerRows = (file: string): ContainerRow[] =>
+  present(queueRows<ContainerRow>(file, CONTAINER_ROWS), "queue in the file");
 
 /** Every job a queue holds, waiting or not: inside an act of the store. */
 export const storedJobs = (from: Pick<QueueReading, "jobs">) =>

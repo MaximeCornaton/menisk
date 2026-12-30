@@ -26,6 +26,7 @@ import { MINUTE } from "../../src/domain/units.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
 import {
   containerRows,
+  EVER,
   forceOnce,
   inAct,
   inReadAct,
@@ -863,7 +864,7 @@ test("the signal leaves after the act that wrote it has ended", () => {
 });
 
 describe("a run whose stop left something", () => {
-  const history = () => inAct(store, () => store.history.finishedSince(0));
+  const history = () => inAct(store, () => store.history.finishedIn(EVER));
 
   /** A run that has ended at its limit with `survivor` still there, as the run ends it (`endRun`). */
   async function endedWithSurvivor() {
