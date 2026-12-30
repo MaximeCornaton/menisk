@@ -1,6 +1,8 @@
 import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
 import { PASS_LIFE } from "../../src/domain/pass-life.ts";
+import { MENISK } from "../../src/domain/project.ts";
 import { POLL } from "../../src/domain/queue.ts";
+import { queuedCaller } from "../../src/domain/queued-form.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";
 import type { Marks } from "./marks.ts";
@@ -110,7 +112,10 @@ export const en = {
         "too big: queue it",
         "A small command goes straight through. A big one comes back with what to put before it.",
       ],
-      ["menisk run -- …", "The agent sends the same command again, through Menisk this time."],
+      [
+        `${queuedCaller(MENISK)} …`,
+        "The agent sends the same command again, through Menisk this time.",
+      ],
       [
         "how big? my turn?",
         `Menisk looks at what this command needed on its past runs, and at who came before. It asks again within ${count(POLL / SECOND)} seconds, sooner when its turn is near.`,

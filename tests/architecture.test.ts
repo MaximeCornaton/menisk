@@ -9,6 +9,10 @@ import { readSourceTree } from "./source-tree.ts";
 const SRC = join(import.meta.dir, "..", "src");
 const TESTS = import.meta.dir;
 const { files, sourceOf, derive } = readSourceTree(SRC, "src", (name) => name.endsWith(".ts"));
+/** The site as it is written, what a build leaves in `dist/` apart. */
+const site = readSourceTree(join(import.meta.dir, "..", "site"), "site", (name) =>
+  /^(?!dist\/).*\.(ts|html)$/.test(name),
+);
 
 /** One import, export-from or dynamic import of a file, as the one reader of specifiers tells it. */
 interface Import {
@@ -127,8 +131,15 @@ const takenByPages = () => {
 };
 
 /** The names of the files whose code, comments left out, holds what `pattern` says. */
-const holding = (pattern: RegExp) =>
-  files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+const holding = (pattern: RegExp, among = files) =>
+  among.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+
+/** The queued form typed in a source, by its words or by their names, where `queuedCaller` gives it. */
+const QUEUED_BY_HAND =
+  /(?:\bmenisk|\$\{MENISK\}) run\s+-|\$\{QUEUE_COMMAND\}\s+-| run --[\s`"']|["'`>]menisk run\b|(?:without|behind) menisk run/;
+/** The table that says where jobs keep their processes, and a query of it. */
+const CONTAINERS = "job_container";
+const ASKS_CONTAINERS = new RegExp(`\\b(?:from|join)\\s[\\w\\s,."\`[]*?\\b${CONTAINERS}\\b`, "i");
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -438,11 +449,28 @@ describe("architecture", () => {
     ]);
   });
 
-  test("the queued form is written in one place", () => {
-    expect(
-      holding(/ run --[\s`"']|["'`]menisk run\b|without menisk run|behind menisk run/),
-    ).toEqual([]);
-    expect(holding(/\$\{QUEUE_VERB\} \$\{END_OF_OPTIONS\}/)).toEqual(["domain/queued-form.ts"]);
+  // biome-ignore-start lint/suspicious/noTemplateCurlyInString: the sources of other files
+  test.each([
+    '"menisk run"',
+    '"menisk run -- npm test"',
+    '"$ menisk run --cost 4 -- npm test"',
+    "<code>menisk run --cost 4 -- npm test</code>",
+    "`${MENISK} run --cost 1000 --`",
+    "`${program} run -- ${line}`",
+    "`${QUEUE_COMMAND} --`",
+    "<code>menisk run …</code>",
+    '"asked again without menisk run"',
+  ])("the queued form typed by hand is seen in %s", (source) => {
+    expect(source).toMatch(QUEUED_BY_HAND);
+  });
+  // biome-ignore-end lint/suspicious/noTemplateCurlyInString: the sources of other files
+
+  test("the queued form is written in one place, the site included", () => {
+    expect(holding(QUEUED_BY_HAND)).toEqual([]);
+    expect(holding(QUEUED_BY_HAND, site.files)).toEqual([]);
+    // The verb alone is all it takes to put the form together: one rule asks for it besides, to know a command by it.
+    expect(holding(/\bQUEUE_VERB\b/)).toEqual(["domain/default-rules.ts", "domain/queued-form.ts"]);
+    expect(holding(/\bQUEUE_VERB\b/, site.files)).toEqual([]);
     expect(holding(/startsWith\(`\$\{\w+\} `\)/)).toEqual(["domain/queued-form.ts"]);
   });
 
@@ -1108,6 +1136,24 @@ describe("architecture", () => {
     expect(makers(/\bnew Connections\(/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Acts\b/, testFiles)).toEqual(["support.ts"]);
     expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
+  });
+
+  test.each([
+    `select value from ${CONTAINERS}`,
+    `SELECT value FROM ${CONTAINERS}`,
+    `select value\nfrom\n  ${CONTAINERS}`,
+    `select value from "${CONTAINERS}"`,
+    `select 1 from job join ${CONTAINERS} on job.id = job_id`,
+    `select 1 from job, main.${CONTAINERS}`,
+  ])("a query of the containers is seen in %j", (query) => {
+    expect(query).toMatch(ASKS_CONTAINERS);
+  });
+
+  test("the rows of the containers of a queue file are read in one place for the tests", () => {
+    const readers = testFiles
+      .filter(({ source }) => ASKS_CONTAINERS.test(withoutComments(source)))
+      .map(({ name }) => name);
+    expect(readers).toEqual(["support.ts"]);
   });
 
   test("the command of a job is started in one place", () => {

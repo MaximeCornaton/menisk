@@ -919,6 +919,10 @@ describe("the container of a job", () => {
     startedAt: readingAt(20).wall,
   });
 
+  test("is not said to be none of a file that holds no queue", () => {
+    filed((_, path) => expect(() => containerRows(`${path}.absent`)).toThrow("there is no queue"));
+  });
+
   test("is kept with the job, and ends with it", () => {
     filed((file, path) => {
       const id = inAct(file, () => file.jobs.add(job()));
