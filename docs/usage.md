@@ -83,7 +83,7 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 ## Which commands it queues
 
-The hook asks for the queue when your agent runs one of these programs directly: not through `bash -c` or a script of your own, and not from another folder (`-C`, `--cwd`, a path outside). Beside each program are the words that make its line heavy.
+The hook asks for the queue when your agent runs one of these programs directly: not through `bash -c` or a script of your own, and not from another folder (`-C`, `--cwd`, `--dir`, `--prefix`, a path outside). Beside each program are the words that make its line heavy.
 
 | Language | Programs |
 | -------- | -------- |

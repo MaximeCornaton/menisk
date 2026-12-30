@@ -83,7 +83,7 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 
 ## Les commandes qu’il met en file
 
-Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
+Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, `--dir`, `--prefix`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
 
 | Langage | Programmes |
 | ------- | ---------- |
@@ -706,4 +706,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 785ea0445b91 -->
+<!-- From docs/usage.md, f6e62b7a65fc -->
