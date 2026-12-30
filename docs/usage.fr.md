@@ -636,9 +636,23 @@ Mesuré en décembre 2026 sur des machines Linux de GitHub à 4 fils de processe
 - **Quand il y a de la place, le travail prend autant de temps.** Avec 13,6 Go, Menisk a fini plus tôt que sans file dans 5 tours sur 10, plus tard dans 5, et a occupé 4,4 Go de moins. Une grosse commande est revenue plus tard : elle a attendu son tour.
 - **Face à un nombre fixe de commandes à la fois.** Avec 2 à la fois, tout le travail a fini un peu plus tôt qu’avec Menisk, dans 17 des 20 tours, d’environ 2 % (la médiane des tours), et une grosse commande est revenue plus tôt. Mais une petite a attendu derrière les grosses : 27,5 et 19,5 s, contre 3,6 et 4,0. Avec 3 à la fois, le travail a fini environ 3 % plus tôt, dans 15 tours sur 20, une grosse commande a pris 80 et 76 s, et une petite 7,2 et 7,5. Si vos agents n’attendent jamais une petite commande, un nombre fixe adapté à votre machine et à vos commandes fait un peu mieux.
 - **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une mesure plus ancienne de 10 tours avec 5 agents et 13,6 Go, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 22,7 s, contre 3,8 s sans file, et la plus lente d’un tour 113 s, contre 16. Quand vous savez qu’une commande est petite, [une règle à vous](#vos-propres-règles) le dit dès sa première fois.
-- **Pas mesuré.** Un ordinateur où un éditeur et un navigateur sont ouverts, et plusieurs agents sur un Mac. Deux agents n’ont été mesurés qu’avec une version plus ancienne : le travail a pris 263 s contre 259 sans file, pour la même mémoire.
 
-Le code est public, pour [cette mesure](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), pour celle des [premières fois](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) et pour celle de [deux agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
+Les mêmes cinq agents ont ensuite été mesurés sur un Mac de GitHub à 3 cœurs et 7 Go, là aussi avec Menisk une fois chaque commande mesurée 3 fois. Un tour était abandonné au bout de 20 minutes. Médianes de 12 tours :
+
+|                                                       | Sans file          | 2 à la fois | Menisk    |
+| ----------------------------------------------------- | ------------------ | ----------- | --------- |
+| Tours où les 25 commandes ont fini en 20 minutes      | 3 sur 12           | 12 sur 12   | 12 sur 12 |
+| Tout le travail fini                                  | 1 106 s dans ces 3 | 644 s       | 678 s     |
+| Une petite commande, de la demande à la fin           | 8,0 s              | 49,5 s      | 5,2 s     |
+| Une grosse commande, de la demande à la fin           | 389 s              | 130 s       | 143 s     |
+| Part du temps où macOS signalait un manque de mémoire | 74 %               | 0           | 0         |
+| Déplacé sur le disque, faute de mémoire (swap)        | 2,8 Go             | 0           | 0         |
+
+- **Par rapport au travail sans file, Menisk a fini plus tôt dans les 12 tours.** Sans file, 189 des 300 commandes ont fini à temps. Rien ne montre qu’une petite commande revienne plus tôt : elle l’a fait dans 5 tours, est revenue plus tard dans 1, et 6 n’ont pas donné de différence nette.
+- **Face à 2 à la fois, Menisk a fini plus tard, d’environ 5 % (la médiane des tours).** Quand un écart de moins de 5 % ne compte pas, il a fini plus tôt dans 3 tours, en même temps dans 3 et plus tard dans 6, et une grosse commande est revenue plus tard dans 8. Ce que Menisk apporte, c’est qu’une petite commande n’attend pas derrière les grosses, dans les 12 tours.
+- **Pas mesuré.** Un ordinateur où un éditeur et un navigateur sont ouverts, un Mac qui n’est pas une machine virtuelle ou qui a plus de 7 Go, et deux ou trois agents sur un Mac. Deux agents n’ont été mesurés qu’avec une version plus ancienne : le travail a pris 263 s contre 259 sans file, pour la même mémoire.
+
+Le code est public, pour [la mesure sur Linux](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), pour [celle sur un Mac](https://github.com/MaximeCornaton/menisk/tree/7b6e267/bench), pour celle des [premières fois](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) et pour celle de [deux agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
 
 ## Limites
 
@@ -689,4 +703,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 0f3b551eaa1f -->
+<!-- From docs/usage.md, 5206263a26a9 -->

@@ -8,6 +8,8 @@ The hook finds more of the heavy commands of a line.
 
 - A command that `$( )` runs inside `x=${y:-$(tsc)}` or inside a list of values, such as `x=($(tsc))`, is now told to queue.
 - So is a command that stood behind a `${ }` with a quoted `}`, or on a line after a `<<` of `$(( ))`: neither was read.
+- The home page no longer lets the cube of a heavy command cover the command typed in the window of an agent, on a phone most of all.
+- The guide says [what was measured](docs/usage.md#when-it-helps-and-when-it-does-not) with five agents on a Mac with 7 GB, against no queue and against 2 commands at once.
 
 ## v0.17.0
 

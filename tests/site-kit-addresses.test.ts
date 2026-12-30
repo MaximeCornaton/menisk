@@ -8,7 +8,7 @@ import { languagesOf } from "../site/kit/language.ts";
 import { DOC_IDS, HOME_IDS, PAGE_IDS } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { AUTHOR, THEME } from "./kit-site.ts";
+import { AUTHOR, SOFTWARE, THEME } from "./kit-site.ts";
 
 // Where the pages of a site are, what an address says and the way from one page to another, on a site whose pages are
 // not all written in the same languages: the links are held against the files its build writes.
@@ -128,7 +128,7 @@ const published = {
     description: "d",
     imageAlt: "a",
   }),
-  about: () => undefined,
+  software: SOFTWARE,
 };
 const site = heads<Page, Language>(published);
 

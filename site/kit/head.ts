@@ -26,6 +26,20 @@ export interface Author {
   url: string;
 }
 
+/** What only one software says of itself: the kit builds the rest of its structured data. */
+export interface Software {
+  operatingSystem: string;
+  license: string;
+  /** Where its source is. */
+  source: string;
+  /** The file it is installed from, when it gives one. */
+  download?: string;
+}
+
+/** Every site of the kit is that of a tool for developers, given for nothing. */
+const CATEGORY = "DeveloperApplication";
+const FREE = { "@type": "Offer", price: 0, priceCurrency: "USD" };
+
 export interface Site<Kind extends string, Language extends string> {
   /** Where the site is served, ending with a slash. */
   address: string;
@@ -41,8 +55,8 @@ export interface Site<Kind extends string, Language extends string> {
   /** The name of the theme that gives the colour of the page by day and by night. */
   paper: string;
   textOf: (kind: Kind, language: Language) => PageText;
-  /** What the page is, as JSON-LD, or nothing; the kit adds the author. */
-  about: (kind: Kind, language: Language, text: PageText, url: string) => object | undefined;
+  /** The software the site is that of, which its home page describes to a crawler. */
+  software: Software;
 }
 
 /**
@@ -111,6 +125,30 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
     ];
   }
 
+  /** The software of the site as JSON-LD, for the home page that speaks `text` at `url`. */
+  function softwareData(language: Language, { description }: PageText, url: string): string {
+    const { operatingSystem, license, source, download } = site.software;
+    const data = {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name,
+      description,
+      inLanguage: language,
+      url,
+      image: card,
+      operatingSystem,
+      applicationCategory: CATEGORY,
+      offers: FREE,
+      license,
+      downloadUrl: download,
+      sameAs: source,
+      author: { "@type": "Person", ...site.author },
+    };
+    // A `<` in the JSON would close the script: it is written as its escape.
+    const json = JSON.stringify(data).replaceAll("<", "\\u003c");
+    return `<script type="application/ld+json">${json}</script>`;
+  }
+
   /** The tags of the head of one page, to replace its `<title>`. */
   function headOf(kind: Kind, language: Language | ""): string {
     const { url, spoken } = placeOf(kind, language);
@@ -150,14 +188,7 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
       tag("meta", { name: "twitter:image", content: card }),
       tag("meta", { name: "twitter:image:alt", content: text.imageAlt }),
     ];
-    const about = site.about(kind, spoken, text, url);
-    if (about) {
-      const signed = { ...about, author: { "@type": "Person", ...site.author } };
-      // A `<` in the JSON would close the script: it is written as its escape.
-      lines.push(
-        `<script type="application/ld+json">${JSON.stringify(signed).replaceAll("<", "\\u003c")}</script>`,
-      );
-    }
+    if (kind === pages.home) lines.push(softwareData(spoken, text, url));
     return lines.join("\n    ");
   }
 

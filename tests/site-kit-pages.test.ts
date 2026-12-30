@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
+import { textsOf } from "../site/kit/build/elements.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
 import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
@@ -19,8 +20,9 @@ import { change } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
+import { parseJson } from "../src/domain/json.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { AUTHOR, THEME } from "./kit-site.ts";
+import { AUTHOR, SOFTWARE, THEME } from "./kit-site.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -33,7 +35,8 @@ const { moving, moves, copied, scrolled, clickOn } = browser;
 const scriptIs = (state: ScriptState) => document.documentElement.setAttribute(SCRIPT_STATE, state);
 beforeEach(() => scriptIs("ran"));
 
-const textsOf = (element: Element) => Array.from(element.children, (one) => one.textContent ?? "");
+const childTextsOf = (element: Element) =>
+  Array.from(element.children, (one) => one.textContent ?? "");
 
 describe("what the reader chose", () => {
   // The author's own page (maximecornaton.github.io, choices.js), which has no kit, says these names and values too: a
@@ -286,7 +289,7 @@ describe("the parts of a page", () => {
     jest.useFakeTimers();
     const box = make("div.command");
     const shown = showCommand(box, ["one", "two"], words);
-    expect(textsOf(shown)).toEqual(["one", "two"]);
+    expect(childTextsOf(shown)).toEqual(["one", "two"]);
     box.click();
     await Promise.resolve();
     expect(copied).toEqual(["one\ntwo"]);
@@ -445,7 +448,7 @@ describe("the parts of a page", () => {
     const { window } = typedWindow("zsh", ["run"], ["first", "second"], words);
     const [, lines] = window.children;
     if (!lines) throw new Error("the window has no lines");
-    expect(textsOf(lines)).toEqual(["runCopy", "first", "second"]);
+    expect(childTextsOf(lines)).toEqual(["runCopy", "first", "second"]);
   });
 
   test("a part of the hero moves its own way when it has one, else it rises", () => {
@@ -582,10 +585,10 @@ describe("the head of the pages of a site", () => {
     paper: "--ground",
     textOf: (kind: "home" | "guide", language: "de" | "en") => ({
       title: `${kind} "${language}" <`,
-      description: "d",
+      description: "</script>",
       imageAlt: "a",
     }),
-    about: (kind: "home" | "guide") => (kind === "home" ? { name: "</script>" } : undefined),
+    software: SOFTWARE,
   };
   const site = heads<"home" | "guide", "de" | "en">(facts);
   const body = (ids: string[], marks = "") =>
@@ -631,8 +634,23 @@ describe("the head of the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "en");
     expect(html).toContain("<title>home &quot;en&quot; &lt;</title>");
     expect(html).toContain('content="X &amp; Y"');
-    const author = JSON.stringify({ "@type": "Person", ...facts.author });
-    expect(html).toContain(`{"name":"\\u003c/script>","author":${author}}`);
+    const [json = ""] = textsOf(html, 'script[type="application/ld+json"]');
+    expect(json).toContain('"description":"\\u003c/script>"');
+    expect(parseJson(json)).toEqual({
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      name: facts.name,
+      description: "</script>",
+      inLanguage: "en",
+      url: "https://example.org/x/en/",
+      image: "https://example.org/x/card.png",
+      operatingSystem: SOFTWARE.operatingSystem,
+      applicationCategory: "DeveloperApplication",
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+      license: SOFTWARE.license,
+      sameAs: SOFTWARE.source,
+      author: { "@type": "Person", ...facts.author },
+    });
     expect(site.pageIn(guide, "guide", "en").html).not.toContain("ld+json");
   });
 

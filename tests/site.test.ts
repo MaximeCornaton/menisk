@@ -8,6 +8,7 @@ import shown, { SHOWN } from "../site/build/shown.ts";
 import { textPageOf } from "../site/build/texts.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf, livelyOf } from "../site/kit/build/controls.ts";
+import { attributesOf, textsOf } from "../site/kit/build/elements.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
 import { rootOf, rulesOf, selectorsOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
@@ -208,6 +209,30 @@ describe("site", () => {
         ?.match(/[\d.]+/g)
         ?.map(Number) ?? [];
     for (const height of [from, to]) expect(height).toBeLessThanOrEqual(1);
+  });
+
+  // A cube is as big as its command is heavy: hung from the top of its window, a big one covered what is typed there.
+  test("the cube of an agent's window stands on the line of its bar, whatever its size", () => {
+    const rules = rulesOf(sourceOf("page.css"));
+    // Every rule that names it, of any state and any width: a later one would move it again.
+    const cube = rules
+      .filter(({ selector }) =>
+        selectorsOf(selector).some((one) =>
+          /\.(?:agents|terminal)\b.*[\s>]svg(?![\w-])[^\s>+~]*$/.test(one),
+        ),
+      )
+      .flatMap(({ declarations }) => declarations);
+    const PLACED =
+      /^(?:position|grid|align|place|top|bottom|inset|height|margin|translate|transform)\b/;
+    // The area of the first row, which the bar fills, both of its lines said: an absolute box would else take the window.
+    expect(cube.filter((one) => PLACED.test(one))).toEqual([
+      "position: absolute",
+      "grid-area: 1 / 1 / 2 / 2",
+      "bottom: 0",
+    ]);
+    const window = rules.find(({ selector }) => selector === ".agents .terminal");
+    expect(window?.declarations).toContain("display: grid");
+    expect(window?.declarations).toContain("align-content: start");
   });
 
   test("every animation and transition of a stylesheet stops for who asks for less movement", () => {
@@ -651,31 +676,6 @@ describe("site", () => {
   });
 });
 
-/** The text of each element of `html` that `selector` matches, as written, read by a parser. */
-function textsOf(html: string, selector: string): string[] {
-  const texts: string[] = [];
-  new HTMLRewriter()
-    .on(selector, {
-      element() {
-        texts.push("");
-      },
-      text({ text }) {
-        texts.push(texts.pop() + text);
-      },
-    })
-    .transform(html);
-  return texts;
-}
-
-/** What `name` says on each element of `html` that `selector` matches: null where it is not written. */
-function attributesOf(html: string, selector: string, name: string): (string | null)[] {
-  const values: (string | null)[] = [];
-  new HTMLRewriter()
-    .on(selector, { element: (one) => void values.push(one.getAttribute(name)) })
-    .transform(html);
-  return values;
-}
-
 // What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.
 describe("site metadata", () => {
   const DIST = join(ROOT, "site", "dist");
@@ -836,8 +836,7 @@ describe("site metadata", () => {
     const homes = pages.filter(({ name }) => isHome(name));
     expect(homes.length).toBe(3);
     for (const page of homes) {
-      const json =
-        page.html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
+      const [json = ""] = textsOf(page.html, 'script[type="application/ld+json"]');
       expect(parseJson(json)).toMatchObject({
         "@type": "SoftwareApplication",
         name: "Menisk",
