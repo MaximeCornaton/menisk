@@ -961,7 +961,7 @@ describe("the measured commands", () => {
   });
 
   test("the jobs of the agents in a state are picked in one place", () => {
-    const picking = /\.state === state\)\s*\.map\(\(\{ job \}\) => job\)/;
+    const picking = /\.filter\([^;]*\bstate\b[^;]*\)\s*\.map\(\(\{ job \}\) => job\)/;
     const picks = files.filter(({ source }) => picking.test(source));
     expect(picks.map(({ name }) => name)).toEqual(["simulation.ts"]);
   });

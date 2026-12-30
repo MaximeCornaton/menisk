@@ -242,7 +242,8 @@ function queueWindow(
       const written = writerOf(blocks);
       return blocks.map((block) => blockDrawn(block, rows, written));
     });
-  // The queue at its fullest: every agent has its row.
+  // The queue at its fullest: every agent has its row. The jobs are those of the moment: they are all of the large lane,
+  // so the lanes drawn are always the same.
   const fullest = agents.map((agent) => ({ ...agent, state: "running" as const }));
   const lanes = make(
     "div.kept",

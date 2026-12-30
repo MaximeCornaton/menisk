@@ -417,7 +417,7 @@ describe("architecture", () => {
 
   // The variables of a job are named once. Whether a row runs is the sweep's to say, and whether a `menisk run`
   // lives is the mark's: nothing else asks the system who lives.
-  test("the variables of a job are named once, and who lives is judged in two places", () => {
+  test("the variables of a job are named once, and what asks who lives is listed", () => {
     expect(holding(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/queue.ts"]);
     expect(holding(/(?<!function )\blivingAmong\(/)).toEqual([
       "app/end-places.ts",
