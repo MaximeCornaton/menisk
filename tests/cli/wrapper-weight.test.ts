@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { FAKE_DIGEST, inAct, simulatedProcess } from "../support.ts";
@@ -30,9 +30,9 @@ async function taughtBehind(peak: number): Promise<void> {
   const line = lineOf(PLAIN);
   const { location } = await judgedCommand(line, machine.repository, []);
   const { task } = namedCommand(line, location, FAKE_DIGEST);
-  const store = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+  const store = openQueue(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
   inAct(store, () => {
-    for (let run = 0; run < PASSES; run++) store.saveRun(task, { peak, showsNeed: true });
+    for (let run = 0; run < PASSES; run++) store.runs.saveRun(task, { peak, showsNeed: true });
   });
   store.close();
 }

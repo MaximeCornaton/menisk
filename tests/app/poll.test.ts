@@ -6,19 +6,21 @@ import { clock } from "../../src/adapters/clock.ts";
 import type { Sensed } from "../../src/adapters/machine.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
-import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { type Polled, poll } from "../../src/app/poll.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { Mode } from "../../src/domain/mode.ts";
 import { present } from "../../src/domain/present.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { holdRead } from "../adapters/holder.ts";
 import {
   arrivalOf,
   at,
   type Coming,
-  CountingStore,
+  type CountingStore,
+  countingStore,
   endRuns,
   GONE_RUN,
   HEAVY,
@@ -56,12 +58,12 @@ afterEach(async () => {
 });
 
 const aProcess = (): CountingStore => {
-  const store = new CountingStore(path, simulatedProcess());
+  const store = countingStore(path, simulatedProcess());
   opened.push(store);
   return store;
 };
 
-const rows = (store: QueueStore) => inAct(store, () => storedJobs(store));
+const rows = (store: StoredQueue) => inAct(store, () => storedJobs(store));
 const bytes = () => readFileSync(path);
 
 /** A row of the queue: its id, and the `menisk run` it is of. */
@@ -69,11 +71,11 @@ type Added = ProcessIdentity & { id: number };
 
 /** Adds a job that waits, or runs when `running`, without counting as an act of a poll. */
 function queued(given: Partial<NewJob>, running = false): Added {
-  const store = new QueueStore(path, simulatedProcess());
+  const store = openQueue(path, simulatedProcess());
   const job = newJob({ queuedAt: clock.now().wall, ...given });
   const id = inAct(store, () => {
-    const added = store.add(job);
-    if (running) store.start(added, job.defaultCost, clock.now());
+    const added = store.jobs.add(job);
+    if (running) store.jobs.start(added, job.defaultCost, clock.now());
     return added;
   });
   store.close();
@@ -82,7 +84,7 @@ function queued(given: Partial<NewJob>, running = false): Added {
 
 /** One poll of the `menisk run` of a row, or of one that has none yet, ready to be made at the instant a test picks. */
 async function readyPoll(
-  store: QueueStore,
+  store: StoredQueue,
   run: ProcessIdentity | undefined,
   coming: Coming = {},
   read: () => Sensed = () => SENSED,
@@ -165,7 +167,7 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   });
   expect([one.writes, other.writes]).toEqual([1, 1]);
   expect([...between, later].map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
-  expect(inAct(one, () => one.running()).map(({ id }) => id)).toEqual([first.id]);
+  expect(inAct(one, () => one.jobs.running()).map(({ id }) => id)).toEqual([first.id]);
 });
 
 test("an empty container frees its place by the poll that reads it empty", async () => {
@@ -173,7 +175,7 @@ test("an empty container frees its place by the poll that reads it empty", async
   const holder = aProcess();
   inAct(holder, () =>
     // A session no process is of: nothing is in it, long before the limit.
-    holder.holdContainer({
+    holder.jobs.holdContainer({
       container: { kind: "session", id: GONE_RUN.pid, born: GONE_RUN.born },
       wrapper: GONE_RUN,
       command: GONE_RUN,
@@ -192,7 +194,7 @@ test("a job started by what survives a stop is inside the stopped job, until tha
     const stopped = queued({ ...GONE_RUN, defaultCost: HEAVY }, true);
     const writer = aProcess();
     const stop = (killDue: Reading | null) =>
-      inAct(writer, () => writer.keepStop(GONE_RUN, { asked: readingAt(0), killDue, found }));
+      inAct(writer, () => writer.jobs.keepStop(GONE_RUN, { asked: readingAt(0), killDue, found }));
     const started = () => pollOf(aProcess(), undefined, { parent: stopped.id, content: null });
     stop(null);
     expect(await started()).toMatchObject({ outcome: "inside" });
@@ -241,7 +243,7 @@ test("a place freed between the look and the act is taken by that act", async ()
   const store = aProcess();
   const other = aProcess();
   // The look asks for the act to write the refusal; the running job ends before it.
-  store.beforeWrite = () => inAct(other, () => other.remove(running.id));
+  store.beforeWrite = () => inAct(other, () => other.jobs.remove(running.id));
   expect(await pollOf(store, waiting)).toMatchObject({ outcome: "started" });
 });
 
@@ -300,13 +302,13 @@ describe("on a queue that did not move, the look asks for the act exactly when t
       const store = aProcess();
       // Some polls first, so that refusals are written.
       for (const one of added.filter(() => draw.chance(0.8))) {
-        if (inAct(store, () => store.waiting()).some((job) => job.id === one.id))
+        if (inAct(store, () => store.jobs.waiting()).some((job) => job.id === one.id))
           await pollOf(store, one);
       }
       elapsed += draw.one(LATER);
-      const waiting = inAct(store, () => store.waiting());
+      const waiting = inAct(store, () => store.jobs.waiting());
       const asker = draw.chance(0.8) && waiting.length > 0 ? draw.one(waiting) : undefined;
-      const running = inAct(store, () => store.running()).map((job) => job.id);
+      const running = inAct(store, () => store.jobs.running()).map((job) => job.id);
       const coming = {
         parent: draw.chance(0.3) ? running[draw.below(running.length)] : undefined,
         content: draw.one(CONTENTS),
@@ -330,8 +332,8 @@ describe("on a queue that did not move, the look asks for the act exactly when t
 
 /** Keeps a mode in the queue, as another process would, without counting as an act of a poll. */
 function choose(mode: Mode): void {
-  const store = new QueueStore(path, simulatedProcess());
-  inAct(store, () => store.chooseMode(mode, clock.now().wall));
+  const store = openQueue(path, simulatedProcess());
+  inAct(store, () => store.mode.chooseMode(mode, clock.now().wall));
   store.close();
 }
 

@@ -1,7 +1,7 @@
 import type { SessionFacts } from "../adapters/agents/agent.ts";
-import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import { LANES, type Lane } from "../domain/queue.ts";
+import type { FinishedStep } from "../domain/stored-queue.ts";
 import type { RunningJobStatus, SeenView, WaitingJobStatus } from "./queue-status.ts";
 
 /** A job of a session, in its lane. A waiting one has its place there. */

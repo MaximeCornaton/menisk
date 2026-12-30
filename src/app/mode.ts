@@ -1,7 +1,7 @@
 import { budgetOf, type Facts } from "../adapters/machine.ts";
-import type { QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import { type AgedFull, aged, type Mode, offers } from "../domain/mode.ts";
+import type { QueueReading, StoredQueue } from "../domain/stored-queue.ts";
 import { blocking } from "./while-busy.ts";
 
 /** What the mode gives. */
@@ -14,12 +14,14 @@ export interface ModeStatus {
 
 /** The mode of the queue at `now`: a reading, which makes and writes nothing. */
 export function modeStatus(
-  reading: Pick<QueueReading, "readAct" | "chosenMode">,
+  reading: Pick<QueueReading, "readAct" | "mode">,
   act: Act,
   facts: Facts,
   now: number,
 ): ModeStatus {
-  const choice = blocking(act, (attempt) => reading.readAct(attempt, () => reading.chosenMode()));
+  const choice = blocking(act, (attempt) =>
+    reading.readAct(attempt, () => reading.mode.chosenMode()),
+  );
   const { capacity, mode } = budgetOf(facts, choice);
   return { large: capacity.large.memory, mode: mode && aged(mode, now) };
 }
@@ -30,13 +32,13 @@ export function modeStatus(
  * offer is not written. It applies to the next starts, of the jobs that wait too: nothing running is touched.
  */
 export function chooseMode(
-  store: Pick<QueueStore, "writeAct" | "chooseMode">,
+  store: Pick<StoredQueue, "writeAct" | "mode">,
   act: Act,
   facts: Facts,
   mode: Mode,
   now: number,
 ): number | "not offered" {
   if (!offers(mode, facts.lendsMemory)) return "not offered";
-  blocking(act, (attempt) => store.writeAct(attempt, () => store.chooseMode(mode, now)));
+  blocking(act, (attempt) => store.writeAct(attempt, () => store.mode.chooseMode(mode, now)));
   return budgetOf(facts, { mode, chosenAt: now }).capacity.large.memory;
 }

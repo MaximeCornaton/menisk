@@ -1,10 +1,10 @@
-import type { StoredJob, StoredRunningJob } from "../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../src/app/queue-state.ts";
 import type { Stamp } from "../src/domain/awake.ts";
 import { type Changes, decide } from "../src/domain/decide.ts";
 import type { Past } from "../src/domain/estimate.ts";
 import { type Machine, type TurnKey, turnId } from "../src/domain/queue.ts";
 import { type HeldRefusal, refusalId } from "../src/domain/refusal.ts";
+import type { StoredJob, StoredRunningJob } from "../src/domain/stored-queue.ts";
 
 /** No run of a task is remembered. */
 export const NO_PAST: Past = { own: [], behind: [], alike: [] };
@@ -30,13 +30,14 @@ export class QueueModel {
   readonly #refusals = new Map<string, HeldRefusal>();
   readonly reads: StateReads;
 
-  constructor(past: StateReads["past"] = () => NO_PAST) {
+  constructor(past: StateReads["runs"]["past"] = () => NO_PAST) {
     this.reads = {
-      waiting: () => this.waiting,
-      running: () => this.running,
-      past,
-      servedAt: (lane, session) => this.#served.get(turnId({ lane, session })) ?? null,
-      refusals: () => [...this.#refusals.values()],
+      jobs: { waiting: () => this.waiting, running: () => this.running },
+      runs: { past },
+      turns: {
+        servedAt: (lane, session) => this.#served.get(turnId({ lane, session })) ?? null,
+        refusals: () => [...this.#refusals.values()],
+      },
     };
   }
 

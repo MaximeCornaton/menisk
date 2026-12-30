@@ -3,7 +3,7 @@ import { afterAll, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { inAct, simulatedProcess, taskNamed } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -36,8 +36,8 @@ test("explain on a home that has no folder of Menisk makes none", async () => {
 /** Another process holds the queue: every waiting job does, for a moment, each time it asks. */
 function holding(): { release: () => void } {
   const path = join(machine.home, ".menisk", "queue.db");
-  const store = new QueueStore(path, simulatedProcess());
-  inAct(store, () => store.saveRun(taskNamed("a task"), { peak: 1, showsNeed: true }));
+  const store = openQueue(path, simulatedProcess());
+  inAct(store, () => store.runs.saveRun(taskNamed("a task"), { peak: 1, showsNeed: true }));
   store.close();
   const db = new Database(path);
   db.run("begin exclusive");

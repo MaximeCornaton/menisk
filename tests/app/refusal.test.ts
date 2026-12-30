@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
-import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
+import { commandIdOf } from "../../src/adapters/queue/jobs.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { poll } from "../../src/app/poll.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
@@ -42,7 +43,7 @@ interface Asked {
 
 /** The queue over the real store, on a clock the test moves. Every waiting job polls once a step. */
 class World {
-  readonly store = new QueueStore(":memory:", simulatedProcess());
+  readonly store = openQueue(":memory:", simulatedProcess());
   /** Milliseconds the machine has run. */
   at = 0;
   /** Milliseconds the calendar was set forward, negative back. */
@@ -59,7 +60,7 @@ class World {
     const { wall, awake } = this.now();
     const run = runOfItsOwn();
     const id = inAct(this.store, () =>
-      this.store.add(
+      this.store.jobs.add(
         newJob({
           ...run,
           session,
@@ -76,7 +77,7 @@ class World {
   }
 
   cancel({ id }: Pick<Added, "id">): void {
-    inAct(this.store, () => this.store.remove(id));
+    inAct(this.store, () => this.store.jobs.remove(id));
   }
 
   /** Asks for the turn of one job, as its `menisk run` does: true when it starts. */
@@ -108,7 +109,7 @@ class World {
   /** Every waiting job asks once: the ids that start. What runs goes on. */
   async askAll(): Promise<number[]> {
     const started: number[] = [];
-    for (const job of inAct(this.store, () => this.store.waiting()))
+    for (const job of inAct(this.store, () => this.store.jobs.waiting()))
       if (await this.poll(job)) started.push(job.id);
     return started;
   }
@@ -120,7 +121,7 @@ class World {
 
   /** The written refusals of a command line, one for each session and lane that asked for it. */
   refusals(task: string) {
-    return inAct(this.store, () => this.store.refusals()).filter(
+    return inAct(this.store, () => this.store.turns.refusals()).filter(
       (one) => one.commandId === commandIdOf(taskNamed(task).text),
     );
   }
@@ -252,7 +253,7 @@ describe("a heavy job behind a stream of light ones starts", () => {
 // The date of a session served before the calendar was set back is ahead of it, as an older menisk wrote it: left so,
 // every session that came since would pass before it for as long as the calendar was set back.
 test("a session served before the calendar was set two hours back is not behind every one since", async () => {
-  inAct(world.store, () => world.store.serve("large", 1, world.now().wall));
+  inAct(world.store, () => world.store.turns.serve("large", 1, world.now().wall));
   const also = (minute: number) => {
     if (minute === 5) world.set = -2 * 60 * MINUTE;
   };
@@ -264,7 +265,9 @@ test("a refusal ends by the start of what was refused, and its row goes in the s
   await world.poll(job);
   expect(world.refusal("heavy")).toMatchObject({ weight: HEAVY });
   for (let minute = 0; minute < RUNS_FOR; minute++) await world.step();
-  expect(inAct(world.store, () => world.store.running()).map((one) => one.id)).toEqual([job.id]);
+  expect(inAct(world.store, () => world.store.jobs.running()).map((one) => one.id)).toEqual([
+    job.id,
+  ]);
   expect(world.refusal("heavy")).toBeUndefined();
 });
 
@@ -308,7 +311,7 @@ test("a heavier job of the command line raises what was refused at once, a light
     seen: world.refusal("heavy")?.since,
   });
   world.cancel(job);
-  for (const row of inAct(world.store, () => world.store.waiting())) world.cancel(row);
+  for (const row of inAct(world.store, () => world.store.jobs.waiting())) world.cancel(row);
   world.arrive({ task: "heavy", cost: 7 });
   world.at += RENEWED_EVERY;
   await world.askAll();
@@ -316,7 +319,7 @@ test("a heavier job of the command line raises what was refused at once, a light
 });
 
 test("a waiting head is written once a minute, whatever the polls", async () => {
-  const writes = spyOn(world.store, "keepRefusal");
+  const writes = spyOn(world.store.turns, "keepRefusal");
   const job = world.arrive({ task: "heavy", cost: HEAVY });
   // What holds the room does not end: the head waits.
   for (let elapsed = 0; elapsed <= 10 * MINUTE; elapsed += POLL) {
@@ -366,7 +369,7 @@ test("a command line does not spend in one lane the patience it has in the other
   await world.poll(inLarge);
   world.cancel(inLarge);
   world.at += RENEWED_EVERY;
-  for (const row of inAct(world.store, () => world.store.waiting())) world.cancel(row);
+  for (const row of inAct(world.store, () => world.store.jobs.waiting())) world.cancel(row);
   await world.poll(world.arrive({ task: "heavy", cost: SMALL, session: 1 }));
   expect(world.refusals("heavy").find(({ lane }) => lane === "small")).toMatchObject({
     since: { wall: world.now().wall },
@@ -406,7 +409,7 @@ test("the row an older menisk leaves when it starts the job is forgotten, and re
   const job = world.arrive({ task: "heavy", cost: HEAVY });
   await world.poll(job);
   // It starts and ends the job without a word about the refusal.
-  inAct(world.store, () => world.store.start(job.id, HEAVY, world.now()));
+  inAct(world.store, () => world.store.jobs.start(job.id, HEAVY, world.now()));
   world.cancel(job);
   world.at += FORGOTTEN_AFTER;
   await world.poll(world.arrive({ task: "other", cost: HEAVY, session: 2 }));
@@ -419,7 +422,7 @@ test("the table does not grow with time", async () => {
     await world.step();
     world.cancel(job);
   }
-  expect(inAct(world.store, () => world.store.refusals()).length).toBeLessThanOrEqual(
+  expect(inAct(world.store, () => world.store.turns.refusals()).length).toBeLessThanOrEqual(
     FORGOTTEN_AFTER / MINUTE + 1,
   );
 });

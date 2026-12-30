@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import * as machine from "../../src/adapters/machine.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
-import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue, openReading } from "../../src/adapters/queue/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
+import type { QueueReading, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { BYTES_PER_GB, MINUTE } from "../../src/domain/units.ts";
 import {
   awakeOf,
@@ -30,9 +31,9 @@ import {
   testActs,
 } from "../support.ts";
 
-let store: QueueStore;
+let store: StoredQueue;
 beforeEach(() => {
-  store = new QueueStore(":memory:", simulatedProcess());
+  store = openQueue(":memory:", simulatedProcess());
 });
 afterEach(async () => {
   store.close();
@@ -44,9 +45,9 @@ const seen = (reading: QueueReading) => testActs().run("live", (act) => seenView
 
 const own = identityOf(process.pid);
 const queue = (queued: Reading) => queueIn(store, queued);
-const queueIn = (into: QueueStore, queued: Reading) =>
+const queueIn = (into: StoredQueue, queued: Reading) =>
   inAct(into, () =>
-    into.add(
+    into.jobs.add(
       newJob({ line: shownAs(["command"]), queuedAt: queued.wall, queuedAwake: queued.awake }),
     ),
   );
@@ -55,7 +56,7 @@ test("no duration is ever negative, whatever another process wrote or the clock 
   const ahead = readingAgo(-5_000);
   queue(ahead);
   const running = queue(ahead);
-  inAct(store, () => store.start(running, 1, ahead));
+  inAct(store, () => store.jobs.start(running, 1, ahead));
   const lanes = seen(store).status.lanes;
   const jobs = lanes.flatMap((lane) => [...lane.running, ...lane.waiting]);
   expect(jobs.length).toBeGreaterThan(0);
@@ -68,9 +69,9 @@ test("no duration is ever negative, whatever another process wrote or the clock 
 const left = (startedAgo: number, commandLives = true) => {
   const now = clock.now();
   return inAct(store, () => {
-    const id = store.add(leftJob(startedAgo, now));
-    store.start(id, 1, readingAgo(startedAgo, now));
-    if (own && commandLives) store.holdFor(GONE_RUN, own);
+    const id = store.jobs.add(leftJob(startedAgo, now));
+    store.jobs.start(id, 1, readingAgo(startedAgo, now));
+    if (own && commandLives) store.jobs.holdFor(GONE_RUN, own);
     return id;
   });
 };
@@ -86,7 +87,7 @@ test("a command that outlived its limit and its run is shown as left behind, and
 test("a command that lives on after its stop is over is shown, not counted, with what it holds", () => {
   const id = left(PAST_LAST_WAIT_AGO);
   const forced = readingAgo(PATIENCE.lastWait);
-  inAct(store, () => store.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
+  inAct(store, () => store.jobs.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["abandoned", false]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
@@ -160,12 +161,12 @@ test("one reading is one act and one transaction, and its steps and its clock ar
 const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
 
 /** A job queued at the start of a sleep and started halfway, and one that still waits: gives when the sleep ended. */
-function queuedAndStarted(into: QueueStore): Reading {
+function queuedAndStarted(into: StoredQueue): Reading {
   const now = clock.now();
   const queued = readingSlept(SLEPT.wall, SLEPT.awake, now);
   queueIn(into, queued);
   const id = queueIn(into, queued);
-  inAct(into, () => into.start(id, 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now)));
+  inAct(into, () => into.jobs.start(id, 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now)));
   return now;
 }
 
@@ -192,7 +193,7 @@ test("what a job waited and ran is the awake time: the sleep of the machine is n
 test("a job that an older menisk wrote has no awake time: what it waited and ran is the calendar's, as it was", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  const written = new QueueStore(path, simulatedProcess());
+  const written = openQueue(path, simulatedProcess());
   const woken = queuedAndStarted(written);
   written.close();
   const db = new Database(path);
@@ -211,7 +212,7 @@ test("a job that an older menisk wrote has no awake time: what it waited and ran
 test("a read connection, opened after its writer let go, shows the jobs that the writer queued and started", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  const written = new QueueStore(path, simulatedProcess());
+  const written = openQueue(path, simulatedProcess());
   queuedAndStarted(written);
   const viaWriter = shownOf(written);
   written.close();
@@ -271,14 +272,14 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
 test("a status says who holds a lane, and begins no patience", async () => {
   // Two jobs that each need more than any lane: the second is refused.
   const running = queue(readingAgo(0));
-  inAct(store, () => store.start(running, 1000, clock.now()));
+  inAct(store, () => store.jobs.start(running, 1000, clock.now()));
   inAct(store, () =>
-    store.add(newJob({ session: 2, line: shownAs(["command"]), defaultCost: 1000 })),
+    store.jobs.add(newJob({ session: 2, line: shownAs(["command"]), defaultCost: 1000 })),
   );
   const acts = testActs();
   const view = await acts.run("status", (act) => settledView(store, act));
   expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
-  expect(inAct(store, () => store.refusals())).toEqual([]);
+  expect(inAct(store, () => store.turns.refusals())).toEqual([]);
 });
 
 test("the pressure a status shows is the one it judged with", async () => {
@@ -297,7 +298,7 @@ test("the view of the live screen says full, with the memory it gives, when the 
   const hardware = spyOn(machine, "readHardware").mockReturnValue(SENSED.hardware);
   const now = spyOn(clock, "now").mockReturnValue(readingAgo(0));
   try {
-    inAct(store, () => store.chooseMode("full", clock.now().wall));
+    inAct(store, () => store.mode.chooseMode("full", clock.now().wall));
     const { capacity, mode } = seen(store).status;
     expect([capacity.large.memory, mode?.name]).toEqual([13, "full"]);
   } finally {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openReading, QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue, openReading } from "../../src/adapters/queue/queue-store.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { performed } from "../../src/app/while-busy.ts";
 import {
@@ -38,7 +38,7 @@ const STORES: { kind: string; open(file: string): Store }[] = [
   {
     kind: "queue writer",
     open(file) {
-      const store = new QueueStore(file, simulatedProcess());
+      const store = openQueue(file, simulatedProcess());
       return {
         run: (attempt) => store.writeAct(attempt, () => undefined),
         close: () => store.close(),
@@ -70,7 +70,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-counted-"));
   file = join(folder, "queue.db");
   // A reading of no file is the empty queue in memory, which has no lock: the file is made first.
-  const store = new QueueStore(file, simulatedProcess());
+  const store = openQueue(file, simulatedProcess());
   inAct(store, () => {});
   store.close();
 });

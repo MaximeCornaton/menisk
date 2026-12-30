@@ -1,11 +1,22 @@
 import { type ModedMachine, machineOf, type Sensed } from "../adapters/machine.ts";
-import type { QueueStore } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Alive } from "../domain/end-of-place.ts";
 import { limitsOf } from "../domain/machine.ts";
-import { aliveOf, type Followed, followed, type Held, type Sweeping, sweep } from "./end-places.ts";
-import { jobsOf, lookAtQueue, type QueueLook } from "./queue-look.ts";
+import type { StoredQueue } from "../domain/stored-queue.ts";
+import {
+  aliveOf,
+  type Followed,
+  followed,
+  type Held,
+  type Sweeping,
+  type SweepStore,
+  sweep,
+} from "./end-places.ts";
+import { jobsOf, type LookReads, lookAtQueue, type QueueLook } from "./queue-look.ts";
 import { blocking } from "./while-busy.ts";
+
+/** What of the queue a look takes, and its sweep. */
+export type LookStore = LookReads & SweepStore & Pick<StoredQueue, "readAct">;
 
 /** What a question is judged on: a look, what was read with it, what lives of its jobs, and the machine under its mode. */
 export interface Looked<T> {
@@ -39,7 +50,7 @@ interface Question<T, V, R> {
  */
 export function lookThenAct<T, V, R>(
   act: Act,
-  store: QueueStore,
+  store: LookStore,
   read: () => Sensed,
   question: Question<T, V, R>,
   sweeping?: Sweeping,

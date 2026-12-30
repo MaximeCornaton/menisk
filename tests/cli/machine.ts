@@ -17,7 +17,7 @@ import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { clock } from "../../src/adapters/clock.ts";
 import { readLimits } from "../../src/adapters/machine.ts";
 import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
@@ -499,13 +499,13 @@ export class TestMachine {
    */
   leaveOneBehind(startedAgo: number): number {
     const command = identityOf(this.start(["sleep", "99"]).pid);
-    const store = new QueueStore(join(this.home, ".menisk", "queue.db"), simulatedProcess());
+    const store = openQueue(join(this.home, ".menisk", "queue.db"), simulatedProcess());
     const now = clock.now();
     const id = inAct(store, () => {
       const run = this.#goneRun();
-      const id = store.add({ ...leftJob(startedAgo, now), ...run });
-      store.start(id, 1, readingAgo(startedAgo, now));
-      if (command) store.holdFor(run, command);
+      const id = store.jobs.add({ ...leftJob(startedAgo, now), ...run });
+      store.jobs.start(id, 1, readingAgo(startedAgo, now));
+      if (command) store.jobs.holdFor(run, command);
       return id;
     });
     store.close();
@@ -519,13 +519,13 @@ export class TestMachine {
   async abandonOne(startedAgo: number): Promise<number> {
     const identity = await this.#sessionOfOneSleep();
     this.#leaders.push(identity);
-    const store = new QueueStore(join(this.home, ".menisk", "queue.db"), simulatedProcess());
+    const store = openQueue(join(this.home, ".menisk", "queue.db"), simulatedProcess());
     const now = clock.now();
     const id = inAct(store, () => {
       const run = this.#goneRun();
-      const id = store.add({ ...leftJob(startedAgo, now), ...run });
-      store.start(id, 1, readingAgo(startedAgo, now));
-      store.holdContainer({
+      const id = store.jobs.add({ ...leftJob(startedAgo, now), ...run });
+      store.jobs.start(id, 1, readingAgo(startedAgo, now));
+      store.jobs.holdContainer({
         container: sessionOf(identity),
         wrapper: run,
         command: GONE_COMMAND,

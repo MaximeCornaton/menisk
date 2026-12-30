@@ -1,16 +1,16 @@
 import { clock } from "../adapters/clock.ts";
 import { readSensed, type Sensed } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { Place } from "../domain/decide.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
+import type { Remembered, StoredQueue } from "../domain/stored-queue.ts";
 import type { Arrival } from "./arrival.ts";
 import { type Beside, type Inside, orBeside, type Stopped } from "./beside.ts";
 import type { Content } from "./content-reader.ts";
 import { pausesUntil } from "./next-poll.ts";
-import { type Polled, poll, type Started } from "./poll.ts";
+import { type Polled, type PollStore, poll, type Started } from "./poll.ts";
 import { rememberIn } from "./remember.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -18,7 +18,7 @@ import { blocking } from "./while-busy.ts";
 export const CHANGED = "the files changed since the pass was found, so it is for other files";
 
 export interface Waiting {
-  store: QueueStore;
+  store: PollStore & Pick<StoredQueue, "history">;
   /** What makes the acts of this process: a poll, the pass that is kept. */
   acts: Acts<RecordedName>;
   /** Settles when this process is asked to stop. */
@@ -122,7 +122,7 @@ export async function waitForTurn(
     // The pass that is kept and its history are one act: the history is written only for a pass that answers.
     return acts.run("pass", async (act): Promise<Step> => {
       const stillKept = blocking(act, (attempt) =>
-        store.readAct(attempt, () => store.hasPassed(key, clock.now().wall)),
+        store.readAct(attempt, () => store.passes.hasPassed(key, clock.now().wall)),
       );
       if (!stillKept) return { outcome: "again" };
       await rememberIn(act, store, kept, say);

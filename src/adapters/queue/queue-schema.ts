@@ -1,13 +1,19 @@
 /**
- * The shape of `queue.db`: its tables, the columns added since, and the tables beside `history`. What reads and writes
- * them is `queue-store.ts`.
+ * The shape of `queue.db`: its tables, the columns added since, and the tables beside `history`, with what every part
+ * that reads them does alike.
  */
-import type { Pressure } from "../domain/queue.ts";
-import type { Handle, Schema, Statements } from "./connections.ts";
+import type { Pressure } from "../../domain/queue.ts";
+import type { Handle, Schema, Statements } from "../connections.ts";
+
+/** The handle of the act in progress: a part is made with it, and asks it at each statement. */
+export type Db = () => Handle;
+
+/** What a late column is read as where a queue has not been upgraded: a missing column reads as null, everywhere. */
+export const UNREAD = "null";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
- * are pruned as any run of their command (`rememberedIds` in `queue-store.ts`). Its one home is this step of
+ * are pruned as any run of their command (`rememberedIds` in `runs.ts`). Its one home is this step of
  * `QUEUE_SCHEMA`, which the first act of every queue store's write connection and the empty queue that stands in for
  * none run (a read connection makes nothing and runs no step): `create table if not exists` cannot add a column, and
  * a reader that meets a queue without it reads no kind.
@@ -62,6 +68,22 @@ export function columnsOf(db: Handle, table: string): Set<string> {
       .query<{ name: string }, [string]>("select name from pragma_table_info(?)")
       .all(table)
       .map(({ name }) => name),
+  );
+}
+
+/**
+ * What reads the late columns of a table: each column, or null for each that the table lacks. The one rule for a
+ * missing column, for every reader: a reader cannot add it.
+ */
+export function readableColumns(db: Handle, { table, columns }: LateColumns): string[] {
+  const present = columnsOf(db, table);
+  return columns.map(([name]) => (present.has(name) ? name : UNREAD));
+}
+
+/** Whether a table exists: a table made by the first write that needs it is no error for who only reads. */
+export function isMade(db: Handle, table: string): boolean {
+  return (
+    db.query("select 1 from sqlite_master where type = 'table' and name = ?").get(table) !== null
   );
 }
 

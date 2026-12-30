@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type NewJob, openReading, QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue, openReading } from "../../src/adapters/queue/queue-store.ts";
 import { stepDue } from "../../src/domain/end-of-place.ts";
+import type { NewJob } from "../../src/domain/stored-queue.ts";
 import {
   inAct,
   inReadAct,
@@ -68,12 +69,12 @@ const ended = (task: string) => ({
 test("the weight of a job lies where an older menisk reads the cost its caller gave, and it has none to give", () => {
   const old = new OldMenisk(path);
   const byOld = old.queue("by old", 10);
-  const fresh = new QueueStore(path, simulatedProcess());
-  const byNew = inAct(fresh, () => fresh.add({ ...job("by new"), weight: 9 }));
+  const fresh = openQueue(path, simulatedProcess());
+  const byNew = inAct(fresh, () => fresh.jobs.add({ ...job("by new"), weight: 9 }));
   expect(old.db.query("select given_cost as cost from job where id = ?").get(byNew)).toEqual({
     cost: 9,
   });
-  expect(inAct(fresh, () => fresh.waiting().map((one) => [one.id, one.weight]))).toEqual([
+  expect(inAct(fresh, () => fresh.jobs.waiting().map((one) => [one.id, one.weight]))).toEqual([
     [byOld, null],
     [byNew, 9],
   ]);
@@ -84,7 +85,7 @@ test("the weight of a job lies where an older menisk reads the cost its caller g
 test("a queue no writer of this version has opened is read, and has no refusal", () => {
   new OldMenisk(path).close();
   const reader = openReading(path, simulatedProcess(), "none");
-  expect(inReadAct(reader, () => reader.refusals())).toEqual([]);
+  expect(inReadAct(reader, () => reader.turns.refusals())).toEqual([]);
   reader.close();
 });
 
@@ -93,64 +94,67 @@ test("an old process writes after the new one changed the file", () => {
   const id = old.queue("old task", 10);
   old.start(id, 20);
 
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.remember(ended("new task"), Date.now()));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember(ended("new task"), Date.now()));
   // The old schema runs again on a file that holds a table it does not know.
   const later = new OldMenisk(path);
   later.finish(id, "old task", 2, true, "content");
   later.finish(later.queue("old task", 30), "old task", 2, true);
 
-  expect(inAct(fresh, () => fresh.past("old task").own)).toEqual([
+  expect(inAct(fresh, () => fresh.runs.past("old task").own)).toEqual([
     { peak: 2, showsNeed: true },
     { peak: 2, showsNeed: true },
   ]);
-  expect(inAct(fresh, () => fresh.hasPassed("content", 6))).toBe(true);
-  expect(inAct(fresh, () => fresh.finishedSince(0))).toHaveLength(1);
+  expect(inAct(fresh, () => fresh.passes.hasPassed("content", 6))).toBe(true);
+  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(1);
   for (const one of [old, later]) one.close();
   fresh.close();
 });
 
 test("a job queued by the old one is started and finished by the new one, and the reverse", () => {
   const old = new OldMenisk(path);
-  const fresh = new QueueStore(path, simulatedProcess());
+  const fresh = openQueue(path, simulatedProcess());
   const byOld = old.queue("by old", 10);
-  const byNew = inAct(fresh, () => fresh.add(job("by new")));
+  const byNew = inAct(fresh, () => fresh.jobs.add(job("by new")));
 
   const byNewText = taskNamed("by new").text;
-  expect(inAct(fresh, () => fresh.waiting().map((one) => one.task))).toEqual(["by old", byNewText]);
+  expect(inAct(fresh, () => fresh.jobs.waiting().map((one) => one.task))).toEqual([
+    "by old",
+    byNewText,
+  ]);
   expect(old.waiting().map((one) => one.task)).toEqual(["by old", byNewText]);
-  inAct(fresh, () => fresh.start(byOld, 1, readingAt(20)));
+  inAct(fresh, () => fresh.jobs.start(byOld, 1, readingAt(20)));
   old.start(byNew, 21);
   expect(old.running().map((one) => one.id)).toEqual([byOld, byNew]);
-  expect(inAct(fresh, () => fresh.running().map((one) => one.id))).toEqual([byOld, byNew]);
+  expect(inAct(fresh, () => fresh.jobs.running().map((one) => one.id))).toEqual([byOld, byNew]);
 
   inAct(fresh, () => {
-    fresh.remove(byOld);
-    fresh.saveRun(taskNamed("by old"), { peak: 1, showsNeed: true });
-    fresh.remember(ended("by old"), Date.now());
+    fresh.jobs.remove(byOld);
+    fresh.runs.saveRun(taskNamed("by old"), { peak: 1, showsNeed: true });
+    fresh.history.remember(ended("by old"), Date.now());
   });
   old.finish(byNew, "by new", 2, true);
   expect(old.runs(taskNamed("by old").text)).toEqual([{ peak: 1, passed: 1 }]);
-  expect(inAct(fresh, () => fresh.past("by new").own)).toEqual([{ peak: 2, showsNeed: true }]);
+  expect(inAct(fresh, () => fresh.runs.past("by new").own)).toEqual([{ peak: 2, showsNeed: true }]);
   expect(inAct(fresh, () => storedJobs(fresh))).toEqual([]);
   old.close();
   fresh.close();
 });
 
 test("the old one still keeps 10 runs per command, and the new one does not lose its history to it", () => {
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.remember(ended("task"), Date.now()));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember(ended("task"), Date.now()));
   const old = new OldMenisk(path);
   for (let n = 0; n < 12; n++) old.finish(old.queue("task", n), "task", n, true);
   expect(old.runs("task")).toHaveLength(10);
-  expect(inAct(fresh, () => fresh.finishedSince(0))).toHaveLength(1);
+  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(1);
   old.close();
   fresh.close();
 });
 
 test("a new file opened by the new one is read by the old one", () => {
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.remember(ended("task"), Date.now()));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember(ended("task"), Date.now()));
   fresh.close();
   const old = new OldMenisk(path);
   expect(old.waiting()).toEqual([]);
@@ -167,11 +171,11 @@ test("a history written before the session table is completed by the new one, an
     `insert into history (at, task, class, lane, outcome, waited, estimate) values (${Date.now()}, 't', 'c', 'small', 'passed', 0, 1)`,
   );
   before.close();
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.remember(ended("new task"), Date.now()));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember(ended("new task"), Date.now()));
   const old = new OldMenisk(path);
   old.finish(old.queue("old task", 1), "old task", 2, true);
-  expect(inAct(fresh, () => fresh.finishedSince(0))).toHaveLength(2);
+  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(2);
   old.close();
   fresh.close();
 });
@@ -186,12 +190,12 @@ test("a history written before the strain table gets it from the new one at its 
     "create table history_session (id integer primary key, session integer not null) strict",
   );
   before.close();
-  const fresh = new QueueStore(path, simulatedProcess());
+  const fresh = openQueue(path, simulatedProcess());
   const strain = { above: 90_000, pressureAtPeak: "warning" } as const;
-  inAct(fresh, () => fresh.remember({ ...ended("new task"), strain }, Date.now()));
+  inAct(fresh, () => fresh.history.remember({ ...ended("new task"), strain }, Date.now()));
   const old = new OldMenisk(path);
   old.finish(old.queue("old task", 1), "old task", 2, true);
-  expect(inAct(fresh, () => fresh.finishedSince(0))).toHaveLength(1);
+  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toHaveLength(1);
   const read = new Database(path, { readonly: true });
   expect(read.query("select above, pressure from history_strain").all()).toEqual([
     { above: 90_000, pressure: "warning" },
@@ -207,7 +211,7 @@ test("a reader reads a missing awake column as unknown, in every list, whatever 
   old.start(running, 11);
   old.queue("waiting", 12);
   old.close();
-  const upgraded = new QueueStore(path, simulatedProcess());
+  const upgraded = openQueue(path, simulatedProcess());
   inAct(upgraded, () => storedJobs(upgraded));
   upgraded.close();
   // What a file has when an older menisk made its tables after the others were upgraded.
@@ -232,27 +236,27 @@ test("a reader reads a missing awake column as unknown, in every list, whatever 
       ["running", null, null],
       ["waiting", null, null],
     ]);
-    expect(reader.waiting().map((one) => one.queuedAwake)).toEqual([null]);
-    expect(reader.running().map((one) => one.startedAwake)).toEqual([null]);
-    expect(reader.finishedSince(0)).toMatchObject([
+    expect(reader.jobs.waiting().map((one) => one.queuedAwake)).toEqual([null]);
+    expect(reader.jobs.running().map((one) => one.startedAwake)).toEqual([null]);
+    expect(reader.history.finishedSince(0)).toMatchObject([
       { waited: spanOf(7, null), ran: spanOf(9, null) },
     ]);
-    expect(reader.finishedSteps(0, 5).get(100)).toMatchObject([{ ran: spanOf(9, null) }]);
+    expect(reader.history.finishedSteps(0, 5).get(100)).toMatchObject([{ ran: spanOf(9, null) }]);
   });
   reader.close();
 });
 
 test("a reader with the awake clock reads the calendar of a row that a machine without it wrote", () => {
-  const fresh = new QueueStore(path, simulatedProcess());
+  const fresh = openQueue(path, simulatedProcess());
   inAct(fresh, () =>
-    fresh.remember(
+    fresh.history.remember(
       { ...ended("unread"), waited: spanOf(5_000, null), ran: spanOf(100_000, null) },
       Date.now(),
     ),
   );
   fresh.close();
   const reader = openReading(path, simulatedProcess(), "none");
-  expect(inReadAct(reader, () => reader.finishedSince(0))).toMatchObject([
+  expect(inReadAct(reader, () => reader.history.finishedSince(0))).toMatchObject([
     { waited: spanOf(5_000, null), ran: spanOf(100_000, null) },
   ]);
   reader.close();
@@ -261,16 +265,19 @@ test("a reader with the awake clock reads the calendar of a row that a machine w
 test("the table of the update check is one the old one does not know, and neither touches the other", () => {
   const old = new OldMenisk(path);
   const id = old.queue("old task", 10);
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.saveUpdateCheck(1000, "0.3.0"));
-  inAct(fresh, () => fresh.saveUpdateCheck(2000, null));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.updates.saveUpdateCheck(1000, "0.3.0"));
+  inAct(fresh, () => fresh.updates.saveUpdateCheck(2000, null));
   // The old one runs all of its statements on a file that holds the table.
   old.start(id, 20);
   old.finish(id, "old task", 2, true, "content");
   old.finish(old.queue("old task", 30), "old task", 2, true);
   expect(old.runs("old task")).toHaveLength(2);
-  expect(inAct(fresh, () => fresh.updateCheck())).toEqual({ askedAt: 2000, latest: "0.3.0" });
-  expect(inAct(fresh, () => fresh.past("old task").own)).toHaveLength(2);
+  expect(inAct(fresh, () => fresh.updates.updateCheck())).toEqual({
+    askedAt: 2000,
+    latest: "0.3.0",
+  });
+  expect(inAct(fresh, () => fresh.runs.past("old task").own)).toHaveLength(2);
   old.close();
   fresh.close();
 });
@@ -279,9 +286,9 @@ test("a queue written by the old one only gets the table when the new one asks f
   const old = new OldMenisk(path);
   old.finish(old.queue("old task", 10), "old task", 2, true);
   old.close();
-  const fresh = new QueueStore(path, simulatedProcess());
-  expect(inAct(fresh, () => fresh.updateCheck())).toBeUndefined();
-  inAct(fresh, () => fresh.saveUpdateCheck(5, "1.0.0"));
+  const fresh = openQueue(path, simulatedProcess());
+  expect(inAct(fresh, () => fresh.updates.updateCheck())).toBeUndefined();
+  inAct(fresh, () => fresh.updates.saveUpdateCheck(5, "1.0.0"));
   const again = new OldMenisk(path);
   expect(again.runs("old task")).toHaveLength(1);
   again.close();
@@ -291,14 +298,14 @@ test("a queue written by the old one only gets the table when the new one asks f
 test("the table of the mode is one the old one does not know, and it works with it beside", () => {
   const old = new OldMenisk(path);
   const id = old.queue("old task", 10);
-  const fresh = new QueueStore(path, simulatedProcess());
-  expect(inAct(fresh, () => fresh.chosenMode())).toBeUndefined();
-  inAct(fresh, () => fresh.chooseMode("full", 15));
+  const fresh = openQueue(path, simulatedProcess());
+  expect(inAct(fresh, () => fresh.mode.chosenMode())).toBeUndefined();
+  inAct(fresh, () => fresh.mode.chooseMode("full", 15));
   old.start(id, 20);
   old.finish(id, "old task", 2, true, "content");
   old.finish(old.queue("old task", 30), "old task", 2, true);
   expect(old.runs("old task")).toHaveLength(2);
-  expect(inAct(fresh, () => fresh.chosenMode())).toEqual({ mode: "full", chosenAt: 15 });
+  expect(inAct(fresh, () => fresh.mode.chosenMode())).toEqual({ mode: "full", chosenAt: 15 });
   old.close();
   fresh.close();
 });
@@ -311,11 +318,11 @@ const held = (command = { pid: 7, born: "then" }) => ({
 });
 
 test("the table of the containers is one the old one does not know, and it works with it beside", () => {
-  const fresh = new QueueStore(path, simulatedProcess());
-  const id = inAct(fresh, () => fresh.add(job("by new")));
+  const fresh = openQueue(path, simulatedProcess());
+  const id = inAct(fresh, () => fresh.jobs.add(job("by new")));
   inAct(fresh, () => {
-    fresh.start(id, 1, readingAt(20));
-    fresh.holdContainer(held());
+    fresh.jobs.start(id, 1, readingAt(20));
+    fresh.jobs.holdContainer(held());
   });
   const old = new OldMenisk(path);
   const byOld = old.queue("by old", 30);
@@ -330,19 +337,19 @@ test("the table of the containers is one the old one does not know, and it works
 });
 
 test("a job that the old one ended leaves a row that the new one forgets, and stops nothing", () => {
-  const fresh = new QueueStore(path, simulatedProcess());
-  const id = inAct(fresh, () => fresh.add(job("by new")));
+  const fresh = openQueue(path, simulatedProcess());
+  const id = inAct(fresh, () => fresh.jobs.add(job("by new")));
   inAct(fresh, () => {
-    fresh.start(id, 1, readingAt(20));
-    fresh.holdContainer(held());
+    fresh.jobs.start(id, 1, readingAt(20));
+    fresh.jobs.holdContainer(held());
   });
   // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
   const old = new OldMenisk(path);
   old.finish(id, "by new", 1, false);
   expect(inAct(fresh, () => storedJobs(fresh))).toEqual([]);
-  expect(inAct(fresh, () => fresh.containers())).toHaveLength(1);
-  inAct(fresh, () => fresh.forgetOrphanContainers());
-  expect(inAct(fresh, () => fresh.containers())).toEqual([]);
+  expect(inAct(fresh, () => fresh.jobs.containers())).toHaveLength(1);
+  inAct(fresh, () => fresh.jobs.forgetOrphanContainers());
+  expect(inAct(fresh, () => fresh.jobs.containers())).toEqual([]);
   old.close();
   fresh.close();
 });
@@ -351,7 +358,7 @@ test("a job that a new one started before the table existed in this one has no c
   const old = new OldMenisk(path);
   const id = old.queue("old", 10);
   old.start(id, 11);
-  const fresh = new QueueStore(path, simulatedProcess());
+  const fresh = openQueue(path, simulatedProcess());
   expect(inAct(fresh, () => storedJobs(fresh).map((one) => one.container))).toEqual([null]);
   old.close();
   fresh.close();
@@ -360,16 +367,16 @@ test("a job that a new one started before the table existed in this one has no c
 test("a run the old one writes has no kind: it stays its own, and teaches no command like it", () => {
   const task = taskFor(["scripts/lint.sh", "a.ts"], NOWHERE);
   const like = taskFor(["scripts/lint.sh", "b.ts"], NOWHERE);
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.saveRun(task, { peak: 1, showsNeed: true }));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.runs.saveRun(task, { peak: 1, showsNeed: true }));
   const old = new OldMenisk(path);
   old.finish(old.queue(task.text, 1), task.text, 7, true);
-  expect(inAct(fresh, () => fresh.past(like.text))).toEqual({
+  expect(inAct(fresh, () => fresh.runs.past(like.text))).toEqual({
     own: [],
     behind: [],
     alike: [{ peak: 1, showsNeed: true }],
   });
-  expect(inAct(fresh, () => fresh.past(task.text).own)).toHaveLength(2);
+  expect(inAct(fresh, () => fresh.runs.past(task.text).own)).toHaveLength(2);
   expect(old.runs(task.text)).toHaveLength(2);
   old.close();
   fresh.close();
@@ -389,8 +396,8 @@ test("the awake columns are added to the file of an older menisk, which has none
   const old = new OldMenisk(path);
   const byOld = old.queue("by old", 10);
   old.start(byOld, 20);
-  const fresh = new QueueStore(path, simulatedProcess());
-  expect(inAct(fresh, () => fresh.running())).toMatchObject([
+  const fresh = openQueue(path, simulatedProcess());
+  expect(inAct(fresh, () => fresh.jobs.running())).toMatchObject([
     { id: byOld, queuedAwake: null, startedAwake: null },
   ]);
   expect(columnsOf("job")).toEqual(expect.arrayContaining(["queued_awake", "started_awake"]));
@@ -420,23 +427,23 @@ test("a stop that v0.9.0 or an older version began has nothing it found: a look 
   const asked = { wall, awake };
   // A screen reads it before anything of this version has written to the file.
   const reading = openReading(path, simulatedProcess(), "none");
-  expect(inReadAct(reading, () => reading.stops())).toEqual(
+  expect(inReadAct(reading, () => reading.jobs.stops())).toEqual(
     new Map([[stopping, { asked, killDue: null, found: [] }]]),
   );
   reading.close();
-  const fresh = new QueueStore(path, simulatedProcess());
+  const fresh = openQueue(path, simulatedProcess());
   const found = [{ pid: 7, born: "boot:7" }];
   expect(
     stepDue(
-      inAct(fresh, () => fresh.stop(stopping)),
+      inAct(fresh, () => fresh.jobs.stops().get(stopping)),
       readingAt(1),
       GRACE,
     ),
   ).toBeUndefined();
-  inAct(fresh, () => fresh.keepStop(OLD_RUN, { asked: readingAt(1), killDue: null, found }));
+  inAct(fresh, () => fresh.jobs.keepStop(OLD_RUN, { asked: readingAt(1), killDue: null, found }));
   // The older one forces it: the calendar tells the last wait of a force that has no awake stamp.
   older.db.query(KILL_080).run(wall + GRACE, stopping);
-  expect(inAct(fresh, () => fresh.stops())).toEqual(
+  expect(inAct(fresh, () => fresh.jobs.stops())).toEqual(
     new Map([[stopping, { asked, killDue: { wall: wall + GRACE, awake: null }, found }]]),
   );
   fresh.close();
@@ -454,8 +461,8 @@ test("the instant of the peak is a column an older menisk neither knows nor need
     class text not null, lane text not null, outcome text not null,
     waited integer not null, ran integer, peak real, estimate real not null,
     waited_awake integer, ran_awake integer) strict`);
-  const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.remember({ ...ended("new task"), peakedAwake: 40 }, 2));
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember({ ...ended("new task"), peakedAwake: 40 }, 2));
   older.run(HISTORY_0131);
   expect(older.query("select peaked_awake as peaked from history order by at").all()).toEqual([
     { peaked: 40 },
@@ -475,13 +482,13 @@ test("a history of an older menisk has no awake time: it is read as unknown, and
     "insert into history (at, task, class, lane, outcome, waited, ran, estimate) values (1, 't', 'c', 'small', 'passed', 7, 9, 1)",
   );
   before.close();
-  const fresh = new QueueStore(path, simulatedProcess());
-  expect(inAct(fresh, () => fresh.finishedSince(0))).toMatchObject([
+  const fresh = openQueue(path, simulatedProcess());
+  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toMatchObject([
     { waited: spanOf(7, null), ran: spanOf(9, null) },
   ]);
-  inAct(fresh, () => fresh.remember(ended("new task"), 2));
+  inAct(fresh, () => fresh.history.remember(ended("new task"), 2));
   expect(columnsOf("history")).toEqual(expect.arrayContaining(["waited_awake", "ran_awake"]));
-  expect(inAct(fresh, () => fresh.finishedSince(0))).toMatchObject([
+  expect(inAct(fresh, () => fresh.history.finishedSince(0))).toMatchObject([
     { waited: spanOf(7, null), ran: spanOf(9, null) },
     { waited: spanOf(5_000, 5), ran: spanOf(100_000, 100) },
   ]);

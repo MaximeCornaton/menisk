@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
@@ -214,7 +214,7 @@ describe("menisk history", () => {
   });
 
   test("on a busy database, says so in a line", async () => {
-    const made = new QueueStore(queueDb(), simulatedProcess());
+    const made = openQueue(queueDb(), simulatedProcess());
     inAct(made, () => storedJobs(made));
     made.close();
     const holder = new Database(queueDb());

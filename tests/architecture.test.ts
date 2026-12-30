@@ -88,6 +88,10 @@ const strayTraps = (source: string) => {
   return code.split("\n").filter((_, at) => SETS_A_TRAP.test(outside[at] ?? ""));
 };
 
+/** The folder of the queue adapter, and its facade. */
+const QUEUE_ADAPTER = "adapters/queue/";
+const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
+
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
   const seen = new Set<string>();
@@ -409,8 +413,8 @@ describe("architecture", () => {
       );
     expect(calls(/\bacts\.run\("leave"/g)).toEqual(["app/leave-queue.ts"]);
     expect(calls(/(?<!function )\b(?:launch|startInContainer)\(/g)).toEqual([
-      "app/run-job.ts",
-      "app/run-job.ts",
+      "app/start-command.ts",
+      "app/start-command.ts",
     ]);
     expect(calls(/the queue has not recorded this job/g)).toEqual(["app/not-recorded.ts"]);
   });
@@ -446,7 +450,7 @@ describe("architecture", () => {
       );
     expect(calls(/\borBeside(?:<\w+>)?\(/g)).toEqual({
       "app/beside.ts": 1,
-      "app/run-job.ts": 1,
+      "app/take-turn.ts": 1,
       "app/wait-for-turn.ts": 1,
     });
     expect(calls(/\bplaceBeside\.take\(/g)).toEqual({ "app/beside.ts": 1 });
@@ -714,17 +718,19 @@ describe("architecture", () => {
 
   // The guard has no access to the queue: it reads one socket and the processes of its session.
   test("the guard never reaches the queue", () => {
-    expect(
-      ["adapters/queue-store.ts", "adapters/connections.ts"].filter((name) =>
-        reached("adapters/posix/guard.ts").has(name),
-      ),
-    ).toEqual([]);
+    const queue = [...reached("adapters/posix/guard.ts")].filter(
+      (name) => name === "adapters/connections.ts" || name.startsWith(QUEUE_ADAPTER),
+    );
+    expect(queue).toEqual([]);
   });
 
   // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
   test("the hook reaches no code that writes to the queue or ends a place", () => {
     const writers = [
       "app/run-job.ts",
+      "app/take-turn.ts",
+      "app/start-command.ts",
+      "app/end-run.ts",
       "app/end-places.ts",
       "app/wait-for-turn.ts",
       "app/supervise.ts",
@@ -741,14 +747,14 @@ describe("architecture", () => {
   });
 
   // What only looks at the queue reads it with `readRuns`, which reads on a read connection, through `pastRuns`.
-  // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
+  // No other way in is taken: the queue that is written would write (create the file, and wait for a lock another
   // process holds) before every command, and `explain` runs nothing. The connection that does it is the one the
   // process holds, and no file but `connections.ts` opens a database.
   test.each(["cli/hook.ts", "cli/explain.ts"])(
     "%s reads the queue only through pastRuns",
     (entry) => {
       const own = new Set([
-        "adapters/queue-store.ts",
+        QUEUE_FACADE,
         "adapters/connections.ts",
         "adapters/open-database.ts",
         "cli/queue-file.ts",
@@ -757,7 +763,8 @@ describe("architecture", () => {
         .filter(({ name }) => reached(entry).has(name) && !own.has(name))
         .filter(
           ({ name, source }) =>
-            /\b[qQ]ueueStore\b|\bnew (Open)?Database\(/.test(source) || loads(name, "bun:sqlite"),
+            /\b(?:openQueue|queueStore)\b|\bnew (Open)?Database\(/.test(source) ||
+            loads(name, "bun:sqlite"),
         )
         .map(({ name }) => name);
       expect(opening).toEqual([]);
@@ -771,9 +778,37 @@ describe("architecture", () => {
   );
 
   test("the queue of the machine is opened by one factory", () => {
-    expect(holding(/\bnew QueueStore\(|(?<!function )\bopenReading\(|["'`]queue\.db/)).toEqual([
+    expect(holding(/(?<!function )\bopen(?:Queue|Reading)\(|["'`]queue\.db/)).toEqual([
       "cli/queue-file.ts",
     ]);
+  });
+
+  // The queue is a port of the domain, and its adapter a facade over one file for each part.
+  const queueImports = () =>
+    files.flatMap(({ name }) =>
+      importsOf(name).flatMap(({ path = "" }) =>
+        path.startsWith(QUEUE_ADAPTER) ? [{ name, path }] : [],
+      ),
+    );
+
+  test("the queue adapter has one door, and one file goes through it", () => {
+    const fromOutside = queueImports().filter(({ name }) => !name.startsWith(QUEUE_ADAPTER));
+    expect(fromOutside).toEqual([{ name: "cli/queue-file.ts", path: QUEUE_FACADE }]);
+  });
+
+  test("a part of the queue adapter knows the schema, and no other part nor the facade", () => {
+    const between = queueImports().filter(
+      ({ name, path }) =>
+        name.startsWith(QUEUE_ADAPTER) &&
+        name !== QUEUE_FACADE &&
+        path !== `${QUEUE_ADAPTER}queue-schema.ts`,
+    );
+    expect(between).toEqual([]);
+  });
+
+  test("the port of the queue is types alone", () => {
+    const code = withoutComments(sourceOf("domain/stored-queue.ts"));
+    expect(code.match(/^export (?!type |interface )[^\n]*/m)?.[0]).toBeUndefined();
   });
 
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
@@ -785,7 +820,13 @@ describe("architecture", () => {
       const source = sourceOf("app/run-job.ts");
       const entered = source.indexOf(act);
       expect(entered).toBeGreaterThan(0);
-      for (const spawning of ["judgedCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
+      for (const spawning of [
+        "judgedCommand(",
+        "takeTurn(",
+        "readContent(",
+        "contentOf(",
+        "Bun.spawn",
+      ]) {
         const first = source.indexOf(spawning);
         if (first >= 0) expect(first).toBeGreaterThan(entered);
       }
@@ -862,7 +903,7 @@ describe("architecture", () => {
       .map(({ name }) => name);
     expect(importsHash).toEqual([
       "adapters/git.ts",
-      "adapters/queue-store.ts",
+      "adapters/queue/jobs.ts",
       "cli/machine-digest.ts",
     ]);
     const buildsDigest = files
@@ -1097,8 +1138,7 @@ describe("the record of waits", () => {
     const queue = [
       "adapters/database.ts",
       "adapters/connections.ts",
-      "adapters/queue-schema.ts",
-      "adapters/queue-store.ts",
+      ...files.map(({ name }) => name).filter((name) => name.startsWith(QUEUE_ADAPTER)),
       "adapters/usage-store.ts",
     ];
     expect(queue.filter((name) => reached(ADAPTER).has(name))).toEqual([]);

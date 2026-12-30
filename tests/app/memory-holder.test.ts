@@ -2,12 +2,13 @@ import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import { lookForHolder } from "../../src/app/memory-holder.ts";
 import { type ReadView, seenView, settledView } from "../../src/app/queue-status.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
+import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import type { System } from "../../src/domain/system.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
 import { sessionOf } from "../cli/machine.ts";
@@ -30,7 +31,7 @@ type ProcessMemory = ReturnType<System["ownMemoryOf"]>;
 
 const NODE = "/opt/homebrew/bin/node";
 const own = identityOf(process.pid);
-let store: QueueStore;
+let store: StoredQueue;
 let memory: Record<number, ProcessMemory>;
 /** What the measure of the jobs tells where it is not the cheap figure. */
 let exact: Record<number, ProcessMemory>;
@@ -44,7 +45,7 @@ const listing = (given: Record<number, ProcessMemory>) => {
 };
 
 beforeEach(() => {
-  store = new QueueStore(":memory:", simulatedProcess());
+  store = openQueue(":memory:", simulatedProcess());
   memory = {};
   exact = {};
   spyOn(system, "leaving").mockReturnValue([]);
@@ -80,7 +81,7 @@ const queued = (startedAgo?: number, commandLives = true) => {
   const now = clock.now();
   inAct(store, () => {
     if (startedAgo === undefined) {
-      store.add({
+      store.jobs.add({
         ...leftJob(0, now),
         ...own,
         task: taskNamed("waits"),
@@ -88,8 +89,8 @@ const queued = (startedAgo?: number, commandLives = true) => {
       });
       return;
     }
-    store.start(store.add(leftJob(startedAgo, now)), 1, readingAgo(startedAgo, now));
-    if (own && commandLives) store.holdFor(GONE_RUN, own);
+    store.jobs.start(store.jobs.add(leftJob(startedAgo, now)), 1, readingAgo(startedAgo, now));
+    if (own && commandLives) store.jobs.holdFor(GONE_RUN, own);
   });
 };
 
@@ -97,7 +98,7 @@ const queued = (startedAgo?: number, commandLives = true) => {
 const leftWithLiveProcesses = () => {
   queued(PAST_LAST_WAIT_AGO);
   const forced = readingAgo(PATIENCE.lastWait);
-  inAct(store, () => store.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
+  inAct(store, () => store.jobs.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
 };
 
 /** What happens to the machine once the processes are listed, while the queue is read. */
@@ -143,9 +144,9 @@ test("the guard of a job with a container is of the queue, though not a member o
   const now = clock.now();
   if (!own) throw new Error("this process has no identity");
   inAct(store, () => {
-    store.start(store.add(leftJob(10_000, now)), 1, readingAgo(10_000, now));
-    store.holdFor(GONE_RUN, own);
-    store.holdContainer({
+    store.jobs.start(store.jobs.add(leftJob(10_000, now)), 1, readingAgo(10_000, now));
+    store.jobs.holdFor(GONE_RUN, own);
+    store.jobs.holdContainer({
       container: sessionOf(own),
       wrapper: GONE_RUN,
       command: own,
@@ -182,8 +183,12 @@ test("the menisk run of a running job is of the queue, though not of its command
   if (!own || !command) throw new Error("a process has no identity");
   const now = clock.now();
   inAct(store, () => {
-    store.start(store.add({ ...leftJob(10_000, now), ...own }), 1, readingAgo(10_000, now));
-    store.holdFor(own, command);
+    store.jobs.start(
+      store.jobs.add({ ...leftJob(10_000, now), ...own }),
+      1,
+      readingAgo(10_000, now),
+    );
+    store.jobs.holdFor(own, command);
   });
   listing({ [process.pid]: told(20) });
   expect(holder()).toBeUndefined();
@@ -275,7 +280,7 @@ const stopThatFoundTheOutsider = () => {
   queued(PAST_LAST_WAIT_AGO, false);
   const forced = readingAgo(PATIENCE.lastWait);
   const found = [{ pid: OUTSIDER, born: "its start" }];
-  inAct(store, () => store.keepStop(GONE_RUN, { asked: forced, killDue: forced, found }));
+  inAct(store, () => store.jobs.keepStop(GONE_RUN, { asked: forced, killDue: forced, found }));
   listing({ [OUTSIDER]: told(19.5) });
 };
 
@@ -290,9 +295,9 @@ test("the memory of the jobs is the one the view read, read once", () => {
   const now = clock.now();
   if (!own) throw new Error("this process has no identity");
   inAct(store, () => {
-    store.start(store.add(leftJob(10_000, now)), 1, readingAgo(10_000, now));
-    store.holdFor(GONE_RUN, own);
-    store.holdContainer({
+    store.jobs.start(store.jobs.add(leftJob(10_000, now)), 1, readingAgo(10_000, now));
+    store.jobs.holdFor(GONE_RUN, own);
+    store.jobs.holdContainer({
       container: sessionOf(own),
       wrapper: GONE_RUN,
       command: own,

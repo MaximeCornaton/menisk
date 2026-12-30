@@ -3,7 +3,6 @@ import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
 import { folderIfThere } from "../adapters/folder.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import type { QueueReading } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
@@ -21,6 +20,7 @@ import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/st
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import type { Holder } from "../domain/holder.ts";
+import type { QueueReading } from "../domain/stored-queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { hookedLine } from "./hooked-line.ts";

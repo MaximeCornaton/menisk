@@ -1,13 +1,13 @@
 // The type-level rows of what the queue keeps of a command: the store takes a `Task` and a `ShownLine`, which only
 // `taskOf` and `displayOf` make, of a hidden line. A plain text never reaches a row.
 
-import type { JobFacts, NewJob, QueueStore, Remembered } from "../../src/adapters/queue-store.ts";
 import type { HiddenLine } from "../../src/domain/redaction.ts";
+import type { JobFacts, NewJob, Remembered, StoredQueue } from "../../src/domain/stored-queue.ts";
 import type { displayOf, ShownLine, Task, taskOf } from "../../src/domain/task.ts";
 import type { Expect, IsAssignable, Refused } from "./rows.ts";
 
-type Added = Parameters<QueueStore["add"]>[0];
-type Saved = Parameters<QueueStore["saveRun"]>[0];
+type Added = Parameters<StoredQueue["jobs"]["add"]>[0];
+type Saved = Parameters<StoredQueue["runs"]["saveRun"]>[0];
 type TaskSource = Parameters<typeof taskOf>[0];
 type LineSource = Parameters<typeof displayOf>[0];
 

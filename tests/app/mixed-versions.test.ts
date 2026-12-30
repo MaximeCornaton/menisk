@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { commandIdOf } from "../../src/adapters/queue-store.ts";
+import { commandIdOf } from "../../src/adapters/queue/jobs.ts";
 import type { StateReads } from "../../src/app/queue-state.ts";
 import type { Stamp } from "../../src/domain/awake.ts";
 import { estimate, type Past } from "../../src/domain/estimate.ts";
@@ -58,17 +58,18 @@ const passes = (peak: number): Past => ({
  * the runs as they are now are weighed against the rule. A session never served counts from the arrival of each job. A
  * refused job closes its lane at once, which `serve` does behind a job refused for `HEAD_PATIENCE`.
  */
-function oldState({ waiting, running, past, servedAt }: StateReads, capacity: Capacity) {
+function oldState({ jobs, runs, turns }: StateReads, capacity: Capacity) {
   return {
-    waiting: waiting().map((job) => {
+    waiting: jobs.waiting().map((job) => {
       const cost =
         job.weight ??
-        estimate(past(job.task), { ...DESCRIBED, fallback: job.defaultCost, given: null }).cost;
+        estimate(runs.past(job.task), { ...DESCRIBED, fallback: job.defaultCost, given: null })
+          .cost;
       const lane = laneOf(cost, capacity);
-      const counted = servedAt(lane, job.session) ?? job.queuedAt;
+      const counted = turns.servedAt(lane, job.session) ?? job.queuedAt;
       return { ...job, cost, lane, servedAt: counted, refusedFor: HEAD_PATIENCE };
     }),
-    running: running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),
+    running: jobs.running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),
   };
 }
 

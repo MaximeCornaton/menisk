@@ -1,5 +1,4 @@
 import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
-import type { FinishedStep } from "../../src/adapters/queue-store.ts";
 import { type QueueStatus, viewOf } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
 import type { TokenReport } from "../../src/app/token-report.ts";
@@ -15,6 +14,7 @@ import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { laneOf, type Machine } from "../../src/domain/queue.ts";
 import type { Rule } from "../../src/domain/rule.ts";
+import type { FinishedStep } from "../../src/domain/stored-queue.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import { placed, spanOf } from "../support.ts";
 

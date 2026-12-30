@@ -1,7 +1,6 @@
 import { type Clock, clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { heldOfCommand, livingAmong, membersOf, stepJob } from "../adapters/processes.ts";
-import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
 import {
@@ -18,7 +17,11 @@ import {
 import { present } from "../domain/present.ts";
 import { Roster, textOf } from "../domain/processes.ts";
 import { merged, type StopState } from "../domain/stop-record.ts";
+import type { StoredJob, StoredQueue } from "../domain/stored-queue.ts";
 import { blocking } from "./while-busy.ts";
+
+/** What of the queue a sweep takes. */
+export type SweepStore = Pick<StoredQueue, "writeAct" | "jobs">;
 
 /** What a job whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
 type Holding = "holds" | "empty" | "unread";
@@ -105,7 +108,7 @@ interface Swept {
  * sweep once the grace passed.
  */
 export function sweep(
-  store: QueueStore,
+  store: SweepStore,
   act: Act,
   jobs: readonly StoredJob[],
   stops: ReadonlyMap<number, StopState>,
@@ -170,12 +173,12 @@ function hasWork({ alive: { stop }, roster }: Followed, now: Reading): boolean {
  * the look does not have what the row now says.
  */
 function written(
-  store: QueueStore,
+  store: SweepStore,
   { job, alive, roster }: Followed,
   step: Sweeping["step"],
   at: Clock,
 ): { send: () => void; news: boolean } {
-  const row = store.rowStop(job);
+  const row = store.jobs.rowStop(job);
   if (!row) return { send: () => {}, news: true };
   const before = row.stop;
   const all = new Roster([...(before?.found ?? []), ...roster.found()]);
@@ -184,7 +187,7 @@ function written(
     step: stepDue(before, at.now(), PATIENCE.grace),
     at,
   });
-  store.keepStop(job, made.stop);
+  store.jobs.keepStop(job, made.stop);
   return { send: made.send, news: merged(alive.stop, made.stop) !== undefined };
 }
 
@@ -246,7 +249,7 @@ export function placesSeen(
 type Places = { ended: Set<number>; alive: Set<number>; stranded: Map<number, Stranded> };
 
 /** Frees the places that have ended, in the transaction that gives them to others. */
-export function freePlaces(store: QueueStore, ended: Iterable<number>): void {
-  for (const id of ended) store.remove(id);
-  store.forgetOrphanContainers();
+export function freePlaces(store: Pick<StoredQueue, "jobs">, ended: Iterable<number>): void {
+  for (const id of ended) store.jobs.remove(id);
+  store.jobs.forgetOrphanContainers();
 }
