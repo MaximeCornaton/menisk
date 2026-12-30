@@ -27,20 +27,23 @@ const READ_DAYS = HISTORY_LIFE / DAY;
 /** What each option is worth when it is not given. */
 export const HISTORY_DEFAULTS = { days: 1 } as const;
 
+const HISTORY_OPTIONS = {
+  days: { type: "string", default: String(HISTORY_DEFAULTS.days) },
+  json: { type: "boolean", default: false },
+} as const;
+
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
   about:
     "What the queue did: how many commands, how long they waited (awake time), what held the memory, whether runs were seen above their estimates.",
   options: `--days ${HISTORY_DEFAULTS.days}  --json`,
+  reads: HISTORY_OPTIONS,
 };
 
 export async function history(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
-    options: {
-      days: { type: "string", default: String(HISTORY_DEFAULTS.days) },
-      json: { type: "boolean", default: false },
-    },
+    options: HISTORY_OPTIONS,
   });
   const days = positive("--days", values.days);
   if (days > READ_DAYS)

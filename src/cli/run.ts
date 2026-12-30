@@ -21,11 +21,20 @@ import { forAgent } from "./terminal/agent-line.ts";
 import { v } from "./terminal/blocks.ts";
 import { waitLine } from "./wait-line.ts";
 
+const RUN_OPTIONS = {
+  cost: { type: "string" },
+  timeout: { type: "string" },
+  priority: { type: "boolean", default: false },
+  "allow-refused": { type: "boolean", default: false },
+  fresh: { type: "boolean", default: false },
+} as const;
+
 export const RUN_HELP: HelpEntry = {
   name: "run",
   about:
     "Runs a command when the machine has room for it. Its input, output and exit code pass through. --fresh runs a check again even when it has passed on the same content.",
   options: "--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>",
+  reads: RUN_OPTIONS,
 };
 
 export async function run(args: string[]): Promise<RunEnding> {
@@ -37,13 +46,7 @@ export async function run(args: string[]): Promise<RunEnding> {
   const { options, command } = splitCommand(args);
   const { values } = parseArgs({
     args: options,
-    options: {
-      cost: { type: "string" },
-      timeout: { type: "string" },
-      priority: { type: "boolean", default: false },
-      "allow-refused": { type: "boolean", default: false },
-      fresh: { type: "boolean", default: false },
-    },
+    options: RUN_OPTIONS,
   });
   const request: JobRequest = {
     command,

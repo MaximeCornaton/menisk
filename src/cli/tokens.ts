@@ -25,21 +25,24 @@ export const TOKENS_DEFAULTS = { days: 7, split: "session", top: 10 } as const s
   top: number;
 };
 
+const TOKENS_OPTIONS = {
+  days: { type: "string", default: String(TOKENS_DEFAULTS.days) },
+  by: { type: "string", default: TOKENS_DEFAULTS.split },
+  top: { type: "string", default: String(TOKENS_DEFAULTS.top) },
+  json: { type: "boolean", default: false },
+} as const;
+
 export const TOKENS_HELP: HelpEntry = {
   name: "tokens",
   about: "What Claude Code consumed on this machine, in dollars at API prices.",
   options: `--days ${TOKENS_DEFAULTS.days}  --by ${SPLIT_NAMES.join("|")}  --top ${TOKENS_DEFAULTS.top}  --json`,
+  reads: TOKENS_OPTIONS,
 };
 
 export async function tokens(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
-    options: {
-      days: { type: "string", default: String(TOKENS_DEFAULTS.days) },
-      by: { type: "string", default: TOKENS_DEFAULTS.split },
-      top: { type: "string", default: String(TOKENS_DEFAULTS.top) },
-      json: { type: "boolean", default: false },
-    },
+    options: TOKENS_OPTIONS,
   });
   const days = positive("--days", values.days);
   const top = positive("--top", values.top);
