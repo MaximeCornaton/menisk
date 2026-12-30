@@ -871,13 +871,11 @@ describe("architecture", () => {
 
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
   // joined first (Windows, later), a process started before is outside of it. The crash handler of the program above is
-  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour). So nothing at all is called before.
+  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour). So no call is written before.
   test("menisk run joins its container, then leaves the crash handler, before any other call", () => {
-    const [, body = ""] = withoutComments(sourceOf("app/run-job.ts")).split(
-      /^export async function runJob\([^{]*\{/m,
-    );
-    const calls = [...body.matchAll(/([\w.]+)\(/g)].map(([, name]) => name);
-    expect(calls.slice(0, 2)).toEqual(["enterContainers", "leaveCrashHandler"]);
+    const code = withoutComments(sourceOf("app/run-job.ts"));
+    const calls = [...code.matchAll(/([\w.]+)(?:<[^<>()]*>)?\(/g)].map(([, name]) => name);
+    expect(calls.slice(0, 3)).toEqual(["runJob", "enterContainers", "leaveCrashHandler"]);
   });
 
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
