@@ -264,6 +264,23 @@ describe("the legend of history", () => {
     expect(heads.filter(explained)).toEqual(heads.filter((name) => head.includes(name)));
   });
 
+  // Seven runs, four of them measured: a narrow window wraps the sentence of the memory next to its marks.
+  test.each([
+    [1, 60],
+    [1, 72],
+    [4, 60],
+    [4, 72],
+  ])("parts no mark from what it follows, with %i runs above, at %i columns", (over, columns) => {
+    const runs = [
+      ...Array(over).fill({ ...lane("passed"), peak: 5 }),
+      ...Array(4 - over).fill(lane("passed")),
+      ...Array(3).fill({ ...lane("passed"), peak: null }),
+    ];
+    const text = atTerminal(historyDoc(summarize(runs), 1), { columns, plain: true });
+    expect(text.replace(/\s+/g, " ")).toContain(`${over} of 4 measured runs`);
+    expect(text.split("\n").filter((line) => /^\s*[,.;:)]/.test(line))).toEqual([]);
+  });
+
   test("shows what passes saved in a window of 80 columns", () => {
     expect(atTerminal(doc, { columns: 80, plain: true })).toMatch(/^ *CLASS .* SAVED$/m);
   });

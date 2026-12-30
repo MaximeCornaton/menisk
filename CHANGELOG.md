@@ -32,6 +32,10 @@ One line of `menisk run` is worded as its other durations are.
 
 - A command not started because the queue stayed busy is now said as `for 1min`, no longer `for a minute`.
 
+A narrow window breaks no line before a mark.
+
+- A line no longer begins with the comma, the full stop or the bracket that follows a number, a path or a word.
+
 The user guide says what a Linux without cgroup v2 does not give.
 
 - On such a Linux a command gets no limit on its workers and no memory guard. The guide promised the same worker limits to every command run beside the queue.
