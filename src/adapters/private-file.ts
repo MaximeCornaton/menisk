@@ -32,6 +32,12 @@ function closeToOthers(folder: string): void {
 }
 
 /**
+ * What the name of each file Menisk puts beside `file` starts with, a copy of it as a write in progress: who makes one
+ * and who looks for one read it here.
+ */
+export const besideNameOf = (file: string) => `${file}.menisk-`;
+
+/**
  * Writes `content` to a file of its own beside `path`, private from its first byte, gives its name to `use`, and
  * removes it whatever happens. Whatever `use` links to its place is whole when it appears there.
  */
@@ -40,7 +46,7 @@ export function withTemporaryFile<Result>(
   content: string | Uint8Array,
   use: (temporary: string) => Result,
 ): Result {
-  const temporary = `${path}.menisk-${randomUUID()}.tmp`;
+  const temporary = `${besideNameOf(path)}${randomUUID()}.tmp`;
   try {
     writeFileSync(temporary, content, { flag: "wx", mode: PRIVATE_MODE });
     return use(temporary);

@@ -559,6 +559,11 @@ describe("architecture", () => {
     expect(holding(/["'`~/]\.(?:local|menisk)(?=[/"'`])/)).toEqual(["domain/places.ts"]);
   });
 
+  // A file made under one name and looked for under another would be left behind, and never told of.
+  test("the name of what is put beside a file of the person is written once", () => {
+    expect(calls(/\.menisk-/g)).toEqual(["adapters/private-file.ts"]);
+  });
+
   // A job that lives leaves the queue by one act, and every run is started by one code.
   test("a row is left in one place, and a command is launched in one place", () => {
     expect(calls(/\bacts\.run\("leave"/g)).toEqual(["app/leave-queue.ts"]);
