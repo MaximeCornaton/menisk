@@ -21,6 +21,7 @@ import {
   BIG,
   COMMANDS_MEASURED,
   cubesIn,
+  HOOK_MS,
   MEASURED,
   MEMORY_MEASURED,
   memoryIn,
@@ -33,7 +34,7 @@ import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
-import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
+import { capitalised, daysIn, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
 import {
   FRACTION_TOLERANCE,
   FRACTIONS,
@@ -42,7 +43,11 @@ import {
   type Language,
   wordsIn,
 } from "../site/text/words.ts";
+import { AGENTS } from "../src/adapters/agents/index.ts";
 import { parseJson } from "../src/domain/json.ts";
+import { SHORTEST_PAUSE } from "../src/domain/memory-watch.ts";
+import { PASS_LIFE } from "../src/domain/pass-life.ts";
+import { SECOND } from "../src/domain/units.ts";
 import { isBuildSheet, readSourceTree } from "./source-tree.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -940,6 +945,40 @@ describe("the measured commands", () => {
         { cubes: `${figure(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
       ]);
       expect(footerNote(words)).toBe(words.footer(count(COMMANDS_MEASURED)));
+    }
+  });
+
+  // The agents are the program's: a section or a text that typed them would not follow it.
+  test("no section or text types the name of an agent", () => {
+    const names = AGENTS.flatMap(({ name, shortName }) => [name, shortName]);
+    const typed = files
+      .filter(({ name }) => /^(sections|text)\/.*\.ts$/.test(name))
+      .flatMap(({ name, source }) => {
+        const code = TS.transformSync(source);
+        return names.filter((said) => code.includes(said)).map((said) => `${name}: ${said}`);
+      });
+    expect(typed).toEqual([]);
+  });
+
+  test("the page says the figures of the program as they are", () => {
+    const { usual, direct } = HOOK_MS;
+    const kept = (language: Language) => daysIn(language)(PASS_LIFE);
+    const often = (language: Language) => wordsIn(language).count(SECOND / SHORTEST_PAUSE);
+    const figures: Record<Language, string[]> = {
+      en: [
+        `on the same files for ${kept("en")}.`,
+        `up to ${often("en")} times a second`,
+        `${usual} to ${direct} thousandths of a second`,
+      ],
+      fr: [
+        `sur les mêmes fichiers pendant ${kept("fr")}.`,
+        `jusqu’à ${often("fr")} fois par seconde`,
+        `${usual} à ${direct} millièmes de seconde`,
+      ],
+    };
+    for (const language of LANGUAGE_CODES) {
+      const said = JSON.stringify(wordsIn(language));
+      for (const figure of figures[language]) expect(said, language).toContain(figure);
     }
   });
 
