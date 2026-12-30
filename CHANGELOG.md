@@ -2,7 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.18.1
+
+What a project sets for itself, or a clock that is wrong for a moment, no longer reaches your queue.
 
 - A project that sets `BUN_OPTIONS`, `BUN_BE_BUN`, `BUN_FEATURE_FLAG_NO_ORPHANS`, `BUN_INSPECT` or `BUN_INSPECT_CONNECT_TO` no longer changes how Menisk itself runs.
 - A project that sets `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer turns off the check of the certificate when `menisk update`, or `menisk status`, asks for a release.
