@@ -44,7 +44,7 @@ function stopOf({ termAt, termAwake, killAt, killAwake, found }: StopRow): StopS
   };
 }
 
-export interface ContainerRow {
+interface ContainerRow {
   jobId: number;
   kind: string;
   value: string;
@@ -119,15 +119,8 @@ function removeIn(db: Handle, id: number): void {
   db.query("delete from job_stop where job_id = ?").run(id);
 }
 
-/** The jobs of the file: what the port says of them, and the rows of their containers as the table holds them. */
-export interface JobRows extends JobsReading {
-  /** Every row, a job that an older menisk deleted included. */
-  containers(): ContainerRow[];
-}
-
-export function jobsReading(db: Db): JobRows {
+export function jobsReading(db: Db): JobsReading {
   return {
-    containers: () => containerRows(db()),
     waiting() {
       return withContainers(
         db(),
@@ -160,17 +153,18 @@ export function jobsReading(db: Db): JobRows {
           .map((row) => [row.id, stopOf(row)]),
       );
     },
+  };
+}
+
+export function jobsStore(db: Db): Jobs {
+  return {
+    ...jobsReading(db),
     rowStop(run) {
       const id = rowIdOf(db(), run);
       return id === undefined ? undefined : { stop: stopIn(db(), id) };
     },
-  };
-}
-
-export function jobsStore(db: Db): Jobs & JobRows {
-  return {
-    ...jobsReading(db),
     add({ task, line, priority, ...job }) {
+      // The weight goes in `given_cost`, which an older menisk already takes over its own estimate.
       const { lastInsertRowid } = db()
         .query(
           `insert into job (pid, born, session, class, task, line, folder, content, priority,

@@ -66,6 +66,7 @@ export function historyReading(db: Db): HistoryReading {
     },
     finishedSteps(since, most) {
       const steps = new Map<number, FinishedStep[]>();
+      // History is made by the first job that ends, and a read makes no table.
       if (!isMade(db(), SESSION.table)) return steps;
       const [, ranAwake = UNREAD] = readableColumns(db(), HISTORY_LATE);
       // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,

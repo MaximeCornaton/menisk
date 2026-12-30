@@ -1,6 +1,7 @@
 /**
- * The port of the queue that lies in a file: what the use cases read and write of it, one interface for each concern,
- * its reads apart from its writes. A use case asks for the parts it needs. `adapters/queue/` answers it.
+ * The port of the queue that lies in a file: what the use cases read and write of it, one interface for each concern.
+ * What only looks has its reads apart from the writes. A use case asks for the parts it needs. `adapters/queue/`
+ * answers it.
  */
 import type { Attempt } from "./acts.ts";
 import type { Reading, Span } from "./awake.ts";
@@ -39,8 +40,8 @@ export interface JobFacts extends ProcessIdentity {
 /** A job as it enters the queue. */
 export interface NewJob extends JobFacts {
   /**
-   * GB, decided once by the process that owns the row, so that every process reads the same weight. Its column is
-   * `given_cost`, which an older menisk already takes over its own estimate.
+   * GB, decided once by the process that owns the row, so that every process reads the same weight, an older menisk
+   * included.
    */
   weight: number;
 }
@@ -115,8 +116,6 @@ export interface JobsReading {
   running(): StoredRunningJob[];
   /** The stops that are written down, by job. */
   stops(): Map<number, StopState>;
-  /** The row of a run with its stop, undefined when the queue has none: another process may have ended its place. */
-  rowStop(run: ProcessIdentity): { stop: StopState | undefined } | undefined;
 }
 
 /** The jobs, with what holds their processes and the stops under way. */
@@ -130,6 +129,8 @@ export interface Jobs extends JobsReading {
   /** The rows of jobs that an older menisk freed: nothing holds them. */
   forgetOrphanContainers(): void;
   start(id: number, cost: number, at: Reading): void;
+  /** The row of a run with its stop, undefined when the queue has none: another process may have ended its place. */
+  rowStop(run: ProcessIdentity): { stop: StopState | undefined } | undefined;
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
   holdFor(run: ProcessIdentity, command: ProcessIdentity): void;
   /** A run takes its own row out. */
@@ -168,13 +169,13 @@ export interface Runs extends RunsReading {
 
 export interface HistoryReading {
   /**
-   * What jobs finished since `since` (epoch milliseconds), inside a transaction. Reads only: no history is none. Each
+   * What jobs finished since `since` (epoch milliseconds), inside an act. Reads only: no history is none. Each
    * time comes with both clocks, the awake one null for a row that has none: the choice is `duration`'s.
    */
   finishedSince(since: number): Finished[];
   /**
-   * Inside a transaction, reads only (history is made by the first job that ends, and this makes no table): for
-   * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
+   * Inside an act, reads only, as `finishedSince`: for each session, the jobs it ran that ended since `since`, newest
+   * first, at most `most` of them.
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]>;
 }
@@ -182,18 +183,15 @@ export interface HistoryReading {
 /** What jobs lived, for the days. */
 export interface HistoryBook extends HistoryReading {
   /**
-   * One insert and the forgetting of what is older than the memory of the days, in an act of its own: what decides
+   * Keeps one job and forgets what is older than the memory of the days, in an act of its own: what decides
    * or ends a job never depends on it. A `kept` job gets the time its command usually takes, on each clock.
    */
   remember(job: Remembered, now: number): void;
 }
 
-export interface PassesReading {
-  hasPassed(content: string, now: number): boolean;
-}
-
 /** The checks that passed, by the content they passed on. */
-export interface Passes extends PassesReading {
+export interface Passes {
+  hasPassed(content: string, now: number): boolean;
   savePass(content: string, now: number): void;
   forgetPass(content: string): void;
 }
@@ -203,36 +201,31 @@ export interface ModeReading {
   chosenMode(): Choice | undefined;
 }
 
-export interface ModeRow extends ModeReading {
-  /** Inside a transaction. */
+/** The mode chosen, written. */
+export interface ModeBook extends ModeReading {
+  /** Inside an act. */
   chooseMode(mode: Mode, chosenAt: number): void;
 }
 
-export interface UpdatesReading {
-  /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
-  updateCheck(): UpdateCheck | undefined;
-}
-
 /** What is known of the check for a newer version. */
-export interface Updates extends UpdatesReading {
-  /** Inside a transaction. A question without an answer keeps the last answer. */
+export interface Updates {
+  /** Inside an act. Reads only: a queue that never asked has none, and nothing is made for it. */
+  updateCheck(): UpdateCheck | undefined;
+  /** Inside an act. A question without an answer keeps the last answer. */
   saveUpdateCheck(askedAt: number, latest: string | null): void;
 }
 
 /**
  * What only looks at the queue: it writes nothing. A file replaced under it is read as it lies now. Its acts are read
- * acts: the queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the milliseconds it lasts,
- * which a writer waits for.
+ * acts, and a writer waits for the milliseconds one lasts.
  */
 export interface QueueReading {
   readonly jobs: JobsReading;
   readonly turns: TurnsReading;
   readonly runs: RunsReading;
   readonly history: HistoryReading;
-  readonly passes: PassesReading;
   readonly mode: ModeReading;
-  readonly updates: UpdatesReading;
-  /** One act: the lock is taken within what `attempt` allows, and `work` reads inside it. */
+  /** One act: its wait is within what `attempt` allows, and `work` reads inside it. */
   readAct<T>(attempt: Attempt, work: () => T): T;
   /** Lets the file go, for good: a store is closed once, when its command ends. */
   close(): void;
@@ -245,10 +238,10 @@ export interface StoredQueue extends QueueReading {
   readonly runs: Runs;
   readonly history: HistoryBook;
   readonly passes: Passes;
-  readonly mode: ModeRow;
+  readonly mode: ModeBook;
   readonly updates: Updates;
   /** One act: exclusive, the one process at a time, so that what is read inside stays true until its end. */
   writeAct<T>(attempt: Attempt, work: () => T): T;
-  /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
+  /** Whether a queue lies where the store looked, said outside any act; none is made. */
   hasQueue(): boolean;
 }

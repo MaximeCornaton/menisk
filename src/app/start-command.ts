@@ -19,8 +19,8 @@ import { notRecorded, recorded } from "./not-recorded.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import { whileBusy } from "./while-busy.ts";
 
-/** What writes what holds the place of a job. */
-interface Holding {
+/** What a start is given: what writes what holds the place of its job. */
+interface StartPorts {
   store: Pick<StoredQueue, "writeAct" | "jobs">;
   acts: Acts<RecordedName>;
   say: (text: string) => void;
@@ -71,12 +71,12 @@ export function startOf(
 export async function follow(
   start: Start,
   placed: Placed | undefined,
-  queue: Holding,
+  ports: StartPorts,
   supervision: Supervision,
 ): Promise<Supervised | undefined> {
   if (!supervision.watch.guarded)
-    queue.say("the memory at which the machine kills could not be read: this run is not guarded");
-  const running = await begin(start, placed, queue);
+    ports.say("the memory at which the machine kills could not be read: this run is not guarded");
+  const running = await begin(start, placed, ports);
   if (running === undefined) return undefined;
   return supervise(running, supervision);
 }
@@ -90,12 +90,12 @@ export async function follow(
 async function begin(
   start: Start,
   placed: Placed | undefined,
-  queue: Holding,
+  ports: StartPorts,
 ): Promise<Running | undefined> {
-  const { store, say, acts } = queue;
+  const { store, say, acts } = ports;
   const started = start.contained && !hasTerminal() ? await inContainer(start, say) : undefined;
   if (started) {
-    if (placed && !(await hold(queue, placed, started))) {
+    if (placed && !(await hold(ports, placed, started))) {
       started.abort();
       say("the queue stayed busy for a minute: the command was not started");
       return undefined;
@@ -122,7 +122,7 @@ async function begin(
 
 async function inContainer(
   { argv, env, folder }: Start,
-  say: Holding["say"],
+  say: StartPorts["say"],
 ): Promise<Contained | undefined> {
   try {
     return await startInContainer(argv, env, folder);
@@ -141,7 +141,7 @@ async function inContainer(
  * start untracked. Any other failure is a queue that cannot be used: the command goes on beside it.
  */
 async function hold(
-  { store, say, acts }: Holding,
+  { store, say, acts }: StartPorts,
   { startedAt, job }: Placed,
   started: Contained,
 ): Promise<boolean> {

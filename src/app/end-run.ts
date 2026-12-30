@@ -13,8 +13,9 @@ import { rememberIn } from "./remember.ts";
 import type { Supervised } from "./supervise.ts";
 import { whileBusy } from "./while-busy.ts";
 
-/** What of the queue the two writes of an end take. */
+/** What of the queue the first write of an end takes: the place given back and what the run showed. */
 type SettleStore = Pick<StoredQueue, "writeAct" | "jobs" | "runs" | "passes">;
+/** What the two writes of an end take: that one, then the history. */
 export type EndStore = SettleStore & Pick<StoredQueue, "history">;
 
 /** What the end of a run is told of it. */

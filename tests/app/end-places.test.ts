@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, stepJob, thisProcess } from "../../src/adapters/processes.ts";
-import { openQueue, type QueueFile } from "../../src/adapters/queue/queue-store.ts";
+import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import {
   aliveOf,
   followed,
@@ -25,6 +25,7 @@ import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
 import {
+  containerRows,
   forceOnce,
   inAct,
   inReadAct,
@@ -46,7 +47,7 @@ import { until, untilHeld } from "../until.ts";
 
 const KILLED = { pid: 2 ** 30, born: "before" };
 
-let store: QueueFile;
+let store: StoredQueue;
 let command: Bun.Subprocess<"ignore", "pipe">;
 /** The time of the sweeps of a test: it starts now, and runs only when the test says so. */
 let machine: TestClock;
@@ -1080,5 +1081,6 @@ test("freeing places forgets what an older menisk left of the jobs it freed", ()
   older.run("delete from job");
   older.close();
   free(store);
-  expect(inAct(store, () => [store.jobs.containers(), [...store.jobs.stops()]])).toEqual([[], []]);
+  expect(containerRows(path)).toEqual([]);
+  expect(inAct(store, () => [...store.jobs.stops()])).toEqual([]);
 });

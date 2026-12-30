@@ -6,18 +6,21 @@ import type { Attempt } from "../../domain/acts.ts";
 import type { QueueReading, StoredQueue } from "../../domain/stored-queue.ts";
 import type { BusyAdvice, Connection, Connections } from "../connections.ts";
 import { historyReading, historyStore } from "./history.ts";
-import { type JobRows, jobsReading, jobsStore } from "./jobs.ts";
+import { jobsReading, jobsStore } from "./jobs.ts";
 import { modeReading, modeStore } from "./mode.ts";
-import { passesReading, passesStore } from "./passes.ts";
+import { passesStore } from "./passes.ts";
 import { type Db, QUEUE_SCHEMA } from "./queue-schema.ts";
 import { runsReading, runsStore } from "./runs.ts";
 import { turnsReading, turnsStore } from "./turns.ts";
-import { updatesReading, updatesStore } from "./updates.ts";
+import { updatesStore } from "./updates.ts";
 
 /** What the queue is called in what is said of it. */
 const NOUN = "the queue";
 
-/** What every connection to the queue does, whatever it may write besides. */
+/**
+ * What every connection to the queue does, whatever it may write besides. The queue keeps its journal in a file (not
+ * WAL), so a read act holds a shared lock, which a writer waits for.
+ */
 function actsOf(connection: Connection): Pick<QueueReading, "readAct" | "close"> {
   return {
     readAct: <T>(attempt: Attempt, work: () => T): T =>
@@ -25,9 +28,6 @@ function actsOf(connection: Connection): Pick<QueueReading, "readAct" | "close">
     close: () => connection.close(),
   };
 }
-
-/** The queue as its file gives it: the port, and the rows of containers that only the file has. */
-export type QueueFile = StoredQueue & { readonly jobs: JobRows };
 
 /** A reading of the queue: Factory of the one kind of connection that never writes. */
 export function openReading(
@@ -49,9 +49,7 @@ export function openReading(
     turns: turnsReading(db),
     runs: runsReading(db),
     history: historyReading(db),
-    passes: passesReading(db),
     mode: modeReading(db),
-    updates: updatesReading(db),
   };
 }
 
@@ -66,7 +64,7 @@ export function openQueue(
   path: string,
   connections: Connections,
   { create = true } = {},
-): QueueFile {
+): StoredQueue {
   const connection = connections.open(path, {
     noun: NOUN,
     mode: "write",
@@ -79,6 +77,7 @@ export function openQueue(
     ...actsOf(connection),
     writeAct: <T>(attempt: Attempt, work: () => T): T =>
       connection.said(() => connection.write(attempt, work)),
+    // The file is opened to say so, with no lock beyond the open.
     hasQueue: () => connection.said(() => connection.hasFile()),
     jobs: jobsStore(db),
     turns: turnsStore(db),

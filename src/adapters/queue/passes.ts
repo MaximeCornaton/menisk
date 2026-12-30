@@ -1,8 +1,8 @@
 import { PASS_LIFE } from "../../domain/pass-life.ts";
-import type { Passes, PassesReading } from "../../domain/stored-queue.ts";
+import type { Passes } from "../../domain/stored-queue.ts";
 import type { Db } from "./queue-schema.ts";
 
-export function passesReading(db: Db): PassesReading {
+export function passesStore(db: Db): Passes {
   return {
     hasPassed(content, now) {
       const pass = db()
@@ -10,12 +10,6 @@ export function passesReading(db: Db): PassesReading {
         .get(content, now - PASS_LIFE);
       return pass !== null;
     },
-  };
-}
-
-export function passesStore(db: Db): Passes {
-  return {
-    ...passesReading(db),
     savePass(content, now) {
       db().query("insert or replace into pass (content, at) values (?, ?)").run(content, now);
       db()

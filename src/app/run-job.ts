@@ -26,7 +26,7 @@ export interface JobRequest extends TurnRequest {
 /** What a run is given. */
 interface RunPorts extends TurnPorts, Telling {
   rules: readonly Rule[];
-  /** The turn and the end of a run. */
+  /** One queue for every step: the turn, the start, the stop record, leaving the queue and the end. */
   store: TurnPorts["store"] & EndStore;
 }
 

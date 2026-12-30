@@ -7,6 +7,7 @@ import { openQueue, openReading } from "../../src/adapters/queue/queue-store.ts"
 import { stepDue } from "../../src/domain/end-of-place.ts";
 import type { NewJob } from "../../src/domain/stored-queue.ts";
 import {
+  containerRows,
   inAct,
   inReadAct,
   NOWHERE,
@@ -347,9 +348,9 @@ test("a job that the old one ended leaves a row that the new one forgets, and st
   const old = new OldMenisk(path);
   old.finish(id, "by new", 1, false);
   expect(inAct(fresh, () => storedJobs(fresh))).toEqual([]);
-  expect(inAct(fresh, () => fresh.jobs.containers())).toHaveLength(1);
+  expect(containerRows(path)).toHaveLength(1);
   inAct(fresh, () => fresh.jobs.forgetOrphanContainers());
-  expect(inAct(fresh, () => fresh.jobs.containers())).toEqual([]);
+  expect(containerRows(path)).toEqual([]);
   old.close();
   fresh.close();
 });

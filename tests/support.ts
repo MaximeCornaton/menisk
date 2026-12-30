@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import {
   copyFileSync,
   mkdirSync,
@@ -432,6 +433,23 @@ export function inAct<T>(
   work: () => T,
 ): T {
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
+}
+
+/**
+ * The rows that say where jobs keep their processes, as the table of a queue file holds them: one whose job is gone
+ * is among them, which the port never shows.
+ */
+export function containerRows(file: string): { jobId: number; value: string }[] {
+  const db = new Database(file, { readonly: true });
+  try {
+    return db
+      .query<{ jobId: number; value: string }, []>(
+        "select job_id as jobId, value from job_container",
+      )
+      .all();
+  } finally {
+    db.close();
+  }
 }
 
 /** Every job a queue holds, waiting or not: inside an act of the store. */

@@ -1,22 +1,17 @@
-import type { UpdateCheck, Updates, UpdatesReading } from "../../domain/stored-queue.ts";
+import type { UpdateCheck, Updates } from "../../domain/stored-queue.ts";
 import { runEach } from "../connections.ts";
 import { type Db, isMade, UPDATE_CHECK } from "./queue-schema.ts";
 
-export function updatesReading(db: Db): UpdatesReading {
+export function updatesStore(db: Db): Updates {
   return {
     updateCheck() {
+      // A queue that never asked has no table, and a read makes none.
       if (!isMade(db(), "update_check")) return undefined;
       return (
         db().query<UpdateCheck, []>("select asked_at as askedAt, latest from update_check").get() ??
         undefined
       );
     },
-  };
-}
-
-export function updatesStore(db: Db): Updates {
-  return {
-    ...updatesReading(db),
     saveUpdateCheck(askedAt, latest) {
       runEach(db(), UPDATE_CHECK);
       db()

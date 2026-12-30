@@ -849,15 +849,10 @@ describe("architecture", () => {
       const source = sourceOf("app/run-job.ts");
       const entered = source.indexOf(act);
       expect(entered).toBeGreaterThan(0);
-      for (const spawning of [
-        "judgedCommand(",
-        "takeTurn(",
-        "readContent(",
-        "contentOf(",
-        "Bun.spawn",
-      ]) {
-        const first = source.indexOf(spawning);
-        if (first >= 0) expect(first).toBeGreaterThan(entered);
+      // What starts a process, or may: `git` for the command and its content, `caffeinate`, the command itself.
+      // Each name is found in the file, so that one renamed turns the guard red rather than watching nothing.
+      for (const spawning of ["judgedCommand(", "keepAwake(", "takeTurn(", "follow(", "endRun("]) {
+        expect(source.indexOf(spawning)).toBeGreaterThan(entered);
       }
     },
   );

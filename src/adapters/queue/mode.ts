@@ -1,5 +1,5 @@
 import type { Choice } from "../../domain/mode.ts";
-import type { ModeReading, ModeRow } from "../../domain/stored-queue.ts";
+import type { ModeBook, ModeReading } from "../../domain/stored-queue.ts";
 import { runEach } from "../connections.ts";
 import { type Db, isMade, MODE } from "./queue-schema.ts";
 
@@ -14,7 +14,7 @@ export function modeReading(db: Db): ModeReading {
   };
 }
 
-export function modeStore(db: Db): ModeRow {
+export function modeStore(db: Db): ModeBook {
   return {
     ...modeReading(db),
     chooseMode(mode, chosenAt) {
