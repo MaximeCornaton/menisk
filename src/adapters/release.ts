@@ -150,8 +150,10 @@ async function ask(
 ): Promise<Response> {
   // A project may set NODE_TLS_REJECT_UNAUTHORIZED=0 for its own work: what answers here is run on this machine.
   const tls = { rejectUnauthorized: true };
+  // BUN_CONFIG_VERBOSE_FETCH, set for a project's own work, would print the request and the headers of the answer.
+  const verbose = false;
   try {
-    return await web(url, { method, redirect: "manual", signal, tls });
+    return await web(url, { method, redirect: "manual", signal, tls, verbose });
   } catch (error) {
     throw new ReleaseError(`could not reach ${new URL(url).host}`, { cause: error });
   }
