@@ -41,6 +41,12 @@ const PIECES = [
   ...["a=1 ", "a=1; ", "-a ", "-a; ", "-p x; ", "A=sh -c "],
   // Pipelines, the queued form and what stands before a program, for the rules of a person.
   ...["a | ", "a |\n", "menisk run -- ", "-- ", "timeout 5 ", "time ", ">o "],
+  // What the shell computes in braces: closed, held one in another, and never closed.
+  ...[`\${a:-'}'} `, `"\${a:-don't}" `, `\${a:-`],
+  // What makes a line be read twice, and arithmetic: closed, and never closed.
+  ...[`"\${a//'"'/b}" `, "$((1<<2)) ", "(( ", "$(( "],
+  // Parentheses in one command, which never ends: after its program, and after words of the shell alone.
+  ...["a (b) ", "[[ ((a|b)) ]] ", "! (b) "],
   // Blanks to a text editor, characters of a word to a shell.
   ...["a\u00a0", "a\r"],
 ];
