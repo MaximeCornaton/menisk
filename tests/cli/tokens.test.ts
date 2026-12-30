@@ -12,14 +12,14 @@ import type { Usage } from "../../src/domain/usage.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { endOf, jsonAt } from "../support.ts";
 import { atTerminal } from "../terminal.ts";
-import { MAIN } from "./machine.ts";
+import { fromSources } from "./machine.ts";
 
 /**
  * `menisk tokens` in a home of its own under `root`, which also holds the transcripts it reads (`elsewhere`): none of
  * the machine the tests run on.
  */
 async function tokens(root: string, ...args: string[]) {
-  const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, "tokens", ...args], {
+  const child = Bun.spawn([...fromSources(), "tokens", ...args], {
     env: {
       HOME: join(root, "home"),
       PATH: SYSTEM_PATH,

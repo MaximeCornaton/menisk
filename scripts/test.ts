@@ -23,7 +23,7 @@ for (const name of ["SIGINT", "SIGTERM", "SIGHUP", "SIGALRM"] as const) {
 
 /**
  * Gives back to its owner every folder of a tree: a test may leave one sealed, and what it holds could not be removed.
- * No link is followed. What cannot be opened, or is gone meanwhile, is passed over: the removal that follows tells what stays.
+ * A link that stands where it looks is not followed. What cannot be opened, or is gone meanwhile, is passed over: the removal that follows tells what stays.
  */
 function unseal(folder: string): void {
   try {

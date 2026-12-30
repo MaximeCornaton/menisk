@@ -358,7 +358,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
   /** A screen on a terminal that never takes output again, and its process. */
   async function stalled(
     stall: 0 | "from the start" = 0,
-    loaded: { preload?: string[]; env?: Record<string, string> } = {},
+    loaded: { preload?: string; env?: Record<string, string> } = {},
   ) {
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"], { ...loaded, stall }));
@@ -606,7 +606,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose readings get no answer now a
     const answered = join(machine.home, "answered-again");
     const screen = watch(
       machine.onScreen(["status", "--live"], {
-        preload: ["--preload", UNANSWERED],
+        preload: UNANSWERED,
         env: { [ANSWERED_AGAIN]: answered },
       }),
     );

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bashCall } from "../support.ts";
-import { MAIN, sh, TestMachine } from "./machine.ts";
+import { fromSources, MAIN, sh, TestMachine } from "./machine.ts";
 
 const RULES = [
   {
@@ -223,17 +223,7 @@ test("a statement left alive beside the door does not take the place of how a co
     `import { leaveStatementsAlive } from ${helper};\nleaveStatementsAlive();\n`,
   );
   const ended = await machine.result(
-    machine.start([
-      process.execPath,
-      "--preload",
-      preload,
-      MAIN,
-      "run",
-      "--",
-      "/bin/sh",
-      "-c",
-      "exit 3",
-    ]),
+    machine.start([...fromSources(preload), "run", "--", "/bin/sh", "-c", "exit 3"]),
   );
   expect(ended).toEqual({ output: "", errors: "", code: 3 });
 });

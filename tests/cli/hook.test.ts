@@ -21,7 +21,7 @@ import {
   stringAt,
 } from "../support.ts";
 import { INSIDE_A_JOB } from "./hook-door.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { fromSources, MAIN, TestMachine } from "./machine.ts";
 import { reasonLines } from "./reason-lines.ts";
 
 const RULES = [
@@ -121,7 +121,7 @@ describe("the hook writes nothing", () => {
   /** A hook whose waits are told: what it answers, and each lock it asked for, by how long it was ready to wait. */
   const toldHook = async (input: string) => {
     const waits = machine.told();
-    const program = [globalThis.process.execPath, ...waits.preload, MAIN, "hook"];
+    const program = [...fromSources(waits.preload), "hook"];
     const env = { PATH: withMenisk(), ...waits.env };
     const told = await machine.result(machine.start(program, { input, env }));
     return { told, locks: waits.figures("lock") };
@@ -330,7 +330,7 @@ test("so does a command its own runs have measured small, and one inside a job",
 // A system that does not answer describes no run, so the agent is told. The run it then starts must end, not wait for
 // the job it is inside.
 test("on a system that does not answer, the run a job is told to start ends at once", async () => {
-  const mute = [process.execPath, "--preload", join(import.meta.dir, "mute-processes.ts"), MAIN];
+  const mute = [...fromSources(join(import.meta.dir, "mute-processes.ts"))];
   const options = { input: call("npx tsc"), env: { PATH: withMenisk(), ...INSIDE_A_JOB } };
   expect(reasonIn(await machine.result(machine.start([...mute, "hook"], options)))).toContain(
     "put ",

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { until } from "../until.ts";
 import { LISTENS } from "./listens-mark.ts";
-import { MAIN, PIPE_HOLDS, sh, TestMachine, untilThere } from "./machine.ts";
+import { fromSources, PIPE_HOLDS, sh, TestMachine, untilThere } from "./machine.ts";
 import { NOT_GUARDED, UNREAD } from "./unread-ceiling-mark.ts";
 
 /** The exit code of a job, which no other end gives. */
@@ -57,7 +57,7 @@ const piped = (reader: string, before = ":") => [
   "sh",
 ];
 /** `menisk run` that has a message to say before its job starts. */
-const SAYS_ONE = [process.execPath, "--preload", UNREAD, MAIN, "run"];
+const SAYS_ONE = [...fromSources(UNREAD), "run"];
 
 /** The `menisk run` that holds a place, none once it is given back. */
 const holder = () => machine.rows<{ pid: number }>("select pid from job")[0];
@@ -135,10 +135,7 @@ describe("a message that nobody takes", () => {
     "ends a run that %s ended with the code of that error, when a signal comes",
     async (_what, args) => {
       writeFileSync(join(machine.home, ".menisk", "digest.key"), "short");
-      machine.start([
-        ...piped(WAITS_TO_READ, FILL),
-        ...[process.execPath, "--preload", LISTENS, MAIN, "run", ...args],
-      ]);
+      machine.start([...piped(WAITS_TO_READ, FILL), ...[...fromSources(LISTENS), "run", ...args]]);
       const pid = await until(() => /listens (\d+)/.exec(machine.logged().join("\n"))?.[1]);
       process.kill(Number(pid), "SIGTERM");
       expect(await until(ended)).toBe(String(EXIT_CODES.forThePerson));

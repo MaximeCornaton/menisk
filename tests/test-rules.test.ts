@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
 // The rules on how the tests are written (biome/no-own-limit.grit, biome/no-own-terminal.grit,
@@ -31,6 +33,14 @@ const LIMIT_FIXTURES: Fixtures = {
   "tests/word.ts": [FINE, '// setDefaultTimeout(5)\nexport const a = "setDefaultTimeout(5)";'],
   "src/elsewhere.ts": [FINE, "setDefaultTimeout(20_000);"],
 };
+
+test("the runtime is given the sources of Menisk by `fromSources` alone", () => {
+  const tests = [...new Bun.Glob("**/*.ts").scanSync(import.meta.dir)];
+  const byHand = tests.filter((file) =>
+    /execPath,[^\]]*\bMAIN\b/.test(readFileSync(join(import.meta.dir, file), "utf8")),
+  );
+  expect(byHand).toEqual([join("cli", "machine.ts")]);
+});
 
 test("no test, group or hook has a limit of time of its own", () => {
   expect(flaggedBy("no-own-limit.grit", LIMIT_FIXTURES)).toEqual(namedAs(LIMIT_FIXTURES, FLAGGED));

@@ -6,7 +6,7 @@ import { JOB_VARIABLE } from "../../src/domain/queue.ts";
 import type { Environment } from "../../src/domain/workers.ts";
 import { GONE_RUN } from "../support.ts";
 import { deny, INSIDE_A_JOB, markedBy, told } from "./hook-door.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { fromSources, TestMachine } from "./machine.ts";
 
 /*
  * Every kind of advice, through both doors: what the hook tells an agent of a command, and what `explain` says it tells.
@@ -147,7 +147,7 @@ test.each<Row>([
   if (hook === undefined) expect(reason).toBeUndefined();
   else expect(reason).toContain(hook);
   const said = await machine.result(
-    machine.start([process.execPath, MAIN, "explain", "--", ...command.split(" ")], { env }),
+    machine.start([...fromSources(), "explain", "--", ...command.split(" ")], { env }),
   );
   expect(said.output.slice(0, explained.length)).toBe(explained);
 });

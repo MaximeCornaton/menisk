@@ -18,7 +18,7 @@ import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import { readyScript } from "../ready-script.ts";
 import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { MAIN, TestMachine, untilThere } from "./machine.ts";
+import { fromSources, MAIN, TestMachine, untilThere } from "./machine.ts";
 
 /** GB no machine has: such a job runs alone in its lane, and those behind it wait. */
 const ALL = "1000";
@@ -295,16 +295,7 @@ describe("a queue that is lost", () => {
     machine.damageQueue();
     const preload = join(import.meta.dir, "runaway-machine.ts");
     const { errors, code } = await machine.result(
-      machine.start([
-        process.execPath,
-        "--preload",
-        preload,
-        MAIN,
-        "run",
-        "--",
-        "/bin/sleep",
-        "60",
-      ]),
+      machine.start([...fromSources(preload), "run", "--", "/bin/sleep", "60"]),
     );
     expect(errors).toContain("with the memory under pressure");
     expect(code).toBe(EXIT_CODES.runaway);
@@ -398,7 +389,7 @@ describe.skipIf(process.getuid?.() === 0)("a home that nothing can be written in
   test("with no queue yet: they run one at a time", async () => {
     await oneAtATime(
       THREE.map((name) =>
-        machine.start([process.execPath, "--no-env-file", MAIN, "run", "--", ...span(name)], {
+        machine.start([...fromSources(), "run", "--", ...span(name)], {
           env: { HOME: closed },
         }),
       ),
@@ -411,16 +402,7 @@ test("a system that cannot be read starts at once, though the place is held", as
   expect(system.placeBeside(machine.home).take()).toBe("taken");
   const unsupported = join(import.meta.dir, "unsupported-system.ts");
   const { output, code } = await machine.result(
-    machine.start([
-      process.execPath,
-      "--preload",
-      unsupported,
-      MAIN,
-      "run",
-      "--",
-      "/bin/echo",
-      "x",
-    ]),
+    machine.start([...fromSources(unsupported), "run", "--", "/bin/echo", "x"]),
   );
   expect([output, code]).toEqual(["x\n", 0]);
 });

@@ -46,13 +46,19 @@ import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 import { TOLD, type Told } from "./told-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
-/** Menisk from the sources, started by the runtime itself, with no shell and the flags of its shebang. */
-export const fromSources = (preload: string[] = []) => [
+/**
+ * Menisk from the sources, started by the runtime itself, with no shell and the flags of its shebang, once the files of
+ * `preloads` are loaded.
+ */
+export const fromSources = (...preloads: string[]) => runtimeOn(MAIN, preloads);
+
+/** The runtime on a file, `preloads` loaded before it, with nothing read of the folder it starts in. */
+const runtimeOn = (program: string, preloads: string[]) => [
   process.execPath,
   "--no-env-file",
   "--config=/dev/null",
-  ...preload,
-  MAIN,
+  ...preloads.flatMap((file) => ["--preload", file]),
+  program,
 ];
 /**
  * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
@@ -211,8 +217,8 @@ interface Given {
 
 /** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
 interface ScreenOptions {
-  /** Arguments of `bun` before the program, such as those that load a file before it. */
-  preload?: string[];
+  /** The file to load before the program. */
+  preload?: string;
   rows?: number;
   columns?: number;
   env?: Record<string, string>;
@@ -288,13 +294,13 @@ export class TestMachine {
   }
 
   /**
-   * How a program tells what it does (`told.ts`): the arguments of `bun` that load it, the variable it needs, and the
+   * How a program tells what it does (`told.ts`): the file to load before it, the variable it needs, and the
    * figure of each thing of one kind that it told.
    */
   told() {
     const file = join(this.home, "told");
     return {
-      preload: ["--preload", TELLS],
+      preload: TELLS,
       env: { [TOLD]: file },
       figures: (kind: Told) =>
         writtenLines(file)
@@ -379,10 +385,9 @@ export class TestMachine {
   underHeldLimitIn(shell: readonly string[], ...args: string[]) {
     const file = `${this.log}.limit`;
     const limit = ["--timeout", String(HELD_LIMIT_MINUTES)];
-    const wrapper = this.start(
-      [...shell, process.execPath, "--preload", HELD_CLOCK, MAIN, "run", ...limit, ...args],
-      { env: { [CLOCK_RUNS_ONCE]: file } },
-    );
+    const wrapper = this.start([...shell, ...fromSources(HELD_CLOCK), "run", ...limit, ...args], {
+      env: { [CLOCK_RUNS_ONCE]: file },
+    });
     return { wrapper, endLimit: () => writeFileSync(file, "") };
   }
 
@@ -434,8 +439,8 @@ export class TestMachine {
    * does not hide them. With `stall`, the terminal takes no output for that many seconds, for ever if it is 0.
    * `program` is the file that runs, `menisk` by default. `CLAUDE_PID` is cleared: the tests may run under that agent.
    */
-  onScreen(args: string[], { program = MAIN, preload = [], ...options }: ScreenOptions = {}) {
-    return this.#onScreen(["bun", ...preload, program, ...args], options);
+  onScreen(args: string[], { program = MAIN, preload, ...options }: ScreenOptions = {}) {
+    return this.#onScreen([...runtimeOn(program, preload ? [preload] : []), ...args], options);
   }
 
   /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */

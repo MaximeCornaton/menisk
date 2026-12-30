@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
+import { present } from "../src/domain/present.ts";
 import { alive } from "./support.ts";
 import { until } from "./until.ts";
 import { writtenLines } from "./written.ts";
@@ -40,6 +41,12 @@ test("one", async () => { ${body} });
 `,
   );
   return file;
+}
+
+/** The pid that a started test wrote in `file`, undefined until then: never 0, which a signal reads as this whole group. */
+function toldPid(file: string): number | undefined {
+  const [line] = writtenLines(file);
+  return line === undefined ? undefined : Number(line);
 }
 
 /** A program started by a test of this run, which is a worker of the door: one started by hand is told nothing of it. */
@@ -81,9 +88,7 @@ await Bun.sleep(60_000);`;
       stdout: "ignore",
       stderr: "ignore",
     });
-    const [pid = 0] = (await until(() => writtenLines(told).length > 0 && writtenLines(told))).map(
-      Number,
-    );
+    const pid = await until(() => toldPid(told));
     try {
       door.kill(signal);
       // The tests are ended by SIGTERM, and the door says so.
@@ -179,7 +184,7 @@ fs.writeFileSync(${JSON.stringify(told)}, child.pid + "\\n");
 while (fs.readdirSync(root).length === 0) await Bun.sleep(1);`;
   const run = Bun.spawnSync(byHand([DOOR, testFile(body)]));
   const said = run.stderr.toString().includes("menisk: the temporary folder of the run is left");
-  const [pid = 0] = writtenLines(told).map(Number);
+  const pid = present(toldPid(told), "pid of the program that churns");
   process.kill(pid, "SIGKILL");
   await until(() => alive([pid]).length === 0);
   expect(run.exitCode).toBe(0);

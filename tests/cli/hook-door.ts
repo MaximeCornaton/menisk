@@ -8,7 +8,7 @@ import { isObject, parseJson } from "../../src/domain/json.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import type { Environment } from "../../src/domain/workers.ts";
 import { bashCall, jsonAt, stringAt } from "../support.ts";
-import { MAIN, type TestMachine } from "./machine.ts";
+import { fromSources, type TestMachine } from "./machine.ts";
 
 /** The variables a command of this `menisk run` is given, with the row it has in the queue, if it has one. */
 export const markedBy = (run: ProcessIdentity, id: number | undefined): Environment =>
@@ -35,7 +35,7 @@ export async function told(
 ): Promise<string | undefined> {
   const input = bashCall(cwd, command);
   const { output, errors, code } = await machine.result(
-    machine.start([process.execPath, MAIN, "hook"], { input, env }),
+    machine.start([...fromSources(), "hook"], { input, env }),
   );
   expect([errors, code]).toEqual(["", 0]);
   if (output === "") return undefined;

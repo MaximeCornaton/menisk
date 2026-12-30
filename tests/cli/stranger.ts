@@ -4,10 +4,10 @@ import { dirname, join } from "node:path";
 import { NO_CACHE_IN_HOME } from "../../scripts/test-env.ts";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { endOf } from "../support.ts";
-import { MAIN } from "./machine.ts";
+import { fromSources } from "./machine.ts";
 
 /** The arguments that start the sources of Menisk under the Bun of the tests. */
-const SOURCES = [process.execPath, "--no-env-file", MAIN];
+const SOURCES = [...fromSources()];
 
 interface RunOptions {
   input?: string;

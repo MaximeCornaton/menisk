@@ -14,7 +14,7 @@ import { guideAt } from "../../src/domain/project.ts";
 import { endOf, placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
-import { MAIN } from "./machine.ts";
+import { fromSources } from "./machine.ts";
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
@@ -377,7 +377,7 @@ test("jobs that started before the machine ran short are counted beside what it 
 
 describe("--json is for the commands that have data", () => {
   const run = async (...args: string[]) => {
-    const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
+    const child = Bun.spawn([...fromSources(), ...args], {
       env: { PATH: SYSTEM_PATH, HOME: "/nonexistent-menisk-home" },
       stdout: "pipe",
       stderr: "pipe",
