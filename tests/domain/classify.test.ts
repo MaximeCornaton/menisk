@@ -183,15 +183,18 @@ describe("what any repository has", () => {
     ["yarn workspace app start", "other", 4, false],
     ["yarn workspace test start", "other", 4, false],
     // A script of the workspaces, not bun's own test runner.
-    ["bun --filter app test", "tests", 4, false],
-    ["bun --filter=app test", "tests", 4, false],
-    ["bun -F app test", "tests", 4, false],
+    ["bun --filter app test --bail", "tests", 4, false],
+    ["bun --filter=app test --bail", "tests", 4, false],
+    ["bun -F app test --bail", "tests", 4, false],
+    ["bun --cwd app test --bail", "bun test", 0.5, false],
     // A program of a package run by node is that program.
     ["node node_modules/jest/bin/jest.js", "tests", 4, false],
     ["node node_modules/.bin/jest src/a.test.ts", "tests of named files", 0.5, false],
     ["node node_modules/typescript/bin/tsc --noEmit", "type-check", 4, false],
     ["node -r x node_modules/.bin/eslint .", "lint", 4, false],
     ["node scripts/jest.js", "other", 4, false],
+    // A package may hold a program named as a tool of another language.
+    ["node node_modules/x/bin/pytest.js", "other", 4, false],
     ["node build.js node_modules/.bin/jest", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
     const normal = NormalLine.of(line.split(" "));

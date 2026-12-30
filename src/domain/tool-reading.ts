@@ -68,16 +68,22 @@ export interface Run {
   runnerReadsOn: boolean;
 }
 
-/** What stands after a runner: where what it starts is, and what its words say of it. */
+/**
+ * What stands after a runner: where what it starts is, what its words say of it, and those of them that have their value
+ * in the next word. The one walk of the words of a runner.
+ */
 function pastRunner(words: readonly string[], from: number, runner: string) {
   const shell = JS.shellOptions.get(runner);
   let at = from;
   let verb: string | undefined;
   let toShell = false;
+  const valued: number[] = [];
   for (;;) {
     const word = words[at] ?? "";
-    if (runnerTakesValue(runner, word)) at += 2;
-    else if (RUN_VERBS.has(word)) {
+    if (runnerTakesValue(runner, word)) {
+      valued.push(at);
+      at += 2;
+    } else if (RUN_VERBS.has(word)) {
       verb ??= word;
       at++;
     } else if (word.startsWith("-")) {
@@ -88,6 +94,7 @@ function pastRunner(words: readonly string[], from: number, runner: string) {
   const exec = verb !== undefined && EXEC_VERBS.has(verb);
   return {
     at,
+    valued,
     mayBeScript: toShell || !(exec || PROGRAM_RUNNERS.has(runner)),
     runnerReadsOn: exec && READ_PAST_PROGRAM.has(runner),
   };
@@ -158,17 +165,10 @@ export function asRulesRead(line: string): string {
   for (let at = 0; at < words.length; at++) {
     const name = unversioned(words[at]);
     if (RUNNERS.has(name)) {
-      let next = at + 1;
-      for (;;) {
-        const word = words[next] ?? "";
-        if (runnerTakesValue(name, word)) {
-          asOneOption(next);
-          next += 2;
-        } else if (RUN_VERBS.has(word) || word.startsWith("-")) next++;
-        else break;
-      }
+      const { at: end, valued } = pastRunner(words, at + 1, name);
+      valued.forEach(asOneOption);
       // The word that ended them may be a runner too.
-      at = next - 1;
+      at = end - 1;
     } else if (name === JS.runtime) {
       const { at: end, valued, script } = pastNode(words, at);
       if (script) {

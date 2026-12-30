@@ -102,6 +102,8 @@ describe("limitedCommand", () => {
     "node scripts/jest",
     "node node_modules/jest/bin/other.js",
     "node build.js node_modules/.bin/jest",
+    // A question to node is node's.
+    "node -h node_modules/.bin/jest",
     // npm refuses a `--call` that is given arguments too.
     "npx -c jest",
     "npm exec --call jest",
