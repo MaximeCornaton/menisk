@@ -237,7 +237,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. Les lignes plus anciennes ne sont pas lues, et quittent le fichier deux par deux à mesure que les commandes finissent, une autre s’écrivant à chaque fois : après une semaine chargée, certaines peuvent donc rester longtemps sur le disque. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Les attentes ne comptent que les travaux démarrés : un travail abandonné pendant son attente n’est dans aucune. UNDER est une part des exécutions mesurées, et non de toutes : une exécution finie avant sa première mesure, arrêtée ou emballée est laissée de côté, et quand il n’y en a pas d’autre la colonne affiche `-`. MACHINE SAVED est le temps que la machine aurait passé à exécuter les commandes à qui une réussite a répondu, d’après leur durée habituelle. Ce n’est pas votre temps : vous avez pu attendre l’exécution qui a donné la réussite. Avec `--json`, c’est `saved`, en millisecondes, `measured` est le nombre d’exécutions dont viennent `peak`, `estimate` et `under`, et `ranAway` le nombre de celles qui se sont emballées. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit combien d’exécutions mesurées ont été vues au-dessus de leur estimation, combien d’exécutions sont laissées de côté, et combien de celles-là se sont emballées. La légende sous les tableaux explique les colonnes que la fenêtre montre : une fenêtre étroite en omet, `--json` les a toutes.
+Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. Les lignes plus anciennes ne sont pas lues, et quittent le fichier deux par deux à mesure que les commandes finissent, une autre s’écrivant à chaque fois : après une semaine chargée, certaines peuvent donc rester longtemps sur le disque. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Les attentes ne comptent que les travaux démarrés : un travail abandonné pendant son attente n’est dans aucune. UNDER est une part des exécutions mesurées, et non de toutes : une exécution finie avant sa première mesure, arrêtée ou emballée est laissée de côté, et quand il n’y en a pas d’autre la colonne affiche `-`. SAVED est le temps que la machine aurait passé à exécuter les commandes à qui une réussite a répondu, d’après leur durée habituelle. Ce n’est pas votre temps : vous avez pu attendre l’exécution qui a donné la réussite. Avec `--json`, c’est `saved`, en millisecondes, `measured` est le nombre d’exécutions dont viennent `peak`, `estimate` et `under`, et `ranAway` le nombre de celles qui se sont emballées. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit combien d’exécutions mesurées ont été vues au-dessus de leur estimation, combien d’exécutions sont laissées de côté, et combien de celles-là se sont emballées. La légende sous les tableaux explique les colonnes que la fenêtre montre : une fenêtre étroite en omet, `--json` les a toutes.
 
 ```console
 $ menisk history
@@ -247,9 +247,9 @@ Last 24 hours: 18 commands ran.
   Memory  0 of 18 measured runs seen above the estimate (0%)
 
 By lane
-  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  MACHINE SAVED
-  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%              -
-  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%              -
+  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%      -
 
 By class
 …
@@ -706,4 +706,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 289d29c89142 -->
+<!-- From docs/usage.md, 9122b4f806c3 -->

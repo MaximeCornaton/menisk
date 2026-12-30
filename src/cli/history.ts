@@ -100,11 +100,10 @@ const columns = (first: string): Column[] => [
       "UNDER is the share of the measured runs seen above their estimate: left out are a run that ended before its first measure, one that was stopped and one that ran away.",
   },
   {
-    head: "MACHINE SAVED",
+    head: "SAVED",
     key: "saved",
     of: "duration",
-    drop: 3,
-    means: "MACHINE SAVED is the time the passes would have run, from their usual one.",
+    means: "SAVED is machine time: what the passes would have run, from their usual time.",
   },
 ];
 

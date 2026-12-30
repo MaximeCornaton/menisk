@@ -253,7 +253,7 @@ describe("the legend of history", () => {
     estimate: 4,
   });
   const doc = historyDoc(summarize([lane("passed"), lane("kept")]), 1);
-  const heads = ["HELD", "PASSES", "SLOW WAIT", "RAN", "PEAK", "UNDER", "MACHINE SAVED"];
+  const heads = ["HELD", "PASSES", "SLOW WAIT", "RAN", "PEAK", "UNDER", "SAVED"];
 
   // A column that the window leaves out is not explained: the reader has nowhere to look for it.
   test.each([200, 80, 70])("names the columns drawn, and no other, at %i columns", (columns) => {
@@ -262,6 +262,10 @@ describe("the legend of history", () => {
     const prose = lines.join(" ").replace(/\s+/g, " ");
     const explained = (name: string) => new RegExp(`${name} (is|did)\\b`).test(prose);
     expect(heads.filter(explained)).toEqual(heads.filter((name) => head.includes(name)));
+  });
+
+  test("shows what passes saved in a window of 80 columns", () => {
+    expect(atTerminal(doc, { columns: 80, plain: true })).toMatch(/^ *CLASS .* SAVED$/m);
   });
 });
 
