@@ -1407,9 +1407,10 @@ A page to another is a plain change of page: the glass and the band stay, and th
 It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
 own `serve` and `capacityOf`, so a rule that changes there changes on the page.
 
-It shows what the program prints. What is fixed, the beginning of an install, is made from the program's own code by
-`site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the build and the server of
-the site load it (`bunfig.toml`), as they load the frame. What moves, the queue window and the wait line of "How it
+It shows what the program prints. What is fixed, the beginning of an install and the names of the agents, is made from
+the program's own code by `site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the
+build and the server of the site load it (`bunfig.toml`), as they load the frame. What moves, the queue window and the
+wait line of "How it
 works", the page draws with the program's own pure modules (`cli/lane-blocks.ts`, `cli/wait-line.ts`, the values and the
 agent's line of `cli/terminal/`): besides them it imports `src/domain` only, and `tests/architecture.test.ts` refuses a module of
 `cli/` that would bring the outside world to a browser.

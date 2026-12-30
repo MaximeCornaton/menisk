@@ -333,6 +333,13 @@ describe("docs", () => {
       expect([name, all.map(prose).filter((text) => STRAIGHT.test(text))]).toEqual([name, []]);
   });
 
+  test.each(["CHANGELOG.md", "docs/usage.md", "docs/usage.fr.md"])(
+    "%s calls the CLI of GitHub Copilot by its whole name",
+    (file) => {
+      expect(read(file).match(/(?<!GitHub )Copilot CLI|and Copilot,|et Copilot,/g)).toBeNull();
+    },
+  );
+
   test("README.md shows a wait with the two lines the site shows", () => {
     for (const line of [DEMO_HOLDS, DEMO_WAITS]) expect(read(README)).toContain(`\n    ${line}\n`);
   });

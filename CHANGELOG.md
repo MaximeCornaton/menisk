@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- The home page shows what the program says as it says it: the line a waiting agent reads, the queue of `menisk status`, and each agent by its name, GitHub Copilot CLI in full.
+- The home page shows what the program says as it says it: the line a waiting agent reads, the queue of `menisk status`, and the names it gives the agents: in full at the top of the page, short under the hood.
 
 ## v0.16.0
 
