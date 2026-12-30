@@ -77,7 +77,6 @@ export function openQueue(
     ...actsOf(connection),
     writeAct: <T>(attempt: Attempt, work: () => T): T =>
       connection.said(() => connection.write(attempt, work)),
-    // The file is opened to say so, with no lock beyond the open.
     hasQueue: () => connection.said(() => connection.hasFile()),
     jobs: jobsStore(db),
     turns: turnsStore(db),

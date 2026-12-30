@@ -871,20 +871,14 @@ describe("architecture", () => {
 
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
   // joined first (Windows, later), a process started before is outside of it. The crash handler of the program above is
-  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour).
-  test.each(["enterContainers()", "leaveCrashHandler()"])(
-    "menisk run asks %s before it starts a process",
-    (act) => {
-      const source = sourceOf("app/run-job.ts");
-      const entered = source.indexOf(act);
-      expect(entered).toBeGreaterThan(0);
-      // What starts a process, or may: `git` for the command and its content, `caffeinate`, the command itself.
-      // Each name is found in the file, so that one renamed turns the guard red rather than watching nothing.
-      for (const spawning of ["judgedCommand(", "keepAwake(", "takeTurn(", "follow(", "endRun("]) {
-        expect(source.indexOf(spawning)).toBeGreaterThan(entered);
-      }
-    },
-  );
+  // inherited in the same way (tests/cli/crash-handler.test.ts holds the behaviour). So nothing at all is called before.
+  test("menisk run joins its container, then leaves the crash handler, before any other call", () => {
+    const [, body = ""] = withoutComments(sourceOf("app/run-job.ts")).split(
+      /^export async function runJob\([^{]*\{/m,
+    );
+    const calls = [...body.matchAll(/([\w.]+)\(/g)].map(([, name]) => name);
+    expect(calls.slice(0, 2)).toEqual(["enterContainers", "leaveCrashHandler"]);
+  });
 
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
   // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for
