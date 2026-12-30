@@ -19,8 +19,8 @@ tells the agent to put `menisk run --` before a heavy command. It has been tried
 are written from their documentation and not yet run.
 
 It is for machines whose memory runs short. When there is enough, it makes nothing faster: see
-[what was measured on three public projects](docs/usage.md#when-it-helps-and-when-it-does-not), on Linux machines.
-Several agents on a Mac have not been measured yet.
+[what was measured on three public projects](docs/usage.md#when-it-helps-and-when-it-does-not), on Linux machines and on
+a Mac with 7 GB.
 
 ## Install
 

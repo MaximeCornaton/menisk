@@ -1,7 +1,7 @@
 // What the elements of a built page say, read by a parser: for the build, and for who holds a page to its words, as
 // the tests of a site do.
 
-/** The text of each element of `html` that `selector` matches, as written. */
+/** The text of each element of `html` that `selector` matches, as written. None of them stands in another. */
 export function textsOf(html: string, selector: string): string[] {
   const texts: string[] = [];
   new HTMLRewriter()

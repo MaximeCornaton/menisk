@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
+import { textsOf } from "../site/kit/build/elements.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
 import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
@@ -34,7 +35,8 @@ const { moving, moves, copied, scrolled, clickOn } = browser;
 const scriptIs = (state: ScriptState) => document.documentElement.setAttribute(SCRIPT_STATE, state);
 beforeEach(() => scriptIs("ran"));
 
-const textsOf = (element: Element) => Array.from(element.children, (one) => one.textContent ?? "");
+const childTextsOf = (element: Element) =>
+  Array.from(element.children, (one) => one.textContent ?? "");
 
 describe("what the reader chose", () => {
   // The author's own page (maximecornaton.github.io, choices.js), which has no kit, says these names and values too: a
@@ -287,7 +289,7 @@ describe("the parts of a page", () => {
     jest.useFakeTimers();
     const box = make("div.command");
     const shown = showCommand(box, ["one", "two"], words);
-    expect(textsOf(shown)).toEqual(["one", "two"]);
+    expect(childTextsOf(shown)).toEqual(["one", "two"]);
     box.click();
     await Promise.resolve();
     expect(copied).toEqual(["one\ntwo"]);
@@ -446,7 +448,7 @@ describe("the parts of a page", () => {
     const { window } = typedWindow("zsh", ["run"], ["first", "second"], words);
     const [, lines] = window.children;
     if (!lines) throw new Error("the window has no lines");
-    expect(textsOf(lines)).toEqual(["runCopy", "first", "second"]);
+    expect(childTextsOf(lines)).toEqual(["runCopy", "first", "second"]);
   });
 
   test("a part of the hero moves its own way when it has one, else it rises", () => {
@@ -632,7 +634,7 @@ describe("the head of the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "en");
     expect(html).toContain("<title>home &quot;en&quot; &lt;</title>");
     expect(html).toContain('content="X &amp; Y"');
-    const [, json = ""] = html.match(/<script type="application\/ld\+json">(.*?)<\/script>/) ?? [];
+    const [json = ""] = textsOf(html, 'script[type="application/ld+json"]');
     expect(json).toContain('"description":"\\u003c/script>"');
     expect(parseJson(json)).toEqual({
       "@context": "https://schema.org",

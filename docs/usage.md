@@ -636,9 +636,23 @@ Measured in December 2026 on Linux machines of GitHub with 4 processor threads. 
 - **When there is room, the work takes as long.** With 13.6 GB, Menisk was done sooner than no queue in 5 rounds of 10 and later in 5, and held 4.4 GB less. A large command came back later: it waited for its turn.
 - **Against a fixed number of commands at once.** With 2 at once, all the work was done a little sooner than with Menisk, in 17 of the 20 rounds, by about 2% (the median of the rounds), and a large command came back sooner. But a small command waited behind the large ones: 27.5 and 19.5 s, against 3.6 and 4.0. With 3 at once, the work was done about 3% sooner, in 15 rounds of 20, a large command took 80 and 76 s, and a small one 7.2 and 7.5. If your agents never wait for a small command, a fixed number that suits your machine and your commands does a little better.
 - **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In an earlier measure of 10 rounds with 5 agents and 13.6 GB, on commands never run before, half of the small commands took more than 22.7 s, against 3.8 s with no queue, and the slowest of a round 113 s, against 16. When you know that a command is small, [a rule of your own](#your-own-rules) says so from its first run.
-- **Not measured.** A computer where an editor and a browser are open, and several agents on a Mac. Two agents were measured with an earlier version only: the work took 263 s against 259 with no queue, for the same memory.
+- **Not measured.** A computer where an editor and a browser are open, and several agents on a Mac with more than 7 GB. Two agents were measured with an earlier version only: the work took 263 s against 259 with no queue, for the same memory.
 
-The code is public, for [this measure](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), for that of the [first runs](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) and for that of [two agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
+The same five agents were then measured on a Mac of GitHub with 3 cores and 7 GB, with Menisk 0.16.0, again once it had measured each command 3 times. A round was given up after 20 minutes. Medians of 12 rounds:
+
+|                                                          | No queue           | 2 at once | Menisk   |
+| -------------------------------------------------------- | ------------------ | --------- | -------- |
+| Rounds where all 25 commands were done in 20 minutes     | 3 of 12            | 12 of 12  | 12 of 12 |
+| All the work done                                        | 1,106 s in those 3 | 644 s     | 678 s    |
+| A small command, from asked to done                      | 8.0 s              | 49.5 s    | 5.2 s    |
+| A large command, from asked to done                      | 389 s              | 130 s     | 143 s    |
+| Share of the time when macOS said it was short of memory | 74%                | 0         | 0        |
+| Moved to the disk for want of memory (swap)              | 2.8 GB             | 0         | 0        |
+
+- **Against no queue, Menisk was done sooner in the 12 rounds.** With no queue, 189 of the 300 commands were done in time.
+- **Against 2 at once, the work was not done sooner.** It was in 3 rounds, took as long in 3 and was later in 6. What Menisk adds is that a small command does not wait behind the large ones, in the 12 rounds.
+
+The code is public, for [the measure on Linux](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), for [that on a Mac](https://github.com/MaximeCornaton/menisk/tree/7b6e267/bench), for that of the [first runs](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) and for that of [two agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
 
 ## Limits
 

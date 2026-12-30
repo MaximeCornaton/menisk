@@ -214,13 +214,16 @@ describe("site", () => {
   // A cube is as big as its command is heavy: hung from the top of its window, a big one covered what is typed there.
   test("the cube of an agent's window stands on the line of its bar, whatever its size", () => {
     const rules = rulesOf(sourceOf("page.css"));
+    // Every rule that reaches it, of any state and any width: a later one would move it again.
     const cube = rules
-      .filter(({ selector }) => selector === ".agents .terminal svg")
+      .filter(({ selector }) =>
+        selectorsOf(selector).some((one) => /^\.agents\b.*\bsvg$/.test(one)),
+      )
       .flatMap(({ declarations }) => declarations);
     // The area of the first row, which the bar fills, both of its lines said: an absolute box would else take the window.
     expect(cube).toContain("grid-area: 1 / 1 / 2 / 2");
-    expect(cube).toContain("bottom: 0");
-    expect(cube.filter((one) => /^(?:top|inset|height):/.test(one))).toEqual([]);
+    const PLACED = /^(?:top|bottom|inset|height|margin|translate|transform)\b/;
+    expect(cube.filter((one) => PLACED.test(one))).toEqual(["bottom: 0"]);
     const window = rules.find(({ selector }) => selector === ".agents .terminal");
     expect(window?.declarations).toContain("display: grid");
     expect(window?.declarations).toContain("align-content: start");
@@ -827,8 +830,7 @@ describe("site metadata", () => {
     const homes = pages.filter(({ name }) => isHome(name));
     expect(homes.length).toBe(3);
     for (const page of homes) {
-      const json =
-        page.html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
+      const [json = ""] = textsOf(page.html, 'script[type="application/ld+json"]');
       expect(parseJson(json)).toMatchObject({
         "@type": "SoftwareApplication",
         name: "Menisk",

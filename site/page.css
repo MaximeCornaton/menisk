@@ -63,7 +63,8 @@
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
+  /* Between two rows, the room that a cube rises in. */
+  gap: var(--space-5) var(--space-4);
 }
 .agents .terminal {
   display: grid;
