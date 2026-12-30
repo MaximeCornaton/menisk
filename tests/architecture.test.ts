@@ -526,6 +526,14 @@ describe("architecture", () => {
       "cli/rules-notice.ts",
       "cli/run.ts",
     ]);
+    // Who has its path can read it: each call that asks for the path, to show it or to hand it to this owner.
+    expect(calls(/\brulesFile\(/g)).toEqual([
+      "cli/explain.ts",
+      "cli/machine-rules.ts",
+      "cli/rules-notice.ts",
+      "cli/status.ts",
+      "cli/status.ts",
+    ]);
   });
 
   // Working out the caller searches the PATH: a command whose answer writes no reason does not pay for it.
