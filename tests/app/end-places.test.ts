@@ -132,21 +132,14 @@ function pastItsLimit(
   into: QueueStore = store,
 ): void {
   inAct(into, () => {
-    const id = into.add({
-      ...wrapper,
-      session: 1,
-      class: "other",
-      task: taskNamed("task"),
-      line: shownAs(["command"]),
-      folder: "/",
-      content: null,
-      priority: false,
-      defaultCost: 1,
-      weight: 1,
-      timeout: 1,
-      queuedAt: ORIGIN.wall,
-      queuedAwake: ORIGIN.awake,
-    });
+    const id = into.add(
+      newJob({
+        ...wrapper,
+        line: shownAs(["command"]),
+        queuedAt: ORIGIN.wall,
+        queuedAwake: ORIGIN.awake,
+      }),
+    );
     into.start(id, 1, started);
     into.holdFor(wrapper, { pid: command.pid, born });
   });

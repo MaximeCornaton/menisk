@@ -46,6 +46,14 @@ import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 import { TOLD, type Told } from "./told-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** Menisk from the sources, started by the runtime itself, with no shell and the flags of its shebang. */
+export const fromSources = (preload: string[] = []) => [
+  process.execPath,
+  "--no-env-file",
+  "--config=/dev/null",
+  ...preload,
+  MAIN,
+];
 /**
  * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
  * as a file a shell has opened and not yet written to does not.
@@ -301,7 +309,7 @@ export class TestMachine {
    */
   underWatch(...args: string[]) {
     const { preload, env, figures } = this.told();
-    const wrapper = this.start([process.execPath, ...preload, MAIN, "run", ...args], { env });
+    const wrapper = this.start([...fromSources(preload), "run", ...args], { env });
     const measured = async () => {
       const enough = figures("look").length + LOOKS_FOR_A_WHOLE_ONE;
       await until(() => figures("look").length >= enough);

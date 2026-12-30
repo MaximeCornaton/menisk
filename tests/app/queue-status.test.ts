@@ -23,12 +23,10 @@ import {
   PAST_LAST_WAIT_AGO,
   readingAgo,
   readingSlept,
-  runOfItsOwn,
   SENSED,
   shownAs,
   simulatedProcess,
   storedJobs,
-  taskNamed,
   testActs,
 } from "../support.ts";
 
@@ -48,21 +46,9 @@ const own = identityOf(process.pid);
 const queue = (queued: Reading) => queueIn(store, queued);
 const queueIn = (into: QueueStore, queued: Reading) =>
   inAct(into, () =>
-    into.add({
-      ...runOfItsOwn(),
-      session: 1,
-      class: "other",
-      task: taskNamed("task"),
-      line: shownAs(["command"]),
-      folder: "/",
-      content: null,
-      priority: false,
-      defaultCost: 1,
-      weight: 1,
-      timeout: 1,
-      queuedAt: queued.wall,
-      queuedAwake: queued.awake,
-    }),
+    into.add(
+      newJob({ line: shownAs(["command"]), queuedAt: queued.wall, queuedAwake: queued.awake }),
+    ),
   );
 
 test("no duration is ever negative, whatever another process wrote or the clock did", () => {

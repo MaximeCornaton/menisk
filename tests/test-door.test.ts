@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { alive } from "./support.ts";
 import { until } from "./until.ts";
@@ -78,7 +86,8 @@ await Bun.sleep(60_000);`;
     );
     try {
       door.kill(signal);
-      await door.exited;
+      // The tests are ended by SIGTERM, and the door says so.
+      expect(await door.exited).toBe(128 + constants.signals.SIGTERM);
       await until(() => alive([pid]).length === 0);
       expect(readdirSync(given)).toEqual([]);
     } finally {
@@ -87,15 +96,94 @@ await Bun.sleep(60_000);`;
   },
 );
 
-test("a folder of the run that cannot be removed is said, and the verdict stays that of the tests", () => {
-  // Nothing can be taken out of a folder that is read only: here the one that holds the run's.
-  const run = Bun.spawnSync(byHand([DOOR, testFile("fs.chmodSync(dirname(tmpdir()), 0o500);")]));
+/** Root removes from a folder that is read only, and opens a sealed one. */
+const ROOT_USER = process.getuid?.() === 0;
+
+/** A folder outside the run, read only, holding one file: what a removal that follows a link would reach. */
+function outsideFolder(): string {
+  const outside = join(folder, "outside");
+  mkdirSync(outside);
+  writeFileSync(join(outside, "kept"), "");
+  chmodSync(outside, 0o500);
+  return outside;
+}
+
+/** As it was made: its mode and what it holds. */
+function expectUntouched(outside: string): void {
+  expect(statSync(outside).mode & 0o777).toBe(0o500);
+  expect(readdirSync(outside)).toEqual(["kept"]);
+}
+
+// The link is in a folder that is read only: the first removal is refused and leaves it, so that it is walked.
+test.skipIf(ROOT_USER)(
+  "a link that a test leaves is removed, and what it names is not touched",
+  () => {
+    const outside = outsideFolder();
+    const body = `const held = fs.mkdtempSync(join(tmpdir(), "held-"));
+fs.symlinkSync(${JSON.stringify(outside)}, join(held, "link"));
+fs.chmodSync(held, 0o500);`;
+    try {
+      expect(Bun.spawnSync(byHand([DOOR, testFile(body)])).exitCode).toBe(0);
+      expectUntouched(outside);
+      expect(readdirSync(given)).toEqual([]);
+    } finally {
+      chmodSync(outside, 0o700);
+    }
+  },
+);
+
+// The folder that holds the run's is read only too, so that the link stays in its place and is walked.
+test.skipIf(ROOT_USER)("a run's folder that a test replaced by a link is not followed", () => {
+  const outside = outsideFolder();
+  const body = `const run = tmpdir(), holds = dirname(run);
+fs.rmSync(run, { recursive: true });
+fs.symlinkSync(${JSON.stringify(outside)}, run);
+fs.chmodSync(holds, 0o500);`;
   try {
+    const run = Bun.spawnSync(byHand([DOOR, testFile(body)]));
     expect(run.stderr.toString()).toContain("menisk: the temporary folder of the run is left");
-    expect(run.exitCode).toBe(0);
+    expectUntouched(outside);
   } finally {
     chmodSync(given, 0o700);
+    chmodSync(outside, 0o700);
   }
+});
+
+test.skipIf(ROOT_USER)(
+  "a folder of the run that cannot be removed is said, and the verdict stays that of the tests",
+  () => {
+    // Nothing can be taken out of a folder that is read only: here the one that holds the run's.
+    const run = Bun.spawnSync(byHand([DOOR, testFile("fs.chmodSync(dirname(tmpdir()), 0o500);")]));
+    try {
+      expect(run.stderr.toString()).toContain("menisk: the temporary folder of the run is left");
+      expect(run.exitCode).toBe(0);
+    } finally {
+      chmodSync(given, 0o700);
+    }
+  },
+);
+
+/** Makes folders in the one it is given and removes them without a pause, for longer than the run that starts it. */
+const CHURNS = `
+const fs = require("node:fs"), end = Date.now() + 20_000;
+const each = (act) => { for (let i = 0; i < 100; i++) try { act(process.argv[1] + "/" + i); } catch {} };
+while (Date.now() < end) { each(fs.mkdirSync); each(fs.rmdirSync); }`;
+
+// Whether the removal gets through is a matter of timing: that what stays is said holds either way.
+test("a folder of the run that a detached program still writes in is said when it stays", async () => {
+  const told = join(folder, "told");
+  const body = `const root = fs.mkdtempSync(join(tmpdir(), "churned-"));
+const child = Bun.spawn([process.execPath, "-e", ${JSON.stringify(CHURNS)}, root], { detached: true, stdio: ["ignore", "ignore", "ignore"] });
+child.unref();
+fs.writeFileSync(${JSON.stringify(told)}, child.pid + "\\n");
+while (fs.readdirSync(root).length === 0) await Bun.sleep(1);`;
+  const run = Bun.spawnSync(byHand([DOOR, testFile(body)]));
+  const said = run.stderr.toString().includes("menisk: the temporary folder of the run is left");
+  const [pid = 0] = writtenLines(told).map(Number);
+  process.kill(pid, "SIGKILL");
+  await until(() => alive([pid]).length === 0);
+  expect(run.exitCode).toBe(0);
+  expect(said).toBe(readdirSync(given).length > 0);
 });
 
 /** Past the 5 s that `bun test` gives a test: only the limit of the preload lets it end. */
