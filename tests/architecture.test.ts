@@ -436,6 +436,16 @@ describe("architecture", () => {
     expect(holding(byTime)).toEqual(["adapters/queue/queue-schema.ts"]);
   });
 
+  // `removeStale` names its table in a variable, so a statement that names `history` or `pass` is another way out of
+  // them, whatever its condition. One is wanted: a check that fails takes its pass back.
+  test("a row of the history or a pass leaves by removeStale alone, forgetPass apart", () => {
+    const named = /delete\s+from\s+(?:history|pass)\b[^"'`]*/gi;
+    const statements = files.flatMap(({ name, source }) =>
+      [...withoutComments(source).matchAll(named)].map(([statement]) => `${name}: ${statement}`),
+    );
+    expect(statements).toEqual(["adapters/queue/passes.ts: delete from pass where content = ?"]);
+  });
+
   // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
   // `supervise.ts` listens for the stop of a command that runs, and `run.ts` for one that nothing waits for any more:
   // the command has ended, and only the reader of the last messages keeps the process.

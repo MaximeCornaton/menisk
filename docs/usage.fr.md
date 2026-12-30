@@ -237,7 +237,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. Les lignes plus anciennes ne sont pas lues, et quittent le fichier deux par deux à mesure que les commandes finissent : après une semaine chargée, certaines restent donc un moment sur le disque. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
+Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. Les lignes plus anciennes ne sont pas lues, et quittent le fichier deux par deux à mesure que les commandes finissent, une autre s’écrivant à chaque fois : après une semaine chargée, certaines peuvent donc rester longtemps sur le disque. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
 
 ```console
 $ menisk history
@@ -705,4 +705,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, f2eea7ffc564 -->
+<!-- From docs/usage.md, 6786d3487f8d -->

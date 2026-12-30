@@ -744,7 +744,7 @@ A file of Menisk that cannot be used is the narrower `Unusable`, which [waits](#
 What a job lived is kept in `history` (`src/domain/history.ts`), apart from `run`: one row for each job that
 ended (passed, failed, time limit, runaway, stopped) with its class, lane, wait, run time, peak (none when it ended
 before its first measure) and estimate, and one for each command not run because a pass answered it, with the
-time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
+time that command usually takes (the median of its last 10 passes of the week) and how long it waited for the run it
 followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
 the largest peak, the runs seen above the estimate, the machine time passes saved.
 It also tells the memory each held (`memoryHeld`): what was booked for a run times the time it ran, awake where known.
@@ -1428,9 +1428,12 @@ On macOS, with the clock set back, a job left in the queue from before a restart
   `menisk run` hangs. The Linux programs do not hold the name, and the build asks each name of every system, so it
   cannot be written over.
 - `ICU_DATA=<path>` makes `menisk --version` and `menisk status` fail.
-- `NODE_EXTRA_CA_CERTS` adds a certificate to those the program trusts, as a company does (the `curl` of the installer
-  has settings of its own). `NODE_TLS_REJECT_UNAUTHORIZED` is no longer obeyed by `menisk update`: what answers it is
-  run on the machine.
+- `NODE_EXTRA_CA_CERTS` and `SSL_CERT_FILE` add a certificate authority to those the program trusts, as a company does
+  (the `curl` of the installer has settings of its own). `NODE_TLS_REJECT_UNAUTHORIZED` and `BUN_CONFIG_VERBOSE_FETCH`
+  are no longer obeyed by `menisk update` and `menisk status`: what answers may be run on the machine, and is never
+  printed.
+- A project that points `CURL_HOME` or `XDG_CONFIG_HOME` at a folder whose `.curlrc` says `insecure` turns off the
+  check of the certificate by the `curl` of the installer: these are a person's own settings too, so Menisk leaves them.
 - `LD_PRELOAD` on Linux and `DYLD_*` on macOS act on any program before it starts: Menisk does nothing about them.
 
 ### Other limits

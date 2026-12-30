@@ -2,10 +2,13 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.18.1
 
-- A project that sets `BUN_OPTIONS`, or another such variable of Bun, no longer changes how Menisk itself runs.
+Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.
+
+- A project that sets `BUN_OPTIONS`, `BUN_BE_BUN`, `BUN_FEATURE_FLAG_NO_ORPHANS`, `BUN_INSPECT` or `BUN_INSPECT_CONNECT_TO` no longer changes how Menisk itself runs.
 - A project that sets `NODE_TLS_REJECT_UNAUTHORIZED=0` no longer turns off the check of the certificate when `menisk update`, or `menisk status`, asks for a release.
+- A project that sets `BUN_CONFIG_VERBOSE_FETCH` no longer has `menisk update`, or `menisk status`, print what it asks for a release and the headers of the answer.
 - `menisk explain` given a whole shell line in one argument, such as `menisk explain -- 'cd web && npx tsc'`, now reads it as the hook does and says the same: it no longer takes the line for the name of a program.
 - `menisk explain` names a command as the hook does, without the variables set before it: `npm test` for `CI=1 npm test`.
 - What `menisk explain` says of a `menisk run` command that may go around a deny or ask rule of yours is reworded.

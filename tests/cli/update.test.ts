@@ -246,7 +246,8 @@ describe("menisk update over https", () => {
       ],
       { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
     );
-    expect((await endOf(made)).code).toBe(0);
+    const { code, errors } = await endOf(made);
+    expect(code, errors).toBe(0);
     server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -292,16 +293,19 @@ describe("menisk update over https", () => {
     },
   );
 
+  /** What a machine that trusts the certificate of these tests is told: the program, and the `curl` of the installer. */
+  const trusted = () => ({ NODE_EXTRA_CA_CERTS: certificate, CURL_CA_BUNDLE: certificate });
+
+  test("prints nothing of what it asks and gets, whatever the project says", async () => {
+    const env = { ...served(), ...trusted(), BUN_CONFIG_VERBOSE_FETCH: "1" };
+    const { errors, code } = await update(env);
+    expect([errors, code]).toEqual(["", 0]);
+  });
+
   test.each(WAYS)(
     "takes a certificate the machine was told to add, as before: %s",
     async (_, way, tunnelled) => {
-      const env = {
-        ...served(),
-        ...way(),
-        NODE_EXTRA_CA_CERTS: certificate,
-        // The installer downloads with curl, which has its own.
-        CURL_CA_BUNDLE: certificate,
-      };
+      const env = { ...served(), ...way(), ...trusted() };
       const { errors, code } = await update(env);
       expect([errors, code]).toEqual(["", 0]);
       expect(readFileSync(installed(), "utf8")).toBe(program(NEWER));

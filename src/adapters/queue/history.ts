@@ -1,7 +1,7 @@
 import type { Span } from "../../domain/awake.ts";
 import { type Finished, HISTORY_LIFE, medianOf, USUAL_RUNS } from "../../domain/history.ts";
 import type { Strain } from "../../domain/memory-watch.ts";
-import { recentWindow } from "../../domain/retention.ts";
+import { recentWindow, type Window } from "../../domain/retention.ts";
 import type { FinishedStep, HistoryBook, HistoryReading } from "../../domain/stored-queue.ts";
 import { type Handle, runEach } from "../connections.ts";
 import {
@@ -31,16 +31,17 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
 /**
- * The median of the last passes of a task, on each clock on its own: the calendar one is known whenever a pass ran,
- * the awake one only from the passes that read it. Null when no pass ran.
+ * The median of the last passes of a task among the recent rows, on each clock on its own: the calendar one is known
+ * whenever a pass ran, the awake one only from the passes that read it. Null when no recent pass ran.
  */
-function usualRun(db: Handle, task: string): Span | null {
+function usualRun(db: Handle, task: string, { since, until }: Window): Span | null {
   const times = db
-    .query<{ ran: number; ranAwake: number | null }, [string, number]>(
-      `select ran, ran_awake as ranAwake from history where task = ? and outcome = 'passed' and ran is not null
-       order by id desc limit ?`,
+    .query<{ ran: number; ranAwake: number | null }, [string, number, number, number]>(
+      `select ran, ran_awake as ranAwake from history
+       where task = ?1 and outcome = 'passed' and ran is not null and ${recentSql("at", "?2", "?3")}
+       order by id desc limit ?4`,
     )
-    .all(task, USUAL_RUNS);
+    .all(task, since, until, USUAL_RUNS);
   const wall = medianOf(times.map(({ ran }) => ran));
   const awake = medianOf(times.flatMap(({ ranAwake }) => (ranAwake === null ? [] : [ranAwake])));
   return wall === null ? null : { wall, awake };
@@ -117,7 +118,8 @@ export function historyStore(db: Db): HistoryBook {
       runEach(db(), HISTORY);
       addLate(db(), HISTORY_LATE);
       const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
-      const ran = job.outcome === "kept" ? usualRun(db(), task.text) : lived;
+      const recent = recentWindow(HISTORY_LIFE, now);
+      const ran = job.outcome === "kept" ? usualRun(db(), task.text, recent) : lived;
       const { lastInsertRowid } = db()
         .query(
           `insert into history
@@ -137,7 +139,7 @@ export function historyStore(db: Db): HistoryBook {
       SESSION.write(db(), lastInsertRowid, { session });
       if (strain) rememberStrain(db(), lastInsertRowid, strain);
       if (pressureAtStart) START.write(db(), lastInsertRowid, { pressure: pressureAtStart });
-      removeStale(db(), "history", recentWindow(HISTORY_LIFE, now));
+      removeStale(db(), "history", recent);
       for (const { prune } of ANNEX_TABLES) db().run(prune);
     },
   };

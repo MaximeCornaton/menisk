@@ -13,7 +13,7 @@ permissions:
 env:
   MENISK_NO_UPDATE_CHECK: "1"
   # What the tests need of a Linux that comes without it.
-  TEST_PACKAGES: git curl unzip procps perl python3 jq
+  TEST_PACKAGES: git curl unzip procps perl python3 jq openssl
 
 jobs:
   check:
