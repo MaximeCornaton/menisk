@@ -2,6 +2,16 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+Commands of npm and yarn workspaces are queued, and the limit on the workers of jest goes to jest alone.
+
+- `npm -w app test`, `npm --workspace app run lint` and `yarn workspace app test` are now told to queue, as `npm test` and `npm run lint` are.
+- So is jest, or another program of a package, run through `node`, as `node node_modules/jest/bin/jest.js`.
+- A command that only names a folder `jest`, such as `eslint packages/jest` or `tsc -p packages/jest`, is no longer given `--maxWorkers`, which made some of them fail.
+- jest now gets the limit on its workers when it is started by `bunx`, `npx --yes`, `pnpm dlx`, `pnpm exec`, `npm exec`, `yarn dlx` or `node`.
+- `bun --filter app test`, which runs a script of each workspace, is no longer taken for `bun test`.
+
 ## v0.18.1
 
 Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.

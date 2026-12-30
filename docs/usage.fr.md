@@ -99,6 +99,7 @@ Le crochet demande la file quand votre agent lance directement un de ces program
 Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `biome` est léger : le crochet le laisse passer. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
 
 - **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bash` ou `sh` à qui on donne un script (`bash gradlew test`) et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Ce qu’on donne à un lanceur est passé.** `npm -w app test`, `yarn workspace app test` et `pnpm --filter app lint` sont mis en file comme le sont `npm test`, `yarn test` et `pnpm lint`, et `node node_modules/jest/bin/jest.js` comme l’est `jest`. Ne sont pas entendus : `yarn workspaces foreach`, et une ligne où une option que Menisk ne connaît pas prend sa valeur après une espace, comme `npm --loglevel silent test`.
 - **Les questions qu’il connaît passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
 - **Ce qu’il sait ne jamais finir passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch`, `gradle test -t` ou `npm run test:watch`, garderait une place jusqu’à sa limite : le crochet la laisse. Tous les serveurs ne sont pas vus : `turbo run lint dev` et `cmake --build build --target run` sont mis en file.
 - **Les fichiers de test nommés passent.** Une exécution de `pytest`, `unittest`, `node --test`, `vitest` ou `jest` qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
@@ -705,4 +706,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 6786d3487f8d -->
+<!-- From docs/usage.md, 785ea0445b91 -->

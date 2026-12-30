@@ -407,7 +407,7 @@ lost folder, and `cli/main.ts` ends with its code.
 Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
-test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
+test runners, which start one per core by default, each with the whole program in memory. vitest reads it from its environment, jest only from its arguments, so `--maxWorkers` is added to a line whose program is jest (`runOf`, the reader the rules ask too), and to no other: not to a path that ends in `jest`, nor to `yarn jest` or `npm run jest`, which may be scripts of the project, nor to `npx -c jest`, which hands a line to a shell. It stands before a `--` that jest is given, and past the one that `npm exec` keeps for itself, added when the line has none. The threads of one program share its memory
 and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder; see [The program](#the-program).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
@@ -848,7 +848,7 @@ for each, the words that are heavy and their class, the options that take a valu
 measured, the first figure of a heavy line (`cost`; a tool without one starts at the figure of its class). One reader,
 `src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
 of a line (its class, whether it ends, the targets it names), so no other code reads the
-words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), whose words the expressions share (`JS`). Its rules reach `ruleFor` through the
+words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), and `node` given the script of a package in a `bin` or `.bin` folder. Which words of a runner take a value is data of the table (`JS`), each runner its own: `-w` takes one after `npm`, none after `pnpm`. `runOf` says which program a line runs and how it was reached, for the worker limit and the table; the expressions read the line as `asRulesRead` writes it, a runner's value written inside its option (`-w=app`), each word in its place. Rules of `rules.json` read the line as written. Its rules reach `ruleFor` through the
 `Pattern` port of `src/domain/rule.ts` (`default-rules.ts`), before the expressions, so `go help build` is no build. From
 the table come the programs the hook knows and the rows of the guides (`tests/docs.test.ts`); the lines of
 `tests/domain/tools.test.ts` are written by hand. The entries marked `general` are programs of the expressions: the
