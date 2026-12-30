@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { SHOWN } from "../site/build/shown.ts";
+import { CLAUDE_CODE } from "../src/adapters/agents/claude.ts";
+import { AGENTS, type Agent } from "../src/adapters/agents/index.ts";
 import { DAY } from "../src/domain/units.ts";
 import { flagsOfShebang } from "./shebang.ts";
 import { readSourceTree } from "./source-tree.ts";
@@ -110,6 +112,11 @@ const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
 const QUEUE_DOORS = ["domain/stored-queue.ts", QUEUE_FACADE];
 /** The one ladder that every stop climbs. */
 const STOP_LADDER = "adapters/stop.ts";
+
+/** The word that names an agent wherever it is written: that of the variable which says where its folder is. */
+const wordOf = ({ folderVariable }: Agent) => folderVariable.split("_", 1).join("");
+/** Any of `agents`, by its word. */
+const namesOneOf = (agents: readonly Agent[]) => new RegExp(agents.map(wordOf).join("|"), "i");
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -305,10 +312,10 @@ describe("architecture", () => {
   ]);
   test.each(files)("$name names no coding agent", ({ name, source }) => {
     if (name.startsWith("adapters/agents/")) return;
-    const words = READS_CLAUDE_FILES.has(name)
-      ? /codex|cursor|gemini|copilot/i
-      : /claude|codex|cursor|gemini|copilot/i;
-    expect(source.match(words)?.[0]).toBeUndefined();
+    const refused = READS_CLAUDE_FILES.has(name)
+      ? AGENTS.filter((agent) => agent !== CLAUDE_CODE)
+      : AGENTS;
+    expect(source.match(namesOneOf(refused))?.[0]).toBeUndefined();
   });
 
   // Bun.spawnSync loses the output of a command now and then, and blocks the process it runs in.
