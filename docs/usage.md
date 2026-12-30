@@ -638,7 +638,7 @@ Measured in December 2026 on Linux machines of GitHub with 4 processor threads. 
 - **The first runs are slower.** Until Menisk has measured a command, it goes by what such a command most often needs, and a small one can wait behind large ones. In an earlier measure of 10 rounds with 5 agents and 13.6 GB, on commands never run before, half of the small commands took more than 22.7 s, against 3.8 s with no queue, and the slowest of a round 113 s, against 16. When you know that a command is small, [a rule of your own](#your-own-rules) says so from its first run.
 - **Not measured.** A computer where an editor and a browser are open, and several agents on a Mac with more than 7 GB. Two agents were measured with an earlier version only: the work took 263 s against 259 with no queue, for the same memory.
 
-The same five agents were then measured on a Mac of GitHub with 3 cores and 7 GB, with Menisk 0.16.0, again once it had measured each command 3 times. A round was given up after 20 minutes. Medians of 12 rounds:
+The same five agents were then measured on a Mac of GitHub with 3 cores and 7 GB, again with Menisk once it had measured each command 3 times. A round was given up after 20 minutes. Medians of 12 rounds:
 
 |                                                          | No queue           | 2 at once | Menisk   |
 | -------------------------------------------------------- | ------------------ | --------- | -------- |

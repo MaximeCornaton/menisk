@@ -638,7 +638,7 @@ Mesuré en décembre 2026 sur des machines Linux de GitHub à 4 fils de processe
 - **Les premières fois sont plus lentes.** Tant que Menisk n’a pas mesuré une commande, il se fie à ce qu’une telle commande demande le plus souvent, et une petite peut attendre derrière des grosses. Dans une mesure plus ancienne de 10 tours avec 5 agents et 13,6 Go, sur des commandes jamais lancées, la moitié des petites commandes ont pris plus de 22,7 s, contre 3,8 s sans file, et la plus lente d’un tour 113 s, contre 16. Quand vous savez qu’une commande est petite, [une règle à vous](#vos-propres-règles) le dit dès sa première fois.
 - **Pas mesuré.** Un ordinateur où un éditeur et un navigateur sont ouverts, et plusieurs agents sur un Mac de plus de 7 Go. Deux agents n’ont été mesurés qu’avec une version plus ancienne : le travail a pris 263 s contre 259 sans file, pour la même mémoire.
 
-Les mêmes cinq agents ont ensuite été mesurés sur un Mac de GitHub à 3 cœurs et 7 Go, avec Menisk 0.16.0, là aussi une fois chaque commande mesurée 3 fois. Un tour était abandonné au bout de 20 minutes. Médianes de 12 tours :
+Les mêmes cinq agents ont ensuite été mesurés sur un Mac de GitHub à 3 cœurs et 7 Go, là aussi avec Menisk une fois chaque commande mesurée 3 fois. Un tour était abandonné au bout de 20 minutes. Médianes de 12 tours :
 
 |                                                       | Sans file          | 2 à la fois | Menisk    |
 | ----------------------------------------------------- | ------------------ | ----------- | --------- |
@@ -703,4 +703,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 1e64d428da52 -->
+<!-- From docs/usage.md, 2684a7d4e9bc -->
