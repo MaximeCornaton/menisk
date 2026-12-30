@@ -7,7 +7,14 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [install.sh, .bun-version, .github/workflows/release.yml, .github/actions/**]
+    paths:
+      - install.sh
+      - .bun-version
+      - package.json
+      - scripts/build.ts
+      - scripts/runtime-names.ts
+      - .github/workflows/release.yml
+      - .github/actions/**
 
 permissions:
   contents: read
@@ -35,9 +42,9 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun install --frozen-lockfile
       - run: bun run build --outfile "$ASSET"
-      # macOS kills a program whose signature does not match its content. Ad hoc: there is no developer account.
+      # The build signs it. macOS kills a program whose signature does not match its content.
       - if: runner.os == 'macOS'
-        run: codesign --force --sign - "$ASSET" && codesign -v "$ASSET"
+        run: codesign -v "$ASSET"
       - name: The tag says the version of the program
         if: startsWith(github.ref, 'refs/tags/v')
         run: test "$(./"$ASSET" --version)" = "menisk ${GITHUB_REF_NAME#v}"

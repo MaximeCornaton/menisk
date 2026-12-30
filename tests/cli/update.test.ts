@@ -14,32 +14,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { buildProgram } from "../built-program.ts";
 import { endOf, minorsAfterThisOne } from "../support.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = minorsAfterThisOne(1);
 
-const ROOT = join(import.meta.dir, "..", "..");
-
 /** The program as a release carries it: compiled, so that it is a file that can be where the installer puts it. */
 let compiled: string;
 beforeAll(async () => {
   compiled = join(mkdtempSync(join(tmpdir(), "menisk-compiled-")), "menisk");
-  const build = Bun.spawn(
-    [
-      "bun",
-      "build",
-      "--compile",
-      "--splitting",
-      "--no-compile-autoload-dotenv",
-      "--no-compile-autoload-bunfig",
-      join(ROOT, "src", "cli", "main.ts"),
-      "--outfile",
-      compiled,
-    ],
-    { cwd: ROOT, stdout: "ignore", stderr: "inherit" },
-  );
-  expect(await build.exited).toBe(0);
+  await buildProgram(compiled);
 });
 afterAll(() => rmSync(join(compiled, ".."), { recursive: true }));
 
