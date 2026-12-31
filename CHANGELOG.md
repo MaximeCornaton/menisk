@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk hook` and `menisk run` start sooner: the program is now compiled ahead, so each of their starts does a third to almost half less work. The download is about 3 MB larger.
+
 ## v0.19.0
 
 Commands of npm and yarn workspaces are queued, and the limit on the workers of jest goes to jest alone.

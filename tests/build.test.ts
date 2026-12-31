@@ -98,6 +98,9 @@ const asked = (variables: Record<string, string>, args: readonly string[], input
 const hook = (variables: Record<string, string>) =>
   asked(variables, ["hook"], bashCall(project, "npx tsc"));
 
+/** The sources that the runtime makes for itself at each start: the build has compiled none of them. */
+const SOURCES_OF_THE_RUNTIME = 1;
+
 /** Each way the folder could have its say in a program of Bun: the variables a project would set. */
 const OBEYED_BY_BUN: readonly [string, () => Record<string, string>][] = [
   ["a preload", () => ({ BUN_OPTIONS: `--preload=${join(project, "preload.js")}` })],
@@ -154,6 +157,16 @@ describe("the built program", () => {
     await until(() => existsSync(finished));
   });
 
+  // Told by this variable, the runtime says of each source it loads whether it found it compiled. `--help` loads the
+  // words of every command.
+  test("is compiled ahead: the runtime compiles no source of it", async () => {
+    const { errors, code } = await asked({ BUN_JSC_verboseDiskCache: "1" }, ["--help"]);
+    const read = (found: string) => errors.split(`Cache ${found} for sourceCode`).length - 1;
+    expect(code).toBe(0);
+    expect(read("hit")).toBeGreaterThan(SOURCES_OF_THE_RUNTIME);
+    expect(read("miss")).toBe(SOURCES_OF_THE_RUNTIME);
+  });
+
   // A new Bun may read a new variable of the same kind: its name is looked at before this list takes it.
   test("holds, standing by itself, no name of a variable of Bun that nobody looked at", () => {
     const names = readFileSync(program, "latin1").matchAll(/(?<=\0)BUN_[A-Z0-9_]+(?=\0)/g);
@@ -172,12 +185,14 @@ const LONGEST_NAME = 60;
  * (those of `BUN_INTERNAL_` were not set). Set to 1, none changed what `run` says or ends with, nor whether its command
  * outlives the shell that started it; `BUN_INTERNAL_WEBVIEW_HOST` was left out of that try: it is obeyed, and
  * docs/internals.md says what it does. `BUN_INSPECT_PRELOAD` is obeyed only beside `BUN_OPTIONS`, which is not read.
+ * `BUN_DISABLE_DYNAMIC_CHUNK_SIZE` and `BUN_FEATURE_FLAG_VERBOSE_WARNINGS` are read by modules of the runtime itself,
+ * whose names stand by themselves once those are compiled ahead. Tried the same way on 31 Dec 2026, macOS arm64.
  */
 const LOOKED_AT = `
   AGENT_RULE_DISABLED ASSUME_PERFECT_INCREMENTAL CHROME_PATH COMPILE_TARGET_TARBALL_URL
   CONFIG_DISABLE_COPY_FILE_RANGE CONFIG_DNS_TIME_TO_LIVE_SECONDS CONFIG_HTTP_IDLE_TIMEOUT CONFIG_VERBOSE_FETCH
   CONFIG_WS_HANDSHAKE_TIMEOUT CRASH_REPORT_URL DEBUG_FORCE_NIX_HOST DEBUG_TEST_TEXT_LOCKFILE DESTRUCT_VM_ON_EXIT
-  DEV_SERVER_TEST_RUNNER DISABLE_KITTY_PROBE DISABLE_SLOW_FILESYSTEM_WARNING DISABLE_SLOW_LIFECYCLE_SCRIPT_LOGGING
+  DEV_SERVER_TEST_RUNNER DISABLE_DYNAMIC_CHUNK_SIZE DISABLE_KITTY_PROBE DISABLE_SLOW_FILESYSTEM_WARNING DISABLE_SLOW_LIFECYCLE_SCRIPT_LOGGING
   DISABLE_SOURCE_CODE_PREVIEW DISABLE_STOP_IF_NECESSARY_TIMER DISABLE_STORE_AST_HEAP
   DISABLE_TRANSPILED_SOURCE_CODE_PREVIEW ENABLE_CRASH_REPORTING ENABLE_EXPERIMENTAL_SHELL_BUILTINS
   FEATURE_FLAG_DISABLE_ADDRCONFIG FEATURE_FLAG_DISABLE_ASYNC_TRANSPILER FEATURE_FLAG_DISABLE_DNS_CACHE
@@ -190,7 +205,7 @@ const LOOKED_AT = `
   FEATURE_FLAG_DISABLE_SPAWNSYNC_FAST_PATH FEATURE_FLAG_DISABLE_SQL_AUTO_PIPELINING
   FEATURE_FLAG_DISABLE_STANDALONE_MADVISE FEATURE_FLAG_DISABLE_STREAMING_INSTALL FEATURE_FLAG_EXPERIMENTAL_BAKE
   FEATURE_FLAG_EXPERIMENTAL_HTTP2_CLIENT FEATURE_FLAG_EXPERIMENTAL_HTTP3_CLIENT FEATURE_FLAG_FORCE_IO_POOL
-  FEATURE_FLAG_FORCE_WINDOWS_JUNCTIONS FEATURE_FLAG_LAST_MODIFIED_PRETEND_304 FEATURE_FLAG_NO_LIBDEFLATE
+  FEATURE_FLAG_FORCE_WINDOWS_JUNCTIONS FEATURE_FLAG_LAST_MODIFIED_PRETEND_304 FEATURE_FLAG_NO_LIBDEFLATE FEATURE_FLAG_VERBOSE_WARNINGS
   GC_RUNS_UNTIL_SKIP_RELEASE_ACCESS GC_TIMER_DISABLE GC_TIMER_INTERVAL IDLE_GC_SECONDS
   INOTIFY_COALESCE_INTERVAL INSPECT_PRELOAD INSTALL INSTALL_BIN INSTALL_CACHE_DIR INSTALL_GLOBAL_DIR
   INSTALL_STREAMING_DRAIN_THRESHOLD INSTALL_STREAMING_MIN_SIZE INSTRUMENTS INTERNAL_BUNX_INSTALL
