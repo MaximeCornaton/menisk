@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- Menisk is built with Bun 1.4.5. A project that sets `BUN_BYTECODE_ORDER_OUT` or `BUN_BYTECODE_DIGEST_OUT`, which that Bun answers by writing over the file they name, does not change what Menisk does.
+- Menisk is built with Bun 1.4.3: the program is about 9 MB larger, and starts as fast. A project that sets `BUN_BYTECODE_ORDER_OUT` or `BUN_BYTECODE_DIGEST_OUT`, which that Bun answers by writing over the file they name, does not change what Menisk does.
 
 ## v0.19.2
 
