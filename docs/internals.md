@@ -1255,7 +1255,8 @@ pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes
 - The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked
   file with its mode and its text. They cannot when a submodule differs from its commit, when another
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
-  changed. The command then runs, and nothing is kept.
+  changed. Nor when git gives no answer in 30 seconds: it is stopped, since a job holds its place while it asks. The
+  command then runs, and nothing is kept.
 
 The files must still be the same at the end, and when a pass answers. A pass answers for the files as they are
 then, not as they were when it was found: the content is read again (`contentReader` in
@@ -1448,7 +1449,8 @@ Processes, memory and pressure are read from the system itself, never by startin
 costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
 subprocess, asynchronous and outside of any transaction. It is asked with `safe.bareRepository=explicit`: a folder
 that holds `HEAD`, `config`, `objects` and `refs` can be committed, git would take it for a repository, and `status`
-would run the programs its `config` names (a git older than 2.38 does not know the setting). An answer that is missing is an error
+would run the programs its `config` names (a git older than 2.38 does not know the setting). And with `core.fsmonitor=false`: a watcher of files that hangs held
+git, and with it the place of the job, and one that misses a change would let a pass answer for files nobody checked. An answer that is missing is an error
 (`NoAnswer`), never "nothing runs" or "nothing changed".
 
 ## Known limits

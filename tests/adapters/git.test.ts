@@ -188,16 +188,35 @@ test("every variable git lists as pointing it at a repository is cleared for eve
   expect(listed.filter((name) => !cleared.includes(name))).toEqual([]);
 });
 
-test("a git that answers nothing is an error, never an unchanged repository", async () => {
-  writeFileSync(join(root, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+// A watcher that hangs would hold the place of a job, and one that misses a change would answer for it.
+test("the watcher that a repository names is not asked: git reads the files itself", async () => {
+  const ran = join(root, "..", `${basename(root)}-ran`);
+  const watcher = join(root, ".git", "watcher");
+  writeFileSync(watcher, `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  gitIn(root, "config", "core.fsmonitor", watcher);
+  gitIn(root, "status");
+  expect(existsSync(ran)).toBe(true);
+  rmSync(ran);
+  expect(await key()).toBeString();
+  expect(existsSync(ran)).toBe(false);
+});
+
+test.each([
+  ["that answers nothing", "exit 0", "answered nothing"],
+  ["that never answers", "exec /bin/sleep 60", "was stopped before it answered"],
+])("a git %s is an error, never an unchanged repository", async (_, does, said) => {
+  writeFileSync(join(root, "git"), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
   const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
+  // The limit is a thirtieth of the real one: a second.
   const script = `
+    const { spawn } = Bun;
+    Bun.spawn = (command, options) => spawn(command, { ...options, timeout: options.timeout / 30 });
     const { contentOf, readFolder } = await import(${JSON.stringify(source)});
     const answers = await Promise.allSettled([contentOf("check", "."), readFolder(".")]);
     console.log(answers.map((one) => one.reason?.message).join());`;
   const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
   expect(await new Response(child.stdout).text()).toBe(
-    "git status answered nothing,git rev-parse answered nothing\n",
+    `git status ${said},git rev-parse ${said}\n`,
   );
 });
 

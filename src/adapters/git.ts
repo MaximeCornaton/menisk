@@ -2,11 +2,17 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "nod
 import { join, resolve } from "node:path";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
+import { SECOND } from "../domain/units.ts";
 import { hash } from "./hash.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 /** Above this, reading the files costs more than it saves. */
 const MOST_FILES = 200;
+/**
+ * Milliseconds git has to answer: a job holds its place while it asks. The slowest answer seen on a loaded machine took
+ * under 2 seconds, so one that takes this long does not come.
+ */
+const LONGEST_ANSWER = 30 * SECOND;
 /** The header line of `git status` that names the commit. */
 const COMMIT = "# branch.oid ";
 const NO_COMMIT = "(initial)";
@@ -126,6 +132,12 @@ const NO_FIXED_REPOSITORY = Object.fromEntries(
 const NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"] as const;
 
 /**
+ * Git reads the files itself, whatever its settings say: a watcher (`core.fsmonitor`) that never answers holds git for
+ * ever, and one that misses a change would let a pass answer for files that nobody checked.
+ */
+const NO_WATCHER = ["-c", "core.fsmonitor=false"] as const;
+
+/**
  * Undefined when git refuses, and when there is no git: a machine without it has no repository.
  * Takes no lock: other agents work in the same repository.
  */
@@ -133,18 +145,31 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
     child = Bun.spawn(
-      ["git", "--no-optional-locks", ...NO_PLANTED_REPOSITORY, "-C", folder, ...args],
+      [
+        "git",
+        "--no-optional-locks",
+        ...NO_PLANTED_REPOSITORY,
+        ...NO_WATCHER,
+        "-C",
+        folder,
+        ...args,
+      ],
       {
         env: { ...process.env, ...NO_FIXED_REPOSITORY },
         stdin: "ignore",
         stdout: "pipe",
         stderr: "ignore",
+        timeout: LONGEST_ANSWER,
+        killSignal: "SIGKILL",
       },
     );
   } catch {
     return undefined;
   }
   const [answer, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  // Stopped, by its limit or by someone: it did not refuse, it did not answer.
+  if (child.signalCode !== null)
+    throw new NoAnswer(`git ${args[0]} was stopped before it answered`);
   if (!succeeded(code)) return undefined;
   // Every question asked here has an answer: nothing must not read as "no change".
   if (answer === "") throw new NoAnswer(`git ${args[0]} answered nothing`);
