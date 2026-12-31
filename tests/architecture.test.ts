@@ -108,8 +108,6 @@ const strayTraps = (source: string) => {
 /** The folder of the queue adapter, and its facade. */
 const QUEUE_ADAPTER = "adapters/queue/";
 const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
-/** What says how the queue is written, and what answers it: neither writes by naming it. */
-const QUEUE_DOORS = ["domain/stored-queue.ts", QUEUE_FACADE];
 /** The one ladder that every stop climbs. */
 const STOP_LADDER = "adapters/stop.ts";
 
@@ -887,12 +885,17 @@ describe("architecture", () => {
     expect(queue).toEqual([]);
   });
 
-  // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
-  test("the hook reaches no code that writes to the queue or ends a place", () => {
-    // Every write of the queue, the end of a place included, goes through `writeAct`: who names it is who writes.
-    const writers = holding(/\bwriteAct\b/).filter((name) => !QUEUE_DOORS.includes(name));
-    expect(writers).not.toEqual([]);
-    expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
+  // A hook runs before every command of every agent: it reads the queue, and changes nothing. What changes something is
+  // known by the word it cannot do without: `writeAct` for a write of the queue, the end of a place included, and the
+  // types of the place beside the queue and of a command that runs, for who takes the one or follows the other.
+  test.each([
+    ["writes to the queue", /\bwriteAct\b/],
+    ["takes the place beside it", /\bPlaceBeside\b/],
+    ["follows a command that runs", /\bRunning\b/],
+  ])("the hook reaches no code of app/ that %s", (_, word) => {
+    const who = holding(word).filter((name) => name.startsWith("app/"));
+    expect(who).not.toEqual([]);
+    expect(who.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
 
   // What an agent reads is written by the wrapper, through forAgent: the guard tells it the facts over the socket.

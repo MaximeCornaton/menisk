@@ -379,53 +379,68 @@ describe("a whole run", () => {
   });
 });
 
-test("a command whose place the queue stayed too busy to write is not started, and the wait is that of its act", async () => {
+describe("the write of what holds the place of a started command", () => {
   const MINUTES = 3;
-  const calls: string[] = [];
-  const started: Contained = {
-    container: { kind: "session", id: 1, born: "1" },
-    command: { pid: 2, born: "2" },
-    exited: Promise.resolve(undefined),
-    measure: () => ({ gb: 0, complete: true }),
-    forward() {},
-    stop: async () => undefined,
-    detach() {},
-    release: () => calls.push("release"),
-    abort: () => calls.push("abort"),
-  };
-  const faked = [
-    spyOn(processes, "hasTerminal").mockImplementation(() => false),
-    spyOn(processes, "startInContainer").mockImplementation(async () => started),
-  ];
-  const store = openQueue(":memory:", simulatedProcess());
-  const busy = () => {
-    throw new Busy("the queue is busy");
-  };
-  const table = { ...ACT_WAITS, start: { ...ACT_WAITS.start, wait: MINUTES * MINUTE } };
-  try {
-    const result = await follow(
-      { argv: ["true"], env: {}, folder: tmpdir(), contained: true },
-      { id: 1, startedAt: ORIGIN.wall, job: newJob() },
-      {
-        store: { ...store, writeAct: busy },
-        acts: testActs({ table }),
-        say: (text) => calls.push(text),
-        units: { minutes: (n) => `${n} minutes` },
-      },
-      {
-        limit: 1,
-        stopped: new Promise(() => {}),
-        watch: memoryWatch({ ceiling: () => 1, pressure: () => "normal" }),
-        record: NO_RECORD,
-      },
-    );
-    expect(result).toBeUndefined();
-    expect(calls).toEqual([
-      "abort",
-      `the queue stayed busy for ${MINUTES} minutes: the command was not started`,
-    ]);
-  } finally {
-    for (const fake of faked) fake.mockRestore();
-    store.close();
+  const DONE = PassedThrough.exited(0);
+
+  /** Follows a command that ends by itself, with a queue whose write fails so: what was asked of it and said, in order. */
+  async function followed(failure: Error) {
+    const calls: string[] = [];
+    const started: Contained = {
+      container: { kind: "session", id: 1, born: "1" },
+      command: { pid: 2, born: "2" },
+      exited: Promise.resolve(DONE),
+      measure: () => ({ gb: 0, complete: true }),
+      forward() {},
+      stop: async () => undefined,
+      detach() {},
+      release: () => calls.push("release"),
+      abort: () => calls.push("abort"),
+    };
+    const faked = [
+      spyOn(processes, "hasTerminal").mockImplementation(() => false),
+      spyOn(processes, "startInContainer").mockImplementation(async () => started),
+    ];
+    const store = openQueue(":memory:", simulatedProcess());
+    const writeAct = () => {
+      throw failure;
+    };
+    const table = { ...ACT_WAITS, start: { ...ACT_WAITS.start, wait: MINUTES * MINUTE } };
+    try {
+      const result = await follow(
+        { argv: ["true"], env: {}, folder: tmpdir(), contained: true },
+        { id: 1, startedAt: ORIGIN.wall, job: newJob() },
+        {
+          store: { ...store, writeAct },
+          acts: testActs({ table }),
+          say: (text) => calls.push(text),
+          units: { minutes: (n) => `${n} minutes` },
+        },
+        {
+          limit: 1,
+          stopped: new Promise(() => {}),
+          watch: memoryWatch({ ceiling: () => 1, pressure: () => "normal" }),
+          record: NO_RECORD,
+        },
+      );
+      return { calls, end: result?.end };
+    } finally {
+      for (const fake of faked) fake.mockRestore();
+      store.close();
+    }
   }
+
+  test("a queue that stays busy: the command is not started, and the wait said is that of the act", async () => {
+    expect(await followed(new Busy("the queue is busy"))).toEqual({
+      calls: ["abort", `the queue stayed busy for ${MINUTES} minutes: the command was not started`],
+      end: undefined,
+    });
+  });
+
+  test("a queue that cannot be used: the command goes on beside it, and that is said", async () => {
+    expect(await followed(new Error("disk full"))).toEqual({
+      calls: ["the queue has not recorded this job: disk full", "release"],
+      end: "exited",
+    });
+  });
 });

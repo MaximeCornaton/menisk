@@ -124,6 +124,8 @@ describe("a day", () => {
     ]);
     // Two stopped and one that ran away: neither count can be taken for the other.
     expect(total).toMatchObject({ runs: 6, measured: 2, under: 2, ranAway: 1 });
+    // The run time is that of every run, a stopped one included, and of no pass.
+    expect(total.ran.total).toBe(6000);
   });
 
   test("lists the classes, the one that held most memory first, not the busiest", () => {
