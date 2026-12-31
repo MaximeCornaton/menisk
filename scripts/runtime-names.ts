@@ -1,7 +1,7 @@
 // Of the variables of its runtime by which the folder a program of Bun is started in can change how it runs, by code of
-// its own inside it or by ending it with the shell that started it, those that can be written over, not all, and how a
-// built program is made not to read them: its runtime looks for each under a name nobody sets. No flag of the build
-// turns them off. Pure. Not part of the program.
+// its own inside it, by ending it with the shell that started it or by having it write over a file, those that can be
+// written over, not all, and how a built program is made not to read them: its runtime looks for each under a name nobody
+// sets. No flag of the build turns them off. Pure. Not part of the program.
 import { Refusal } from "./refusal.ts";
 
 export const RUNTIME_NAMES = [
@@ -10,6 +10,8 @@ export const RUNTIME_NAMES = [
   "BUN_FEATURE_FLAG_NO_ORPHANS",
   "BUN_INSPECT",
   "BUN_INSPECT_CONNECT_TO",
+  "BUN_BYTECODE_ORDER_OUT",
+  "BUN_BYTECODE_DIGEST_OUT",
 ] as const;
 
 /** What the name of the runtime is written over with: as long, so that nothing of the program moves. */

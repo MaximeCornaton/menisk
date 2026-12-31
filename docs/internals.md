@@ -1109,8 +1109,8 @@ Two `status` at the same moment ask once. The switch of the notice is an environ
 `scripts/build.ts` is the one build of the program: `bun run build --outfile <path>`, which the releases and the tests
 use. A program that Bun compiled still obeys variables of its runtime: `BUN_OPTIONS` can preload a file of the project
 into Menisk, `BUN_BE_BUN` makes it `bun` itself (so `menisk hook` runs the script `hook` of the folder),
-`BUN_INSPECT` can hold it until a debugger answers, and `BUN_FEATURE_FLAG_NO_ORPHANS` ends it with the shell that
-started it. No flag of the build turns them off. So, once compiled, the names
+`BUN_INSPECT` can hold it until a debugger answers, `BUN_FEATURE_FLAG_NO_ORPHANS` ends it with the shell that
+started it, and `BUN_BYTECODE_ORDER_OUT` and `BUN_BYTECODE_DIGEST_OUT` have it write over the file they name. No flag of the build turns them off. So, once compiled, the names
 of `scripts/runtime-names.ts` are written over in the program by names as long that nobody sets: the person's variables
 still reach the command that `menisk run` starts, and no second process is started for it. Then macOS has the program
 signed again. It is made beside its place and moved there last, so a step that fails leaves no program.
