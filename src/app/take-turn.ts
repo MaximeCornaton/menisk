@@ -20,7 +20,7 @@ export interface TurnRequest {
   priority: boolean;
   /** Runs even when a pass is kept. */
   fresh: boolean;
-  /** GB, in place of the estimate. */
+  /** The GB its person asked for: what the runs of the command are held against. */
   cost: number | undefined;
 }
 
