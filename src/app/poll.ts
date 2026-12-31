@@ -178,5 +178,6 @@ function keptPass(
     strain: null,
     peakedAwake: null,
     pressureAtStart: null,
+    processor: null,
   };
 }

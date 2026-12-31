@@ -29,6 +29,7 @@ test.each([
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
       exited: running.exited,
+      processorTime: () => undefined,
       measure: () => ({ gb: 0, complete: true }),
       forward() {},
       stop: async () => undefined,
@@ -58,6 +59,7 @@ test("the stop is asked once, with the way to say what it could not do", async (
   const said: string[] = [];
   const command = {
     exited: new Promise<PassedThrough | undefined>(() => {}),
+    processorTime: () => undefined,
     measure: () => ({ gb: 0, complete: true }),
     forward() {},
     stop: async (_grace: number, say: (text: string) => void) => {
@@ -105,6 +107,7 @@ test.each<[NodeJS.Signals, string[]]>([
   const calls: string[] = [];
   const command = {
     exited: new Promise<PassedThrough | undefined>(() => {}),
+    processorTime: () => undefined,
     measure: () => ({ gb: 0, complete: true }),
     forward: (signal: string) => void calls.push(signal),
     stop: async () => {
@@ -123,9 +126,29 @@ test.each<[NodeJS.Signals, string[]]>([
   expect(calls).toEqual([...given, "stop"]);
 });
 
+const USED = 1234;
+
+test.each([
+  ["ended by itself", Promise.resolve(PassedThrough.exited(1)), USED],
+  ["was stopped", new Promise<PassedThrough | undefined>(() => {}), undefined],
+])("tells the processor time of a command only when it %s", async (_, exited, told) => {
+  const result = await supervise(
+    { ...endless(), exited, processorTime: () => USED },
+    {
+      limit: 0.0005,
+      stopped: new Promise(() => {}),
+      grace: 0,
+      record: NO_RECORD,
+      watch: unguarded(),
+    },
+  );
+  expect(result.processor).toBe(told);
+});
+
 /** A command that never ends and cannot be told anything: only the clock can end it. */
 const endless = () => ({
   exited: new Promise<PassedThrough | undefined>(() => {}),
+  processorTime: () => undefined,
   measure: () => ({ gb: 0, complete: true }),
   forward() {},
   stop: async () => undefined,

@@ -16,7 +16,7 @@ import { BYTES_PER_GB, HOUR } from "../../src/domain/units.ts";
 import { MAIN, runtimeOn } from "../cli/machine.ts";
 import { lateStarter, stopOnceBorn } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
-import { alive, endOf, readingAt, TOLD_BY_WEIGHT } from "../support.ts";
+import { alive, BURNS_TWICE, BURNT, endOf, readingAt, TOLD_BY_WEIGHT } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -72,6 +72,13 @@ describe("a container", () => {
     expect(members(one).sort()).toEqual([command, child].sort());
     expect(members(one)).not.toContain(one.container.id);
     expect(one.command.pid).toBe(one.container.id);
+  });
+
+  test("tells the processor time of its command and of what the command waited for, once it ended", async () => {
+    const one = await run(BURNS_TWICE);
+    expect(one.processorTime()).toBeUndefined();
+    await one.exited;
+    expect(one.processorTime()).toBeGreaterThanOrEqual(2 * BURNT);
   });
 
   test("is stopped with all its members, once, and nothing else", async () => {

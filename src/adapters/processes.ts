@@ -17,7 +17,7 @@ import {
 } from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { findsProgramToRun, startProgram } from "./start-program.ts";
+import { findsProgramToRun, processorTimeOf, startProgram } from "./start-program.ts";
 import {
   climb,
   type Send,
@@ -166,6 +166,7 @@ function notStarted({ ending, said }: StartFailure): Running {
   return {
     exited: passedThrough(Promise.resolve(Exit.run.exit(ending).status)),
     said: () => said,
+    processorTime: () => undefined,
     measure: () => together([]),
     forward: () => {},
     stop: async () => undefined,
@@ -176,7 +177,10 @@ function notStarted({ ending, said }: StartFailure): Running {
 const passedThrough = (status: Promise<number>) => status.then(PassedThrough.exited);
 
 /** What the stop of a command at a terminal needs of it: its pid is a root only while it has not ended. */
-export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
+export type Command = Pick<
+  Bun.Subprocess,
+  "pid" | "exitCode" | "signalCode" | "exited" | "kill" | "resourceUsage"
+>;
 
 /**
  * A command started without a container (its wrapper has a terminal, it is inside another job, or none can be had),
@@ -190,6 +194,7 @@ export function runningTree(child: Command): Running {
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
     exited: passedThrough(child.exited),
+    processorTime: () => processorTimeOf(child),
     measure: () => memoryBelow(processes(), roots()),
     forward: () => {},
     stop: (grace, say, record) =>

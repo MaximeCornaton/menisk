@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- The history now records the processor time of each command that ended by itself, at least: what its processes left running, or nobody waited for, is not counted. Nothing shows it and nothing decides by it yet.
+
 ## v0.19.5
 
 - A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit. Where the system never names a run, its command starts even though `digest.key` cannot be used.

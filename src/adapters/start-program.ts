@@ -1,6 +1,7 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { delimiter, resolve } from "node:path";
 import { type StartFailure, startFailure } from "../domain/start-failure.ts";
+import { MICROSECONDS_PER_MILLISECOND } from "../domain/units.ts";
 import type { Environment } from "../domain/workers.ts";
 import { isFileSystemError } from "./file-system-error.ts";
 import { folderStateOf } from "./folder.ts";
@@ -41,6 +42,15 @@ export function startProgram(
       }),
     };
   }
+}
+
+/**
+ * Milliseconds of processor a program that ended used, with the descendants it waited for (the `wait4` of the
+ * runtime); undefined while it runs, or when the runtime does not tell.
+ */
+export function processorTimeOf(child: Pick<Bun.Subprocess, "resourceUsage">): number | undefined {
+  const used = child.resourceUsage()?.cpuTime.total;
+  return used === undefined ? undefined : Number(used / MICROSECONDS_PER_MILLISECOND);
 }
 
 /** The path the system searches for a command that has none. */

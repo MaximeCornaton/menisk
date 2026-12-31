@@ -401,8 +401,8 @@ The price: a sandbox starts its jobs without waiting for those outside, and the 
 ### The guard
 
 The guard has no access to the queue. It reads one socket (its fd 3, a socket pair made by `Bun.spawn`): the
-wrapper says `go` once the job is recorded, the guard says `ready` first and `status <n>` at the end, then
-exits with the same status: it never gives itself a signal, so what the caller sees of a command is what it
+wrapper says `go` once the job is recorded, the guard says `ready` first and, at the end, `processor <ms>` (the
+processor time of the command, when the runtime tells it) then `status <n>`, and exits with the same status: it never gives itself a signal, so what the caller sees of a command is what it
 would see without a guard (tested for 11 signals and three exit statuses, on both systems). INT, TERM and HUP
 sent to the group of the session reach the command, not the guard, which lives to report.
 
@@ -844,6 +844,17 @@ when its memory came near its peak: awake milliseconds from the start of the com
 tenth of the peak, empty when no look saw any memory, when the awake clock could not be read, and on a row an older version wrote. The highest look itself
 would say little: on a level stretch one page more moves it from one end to the other. Nothing shows it or decides by it yet: it is
 kept because a rule that uses the room measured cannot be judged without knowing when each job held its most.
+
+The processor time of each run is in `history_processor`, another of these tables, in milliseconds; nothing shows it
+or decides by it yet. Whoever started the command asks its own child once it has ended (`processorTimeOf`, the `wait4`
+of the runtime): the guard of its container, which says it on its socket before the status, or `menisk run` itself. It
+counts the command and every descendant that was waited for, and is a floor, "at least this much": what nobody waited
+for is not in it, such as a process left in the background, an orphan, the work handed to a daemon or a build server,
+and the children of a parent that ignores SIGCHLD. It is kept only for a command that ended by itself, passed or
+failed. A stop signals all of a command at once, so a parent may end before it waits: such a run has no row, as one a
+pass answered, one that could not start, and one whose guard is of a version that does not say it. No row is unknown,
+never 0. A `menisk run` inside a job has no row either: its command is in the figure of its parent, as far as it is
+waited for.
 
 The history is written in a transaction of its own, after the one that decides or ends a job, and its table is
 created there. What decides, frees a place, teaches an estimate or keeps a pass never depends on it: on a full

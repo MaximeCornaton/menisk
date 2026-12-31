@@ -4,7 +4,7 @@ import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import { NO_RECORD } from "../../domain/stop-record.ts";
 import { currentFolder } from "../folder.ts";
-import { startProgram } from "../start-program.ts";
+import { processorTimeOf, startProgram } from "../start-program.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
 import { leaderOnly, type SessionReads, sessionSteps } from "./sessions.ts";
@@ -23,6 +23,7 @@ const JOB_ERRORS = 5;
  * The process that leads the session of a job, behind `menisk run`. It reads one socket, starts one command
  * when told to, and reports its status. It has no access to the queue.
  *
+ * - What the command used of the processor is said as `processor <ms>` before its status, when it is known.
  * - The wrapper writes `go`. The guard answers `ready` first, so a wrapper knows its guard speaks its protocol.
  * - The command's status is said once, as `status <n>`, and is the guard's own exit status: what `Bun.spawn`
  *   says of the command, as it would have said it to the wrapper itself. Nothing is sent to itself: a signal
@@ -85,6 +86,8 @@ export async function guard(
     signalTo(-process.pid, "SIGKILL");
     return "wrapperGone";
   }
+  const processor = processorTimeOf(started);
+  if (processor !== undefined) channel.tell(`processor ${processor}\n`);
   return report(status);
 }
 

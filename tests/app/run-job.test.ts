@@ -42,7 +42,13 @@ import {
 afterEach(endRuns);
 
 /** What every result holds beside its end. */
-const GIVEN = { peakedAt: undefined, complete: true, strain: NO_STRAIN, left: undefined };
+const GIVEN = {
+  peakedAt: undefined,
+  processor: undefined,
+  complete: true,
+  strain: NO_STRAIN,
+  left: undefined,
+};
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -70,6 +76,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     status: PassedThrough.exited(0),
     peak: 1.5,
     ...GIVEN,
+    processor: 1700,
   } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
     task: job.task,
@@ -82,6 +89,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     peak: 1.5,
     peakedAwake: null,
     estimate: 2,
+    processor: 1700,
     strain: NO_STRAIN,
     pressureAtStart: "warning",
   });
@@ -390,6 +398,7 @@ describe("the write of what holds the place of a started command", () => {
       container: { kind: "session", id: 1, born: "1" },
       command: { pid: 2, born: "2" },
       exited: Promise.resolve(DONE),
+      processorTime: () => undefined,
       measure: () => ({ gb: 0, complete: true }),
       forward() {},
       stop: async () => undefined,
