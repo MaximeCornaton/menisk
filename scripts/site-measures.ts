@@ -26,7 +26,8 @@ export interface Run {
  */
 export function runsIn(path: string, now: number): Run[] {
   // Bun takes an empty or blank path for a database in memory, which it then refuses with no `SQLiteError`.
-  if (!existsSync(path)) throw new Refusal("the queue cannot be read: there is no file at its path");
+  if (!existsSync(path))
+    throw new Refusal("the queue cannot be read: there is no file at its path");
   try {
     const db = new Database(path, { readonly: true, strict: true });
     try {
