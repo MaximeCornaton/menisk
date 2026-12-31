@@ -476,8 +476,9 @@ describe("architecture", () => {
   // A pid says something in one view of the processes (`judges`): `rowsOf` reads the rows of `job` and gives the judged
   // ones alone. Another statement that names the table is looked at before it joins this list.
   test("the strings of the queue that name the table of jobs are these", () => {
-    // From the word before the name: whatever joins, quotes or cuts the statement, the name is in a string.
-    expect(inStrings(/(?:\S+ )?\S*\bjob\b[^\n]*/g, queueFiles)).toEqual([
+    // From the word before the name. A name written out is in a string, whatever joins, quotes or cuts the statement;
+    // SQLite reads it in any case.
+    expect(inStrings(/(?:\S+ )?\S*\bjob\b[^\n]*/gi, queueFiles)).toEqual([
       `adapters/queue/jobs.ts: from job \${where}\``,
       'adapters/queue/jobs.ts: from job where id = ?"',
       "adapters/queue/jobs.ts: into job (pid, born, session, class, task, line, folder, content, priority,",
@@ -494,7 +495,8 @@ describe("architecture", () => {
 
   // Such a statement is not seen by the list above: the tables that the queue takes from a variable are these.
   test("the statements of the queue that take their table from a variable are these", () => {
-    const taken = /\b(?:from|join|into|update)\s+(?:[\w.]+(?:\s+\w+)?\s*,\s*)*["'`[]?\$\{[^}]*\}/gi;
+    const taken =
+      /\b(?:from|join|into|update)\s+(?:[\w.]+(?:\s+\w+)?\s*,\s*)*(?:\w+\.)?["'`[]?\$\{[^}]*\}/gi;
     expect(inStrings(taken, queueFiles)).toEqual([
       `adapters/queue/history.ts: from \${SESSION.table}`,
       `adapters/queue/history.ts: from \${SESSION.table}`,
