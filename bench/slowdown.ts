@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { readPressure } from "../src/adapters/machine.ts";
 import { memoryBelow, processes } from "../src/adapters/processes.ts";
-import { copyOf } from "./copies.ts";
+import { copyOf, removeCopies } from "./copies.ts";
 import { launch } from "./launch.ts";
 import { projectNamed } from "./projects.ts";
 import { forgetCaches, read, type Sample, watch } from "./sensors.ts";
@@ -188,9 +188,7 @@ const began = performance.now();
 for (const named of commandsOf(round)) {
   const project = projectNamed(named.project);
   // Fresh copies for each command: what a build leaves in one is not there for the next.
-  const folders = Array.from({ length: MOST_COPIES }, (_, n) =>
-    copyOf(join(root, `${named.project}-${named.command}`), project, n),
-  ).map(String);
+  const folders = Array.from({ length: MOST_COPIES }, (_, n) => copyOf(root, project, n));
   const command = { ...named, folders };
   const warm = await measure(command, { copies: 1, heldGib: 0 }, LIMIT_MOST);
   write("runs.jsonl", { ...warm, warmup: true });
@@ -209,5 +207,5 @@ for (const named of commandsOf(round)) {
     write("runs.jsonl", measured);
     console.log(JSON.stringify(measured));
   }
-  rmSync(join(root, `${named.project}-${named.command}`), { recursive: true, force: true });
+  removeCopies(root, [project]);
 }
