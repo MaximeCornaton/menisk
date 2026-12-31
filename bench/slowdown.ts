@@ -11,7 +11,7 @@ import { copyOf, removeCopies } from "./copies.ts";
 import { launch } from "./launch.ts";
 import { projectNamed } from "./projects.ts";
 import { forgetCaches, read, type Sample, watch } from "./sensors.ts";
-import { commandsOf, type Measured, MOST_COPIES, type Point, pointsOf } from "./slowdown-plan.ts";
+import { commandsOf, type Measured, type Point, pointsOf } from "./slowdown-plan.ts";
 
 /** How often the neighbour reads each of its pages. */
 const SWEEP_SECONDS = 10;
@@ -24,7 +24,7 @@ const LIMIT_FACTOR = 8;
 const LIMIT_LEAST = 4 * 60_000;
 const LIMIT_MOST = 15 * 60_000;
 /** No point starts after this: the job has an end, and what is left is said. */
-const MEASURE_LIMIT = 95 * 60_000;
+const MEASURE_LIMIT = 53 * 60_000;
 const LOG_TAIL = 2000;
 const TIMELINE_EVERY = 1000;
 const BYTES_PER_GIB = 1024 ** 3;
@@ -188,7 +188,9 @@ const began = performance.now();
 for (const named of commandsOf(round)) {
   const project = projectNamed(named.project);
   // Fresh copies for each command: what a build leaves in one is not there for the next.
-  const folders = Array.from({ length: MOST_COPIES }, (_, n) => copyOf(root, project, n));
+  const folders = Array.from({ length: Math.max(...named.copies) }, (_, n) =>
+    copyOf(root, project, n),
+  );
   const command = { ...named, folders };
   const warm = await measure(command, { copies: 1, heldGib: 0 }, LIMIT_MOST);
   write("runs.jsonl", { ...warm, warmup: true });
@@ -198,7 +200,7 @@ for (const named of commandsOf(round)) {
     continue;
   }
   const limit = Math.min(LIMIT_MOST, Math.max(LIMIT_LEAST, warm.makespan * 1000 * LIMIT_FACTOR));
-  for (const [order, point] of pointsOf(round).entries()) {
+  for (const [order, point] of pointsOf(round, named.copies).entries()) {
     if (performance.now() - began > MEASURE_LIMIT) {
       write("runs.jsonl", { skipped: true, ...named, ...point, round });
       continue;
