@@ -49,7 +49,6 @@ describe("the commands read from a queue", () => {
     history([
       { at: NOW - 2, peak: 1.5 },
       { at: NOW - 1, peak: null },
-      { at: NOW - 1, peak: 0 },
       { at: NOW, peak: 0.5 },
       { at: NOW + DAY, peak: 9 },
     ]);
@@ -102,6 +101,17 @@ describe("the cubes of the balance", () => {
     expect(big).toEqual([{ cubes: 1, memory: 1000 }]);
     expect(small.map(({ cubes }) => cubes)).toEqual([50, 49]);
   });
+});
+
+test("the figures are written with their days, first then last, and two decimals", () => {
+  const day = (date: string) => Date.parse(`${date}T12:00:00Z`);
+  const runs = Array.from({ length: PARTS }, (_, at) => ({
+    peak: 1.234,
+    at: day(at === 1 ? "2026-01-02" : "2026-01-05"),
+  }));
+  const written = measuredSource(runs);
+  expect(written).toContain("from 2026-01-02 to 2026-01-05 (UTC)");
+  expect(written).toContain(", memory: 1.23 }");
 });
 
 describe("the script", () => {

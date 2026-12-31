@@ -1687,7 +1687,7 @@ is a function of the reel's position: it rises only while the reel turns.
 The area of a cube is the memory of its command. The hundred cubes on the balance are measured, but for the names on
 them, which are examples; the commands elsewhere are made up, and the page says so. What was measured lives in
 `site/measured.ts`: how many commands, and the cubes in piles, from which the share of each side is computed
-(`shareOf`). Each cube is a hundredth of the commands, from the biggest, at its mean memory. `bun
+(`shareOf`). Each cube is a hundredth of the commands, from the biggest, at the mean memory of its pile. `bun
 scripts/site-measures.ts` measures them again from the history of a queue, this machine's by default: it opens the file
 read only, leaves out the rows with no peak and those dated ahead, and prints the lines of `site/measured.ts`, with
 totals only. Its rule is said twice over: the fewest of the biggest cubes that hold half the memory are the big commands

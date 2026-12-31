@@ -33,7 +33,7 @@ export const TYPED: Record<Command, string> = {
   eslint: "npx eslint .",
 };
 
-/** Pixels of the side of a cube of one GB, in every drawing at full size. */
+/** Pixels of the side of a cube of one GB, in every drawing at full size but the balance, whose pans set its own. */
 const SIDE_OF_ONE_GB = 41;
 export const sideOf = (memory: number) => SIDE_OF_ONE_GB * Math.sqrt(memory);
 

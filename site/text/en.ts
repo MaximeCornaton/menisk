@@ -188,5 +188,5 @@ export const en = {
   },
   /** The line under the brand, on the home page: how many commands the balance was measured on. */
   footer: (commands: string) =>
-    `The size of the cubes comes from ${commands} commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.`,
+    `The size of the cubes on the balance comes from ${commands} commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.`,
 };

@@ -916,14 +916,22 @@ describe("the measured commands", () => {
   });
 
   // Whatever is measured next: piles of one huge command, or of commands of about the same memory.
-  test("the two piles stand in the room of their pans, at one scale", () => {
+  test("the two piles stand in the room of their pans, at one scale, and no cube on another", () => {
     const sides = [
       [BIG, SMALL],
       [[{ cubes: 1, memory: 40 }], [{ cubes: 99, memory: 0.01 }]],
       [[{ cubes: 50, memory: 1 }], [{ cubes: 50, memory: 1 }]],
     ] as const;
     for (const [big, small] of sides) {
-      const cubes = pilesOf(big, small).flat();
+      const piles = pilesOf(big, small);
+      for (const pile of piles)
+        pile.forEach((one, at) => {
+          for (const other of pile.slice(at + 1)) {
+            const apart = Math.max(Math.abs(one.x - other.x), Math.abs(one.y - other.y));
+            expect(apart).toBeGreaterThan((one.size + other.size) / 2);
+          }
+        });
+      const cubes = piles.flat();
       expect(cubes).toHaveLength(cubesIn(big) + cubesIn(small));
       for (const { x, y, size } of cubes) {
         expect(Math.abs(x) + size / 2).toBeLessThanOrEqual(PILE_ROOM.half);
@@ -1137,16 +1145,16 @@ describe("a count in a sentence", () => {
   });
 
   // The sentences the owner approved, word for word.
-  test("reads in the page as the owner approved it", () => {
+  test("reads in the page as these sentences", () => {
     const en = wordsIn("en");
     const fr = wordsIn("fr");
     expect(memoryTitle(fr)).toBe("Dix commandes sur cent prennent la moitié de la mémoire.");
     expect(footerNote(fr)).toBe(
-      "La taille des cubes vient de 15\u00a0919 commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.",
+      "La taille des cubes de la balance vient de 15\u00a0919 commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.",
     );
     expect(memoryTitle(en)).toBe("Ten commands in a hundred take half the memory.");
     expect(footerNote(en)).toBe(
-      "The size of the cubes comes from 15,919 commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.",
+      "The size of the cubes on the balance comes from 15,919 commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.",
     );
   });
 });

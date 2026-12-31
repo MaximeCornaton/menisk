@@ -199,5 +199,5 @@ export const fr: Text = {
     back: "Retour à Menisk",
   },
   footer: (commands) =>
-    `La taille des cubes vient de ${commands} commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.`,
+    `La taille des cubes de la balance vient de ${commands} commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.`,
 };

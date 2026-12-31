@@ -2,12 +2,11 @@
 // part of site/measured.ts from the history of a queue, this machine's by default. The queue is opened read only, and
 // nothing but totals is printed. Not part of the program.
 
-import { Database } from "bun:sqlite";
+import { Database, SQLiteError } from "bun:sqlite";
 import { type Group, PARTS } from "../site/measured.ts";
 import { recentSql } from "../src/adapters/queue/queue-schema.ts";
 import { meniskFile } from "../src/cli/menisk-file.ts";
 import { ACT_WAITS } from "../src/domain/acts.ts";
-import { seenPeak } from "../src/domain/history.ts";
 import { Refusal, refusing } from "./refusal.ts";
 
 /** The GB of a cube is kept to this many decimals. */
@@ -33,20 +32,20 @@ export function runsIn(path: string, now: number): Run[] {
         .query<Run, [number, number]>(
           `select peak, at from history where peak is not null and ${recentSql("at", "?1", "?2")}`,
         )
-        .all(0, now)
-        .filter(({ peak }) => seenPeak(peak) !== null);
+        .all(0, now);
     } finally {
       db.close();
     }
   } catch (error) {
-    throw new Refusal(`the queue cannot be read: ${error}`);
+    if (!(error instanceof SQLiteError)) throw error;
+    throw new Refusal(`the queue cannot be read: ${error.message}`);
   }
 }
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 const meanOf = (values: readonly number[]) => sum(values) / values.length;
 
-/** The mean GB of each hundredth of the commands, from the biggest: what each cube weighs. */
+/** The mean GB of each hundredth of the commands, from the biggest: what the piles are cut from. */
 export function hundredthsOf(peaks: readonly number[]): number[] {
   if (peaks.length < PARTS)
     throw new Refusal(`${peaks.length} commands with a peak: ${PARTS} are needed`);
@@ -104,8 +103,8 @@ export function measuredSource(runs: readonly Run[]): string {
   return [
     "/**",
     ` * Measured on one Mac from ${dayOfRun(first)} to ${dayOfRun(last)} (UTC): the commands run through Menisk whose memory was read,`,
-    " * not every command an agent types. A cube is a hundredth of them, at its mean GB. To measure again:",
-    " * `bun scripts/site-measures.ts`.",
+    " * not every command an agent types. A cube is a hundredth of them, at the mean GB of its pile. To measure",
+    " * again: `bun scripts/site-measures.ts`.",
     " */",
     `export const COMMANDS_MEASURED = ${runs.length};`,
     source("BIG", big),

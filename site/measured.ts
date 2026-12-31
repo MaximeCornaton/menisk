@@ -19,8 +19,8 @@ export interface Group {
 
 /**
  * Measured on one Mac from 2026-12-30 to 2026-12-31 (UTC): the commands run through Menisk whose memory was read,
- * not every command an agent types. A cube is a hundredth of them, at its mean GB. To measure again:
- * `bun scripts/site-measures.ts`.
+ * not every command an agent types. A cube is a hundredth of them, at the mean GB of its pile. To measure
+ * again: `bun scripts/site-measures.ts`.
  */
 export const COMMANDS_MEASURED = 15919;
 export const BIG: readonly Group[] = [
