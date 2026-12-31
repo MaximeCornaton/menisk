@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.19.6
 
 - A `git status` that never answers no longer holds the place of a job, and with it the whole lane: Menisk stops it after 30 seconds and runs the command, keeping no pass. It met one with git's own watcher of files (`core.fsmonitor`), which Menisk no longer uses, whatever the settings of the repository say: the files are read by git itself.
 
