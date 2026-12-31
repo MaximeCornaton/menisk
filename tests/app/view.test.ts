@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,33 +27,32 @@ import {
 // A pid says something in one view of the processes (`System.view`). A sandbox with its own process numbers does not
 // see the job that runs outside: it must not take it for ended.
 
-const HERE = () => "pid:[2]";
-const THERE = () => "pid:[1]";
-const NO_VIEW = () => undefined;
+const HERE = "pid:[2]";
+const THERE = "pid:[1]";
 /** A `menisk run` that no process of this machine is: what a job of another view looks like from here. */
 const UNSEEN: ProcessIdentity = { pid: 2 ** 30, born: "first-boot:100" };
 
 let folder: string;
 let path: string;
-let opened: StoredQueue[] = [];
+let store: StoredQueue;
+let view: Mock<System["view"]>;
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   path = join(folder, "queue.db");
+  view = spyOn(system, "view").mockReturnValue(HERE);
+  store = openQueue(path, simulatedProcess());
 });
 afterEach(() => {
-  for (const store of opened) store.close();
-  opened = [];
+  view.mockRestore();
+  store.close();
   rmSync(folder, { recursive: true });
 });
 
-const open = (view: System["view"]): StoredQueue => {
-  const store = openQueue(path, simulatedProcess(), { view });
-  opened.push(store);
-  return store;
-};
+/** What the program does from now on, it does in this view, undefined for one that cannot tell it. */
+const from = (seen: string | undefined) => view.mockReturnValue(seen);
 
 /** A heavy job that runs, with its container and a stop under way. */
-function running(store: StoredQueue, run: ProcessIdentity = UNSEEN): void {
+function running(run: ProcessIdentity = UNSEEN): void {
   inAct(store, () => {
     const id = store.jobs.add(newJob({ ...run, defaultCost: HEAVY, weight: HEAVY }));
     store.jobs.start(id, HEAVY, clock.now());
@@ -67,15 +66,16 @@ function running(store: StoredQueue, run: ProcessIdentity = UNSEEN): void {
   });
 }
 
-const pidsIn = (store: StoredQueue) =>
-  inReadAct(store, () => storedJobs(store).map(({ pid }) => pid));
+const rows = () => inReadAct(store, () => storedJobs(store));
+const pids = () => rows().map(({ pid }) => pid);
 
-/** One poll of this `menisk run`, which arrives with a heavy job. */
-async function arrive(store: StoredQueue) {
+/** One poll of this `menisk run`, which arrives with a heavy job and a start of the boot `boot`. */
+async function arrive(boot?: string) {
   const arrival = await arrivalOf();
+  const born = boot === undefined ? arrival.job.born : `${boot}:200`;
   const asking = {
     store,
-    arrival: { ...arrival, job: { ...arrival.job, defaultCost: HEAVY } },
+    arrival: { ...arrival, job: { ...arrival.job, born, defaultCost: HEAVY } },
     key: null,
     read: () => SENSED,
     describe: () => "",
@@ -83,122 +83,121 @@ async function arrive(store: StoredQueue) {
   return testActs().run("runPoll", (act) => poll(act, asking));
 }
 
-const status = (store: StoredQueue) => testActs().run("status", (act) => settledView(store, act));
+const status = () => testActs().run("status", (act) => settledView(store, act));
 const shown = (view: { status: { lanes: { running: { pid: number }[] }[] } }) =>
   view.status.lanes.flatMap((lane) => lane.running.map(({ pid }) => pid));
 
 describe("a row of another view", () => {
+  beforeEach(() => {
+    from(THERE);
+    running();
+    from(HERE);
+  });
+
   test("survives a poll, which neither counts it nor frees it", async () => {
-    const there = open(THERE);
-    running(there);
-    expect(await arrive(open(HERE))).toMatchObject({ outcome: "started" });
-    expect(pidsIn(there)).toEqual([UNSEEN.pid]);
+    expect(await arrive()).toMatchObject({ outcome: "started" });
+    from(THERE);
+    expect(pids()).toEqual([UNSEEN.pid]);
+    expect(containerRows(path)).toHaveLength(1);
+  });
+
+  // A container of systemd-nspawn or LXC reads a boot id of its own on the kernel of its host.
+  test("survives the entry of a run whose start names another boot", async () => {
+    await arrive("another-boot");
+    from(THERE);
+    expect(pids()).toEqual([UNSEEN.pid]);
     expect(containerRows(path)).toHaveLength(1);
   });
 
   test("survives a status and its sweep, and is shown by neither screen", async () => {
-    const there = open(THERE);
-    running(there);
-    const here = open(HERE);
-    expect(shown(await status(here))).toEqual([]);
-    expect(testActs().run("live", (act) => seenView(here, act)).running).toEqual([]);
-    expect(pidsIn(there)).toEqual([UNSEEN.pid]);
+    expect(shown(await status())).toEqual([]);
+    expect(testActs().run("live", (act) => seenView(store, act)).running).toEqual([]);
+    from(THERE);
+    expect(pids()).toEqual([UNSEEN.pid]);
     expect(containerRows(path)).toHaveLength(1);
-    expect(inReadAct(there, () => there.jobs.stops().size)).toBe(1);
+    expect(inReadAct(store, () => store.jobs.stops().size)).toBe(1);
+  });
+
+  test("is not given by the reader of a command that writes nothing", () => {
+    const reader = openReading(path, simulatedProcess(), "none");
+    expect(inReadAct(reader, () => reader.jobs.running())).toEqual([]);
+    from(THERE);
+    expect(inReadAct(reader, () => reader.jobs.running())).toHaveLength(1);
+    reader.close();
   });
 
   test("takes no write by its run: no stop, no command, no leaving", () => {
-    const there = open(THERE);
-    running(there);
-    const before = inReadAct(there, () => storedJobs(there));
-    const here = open(HERE);
-    const answers = inAct(here, () => {
-      here.jobs.holdFor(UNSEEN, { pid: 1, born: "other" });
-      here.jobs.leave(UNSEEN);
+    from(THERE);
+    const before = rows();
+    from(HERE);
+    const answers = inAct(store, () => {
+      store.jobs.holdFor(UNSEEN, { pid: 1, born: "other" });
+      store.jobs.leave(UNSEEN);
       return {
-        row: here.jobs.rowStop(UNSEEN),
-        kept: here.jobs.keepStop(UNSEEN, { asked: clock.now(), killDue: null, found: [] }),
+        row: store.jobs.rowStop(UNSEEN),
+        kept: store.jobs.keepStop(UNSEEN, { asked: clock.now(), killDue: null, found: [] }),
       };
     });
     expect(answers).toEqual({ row: undefined, kept: false });
-    expect(inReadAct(there, () => storedJobs(there))).toEqual(before);
+    from(THERE);
+    expect(rows()).toEqual(before);
   });
 
   // Two sandboxes can give two runs the same pid and the same start tick.
   test("is not taken for the one of a run of the same pid and start here", () => {
-    const there = open(THERE);
-    running(there);
-    const here = open(HERE);
-    running(here);
-    inAct(here, () => here.jobs.leave(UNSEEN));
-    expect(pidsIn(here)).toEqual([]);
-    expect(pidsIn(there)).toEqual([UNSEEN.pid]);
+    running();
+    inAct(store, () => store.jobs.leave(UNSEEN));
+    expect(pids()).toEqual([]);
+    from(THERE);
+    expect(pids()).toEqual([UNSEEN.pid]);
   });
 });
 
 test("a view judges its own rows as before: an ended job is freed by its status", async () => {
-  const here = open(HERE);
-  running(here);
-  await status(here);
-  expect(pidsIn(here)).toEqual([]);
+  running();
+  await status();
+  expect(pids()).toEqual([]);
   expect(containerRows(path)).toEqual([]);
 });
 
 test("a row with no view, of an older menisk or of a program that tells none, is judged by all", async () => {
-  running(open(NO_VIEW));
-  const here = open(HERE);
-  expect(pidsIn(here)).toEqual([UNSEEN.pid]);
-  await status(here);
-  expect(pidsIn(here)).toEqual([]);
+  from(undefined);
+  running();
+  from(HERE);
+  expect(pids()).toEqual([UNSEEN.pid]);
+  await status();
+  expect(pids()).toEqual([]);
 });
 
 test("a program that cannot tell its view judges every row, as before", async () => {
-  const there = open(THERE);
-  running(there);
-  await status(open(NO_VIEW));
-  expect(pidsIn(there)).toEqual([]);
+  from(THERE);
+  running();
+  from(undefined);
+  await status();
+  from(THERE);
+  expect(pids()).toEqual([]);
 });
 
 test("a file of an older menisk, with no view yet, is read whole and upgraded with rows that have none", () => {
-  running(open(HERE));
+  running();
   const older = new Database(path);
   older.run("alter table job drop column view");
   older.close();
-  const reader = openReading(path, simulatedProcess(), "none", THERE);
+  from(THERE);
+  const reader = openReading(path, simulatedProcess(), "none");
   expect(inReadAct(reader, () => reader.jobs.running())).toHaveLength(1);
   reader.close();
-  expect(pidsIn(open(THERE))).toEqual([UNSEEN.pid]);
+  const upgrading = openQueue(path, simulatedProcess());
+  expect(inReadAct(upgrading, () => storedJobs(upgrading))).toHaveLength(1);
+  upgrading.close();
 });
 
-test("the view a job is written in is the one the system tells", () => {
-  const store = openQueue(path, simulatedProcess());
-  opened.push(store);
+test("a job is written with the view that this system tells", () => {
+  view.mockRestore();
+  const mine = system.view();
+  expect(mine).toBeDefined();
   inAct(store, () => store.jobs.add(newJob()));
   const file = new Database(path, { readonly: true });
-  expect(file.query("select view from job").all()).toEqual([{ view: system.view() ?? null }]);
+  expect(file.query("select view from job").all()).toEqual([{ view: mine }]);
   file.close();
-});
-
-describe("a row of a view that no boot can bring back", () => {
-  const NOW: ProcessIdentity = { pid: 7, born: "second-boot:1" };
-
-  test("leaves with its container and stop, and only when nobody here judges it", () => {
-    const there = open(THERE);
-    running(there);
-    const here = open(HERE);
-    running(here, { pid: UNSEEN.pid + 1, born: UNSEEN.born });
-    running(there, { pid: UNSEEN.pid + 2, born: NOW.born });
-    inAct(here, () => here.jobs.forgetEndedBoots(NOW));
-    // Of this boot and unseen: it stays. Of an earlier boot and judged here: the sweep's.
-    expect(pidsIn(there)).toEqual([UNSEEN.pid + 2]);
-    expect(pidsIn(here)).toEqual([UNSEEN.pid + 1]);
-    expect(containerRows(path)).toHaveLength(2);
-  });
-
-  test("is asked for by the run that enters the queue", async () => {
-    const here = open(HERE);
-    const forget = spyOn(here.jobs, "forgetEndedBoots");
-    await arrive(here);
-    expect(forget).toHaveBeenCalledWith(expect.objectContaining({ pid: process.pid }));
-  });
 });

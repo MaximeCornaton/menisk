@@ -40,18 +40,6 @@ export function startedAt(start: string | undefined): number | undefined {
   return moment === undefined ? undefined : Number(moment);
 }
 
-/** The boot a start names before its moment, undefined where the system names none (macOS). */
-function bootOf(start: string): string | undefined {
-  const at = start.lastIndexOf(":");
-  return at < 0 ? undefined : start.slice(0, at);
-}
-
-/** Whether two starts are told to be of two boots: nothing of one boot of a machine lives in another. */
-export function ofTwoBoots(one: string, other: string): boolean {
-  const [first, second] = [bootOf(one), bootOf(other)];
-  return first !== undefined && second !== undefined && first !== second;
-}
-
 /**
  * Whether a program in the view `mine` (`System.view`) can judge what was written in the view `theirs`: a pid means
  * something in one view only. A program that cannot tell its view judges all, and so does every program what names no

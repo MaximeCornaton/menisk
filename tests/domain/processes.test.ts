@@ -4,7 +4,6 @@ import {
   heldBy,
   identityIn,
   judges,
-  ofTwoBoots,
   type Process,
   Roster,
   textOf,
@@ -20,16 +19,6 @@ test.each([
   ["a program with none", undefined, "pid:[2]", true],
 ])("who judges a row: %s", (_, mine, theirs, judged) => {
   expect(judges(mine, theirs)).toBe(judged);
-});
-
-test.each([
-  ["a:1", "b:1", true],
-  ["a:1", "a:2", false],
-  // macOS names no boot in a start.
-  ["100", "b:1", false],
-  ["a:1", "200", false],
-])("two boots, by the starts %s and %s: %p", (one, other, two) => {
-  expect(ofTwoBoots(one, other)).toBe(two);
 });
 
 describe("sessionOf", () => {

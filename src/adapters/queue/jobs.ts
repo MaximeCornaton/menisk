@@ -1,17 +1,10 @@
 import type { Container } from "../../domain/container.ts";
-import {
-  identityIn,
-  judges,
-  ofTwoBoots,
-  type ProcessIdentity,
-  rowOf,
-  textOf,
-} from "../../domain/processes.ts";
+import { identityIn, judges, type ProcessIdentity, rowOf, textOf } from "../../domain/processes.ts";
 import { merged, type StopState } from "../../domain/stop-record.ts";
 import type { Jobs, JobsReading, StoredJob, StoredRunningJob } from "../../domain/stored-queue.ts";
-import type { System } from "../../domain/system.ts";
 import type { Handle } from "../connections.ts";
 import { hash } from "../hash.ts";
+import { system } from "../system.ts";
 import { type Db, JOB_LATE, readableColumns, STOP_LATE, UNREAD } from "./queue-schema.ts";
 
 /** What tells a command line apart where its text must not be kept. */
@@ -76,29 +69,26 @@ function containerOf({ kind, value }: ContainerRow): Container | null {
   return { kind, id: leader.pid, born: leader.born };
 }
 
-/** The one select of the rows of `job`: each with the view it was written in. */
-function rowsOf<Read extends Marked>(db: Handle, columns: string, where = ""): Read[] {
-  const [, , view = UNREAD] = readableColumns(db, JOB_LATE);
-  return db.query<Read, []>(`select ${columns}, ${view} as view from job ${where}`).all();
-}
-
 /**
- * The rows that this program can judge (`judges`). Who decides, sweeps, shows, or writes by a run, is given no other:
- * the pid of another view names a stranger here, or nothing.
+ * The one select of the rows of `job`, and it gives those that this program can judge (`judges`) alone: the pid of
+ * another view names a stranger here, or nothing. `columns` is told the late ones as this queue lets them be read.
  */
-function judgedRows<Read extends Marked>(
+function rowsOf<Read extends Marked>(
   db: Handle,
-  view: System["view"],
-  columns: string,
-  where?: string,
+  columns: (late: readonly string[]) => string,
+  where = "",
 ): Read[] {
-  const mine = view();
-  return rowsOf<Read>(db, columns, where).filter((row) => judges(mine, row.view));
+  const late = readableColumns(db, JOB_LATE);
+  const view = late.includes("view") ? "view" : UNREAD;
+  const mine = system.view();
+  return db
+    .query<Read, []>(`select ${columns(late)}, ${view} as view from job ${where}`)
+    .all()
+    .filter((row) => judges(mine, row.view));
 }
 
 /** The columns of a job; the late ones read as null on a queue that no writer of this version has upgraded. */
-function jobColumns(db: Handle): string {
-  const [queued = UNREAD, started = UNREAD] = readableColumns(db, JOB_LATE);
+function jobColumns([queued = UNREAD, started = UNREAD]: readonly string[]): string {
   return `id, pid, born, session, class, task, line, folder, content, priority,
     default_cost as defaultCost, given_cost as weight, timeout, queued_at as queuedAt,
     ${queued} as queuedAwake, started_at as startedAt, ${started} as startedAwake,
@@ -138,11 +128,10 @@ function stopIn(db: Handle, id: number): StopState | undefined {
 
 /**
  * The row of a run (`rowOf`), undefined when the queue has none. Every write on the row of a run finds it here, in
- * the transaction that writes: an id read earlier may be another row's, in another file. Among the judged rows: two
- * views may give two runs the same pid and start.
+ * the transaction that writes: an id read earlier may be another row's, in another file.
  */
-function rowIdOf(db: Handle, view: System["view"], run: ProcessIdentity): number | undefined {
-  const rows = judgedRows<ProcessIdentity & Marked & { id: number }>(db, view, "id, pid, born");
+function rowIdOf(db: Handle, run: ProcessIdentity): number | undefined {
+  const rows = rowsOf<ProcessIdentity & Marked & { id: number }>(db, () => "id, pid, born");
   return rowOf(rows, run)?.id;
 }
 
@@ -152,17 +141,17 @@ function removeIn(db: Handle, id: number): void {
   db.query("delete from job_stop where job_id = ?").run(id);
 }
 
-export function jobsReading(db: Db, view: System["view"]): JobsReading {
+export function jobsReading(db: Db): JobsReading {
   return {
     waiting() {
       const where = "where started_at is null order by id";
-      const rows = judgedRows<Row<StoredJob>>(db(), view, jobColumns(db()), where);
+      const rows = rowsOf<Row<StoredJob>>(db(), jobColumns, where);
       return withContainers(db(), rows.map(jobOf));
     },
     running() {
-      const columns = `${jobColumns(db())}, cost`;
+      const columns = (late: readonly string[]) => `${jobColumns(late)}, cost`;
       const where = "where started_at is not null order by id";
-      const rows = judgedRows<Row<StoredRunningJob>>(db(), view, columns, where);
+      const rows = rowsOf<Row<StoredRunningJob>>(db(), columns, where);
       return withContainers(db(), rows.map(jobOf));
     },
     stops() {
@@ -178,11 +167,11 @@ export function jobsReading(db: Db, view: System["view"]): JobsReading {
   };
 }
 
-export function jobsStore(db: Db, view: System["view"]): Jobs {
+export function jobsStore(db: Db): Jobs {
   return {
-    ...jobsReading(db, view),
+    ...jobsReading(db),
     rowStop(run) {
-      const id = rowIdOf(db(), view, run);
+      const id = rowIdOf(db(), run);
       return id === undefined ? undefined : { stop: stopIn(db(), id) };
     },
     add({ task, line, priority, ...job }) {
@@ -199,20 +188,13 @@ export function jobsStore(db: Db, view: System["view"]): Jobs {
           task: task.text,
           line: line.text,
           priority: priority ? 1 : 0,
-          view: view() ?? null,
+          view: system.view() ?? null,
         });
       return Number(lastInsertRowid);
     },
-    forgetEndedBoots({ born }) {
-      const mine = view();
-      const rows = rowsOf<Marked & { id: number; born: string }>(db(), "id, born");
-      for (const row of rows) {
-        if (!judges(mine, row.view) && ofTwoBoots(row.born, born)) removeIn(db(), row.id);
-      }
-    },
     holdContainer(held) {
       const { container, wrapper, command, startedAt } = held;
-      const id = rowIdOf(db(), view, wrapper);
+      const id = rowIdOf(db(), wrapper);
       if (id === undefined) return;
       db()
         .query(
@@ -241,21 +223,21 @@ export function jobsStore(db: Db, view: System["view"]): Jobs {
         .run(at.wall, at.awake, cost, id);
     },
     holdFor(run, command) {
-      const id = rowIdOf(db(), view, run);
+      const id = rowIdOf(db(), run);
       if (id === undefined) return;
       db()
         .query("update job set command_pid = ?, command_born = ? where id = ?")
         .run(command.pid, command.born, id);
     },
     leave(run) {
-      const id = rowIdOf(db(), view, run);
+      const id = rowIdOf(db(), run);
       if (id !== undefined) removeIn(db(), id);
     },
     remove(id) {
       removeIn(db(), id);
     },
     keepStop(run, news) {
-      const id = rowIdOf(db(), view, run);
+      const id = rowIdOf(db(), run);
       if (id === undefined) return false;
       const next = merged(stopIn(db(), id), news);
       if (!next) return true;

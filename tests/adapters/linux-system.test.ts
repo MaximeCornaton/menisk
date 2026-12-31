@@ -241,6 +241,17 @@ test("the folder of a process that is gone, or that is not readable, is not told
 const ROOT_USER = process.getuid?.() === 0;
 const HARDWARE = { "/proc/meminfo": meminfo(16, 8) };
 
+test.skipIf(ROOT_USER)("there is no view where the namespace may not be read", () => {
+  const system = viewWith(String(process.pid), "pid:[4026531836]");
+  const folder = join(root, "proc", String(process.pid), "ns");
+  chmodSync(folder, 0);
+  try {
+    expect(system.view()).toBeUndefined();
+  } finally {
+    chmodSync(folder, 0o700);
+  }
+});
+
 test.each(["/proc/meminfo", "/proc/self/status"])("a machine without %s is refused", (name) => {
   const linux = machine(HARDWARE);
   rmSync(join(root, name));

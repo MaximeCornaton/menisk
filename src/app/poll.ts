@@ -130,7 +130,6 @@ function weightAtEntry({ store, arrival: { job, givenCost, ofWrapper } }: Asking
 /** Gives the arriving job its row. */
 function enter(asking: Asking): void {
   const { store, arrival, key } = asking;
-  store.jobs.forgetEndedBoots(arrival.job);
   store.jobs.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
 }
 

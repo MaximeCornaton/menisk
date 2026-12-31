@@ -146,6 +146,14 @@ const takenByPages = () => {
 const holding = (pattern: RegExp, among = files) =>
   among.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
 
+/** Each match of `pattern` (a global one) inside a string of these files, after the name of its file. */
+const inStrings = (pattern: RegExp, among: typeof files) =>
+  among.flatMap(({ name, source }) =>
+    [...source.matchAll(STRING_OR_COMMENT)]
+      .flatMap(([, text = ""]) => [...text.matchAll(pattern)])
+      .map(([match]) => `${name}: ${match}`),
+  );
+
 /** The file of each match of `pattern` (a global one) in the code, comments left out: two calls of a file are two. */
 const calls = (pattern: RegExp) =>
   files.flatMap(({ name, source }) =>
@@ -464,18 +472,36 @@ describe("architecture", () => {
     expect(statements).toEqual(["adapters/queue/passes.ts: delete from pass where content = ?"]);
   });
 
-  // A pid says something in one view of the processes: who reads the rows of `job` by a select of its own reads
-  // strangers for jobs. `rowsOf` is that select; the others delete by an id it gave, or read ids alone.
-  test("the rows of job are read by one statement", () => {
-    const named = /\b(?:from|join)\s+(?:main\.)?"?job\b[^`"']*/gi;
-    const statements = files.flatMap(({ name, source }) =>
-      [...withoutComments(source).matchAll(named)].map(([statement]) => `${name}: ${statement}`),
-    );
-    expect(statements).toEqual([
-      `adapters/queue/jobs.ts: from job \${where}`,
-      "adapters/queue/jobs.ts: from job where id = ?",
-      "adapters/queue/jobs.ts: from job)",
-      "adapters/queue/jobs.ts: from job)",
+  // A pid says something in one view of the processes (`judges`): `rowsOf` reads the rows of `job` and gives the judged
+  // ones alone. Another statement that names the table is looked at before it joins this list.
+  test("the statements that name the table of jobs are these", () => {
+    // After a word that takes a table, or a comma of a list of tables, however the name is quoted.
+    const named =
+      /(?:\b(?:from|join|into|update|exists)|,)\s*(?:main\s*\.\s*)?["'`[]?job\b[^\n]*/gi;
+    expect(inStrings(named, files)).toEqual([
+      `adapters/queue/jobs.ts: from job \${where}\``,
+      'adapters/queue/jobs.ts: from job where id = ?"',
+      "adapters/queue/jobs.ts: into job (pid, born, session, class, task, line, folder, content, priority,",
+      'adapters/queue/jobs.ts: from job)"',
+      'adapters/queue/jobs.ts: from job)"',
+      'adapters/queue/jobs.ts: update job set started_at = ?, started_awake = ?, cost = ? where id = ?"',
+      'adapters/queue/jobs.ts: update job set command_pid = ?, command_born = ? where id = ?"',
+      "adapters/queue/queue-schema.ts: exists job (",
+    ]);
+  });
+
+  // Such a statement is not seen by the list above: the tables that the queue takes from a variable are these.
+  test("the statements of the queue that take their table from a variable are these", () => {
+    const taken = /\b(?:from|join|into|update)\s+(?:[\w.]+(?:\s+\w+)?\s*,\s*)*["'`[]?\$\{[^}]*\}/gi;
+    const queue = files.filter(({ name }) => name.startsWith(QUEUE_ADAPTER));
+    expect(inStrings(taken, queue)).toEqual([
+      `adapters/queue/history.ts: from \${SESSION.table}`,
+      `adapters/queue/history.ts: from \${SESSION.table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+      `adapters/queue/queue-schema.ts: into \${table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
     ]);
   });
 

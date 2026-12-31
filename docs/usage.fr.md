@@ -669,7 +669,7 @@ Menisk est jeune. Voici ce qu’il ne fait pas.
 > Le crochet ne fait que rappeler un agent à l’ordre. Il ne voit pas une commande lourde derrière `bash -c`, un script, une variable ou une enveloppe qu’il ne connaît pas (`sudo`, `setsid`). La pression mémoire retient alors quand même la file. Il est là par habitude, pas contre une envie de le contourner.
 
 - **Essayé sur peu de machines.** Chaque version est construite et lancée une fois sur macOS arm64, macOS Intel, Linux x64 et Linux arm64, mais les chiffres de mémoire ont été réglés sur un seul Mac.
-- **Une machine.** La file est par machine et par utilisateur. Quand un même `~/.menisk` est partagé par des processus qui ne se voient pas (deux conteneurs, ou un bac à sable de Linux qui a ses propres numéros de processus et son propre `/proc`, et ce qui tourne en dehors), chaque côté compte et montre ses seuls travaux, et les lance sans attendre ceux de l’autre. Un Menisk plus ancien sur ce dossier prend toujours pour terminés les travaux qu’il ne voit pas.
+- **Une machine.** La file est par machine et par utilisateur. Quand un même `~/.menisk` est partagé par des processus qui ne se voient pas (deux conteneurs, ou un bac à sable de Linux qui a ses propres numéros de processus et son propre `/proc`, et ce qui tourne en dehors), chaque côté ne compte et ne montre que ses propres travaux en attente ou en cours, et les lance sans attendre ceux de l’autre. Les travaux terminés sont montrés à tous, et deux sessions d’agent qui y ont le même numéro de processus n’en font qu’une pour l’ordre de passage et pour les refus. Un Menisk plus ancien sur ce dossier prend toujours pour terminés les travaux qu’il ne voit pas.
 - **Un travail dans un travail.** Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.
 - **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.
 - **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
@@ -710,4 +710,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, d6ed4d7010ff -->
+<!-- From docs/usage.md, 8f7635daf2c4 -->

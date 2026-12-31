@@ -374,7 +374,7 @@ container, that shares `~/.menisk` finds no process under the pid of a job outsi
 its row, and a second large job could start on top (seen on Linux with `bwrap --unshare-pid --proc /proc`, v0.19.0). So
 each row of a job says in which view it was written (`job.view`), and a program reads, judges, frees, shows and writes by
 run only the rows it can judge (`judges`, `src/domain/processes.ts`): those of its view, and those with none. No lock and
-no claim: a view has its rows and nothing else.
+no claim. This holds for the rows of `job` and what follows them by id, not for [the rest of the queue](#known-limits).
 
 - A view (`System.view`) is the pid namespace on Linux (the text of `/proc/self/ns/pid`), one constant on macOS. The boot
   is not in it: the start of each process names it already. The first namespace of a machine has the same number at every
@@ -383,17 +383,16 @@ no claim: a view has its rows and nothing else.
   that of another namespace (`/proc/self` is not its pid, or is not there), or the link of the namespace is absent or
   refused. Such a sandbox reads the processes outside, so it still waits behind their jobs. Its own rows hold the start of
   whatever process has its number there. A reading that fails this time is a missing answer, never no view.
-- One statement reads the rows of `job` (`rowsOf`, `src/adapters/queue/jobs.ts`), and `tests/architecture.test.ts` keeps
-  it one. The sweep, the screen, the decision and the stops get their jobs from it, and containers and stops follow their
-  row by its id. A write by run looks for the row among the judged ones too: two namespaces can give two runs the same pid
-  and the same start.
-- The kernel gives the number of a namespace that ended to a new one. That one reads the old rows as its own: their starts
-  match no process, and a session older than its first process is gone, so they are ended.
-- Nothing outlives a boot: a `menisk run` that enters removes the rows it cannot judge whose start names another boot than
-  its own. A sandbox killed within a boot leaves its row until the next one: to tell its namespace from a living one means
-  reading that of every process, which a sandbox cannot do, and the row counts for nothing. Where one folder is shared by
-  two kernels (two machines, a virtual machine), another boot is not an ended one, and a living row may go, as every row
-  goes there without views. A start of macOS names no boot.
+- One function reads the rows of `job` (`rowsOf`, `src/adapters/queue/jobs.ts`), and it gives the judged ones alone.
+  `tests/architecture.test.ts` lists every statement that names the table. A write by run looks for its row among the
+  judged ones too: two namespaces can give two runs the same pid and the same start.
+- A row is removed only by a program that judges it. A boot id does not tell that a view has ended: a container can be
+  given a `boot_id` of its own on the kernel of its host (`systemd-nspawn`, LXC with `autodev`).
+- The row of a namespace that ended stays, and counts for nothing. The kernel gives the number of a namespace again, so a
+  later one of that number reads the row as its own: its start matches no process, and it is ended. A container that is
+  started again with another number does not end the rows it left.
+- Each such row is still read: one read of the running and waiting jobs takes about 0.1 ms more of processor with 100 of
+  them, and about 1 ms more with 1,000 (a Mac with an Apple chip).
 - `status` says nothing of the rows of other views: some are of sandboxes that were killed.
 
 The price: a sandbox starts its jobs without waiting for those outside, and the other way round.
@@ -1460,6 +1459,9 @@ would run the programs its `config` names (a git older than 2.38 does not know t
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
 - What shares one `~/.menisk` across [views of the processes](#views-of-the-processes) does not count each other's jobs.
   A version without views on the same file still takes those it cannot see for ended.
+- Only the rows of jobs have a view. The turns and refusals (`served`, `refusal`) and the finished runs of a session
+  (`history_session`) are keyed by the session, which is a pid: two sessions of two views that have the same pid share
+  their turn and their refusals, and the screen of each view lists the finished runs of all.
 - A child that calls `setsid` and whose parent has ended before the stop is not found (as in v0.3.0): it leaves
   the job as a double-forked daemon does. One that is found while its parent lives is kept to the end of a stop.
 - What a process starts just before it ends, in a session of its own and between two looks of the stop, is not found:
