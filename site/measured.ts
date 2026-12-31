@@ -7,27 +7,29 @@
 /** Milliseconds the hook takes before a command: for most lines, and for one that holds a direct command. */
 export const HOOK_MS = { usual: 15, direct: 40 } as const;
 
+/** A cube of the balance is one command in this many. */
+export const PARTS = 100;
+
 /** Cubes of the balance that stand for commands of about the same memory. */
 export interface Group {
   cubes: number;
   /** GB of each, on average. */
   memory: number;
-  /** How the drawing stacks them: one on top of the other, this many high. */
-  rows: number;
 }
 
-/** How many commands were measured. */
-export const COMMANDS_MEASURED = 4042;
-
-/** The measured commands, summed up as cubes: the biggest few, then all the others. */
+/**
+ * Measured on one Mac from 2026-12-30 to 2026-12-31 (UTC): the commands run through Menisk whose memory was read,
+ * not every command an agent types. A cube is a hundredth of them, at its mean GB. To measure again:
+ * `bun scripts/site-measures.ts`.
+ */
+export const COMMANDS_MEASURED = 15919;
 export const BIG: readonly Group[] = [
-  { cubes: 1, memory: 7.1, rows: 1 },
-  { cubes: 1, memory: 4.1, rows: 1 },
-  { cubes: 3, memory: 1.9, rows: 2 },
+  { cubes: 5, memory: 4.98 },
+  { cubes: 5, memory: 3.26 },
 ];
 export const SMALL: readonly Group[] = [
-  { cubes: 11, memory: 0.83, rows: 3 },
-  { cubes: 84, memory: 0.09, rows: 7 },
+  { cubes: 14, memory: 1.41 },
+  { cubes: 76, memory: 0.26 },
 ];
 
 /** How many cubes the groups hold, and how much memory. */

@@ -17,8 +17,11 @@ const ARM = 290;
 /** Top of both plates when they weigh the same. */
 const PLATE = 236;
 const PLATE_HALF = 245;
-const SIDE_OF_ONE_GB = 52;
 const AIR = 0.12;
+/** Units between two groups of a pile. */
+const GAP = 18;
+/** The room of a pile: as wide as its plate, and from the plate to the top of the drawing. */
+export const PILE_ROOM = { half: PLATE_HALF, height: PLATE - TOP };
 /** The edge of a cube takes 15 hundredths of its side under it. */
 const EDGE = 0.15;
 const NAMED_FROM = 42;
@@ -66,7 +69,7 @@ function stepOf({ time, lean, speed }: Beam, wanted: (time: number) => number): 
 
 /** A cube of a pile: its memory, when it lands (milliseconds since the balance began), and where it stands on its
     plate, its middle at 0 and its floor at 0. */
-interface Placed {
+export interface Placed {
   memory: number;
   lands: number;
   x: number;
@@ -76,20 +79,41 @@ interface Placed {
 /** A cube as the beam weighs it. */
 type Landing = Pick<Placed, "memory" | "lands">;
 
+/** A group of cubes is stacked about as high as it is wide, never higher. */
+const rowsOf = ({ cubes }: Group): number => Math.floor(Math.sqrt(cubes));
+
+/** How wide a group stands on its plate with the space after each column, at a scale of one: its width is this times
+    the scale. */
+const widthOfOne = (group: Group): number =>
+  Math.ceil(group.cubes / rowsOf(group)) * Math.sqrt(group.memory) * (1 + AIR);
+
+/** Units of the side of a cube of one GB, so that this pile holds in its room. */
+function scaleThatHolds(groups: readonly Group[]): number {
+  let across = 0;
+  let up = 0;
+  for (const group of groups) {
+    across += widthOfOne(group);
+    const stacked = 1 + EDGE + (rowsOf(group) - 1) * (1 + AIR);
+    up = Math.max(up, Math.sqrt(group.memory) * stacked);
+  }
+  const gaps = GAP * (groups.length - 1);
+  return Math.min((2 * PILE_ROOM.half - gaps) / across, PILE_ROOM.height / up);
+}
+
 /** The pile of a side, in the order its cubes land: the side starts to load at its time, its cubes one after the
     other. */
-function pileOf(groups: readonly Group[], side: 0 | 1): Placed[] {
-  const pitchOf = (memory: number) => Math.sqrt(memory) * SIDE_OF_ONE_GB * (1 + AIR);
-  const widths = groups.map(({ cubes, rows, memory }) => Math.ceil(cubes / rows) * pitchOf(memory));
-  const gap = 18;
-  const total = widths.reduce((sum, width) => sum + width, gap * (groups.length - 1));
+function pileOf(groups: readonly Group[], scale: number, side: 0 | 1): Placed[] {
+  const widths = groups.map((group) => widthOfOne(group) * scale);
+  const total = widths.reduce((sum, width) => sum + width, GAP * (groups.length - 1));
   const count = cubesIn(groups);
   const load = LOADS[side];
   const placed: Placed[] = [];
   let left = -total / 2;
-  groups.forEach(({ cubes, memory, rows }, group) => {
-    const size = Math.sqrt(memory) * SIDE_OF_ONE_GB;
-    const pitch = pitchOf(memory);
+  groups.forEach((group, at) => {
+    const { cubes, memory } = group;
+    const rows = rowsOf(group);
+    const size = Math.sqrt(memory) * scale;
+    const pitch = size * (1 + AIR);
     for (let i = 0; i < cubes; i++) {
       placed.push({
         memory,
@@ -99,21 +123,23 @@ function pileOf(groups: readonly Group[], side: 0 | 1): Placed[] {
         lands: load.from + FALLS_FOR + (placed.length / count) * load.lasts,
       });
     }
-    left += (widths[group] ?? 0) + gap;
+    left += (widths[at] ?? 0) + GAP;
   });
   return placed;
 }
 
+/** The two piles, at one scale for both, so that the area of a cube says its memory on either plate. */
+export function pilesOf(big: readonly Group[], small: readonly Group[]): [Placed[], Placed[]] {
+  const scale = Math.min(scaleThatHolds(big), scaleThatHolds(small));
+  return [pileOf(big, scale, 0), pileOf(small, scale, 1)];
+}
+
 /** Draws a pile on its plate: each cube in a holder of its own, which falls. */
-function drawPile(
-  plate: Element,
-  placed: readonly Placed[],
-  nameOf: (i: number) => Command,
-): (Placed & { node: SVGGElement })[] {
+function drawPile(plate: Element, placed: readonly Placed[]): (Placed & { node: SVGGElement })[] {
   return placed.map((cube, index) => {
     const node = draw("g", {}, plate);
     const { x, y, size } = cube;
-    drawCube(nameOf(index), { x, y, side: size }, node, size > NAMED_FROM);
+    drawCube(anyCommand(index), { x, y, side: size }, node, size > NAMED_FROM);
     return { ...cube, node };
   });
 }
@@ -204,15 +230,11 @@ export function drawBalance(): { svg: SVGSVGElement; arrival: Part } {
     draw("rect", { ...dish, y: 0, fill: ink("glass-2") }, plate);
     return { plate, way };
   };
-  const five = plateAt(-1);
-  const others = plateAt(1);
-  const plates = [five, others];
-  const big = pileOf(BIG, 0);
-  const small = pileOf(SMALL, 1);
-  const cubes = [
-    ...drawPile(five.plate, big, (i) => COMMANDS[i] ?? "build"),
-    ...drawPile(others.plate, small, anyCommand),
-  ];
+  const bigPlate = plateAt(-1);
+  const smallPlate = plateAt(1);
+  const plates = [bigPlate, smallPlate];
+  const [big, small] = pilesOf(BIG, SMALL);
+  const cubes = [...drawPile(bigPlate.plate, big), ...drawPile(smallPlate.plate, small)];
   const weighing = weighingOf([big, small], MEMORY_MEASURED);
 
   const paint: Paint = ({ lean }, time) => {
