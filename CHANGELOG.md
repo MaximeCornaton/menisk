@@ -9,6 +9,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - Of a command it knows nothing of, such as `ls`, `menisk explain` now says only the sentence that answers, which ends "would queue it.": no class, no memory and no lane guessed for a command that is not queued.
 - `menisk status` says of the program that holds the memory: "Menisk does not stop it: only whoever started it should."
 - `menisk uninstall` deletes a settings file that `menisk install` had created and that holds nothing else, instead of leaving it with `{}` and keeping a copy of it.
+- A variable typed after `menisk run --` (`CI=1 npm test`) is answered by what to do, put it before `menisk` or after `env`, instead of `CI=#unkeyed is not found`.
 
 ## v0.19.3
 

@@ -8,6 +8,10 @@ const AFTER_THE_VARIABLE = new RegExp(`${GIVES}.*$`, "s");
 export const variableOf = (assignment: string): string =>
   assignment.replace(AFTER_THE_VARIABLE, "");
 
+/** The variable a word gives, when a shell would read the word as an assignment and not as a program. */
+export const givenBy = (word: string): string | undefined =>
+  ASSIGNMENT.test(word) ? variableOf(word) : undefined;
+
 /** What the shell computes before the command sees it: a variable, the output of a command, a home. */
 const COMPUTED = /[$`]|^~/;
 
