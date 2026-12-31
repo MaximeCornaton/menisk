@@ -135,7 +135,7 @@ Il lui faut une seconde forme, étroite, pour la commande en file. Mettez d’ab
 ```
 
 > [!WARNING]
-> N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande.
+> N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande. Ni une règle pour un programme qui exécute n’importe quel code, comme `Bash(menisk run -- python *)` : en [mode auto](https://code.claude.com/docs/en/permission-modes), Claude Code écarte `Bash(python *)`, et ne dit pas qu’il fait de même derrière Menisk.
 
 **Codex** compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)). Dans `~/.codex/rules/default.rules` :
 
@@ -712,4 +712,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, a7f356301a57 -->
+<!-- From docs/usage.md, 5d25e69d6c5e -->

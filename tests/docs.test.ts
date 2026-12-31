@@ -137,6 +137,8 @@ const GUIDE_RULES: Record<string, string[]> = {
   "Bash(npm test)": [],
   "Bash(menisk run *)": LINES,
   "Bash(menisk run -- *)": PLAIN,
+  "Bash(python *)": [],
+  "Bash(menisk run -- python *)": [],
   [GEMINI_RULE]: queued(REFUSED),
 };
 /** Codex reads words, not text: its example is held as written. */

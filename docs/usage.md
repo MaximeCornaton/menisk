@@ -135,7 +135,7 @@ It needs a second form, narrow, for the queued command. First put `~/.local/bin`
 ```
 
 > [!WARNING]
-> Never allow `Bash(menisk run *)` or `Bash(menisk run -- *)`: they allow every command.
+> Never allow `Bash(menisk run *)` or `Bash(menisk run -- *)`: they allow every command. Nor a rule for a program that runs any code, as `Bash(menisk run -- python *)`: in [auto mode](https://code.claude.com/docs/en/permission-modes) Claude Code sets `Bash(python *)` aside, and does not say that it does the same behind Menisk.
 
 **Codex** matches the first words exactly ([rules](https://developers.openai.com/codex/rules)). In `~/.codex/rules/default.rules`:
 
