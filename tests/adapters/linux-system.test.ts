@@ -195,6 +195,36 @@ const linkAt = (name: string, target: string) => {
   symlinkSync(target, join(root, "proc", String(PID), name));
 };
 
+// The view is the pid namespace, told only where /proc is the one of this process.
+const viewWith = (self: string | undefined, namespace: string | undefined) => {
+  mkdirSync(join(root, "proc", "self", "ns"), { recursive: true });
+  rmSync(join(root, "proc", "self"), { recursive: true });
+  if (self === undefined) return linuxAt(root);
+  mkdirSync(join(root, "proc", self, "ns"), { recursive: true });
+  symlinkSync(self, join(root, "proc", "self"));
+  if (namespace !== undefined) symlinkSync(namespace, join(root, "proc", self, "ns", "pid"));
+  return linuxAt(root);
+};
+
+test("the view of a process is its pid namespace", () => {
+  expect(viewWith(String(process.pid), "pid:[4026531836]").view()).toBe("pid:[4026531836]");
+});
+
+test.each([
+  ["a /proc of another namespace", String(process.pid + 1), "pid:[4026532000]"],
+  ["a /proc that does not know this process", undefined, undefined],
+  ["no namespace told", String(process.pid), undefined],
+])("there is no view with %s", (_, self, namespace) => {
+  expect(viewWith(self, namespace).view()).toBeUndefined();
+});
+
+test("a namespace that cannot be read this time is no answer, never no view", () => {
+  const system = viewWith(String(process.pid), undefined);
+  // Not a link: the reading fails with a code that says neither gone nor forbidden.
+  writeFileSync(join(root, "proc", String(process.pid), "ns", "pid"), "");
+  expect(() => system.view()).toThrow(NoAnswer);
+});
+
 test("the folder of a process is its link, with the same rule for a removed one as its program", () => {
   linkAt("cwd", "/work/here (deleted)");
   linkAt("exe", "/bin/tool (deleted)");

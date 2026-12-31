@@ -69,6 +69,7 @@ export const JOB_LATE: LateColumns = {
   columns: [
     ["queued_awake", "integer"],
     ["started_awake", "integer"],
+    ["view", "text"],
   ],
 };
 /** `found` is what the looks of a stop found, one process a line (`textOf`): the next step may be another process's. */

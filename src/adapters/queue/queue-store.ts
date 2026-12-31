@@ -4,7 +4,9 @@
  */
 import type { Attempt } from "../../domain/acts.ts";
 import type { QueueReading, StoredQueue } from "../../domain/stored-queue.ts";
+import type { System } from "../../domain/system.ts";
 import type { BusyAdvice, Connection, Connections } from "../connections.ts";
+import { system } from "../system.ts";
 import { historyReading, historyStore } from "./history.ts";
 import { jobsReading, jobsStore } from "./jobs.ts";
 import { modeReading, modeStore } from "./mode.ts";
@@ -34,6 +36,7 @@ export function openReading(
   path: string,
   connections: Connections,
   busy: BusyAdvice,
+  view: System["view"] = system.view,
 ): QueueReading {
   const connection = connections.open(path, {
     noun: NOUN,
@@ -45,7 +48,7 @@ export function openReading(
   const db: Db = () => connection.handle;
   return {
     ...actsOf(connection),
-    jobs: jobsReading(db),
+    jobs: jobsReading(db, view),
     turns: turnsReading(db),
     runs: runsReading(db),
     history: historyReading(db),
@@ -63,7 +66,7 @@ export function openReading(
 export function openQueue(
   path: string,
   connections: Connections,
-  { create = true } = {},
+  { create = true, view = system.view }: { create?: boolean; view?: System["view"] } = {},
 ): StoredQueue {
   const connection = connections.open(path, {
     noun: NOUN,
@@ -78,7 +81,7 @@ export function openQueue(
     writeAct: <T>(attempt: Attempt, work: () => T): T =>
       connection.said(() => connection.write(attempt, work)),
     hasQueue: () => connection.said(() => connection.hasFile()),
-    jobs: jobsStore(db),
+    jobs: jobsStore(db, view),
     turns: turnsStore(db),
     runs: runsStore(db),
     history: historyStore(db),

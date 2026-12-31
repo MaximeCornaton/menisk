@@ -119,9 +119,17 @@ export interface JobsReading {
   stops(): Map<number, StopState>;
 }
 
-/** The jobs, with what holds their processes and the stops under way. */
+/**
+ * The jobs, with what holds their processes and the stops under way. A job is read, and written by its run, only where
+ * its processes can be judged (`judges`).
+ */
 export interface Jobs extends JobsReading {
   add(job: NewJob): number;
+  /**
+   * Removes the rows that nobody here judges and that are of another boot than `run`: the view they were written in
+   * ended with it, so that nothing else would ever remove them.
+   */
+  forgetEndedBoots(run: ProcessIdentity): void;
   /**
    * Where the processes of a job are kept together, for as long as the job is: on the row of the `menisk run` that
    * watches it, when the queue has one.

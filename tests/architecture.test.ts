@@ -464,6 +464,21 @@ describe("architecture", () => {
     expect(statements).toEqual(["adapters/queue/passes.ts: delete from pass where content = ?"]);
   });
 
+  // A pid says something in one view of the processes: who reads the rows of `job` by a select of its own reads
+  // strangers for jobs. `rowsOf` is that select; the others delete by an id it gave, or read ids alone.
+  test("the rows of job are read by one statement", () => {
+    const named = /\b(?:from|join)\s+(?:main\.)?"?job\b[^`"']*/gi;
+    const statements = files.flatMap(({ name, source }) =>
+      [...withoutComments(source).matchAll(named)].map(([statement]) => `${name}: ${statement}`),
+    );
+    expect(statements).toEqual([
+      `adapters/queue/jobs.ts: from job \${where}`,
+      "adapters/queue/jobs.ts: from job where id = ?",
+      "adapters/queue/jobs.ts: from job)",
+      "adapters/queue/jobs.ts: from job)",
+    ]);
+  });
+
   // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
   // `supervise.ts` listens for the stop of a command that runs, and `run.ts` for one that nothing waits for any more:
   // the command has ended, and only the reader of the last messages keeps the process.

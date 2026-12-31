@@ -367,6 +367,37 @@ A clock moved on macOS can mislead this test of the boot: see [Known limits](#kn
 
 On a Linux whose `/proc` hides the processes of others, a command of a job that runs as another user (`sudo`) is, with `hidepid=1`, a member of its job whose memory is not told. It is not seen at a terminal, nor in a session of its own, even while its parent lives: `/proc` does not tell its parent. One that has ended and that nobody reaps stays a member until it is reaped: a stop finds it still there, and holds the place until 30 seconds after the KILL. With `hidepid=2` or `ptraceable` it is not listed at all, so it is neither counted nor waited for. A process that is not seen, in any of these cases, leaves the sum of its run looking complete: passes of such a run can lower the price of the command.
 
+### Views of the processes
+
+A pid means something in one pid namespace only. A sandbox with its own process numbers and its own `/proc`, or a
+container, that shares `~/.menisk` finds no process under the pid of a job outside: it took the job for ended and removed
+its row, and a second large job could start on top (seen on Linux with `bwrap --unshare-pid --proc /proc`, v0.19.0). So
+each row of a job says in which view it was written (`job.view`), and a program reads, judges, frees, shows and writes by
+run only the rows it can judge (`judges`, `src/domain/processes.ts`): those of its view, and those with none. No lock and
+no claim: a view has its rows and nothing else.
+
+- A view (`System.view`) is the pid namespace on Linux (the text of `/proc/self/ns/pid`), one constant on macOS. The boot
+  is not in it: the start of each process names it already. The first namespace of a machine has the same number at every
+  boot, so a plain machine reads its rows of before a restart as its own, and ends them.
+- A program that cannot tell its view judges every row and writes none, as a version without views does: its `/proc` is
+  that of another namespace (`/proc/self` is not its pid, or is not there), or the link of the namespace is absent or
+  refused. Such a sandbox reads the processes outside, so it still waits behind their jobs. Its own rows hold the start of
+  whatever process has its number there. A reading that fails this time is a missing answer, never no view.
+- One statement reads the rows of `job` (`rowsOf`, `src/adapters/queue/jobs.ts`), and `tests/architecture.test.ts` keeps
+  it one. The sweep, the screen, the decision and the stops get their jobs from it, and containers and stops follow their
+  row by its id. A write by run looks for the row among the judged ones too: two namespaces can give two runs the same pid
+  and the same start.
+- The kernel gives the number of a namespace that ended to a new one. That one reads the old rows as its own: their starts
+  match no process, and a session older than its first process is gone, so they are ended.
+- Nothing outlives a boot: a `menisk run` that enters removes the rows it cannot judge whose start names another boot than
+  its own. A sandbox killed within a boot leaves its row until the next one: to tell its namespace from a living one means
+  reading that of every process, which a sandbox cannot do, and the row counts for nothing. Where one folder is shared by
+  two kernels (two machines, a virtual machine), another boot is not an ended one, and a living row may go, as every row
+  goes there without views. A start of macOS names no boot.
+- `status` says nothing of the rows of other views: some are of sandboxes that were killed.
+
+The price: a sandbox starts its jobs without waiting for those outside, and the other way round.
+
 ### The guard
 
 The guard has no access to the queue. It reads one socket (its fd 3, a socket pair made by `Bun.spawn`): the
@@ -1330,7 +1361,7 @@ It can be wrong when one type is defined in two projects, since their calls are 
 
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
-its program, its working folder, its memory and the application it was started from; which programs are on their way out (`leaving`);
+its program, its working folder, its memory and the application it was started from; [which view of the processes](#views-of-the-processes) a program has (`view`); which programs are on their way out (`leaving`);
 for the machine its memory, its physical cores and its memory pressure, and whether it lends memory rather than kill a process (`lendsMemory`); for a run, to
 keep the machine awake (`keepAwake`), to leave the crash reporter of the program above (`leaveCrashHandler`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
@@ -1424,7 +1455,8 @@ would run the programs its `config` names (a git older than 2.38 does not know t
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
-- Two containers that share one `~/.menisk` each take the other's jobs for ended: a pid and a start mean something in one pid namespace only.
+- What shares one `~/.menisk` across [views of the processes](#views-of-the-processes) does not count each other's jobs.
+  A version without views on the same file still takes those it cannot see for ended.
 - A child that calls `setsid` and whose parent has ended before the stop is not found (as in v0.3.0): it leaves
   the job as a double-forked daemon does. One that is found while its parent lives is kept to the end of a stop.
 - What a process starts just before it ends, in a session of its own and between two looks of the stop, is not found:

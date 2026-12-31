@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- On Linux, a sandbox or a container with its own process numbers and its own `/proc`, sharing `~/.menisk`, no longer takes the jobs outside it for ended and removes them from the queue, after which a second large job could start on top. Each side now counts and shows its own jobs only, so a job in the sandbox still starts without waiting for those outside, and an older version on the same queue still removes what it cannot see.
+
 ## v0.19.2
 
 - In the macOS sandbox that a coding agent may run its commands in, `menisk run` no longer waits for ever without starting the command: it says what the system refuses to tell it, and runs the commands one at a time beside the queue.
