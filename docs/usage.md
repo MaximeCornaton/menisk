@@ -610,6 +610,8 @@ A stop ends everything the job holds, and forces what is left after 10 seconds. 
 
 The queue, its folder or the key may be out of reach: a folder that cannot be written, as in the sandbox of an agent, or a damaged database. Then `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right.
 
+The same holds where the system refuses to tell Menisk something it needs, even when the queue could be written. The sandbox an agent may run its commands in on macOS does not let the memory pressure be read: there, every command runs beside the queue, one at a time, after the line `macOS refuses to tell its memory pressure, so the command runs beside the queue`. `menisk status` run inside such a sandbox says the first part and shows no queue. The hook still works there.
+
 A command run beside the queue gets the same worker limits, memory watch, time limit and container as any other, but on a Linux without cgroup v2, which gives no command limits on its workers or a memory watch ([Limits](#limits)). A job started inside a job that runs starts at once. On a disk with no room left, a waiting command keeps waiting until it can take its turn beside the queue.
 
 What it does not do:

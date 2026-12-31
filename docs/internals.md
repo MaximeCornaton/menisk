@@ -585,8 +585,8 @@ What Menisk says on stderr waits for its reader, as the output of any program do
 
 A queue lost to many jobs at once must not start them all. `orBeside` (`src/app/beside.ts`) is the one door to what
 needs the queue and the one home of the wait, with two callers: the naming of a command (the key) and each poll of
-`waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone) a job
-takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
+`waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone),
+or on `Refused` ([a fact the system refuses](#a-fact-the-system-refuses)), a job takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
 Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
@@ -624,6 +624,24 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   waits as for a healthy queue until its turn, an end to record or a refusal to write: that write fails, and it takes
   the place beside. The row of a command beside stays, since it cannot be removed, and those behind it wait until
   its `menisk run` ends, then go beside one at a time. Once there is room again the queue takes them back.
+
+### A fact the system refuses
+
+A `NoAnswer` is asked again at the next poll. A refusal gives the same answer each time, so asking it again is a wait
+with no end: under the macOS sandbox of a coding agent, which lets neither `kern.memorystatus_vm_pressure_level` nor
+`kern.boottime` be read, `menisk run` never started its command. The adapter that reads a fact tells the two apart and
+throws `Refused`, a `NoAnswer`: whoever only needs to know that something is unknown does the same for both, and
+whoever would ask again (`orUnanswered`) lets it go to `orBeside`, as an `Unusable` queue does (`isForGood`).
+
+- macOS: `sysctl` fails with `EPERM`, or with `ENOENT` for a name this system does not have (`src/adapters/macos/sysctl.ts`),
+  and the size of the memory reads as 0 (`src/adapters/macos/system.ts`). Any other failure is asked again.
+- Linux: a file that answers `EACCES` or `EPERM`, and a file of the machine itself that is not there (`/proc/meminfo`,
+  `/proc/self/status`, the boot id). What a system can do without (the stalls, a limit of a cgroup) is left out.
+  Not tried in a real sandbox of Linux.
+
+The command goes beside the queue rather than waiting in it without the fact: a process that is refused a part of what
+it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it
+is asked when a process still has the number of a session whose leader is gone.
 
 ### A store that cannot answer
 

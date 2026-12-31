@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- In the macOS sandbox that a coding agent may run its commands in, `menisk run` no longer waits for ever without starting the command: it says what the system refuses to tell it, and runs the commands one at a time beside the queue.
+
 ## v0.19.1
 
 - `menisk hook` and `menisk run` start sooner: the program is now compiled ahead, and each takes about a fifth less processor time (on a Mac with an Apple chip). The program is about 3 MB larger.

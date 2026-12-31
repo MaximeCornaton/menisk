@@ -610,6 +610,8 @@ Un arrêt met fin à tout ce que le travail tient, et force ce qui reste après 
 
 La file, son dossier ou la clé peuvent être hors d’atteinte : un dossier où l’on ne peut pas écrire, comme dans le bac à sable d’un agent, ou une base endommagée. Alors `menisk run` lance une seule commande à la fois à côté de la file, sur macOS comme sur Linux. Les autres attendent, le disent une fois, et continuent d’interroger la file, donc elles y reviennent quand elle est réparée.
 
+Il en va de même quand le système refuse de dire à Menisk une chose dont il a besoin, même si la file pouvait être écrite. Le bac à sable où un agent peut lancer ses commandes sur macOS ne laisse pas lire la pression mémoire : là, chaque commande tourne à côté de la file, une à la fois, après la ligne `macOS refuses to tell its memory pressure, so the command runs beside the queue`. `menisk status` lancé dans un tel bac à sable dit la première partie et ne montre aucune file. Le hook y fonctionne encore.
+
 Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, sauf sur un Linux sans cgroup v2, qui ne donne à aucune commande de limites de workers ni de surveillance de la mémoire ([Limites](#limites)). Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
 
 Ce qu’il ne fait pas :
@@ -708,4 +710,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 957be0db09d9 -->
+<!-- From docs/usage.md, 567bc7a0bb14 -->
