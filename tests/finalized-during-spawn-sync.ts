@@ -4,7 +4,8 @@
  * looks at its child again, and returns at its limit of time only (oven-sh/bun#44581). In a test that limit is the
  * test's own, so one `spawnSync` in a long run of them stopped its test for good.
  *
- * It says, in one line of JSON, how many writers were finalized during the call, and what the second call returned.
+ * It says, in one line of JSON, how many writers were collected by the end of the first call, and what the second one
+ * returned.
  * Its standard error must be a pipe (a writer on it then holds a poll), and `BUN_JSC_slowPathAllocsBetweenGCs` set, so
  * that a collection runs inside the call.
  */

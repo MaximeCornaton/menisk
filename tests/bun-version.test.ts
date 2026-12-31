@@ -52,6 +52,6 @@ test("a spawnSync sees its child end, whatever was finalized while the one befor
   const runs = await Promise.all(BETWEEN_COLLECTIONS.map(collecting));
   for (const run of runs)
     expect(run).toMatchObject({ output: "ended\n", exitedDueToTimeout: false });
-  // It cannot pass by not having met what it is about.
+  // A run that collected nothing proves nothing. That the others meet the fault is known from Bun 1.4.2, red here.
   expect(runs).toContainEqual(expect.objectContaining({ collected: 3 }));
 });

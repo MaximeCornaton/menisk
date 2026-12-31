@@ -1,8 +1,8 @@
 language js(typescript)
 
 // A terminal for a test is made by one tool, `TestMachine` (tests/cli/machine.ts). One that Bun opens (`terminal` of
-// `Bun.spawn`, `Bun.Terminal`) can freeze the whole run on macOS, up to Bun 1.4.2: a program that prints and ends at
-// once waits for its terminal to be read, by the thread that waits for that program to end.
+// `Bun.spawn`, `Bun.Terminal`) can freeze the whole run on macOS, seen up to Bun 1.4.3: a program that prints and ends
+// at once waits for its terminal to be read, by the thread that waits for that program to end.
 // `spawn` and `Terminal` are called as members of `Bun`, so that this rule sees them. Not seen: options that are made
 // apart from the call and hold a `terminal`.
 // The spellings it is tried on: tests/test-rules.test.ts.

@@ -188,17 +188,14 @@ describe("the built program", () => {
 /** A longer word of this shape is several strings that the compiler packed together. */
 const LONGEST_NAME = 60;
 /**
- * The names a program of Bun 1.4.3 holds on the four systems, `RUNTIME_NAMES` aside. Tried on 30 Dec 2026, macOS
- * arm64. Set to 1 or to the path of a script, none ran the folder's code or changed what `--version` and `hook` say
- * (those of `BUN_INTERNAL_` were not set). Set to 1, none changed what `run` says or ends with, nor whether its command
- * outlives the shell that started it; `BUN_INTERNAL_WEBVIEW_HOST` was left out of that try: it is obeyed, and
- * docs/internals.md says what it does. `BUN_INSPECT_PRELOAD` is obeyed only beside `BUN_OPTIONS`, which is not read.
+ * The names a program of Bun 1.4.3 holds on the four systems, `RUNTIME_NAMES` aside. Tried on it on 31 Dec 2026, macOS
+ * arm64: set to 1 or to the path of a script, none ran the folder's code, wrote over a file or changed what
+ * `--version`, `--help`, `hook` and `run` say or end with. Those that Bun 1.4.2 held, set to 1 on that one, did not
+ * change whether the command of `run` outlives the shell that started it. `BUN_INTERNAL_WEBVIEW_HOST` was left out: it
+ * is obeyed, and docs/internals.md says what it does. `BUN_INSPECT_PRELOAD` is obeyed only beside `BUN_OPTIONS`, and
+ * `BUN_BYTECODE_ORDER_NAMES_OUT` is written only beside `BUN_BYTECODE_ORDER_OUT`, two names that the build writes over.
  * `BUN_DISABLE_DYNAMIC_CHUNK_SIZE` and `BUN_FEATURE_FLAG_VERBOSE_WARNINGS` are read by modules of the runtime itself,
- * whose names stand by themselves once those are compiled ahead. Tried the same way on 31 Dec 2026, macOS arm64.
- * The names that 1.4.3 added were tried that way on 31 Dec 2026, those of `BUN_INTERNAL_` set too.
- * `BUN_DISABLE_TRANSPILER`, which stands by itself in the two Linux programs alone, is one of them.
- * `BUN_BYTECODE_ORDER_NAMES_OUT` is written only by a run that writes the order of its bytecode, and
- * `BUN_BYTECODE_ORDER_OUT` is not read.
+ * whose names stand by themselves once those are compiled ahead.
  */
 const LOOKED_AT = `
   AGENT_RULE_DISABLED ASSUME_PERFECT_INCREMENTAL BYTECODE_ORDER_NAMES_OUT CHROME_PATH COMPILE_TARGET_TARBALL_URL
