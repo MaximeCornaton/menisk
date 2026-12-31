@@ -25,12 +25,13 @@ import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { hookedLine } from "./hooked-line.ts";
 import { laneBlocks } from "./lane-blocks.ts";
-import { rulesFile, rulesNotice } from "./machine-rules.ts";
+import { rulesFile } from "./machine-rules.ts";
 import { say } from "./messages.ts";
 import { modeHead } from "./mode.ts";
 import { processActs } from "./process-acts.ts";
 import { queueReader, queueStore } from "./queue-file.ts";
 import { unreadBlocks } from "./refusal-words.ts";
+import { rulesNotice } from "./rules-notice.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { stuckNotice } from "./stuck-notice.ts";
 import { type Block, b, type Doc } from "./terminal/blocks.ts";
@@ -70,9 +71,9 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     sweep: !(values.live && terminal.interactive),
   });
   // Read once: the screen looks every second, and these files change when a person changes them.
-  const pages = person
+  const pages = await (person
     ? statusPages(latest, rulesFile(), refusalsOn(folderIfThere()).unread())
-    : statusPages(undefined);
+    : statusPages(undefined));
   if (!view) return await live(terminal, pages, acts);
   // Asked for and not possible: said once, on the channel that is not the answer.
   if (values.live)
@@ -103,12 +104,12 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
  * and of a `latest` version. Programs that are stuck come first of these: they are why the memory is short.
  * The printed page says which agents are hooked, under the queue; the live screen does not read their files.
  */
-export function statusPages(
+export async function statusPages(
   latest: string | undefined,
   file = rulesFile(),
   unread: readonly string[] = [],
 ) {
-  const rules = rulesNotice(file);
+  const rules = await rulesNotice(file);
   const notices = (stuck: StuckPrograms | undefined): Block[] => [
     ...(stuck ? [stuckNotice(stuck)] : []),
     ...(rules ? [rules] : []),
@@ -171,7 +172,7 @@ async function lookAt(
 
 async function live(
   terminal: Terminal,
-  pages: ReturnType<typeof statusPages>,
+  pages: Awaited<ReturnType<typeof statusPages>>,
   acts: Acts<RecordedName>,
 ): Promise<RunEnding> {
   const reader = queueReader("none");

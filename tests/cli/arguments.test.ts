@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseRules } from "../../src/adapters/rules-file.ts";
+import { parseRules } from "../../src/adapters/rules-format.ts";
 import { minutes, positive } from "../../src/cli/arguments.ts";
 
 test.each(["0", "-1", "two", "Infinity"])("%s is not a positive number", (value) => {

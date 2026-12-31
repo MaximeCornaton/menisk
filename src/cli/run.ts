@@ -56,7 +56,7 @@ export async function run(args: string[]): Promise<RunEnding> {
     cost: values.cost === undefined ? undefined : positive("--cost", values.cost),
     timeout: values.timeout === undefined ? undefined : minutes("--timeout", values.timeout),
   };
-  const { rules } = machineRules();
+  const { rules } = await machineRules();
   return runInQueue(request, rules, stopped);
 }
 

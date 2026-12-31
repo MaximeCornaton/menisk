@@ -10,7 +10,7 @@ import { laneOf } from "../../src/domain/queue.ts";
 import type { Rule, Where } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 import { plainOf } from "../../src/domain/task.ts";
-import { readTool } from "../../src/domain/tool-reading.ts";
+import { asRulesRead, readTool } from "../../src/domain/tool-reading.ts";
 import { TOOLS } from "../../src/domain/tools.ts";
 
 const TOP: Where = {
@@ -491,10 +491,9 @@ describe("the table", () => {
 
   test("the reader names no tool: what differs between two of them is data", () => {
     const reader = readFileSync(join(import.meta.dir, "../../src/domain/tool-reading.ts"), "utf8");
-    const runners = TOOLS.find((tool) => tool.programs.includes("npm"))?.programs ?? [];
-    const named = TOOLS.flatMap((tool) => tool.programs)
-      .filter((program) => !runners.includes(program))
-      .filter((program) => new RegExp(`"${program}"`).test(reader));
+    const named = TOOLS.flatMap((tool) => tool.programs).filter((program) =>
+      new RegExp(`"${program}"`).test(reader),
+    );
     expect(named).toEqual([]);
   });
 });
@@ -530,6 +529,36 @@ const task = (line: string) => JSON.stringify(["/r/.git", "", ...line.split(" ")
 test("a launcher makes another command, which borrows nothing of the plain one", () => {
   expect(plainOf(task("uv run --package web pytest"))).toBeUndefined();
   expect(plainOf(task("timeout 60 pytest"))).toBe(task("pytest"));
+});
+
+test.each([
+  // Heard: it may be queued. Not heard: it would hold a place until its limit, or waits for a debugger.
+  ["npm -w app test", true],
+  ["yarn workspace app test", true],
+  ["node node_modules/jest/bin/jest.js", true],
+  ["npm -w watch run build", true],
+  ["yarn workspace watch build", true],
+  ["yarn workspace app run test:watch", false],
+  ["npm -w app run test:watch", false],
+  ["node node_modules/.bin/jest --watch", false],
+  ["node --inspect-brk node_modules/.bin/jest", false],
+  ["node --watch-path=src node_modules/.bin/jest", false],
+  ["node --inspect-brk=9229 node_modules/.bin/jest --runInBand", false],
+  ["node --inspect-wait=9229 node_modules/.bin/jest", false],
+] as const)("`%s` is heard: %p", (line, heard) => {
+  expect(hears(lineOf(line), [])).toBe(heard);
+});
+
+test.each([
+  ["npm -w app run lint", "npm -w+app run lint"],
+  ["yarn workspace app test", "yarn -orkspace+app test"],
+  ["node -r x node_modules/.bin/jest a", "-ode -r+x //////////////////jest a"],
+  // Nothing of a program is read: its own options, and what only looks like a value of a runner.
+  ["pnpm -w test  -w app", "pnpm -w test  -w app"],
+  ["npm -w && tsc -p x", "npm -w && tsc -p x"],
+])("the rules read `%s` as `%s`, each word in its place", (line, read) => {
+  expect(asRulesRead(line)).toBe(read);
+  expect(read).toHaveLength(line.length);
 });
 
 test("a command is read once by the reader, past any number of runners", () => {

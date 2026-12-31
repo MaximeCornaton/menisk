@@ -2,6 +2,32 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+Commands of npm and yarn workspaces are queued, and the limit on the workers of jest goes to jest alone.
+
+- `npm -w app test`, `npm --workspace app run lint` and `yarn workspace app test` are now told to queue, as `npm test` and `npm run lint` are.
+- So are jest, tsc, eslint and the other heavy JavaScript programs Menisk knows, run through `node` from the `bin` folder of their package or from `node_modules/.bin`, as `node node_modules/jest/bin/jest.js`.
+- A command that only names a folder `jest`, such as `eslint packages/jest` or `tsc -p packages/jest`, is no longer given `--maxWorkers`, which made some of them fail.
+- jest now gets the limit on its workers when it is started by `bunx`, `npx --yes`, `pnpm dlx`, `npm exec`, `yarn dlx`, or `node` on its `jest.js`. Started by its path behind a program that Menisk does not read, as in `npx ts-node node_modules/.bin/jest`, it no longer gets it.
+- A script named `ci`, `add` or `update` is no longer taken for an install when an option stands before `run`, as in `npm --silent run ci`.
+
+`menisk history` no longer shows figures that look better than what was seen.
+
+- The share of runs above their estimate is now taken from the measured runs alone. Ten runs, two measured and both above, read 100%, no longer 20%.
+- With none of the measured runs above their estimate, the column `UNDER` now reads 0%. It keeps `-` for no measured run.
+- The Memory line says how many runs are left out of that share, and how many of those ran away. With no run to count, it reads `no run counted`, no longer `no run was measured`.
+- `history --json` gains `measured`, the number of runs the share is taken from, and `ranAway`.
+- What passes saved is now called machine time, on the line and in the legend of the column `SAVED`. It is not the time you saved.
+- The legend under the tables explains only the columns that the window shows.
+- When only passes happened, the line on waits is gone: it said "half waited 0s".
+- `menisk tokens` no longer reads `0%` for every part of a total that has no price: it reads `-`.
+
+A wrong `rules.json` is to be seen with `menisk status`.
+
+- `menisk status` now says that no agent is told to queue while the file is wrong, not only that no new job can start.
+- The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer names the file and its fault: `menisk status` does. Commands still run as they are.
+
 ## v0.18.1
 
 Several things that a project sets for itself no longer reach Menisk, and a clock that is wrong for a moment no longer empties its history.

@@ -203,6 +203,8 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
 - A `signs` block says what `~`, `+` and `?` mean, each only when the window draws a value written with it (a table
   and a bar give back with their lines what they drew, the columns that left not among it): the sentences have one home
   (`SIGNS` in `values.ts`) and no command works out which to say.
+- A `legend` block works the same way for columns: each column may carry the sentence that explains it (`means`), and only those
+  of the columns drawn are told.
 - `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible: a command in a table longer than `COMMAND_MAX` is cut in its middle by the `cut` of a terminal, prose keeps it whole. A legend only explains the look and never carries a fact, because a pipe drops it.
 - `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
 - `forAgent` (in `agent-line.ts`) writes one line with the values of the pipe: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
@@ -407,7 +409,7 @@ lost folder, and `cli/main.ts` ends with its code.
 Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
-test runners, which start one per core by default, each with the whole program in memory. The threads of one program share its memory
+test runners, which start one per core by default, each with the whole program in memory. vitest reads it from its environment, jest only from its arguments, so `--maxWorkers` is added to a line whose program is jest (`runOf`, the reader the rules ask too), and to no other: not to a path that ends in `jest`, nor to `yarn jest` or `npm run jest`, which may be scripts of the project, nor to `npx -c jest` or `bun exec jest`, which hand a line to a shell. A path into a package, as `bun node_modules/.bin/jest`, is that file and no script. It stands before a `--` that jest is given, and past the one that `npm exec` keeps for itself, added when the line has none. yarn 1 keeps for itself the options that follow `yarn exec jest` (1.22.22, 30 Dec 2026): the option is added and jest never reads it, so it starts its own number of workers. The threads of one program share its memory
 and are not limited: held to one thread on a machine of 2 cores, a type-check needed the same 3.3 GB for 2.3 times as long (38.0 s against 16.6, 28 Dec 2026). With no limit on the workers either, the same work of five agents was done sooner in 15 rounds of 20, by about 1%, for the same memory, but on 4 processor threads: the limit stays until it is measured where a runner would start nine. The installed command is a binary compiled without the `.env` of the folder; see [The program](#the-program).
 
 The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
@@ -746,7 +748,10 @@ ended (passed, failed, time limit, runaway, stopped) with its class, lane, wait,
 before its first measure) and estimate, and one for each command not run because a pass answered it, with the
 time that command usually takes (the median of its last 10 passes of the week) and how long it waited for the run it
 followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
-the largest peak, the runs seen above the estimate, the machine time passes saved.
+the largest peak, the runs seen above the estimate among the measured ones (`measured`: a run that teaches its peak and
+had it read; `ranAway` counts those left out for running away), and the machine time passes saved, which is not the time of the person: a pass may have waited for the
+run it follows. A figure taken from nothing is not shown as a zero: a share of nothing reads `-` (`percent`), and with no
+run there is no line on waits.
 It also tells the memory each held (`memoryHeld`): what was booked for a run times the time it ran, awake where known.
 A stopped or runaway run counts, as it held its room, though its peak teaches nothing; a pass does not, its time being
 that of another run. The booking is read, never the peak: it is what keeps another command waiting. The tables show it
@@ -828,8 +833,10 @@ another name. `tests/architecture.test.ts` keeps every read of time in `clock.ts
 ## What a command is
 
 What a command is comes from rules, the first that applies: those of `~/.menisk/rules.json`, then the
-general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
-every job with a message that names the rule. `status` and `explain` say when there is none.
+general ones of `src/domain/default-rules.ts`. The file is your own. On a wrong one `menisk run` starts no job and
+`explain` answers nothing, each with a message that names the file and its fault, `status` warns with the same message,
+and the hook lets every command pass ([in doubt the command passes](#in-doubt-the-command-passes)). `status` and `explain`
+say when there is none.
 
 A general rule that expects little (`LIGHT`) asks for a line that holds one command (`ALONE`), or, for tests of named files, for no shell at all (`onlyFiles`): beside a command that no rule
 knows, the line needs what that one needs. `tests/domain/classify.test.ts` tries every light rule beside such a command.
@@ -848,7 +855,7 @@ for each, the words that are heavy and their class, the options that take a valu
 measured, the first figure of a heavy line (`cost`; a tool without one starts at the figure of its class). One reader,
 `src/domain/tool-reading.ts`, is the facade to the table and names no tool: `readTool` answers everything that is asked
 of a line (its class, whether it ends, the targets it names), so no other code reads the
-words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), whose words the expressions share (`JS`). Its rules reach `ruleFor` through the
+words of a tool. It passes the runners of JavaScript (`npx`, `pnpm exec`), and `node` given the script of a package in a `bin` or `.bin` folder. Which words of a runner take a value is data of the table (`JS`), each runner its own: `-w` takes one after `npm`, none after `pnpm`. `runOf` says which program a line runs and how it was reached, for the worker limit and the table; the expressions read the line as `asRulesRead` writes it, a runner's value written inside its option (`-w+app`), each word in its place. The `+` is in no option's name, so the `bun test` rule tells that value from one written with `=`: `bun --cwd=app test` runs the test runner of bun, `bun --cwd app test` the script `test` (bun 1.4.2, 30 Dec 2026). Rules of `rules.json` read the line as written. Its rules reach `ruleFor` through the
 `Pattern` port of `src/domain/rule.ts` (`default-rules.ts`), before the expressions, so `go help build` is no build. From
 the table come the programs the hook knows and the rows of the guides (`tests/docs.test.ts`); the lines of
 `tests/domain/tools.test.ts` are written by hand. The entries marked `general` are programs of the expressions: the
@@ -928,7 +935,7 @@ to put before a heavy command, `menisk run --` by default.
 It has no list of heavy commands of
 its own: `adviceOnDirect` (`app/line-advice.ts`) asks the queue's rules and history. What it spares is the price of asking: `hears`
 (`src/domain/heard.ts`) tells from the words alone which lines may be heavy, so `node server.js` or `cargo fmt` loads
-nothing more. When a command is not heard without them, it reads `rules.json`, and no other file, to hear what a rule of
+nothing more. It reads `rules.json` once for a line, and no other file, to hear what a rule of
 the person speaks of. To judge what it heard, and the queued forms a rule of the person speaks
 of, it looks once (`app/line-judge.ts`) with git at each folder of the line, one at a time, so that no line makes it start many at once; a `cd`
 is followed by its words, so that one folder has one name.
@@ -983,6 +990,12 @@ In doubt the command passes. Claude Code ignores every exit code but 2, so
 the setting once turned any failure into 1. GitHub Copilot CLI refuses the tool when a hook fails with any code, and
 other agents read the hooks of Claude Code too, so the line now turns every failure into 0, with nothing on stdout. The
 database is opened for reading and waited for 50 ms, and the agent gives up after 2 seconds.
+
+A wrong `rules.json` is such a doubt. `menisk run` starts no job on rules it cannot read, so a command refused to be
+queued could then not be run at all: the hook refuses nothing, not even what a general rule would, since the rules that
+the file holds are unknown. It writes one line on stderr for each shell command, which says that `menisk status` tells
+where. It exits 1, which the stored line turns into 0, so an agent may show nothing of that line: `status` is where the
+fault is sure to be seen.
 
 A hook line written by an earlier version (`|| exit 1`) is rewritten by `menisk install`, which says it updated it.
 
@@ -1075,7 +1088,7 @@ queue.
 only. `tests/architecture.test.ts` checks that no file but `adapters/release.ts` holds network code, and that
 `menisk hook` and `menisk run` cannot reach it.
 
-Two `status` at the same moment ask once. The switch of the notice is an environment variable and not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. For tests, `MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number, where GitHub has the redirect.
+Two `status` at the same moment ask once. The switch of the notice is an environment variable and not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every new job; a notice must not be able to do that. For tests, `MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number, where GitHub has the redirect.
 
 ### The program
 

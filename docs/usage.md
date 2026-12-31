@@ -83,7 +83,7 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 ## Which commands it queues
 
-The hook asks for the queue when your agent runs one of these programs directly: not through `bash -c` or a script of your own, and not from another folder (`-C`, `--cwd`, a path outside). Beside each program are the words that make its line heavy.
+The hook asks for the queue when your agent runs one of these programs directly: not through `bash -c` or a script of your own, and not from another folder (`-C`, `--cwd`, `--dir`, `--prefix`, a path outside). Beside each program are the words that make its line heavy.
 
 | Language | Programs |
 | -------- | -------- |
@@ -99,6 +99,7 @@ The hook asks for the queue when your agent runs one of these programs directly:
 Installs of JavaScript packages are queued too. `tsc`, `vitest`, `jest`, `playwright` and the linters are read as whole lines: a `test`, `build`, `type-check` or `lint` script of `npm`, `pnpm`, `yarn` or `bun` is heavy as the tool it names would be. `biome` is light: the hook lets it pass. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` and `webpack` are heavy with no word at all, and so is a bare `make`.
 
 - **Behind a launcher.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bash` or `sh` given a script (`bash gradlew test`) and the runners of JavaScript (`npx`, `pnpm exec` and the like) are looked through, when what they start is one of these programs.
+- **What a runner is given is passed over.** `npm -w app test`, `yarn workspace app test` and `pnpm --filter app lint` are queued as `npm test`, `yarn test` and `pnpm lint` are, and `node node_modules/jest/bin/jest.js` as `jest` is. Not heard: `yarn workspaces foreach`, and a line where an option that Menisk does not know takes its value after a space, as `npm --loglevel silent test`.
 - **The questions it knows pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
 - **What it knows would not end passes.** A watcher such as `webpack serve`, `vite build --watch`, `gradle test -t` or `npm run test:watch` would hold a place until its limit, so the hook leaves it alone. Not every server is seen: `turbo run lint dev` and `cmake --build build --target run` are queued.
 - **Named test files pass.** A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else is light. An option Menisk does not know is taken to have no value, so a file given to one counts as named.
@@ -237,19 +238,19 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. Older rows are not read, and leave the file two at a time as commands end, one more being written each time, so after a busy week some can stay on disk for a long time. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says whether a run was seen above its estimate.
+What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. Older rows are not read, and leave the file two at a time as commands end, one more being written each time, so after a busy week some can stay on disk for a long time. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. Waits count only the jobs that started: one given up while it waited is in none of them. UNDER is a share of the measured runs, not of all of them: a run that ended before its first measure, was stopped or ran away is left out, and with no run but those it reads `-`. SAVED is the time the machine would have run the commands that a pass answered, from their usual run time. It is not your time: you may have waited for the run that gave the pass. With `--json`, it is `saved`, in milliseconds, `measured` is the number of runs that `peak`, `estimate` and `under` are taken from, and `ranAway` the number that ran away. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says how many of the measured runs were seen above their estimate, how many runs are left out, and how many of those ran away. The legend under the tables explains the columns the window shows: a narrow one leaves some out, `--json` has them all.
 
 ```console
 $ menisk history
 Last 24 hours: 18 commands ran.
 
   Wait    half waited 0s or less, 9 in 10 waited 0s or less
-  Memory  no run was seen above the estimate
+  Memory  0 of 18 measured runs seen above the estimate (0%)
 
 By lane
   LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%      -
 
 By class
 …
@@ -508,7 +509,8 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `memory about 6.0 GB` and
 | `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
 
 > [!NOTE]
-> A rule file that is wrong stops every job with a message that names the rule.
+> While the rule file is wrong, no new job starts, and no agent is told to queue a command: its commands run as they are.
+> `menisk status` says what is wrong.
 
 Menisk does not check how long your expressions take, and the agent stops the hook after 2 seconds, then runs the command, one that a rule refuses included. An expression is tried from every place of a line: one that reads far on from many of them, such as `deploy .*--prod`, takes about four times as long on a line that repeats `deploy` twice as often. Where you can, start it with `^`, as in `^pnpm deploy .*--prod`, which is tried from the start only. An expression that goes back too much, such as `^(a+)+$` on thirty `a` and a `!`, keeps the engine busy and then makes it give up, which counts as no match: a rule that refuses then lets the command pass.
 

@@ -19,6 +19,9 @@ export function nameOf(program = ""): string {
   return program.slice(program.lastIndexOf("/") + 1);
 }
 
+/** The signs that end a command of a shell line. */
+export const SEPARATORS = ";&|";
+
 const SPACE = /\s/;
 
 /** The one home of "a word holding a space is a line for a shell": the shell splits it, and Menisk does not. */

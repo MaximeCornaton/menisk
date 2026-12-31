@@ -83,7 +83,7 @@ Un agent n’est branché que si son dossier existe. Sans aucun agent, le croche
 
 ## Les commandes qu’il met en file
 
-Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
+Le crochet demande la file quand votre agent lance directement un de ces programmes : ni par `bash -c` ni par un script à vous, ni depuis un autre dossier (`-C`, `--cwd`, `--dir`, `--prefix`, un chemin extérieur). Près de chaque programme figurent les mots qui rendent sa ligne lourde.
 
 | Langage | Programmes |
 | ------- | ---------- |
@@ -99,6 +99,7 @@ Le crochet demande la file quand votre agent lance directement un de ces program
 Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest`, `jest`, `playwright` et les linters sont lus comme des lignes entières : un script `test`, `build`, `type-check` ou `lint` de `npm`, `pnpm`, `yarn` ou `bun` est lourd comme le serait l’outil qu’il nomme. `biome` est léger : le crochet le laisse passer. `pytest`, `unittest`, `mypy`, `pyright`, `ctest` et `webpack` sont lourds sans aucun mot, et un `make` seul aussi.
 
 - **Derrière un lanceur.** `python -m`, `uv run`, `uv tool run`, `uvx`, `poetry run`, `pdm run`, `hatch run`, `pipenv run`, `coverage run`, `bash` ou `sh` à qui on donne un script (`bash gradlew test`) et les lanceurs de JavaScript (`npx`, `pnpm exec` et les autres) sont traversés, quand ce qu’ils lancent est un de ces programmes.
+- **Ce qu’on donne à un lanceur est passé.** `npm -w app test`, `yarn workspace app test` et `pnpm --filter app lint` sont mis en file comme le sont `npm test`, `yarn test` et `pnpm lint`, et `node node_modules/jest/bin/jest.js` comme l’est `jest`. Ne sont pas entendus : `yarn workspaces foreach`, et une ligne où une option que Menisk ne connaît pas prend sa valeur après une espace, comme `npm --loglevel silent test`.
 - **Les questions qu’il connaît passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
 - **Ce qu’il sait ne jamais finir passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch`, `gradle test -t` ou `npm run test:watch`, garderait une place jusqu’à sa limite : le crochet la laisse. Tous les serveurs ne sont pas vus : `turbo run lint dev` et `cmake --build build --target run` sont mis en file.
 - **Les fichiers de test nommés passent.** Une exécution de `pytest`, `unittest`, `node --test`, `vitest` ou `jest` qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
@@ -237,19 +238,19 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. Les lignes plus anciennes ne sont pas lues, et quittent le fichier deux par deux à mesure que les commandes finissent, une autre s’écrivant à chaque fois : après une semaine chargée, certaines peuvent donc rester longtemps sur le disque. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit si une exécution a été mesurée au-dessus de son estimation.
+Ce qu’a fait la file : attentes, durées, estimations, mémoire occupée. `--days` va jusqu’à 7. Les lignes plus anciennes ne sont pas lues, et quittent le fichier deux par deux à mesure que les commandes finissent, une autre s’écrivant à chaque fois : après une semaine chargée, certaines peuvent donc rester longtemps sur le disque. HELD est la part de la mémoire occupée sur ces jours : ce que chaque exécution a réservé, multiplié par sa durée. Une exécution arrêtée compte, une commande à qui une réussite a répondu ne compte pas. Les classes sont listées selon cette part, et une classe où elle est haute est celle à alléger. Avec `--json`, `held` est en GB.h. Les attentes ne comptent que les travaux démarrés : un travail abandonné pendant son attente n’est dans aucune. UNDER est une part des exécutions mesurées, et non de toutes : une exécution finie avant sa première mesure, arrêtée ou emballée est laissée de côté, et quand il n’y en a pas d’autre la colonne affiche `-`. SAVED est le temps que la machine aurait passé à exécuter les commandes à qui une réussite a répondu, d’après leur durée habituelle. Ce n’est pas votre temps : vous avez pu attendre l’exécution qui a donné la réussite. Avec `--json`, c’est `saved`, en millisecondes, `measured` est le nombre d’exécutions dont viennent `peak`, `estimate` et `under`, et `ranAway` le nombre de celles qui se sont emballées. Quand `other`, les commandes qu’aucune règle ne décrit, a occupé bien plus que toute classe, une ligne dit qu’[une règle à vous](#vos-propres-règles) les nomme. La ligne Memory dit combien d’exécutions mesurées ont été vues au-dessus de leur estimation, combien d’exécutions sont laissées de côté, et combien de celles-là se sont emballées. La légende sous les tableaux explique les colonnes que la fenêtre montre : une fenêtre étroite en omet, `--json` les a toutes.
 
 ```console
 $ menisk history
 Last 24 hours: 18 commands ran.
 
   Wait    half waited 0s or less, 9 in 10 waited 0s or less
-  Memory  no run was seen above the estimate
+  Memory  0 of 18 measured runs seen above the estimate (0%)
 
 By lane
   LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
-  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
+  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%      -
+  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%      -
 
 By class
 …
@@ -508,7 +509,8 @@ Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `memory about 6.0 GB` 
 | `refused`       | Facultatif. `unless-allowed` (`--allow-refused` la lance) ou `always`. |
 
 > [!NOTE]
-> Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.
+> Tant que le fichier de règles est faux, aucun nouveau travail ne démarre et aucun agent n’est prié de mettre une commande en file : ses commandes se lancent telles quelles.
+> `menisk status` dit ce qui est faux.
 
 Menisk ne vérifie pas le temps que prennent vos expressions, et l’agent arrête le hook au bout de 2 secondes puis lance la commande, y compris une qu’une règle refuse. Une expression est essayée depuis chaque position d’une ligne : une qui lit loin depuis beaucoup d’entre elles, comme `deploy .*--prod`, prend environ quatre fois plus de temps sur une ligne qui répète `deploy` deux fois plus. Quand vous le pouvez, commencez-la par `^`, comme dans `^pnpm deploy .*--prod`, qui n’est essayée que depuis le début. Une expression qui revient trop en arrière, comme `^(a+)+$` sur trente `a` et un `!`, occupe le moteur puis le fait abandonner, ce qui compte comme aucune correspondance : une règle qui refuse laisse alors passer la commande.
 
@@ -705,4 +707,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 6786d3487f8d -->
+<!-- From docs/usage.md, f64bcfa5874f -->

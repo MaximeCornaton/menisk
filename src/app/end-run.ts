@@ -2,7 +2,7 @@ import { clock } from "../adapters/clock.ts";
 import type { Acts, Attempt, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { succeeded } from "../domain/exit-codes.ts";
-import { measured, outcomeOf, teaches } from "../domain/history.ts";
+import { outcomeOf, seenPeak, teaches } from "../domain/history.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { JobFacts, Remembered, StoredQueue } from "../domain/stored-queue.ts";
 import type { Task } from "../domain/task.ts";
@@ -63,7 +63,7 @@ export function remembered(
     outcome: outcomeOf(result),
     waited: spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, turn.started),
     ran: spanBetween(turn.started, ended),
-    peak: measured(result.peak),
+    peak: seenPeak(result.peak),
     // From the same start as `ran`, so the two are read one against the other.
     peakedAwake: result.peakedAt ? spanBetween(turn.started, result.peakedAt).awake : null,
     estimate: turn.cost,
@@ -98,7 +98,7 @@ export function settleRun(
   attempt: Attempt,
   { run, task, result, pass }: Settled,
 ): void {
-  const peak = measured(result.peak);
+  const peak = seenPeak(result.peak);
   store.writeAct(attempt, () => {
     if (run) {
       if (result.left) store.jobs.keepStop(run, result.left);

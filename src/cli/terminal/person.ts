@@ -11,8 +11,11 @@ import { factsLines } from "./facts.ts";
 import { GAP, GAP_TEXT, type Pen, penOf, shownCells } from "./pen.ts";
 import { tableDrawing } from "./table.ts";
 import { threadDrawer } from "./thread.ts";
-import { type Context, signsMeant } from "./values.ts";
+import { type Context, columnsMeant, signsMeant } from "./values.ts";
 import { WORD_MIN, wrap } from "./wrap.ts";
+
+/** A block that draws no fact: the key of what the others drew. */
+type Key = Extract<Block["kind"], "signs" | "legend">;
 
 /** A title and its aside, which hangs under it. */
 function sectionLines({ title, aside }: Extract<Block, { kind: "section" }>, pen: Pen): string[] {
@@ -31,7 +34,7 @@ export function renderPerson(doc: Doc, context: Context): string {
   const pen = penOf(context);
   const threadLines = threadDrawer(doc, pen);
   /** The lines of a block that draws all it holds. */
-  const linesOf = (block: Exclude<Block, { kind: "table" | "bar" | "signs" }>): string[] => {
+  const linesOf = (block: Exclude<Block, { kind: "table" | "bar" | Key }>): string[] => {
     switch (block.kind) {
       case "summary":
         return wrap(block.text, 0, 0, pen, block.tone === "good" ? pen.good : pen.bold);
@@ -42,16 +45,13 @@ export function renderPerson(doc: Doc, context: Context): string {
       case "thread":
         return threadLines(block);
       case "note":
-      case "legend":
         return wrap(block.text, 0, 0, pen, pen.dim);
       case "warning":
         return wrap(block.text, 0, 0, pen, pen.warn);
     }
   };
   /** The lines of a block, and the block as the window holds it: a table and a bar may leave columns out. */
-  const drawingOf = (
-    block: Exclude<Block, { kind: "signs" }>,
-  ): { lines: string[]; drawn: Block } => {
+  const drawingOf = (block: Exclude<Block, { kind: Key }>): { lines: string[]; drawn: Block } => {
     switch (block.kind) {
       case "table":
         return tableDrawing(block, doc, pen);
@@ -61,17 +61,24 @@ export function renderPerson(doc: Doc, context: Context): string {
         return { lines: linesOf(block), drawn: block };
     }
   };
-  // The legend is written from what the other blocks drew: a sign is explained when the window shows it, not when
-  // the document only holds it.
-  const drawings = doc.map((block) => ({
-    block,
-    drawing: block.kind === "signs" ? undefined : drawingOf(block),
-  }));
-  const meant = signsMeant(drawings.flatMap(({ drawing }) => (drawing ? [drawing.drawn] : [])));
-  const legend = meant.length === 0 ? [] : wrap([meant.join(" ")], 0, 0, pen, pen.dim);
+  // A key is written from what the other blocks drew: a sign or a column is explained when the window shows it, not
+  // when the document only holds it.
+  const drawings = doc.map((block) =>
+    block.kind === "signs" || block.kind === "legend"
+      ? { block, key: block.kind }
+      : { block, drawing: drawingOf(block) },
+  );
+  const drawn = drawings.flatMap((one) => ("drawing" in one ? [one.drawing.drawn] : []));
+  const keyLines = (meant: readonly string[]) =>
+    meant.length === 0 ? [] : wrap([meant.join(" ")], 0, 0, pen, pen.dim);
+  const keys: Record<Key, string[]> = {
+    signs: keyLines(signsMeant(drawn)),
+    legend: keyLines(columnsMeant(drawn)),
+  };
   return drawings
-    .flatMap(({ block, drawing }, at) => {
-      const lines = drawing ? drawing.lines : legend;
+    .flatMap((one, at) => {
+      const { block } = one;
+      const lines = "drawing" in one ? one.drawing.lines : keys[one.key];
       if (lines.length === 0) return [];
       const before = doc[at - 1];
       const sticks = block.kind === "warning" && before?.kind === "summary";

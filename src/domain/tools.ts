@@ -30,6 +30,8 @@ export interface Tool {
   bare?: HeavyClass;
   /** Options whose value is the next word, which is then neither a task nor a file to run. */
   valued?: readonly string[];
+  /** Such words of one of its programs alone, by program. */
+  ownValued?: ReadonlyMap<string, readonly string[]>;
   /** Options whose values are targets, as are the words after them (`cmake --build b --target clean`). */
   targetOptions?: readonly string[];
   /** Targets that load nothing: a line with no other is light. */
@@ -61,17 +63,45 @@ export interface Tool {
 }
 
 const CODE = String.raw`\.[cm]?[jt]sx?$`;
+/** The words of npm and of npx whose value is the next word. */
+const NPM_VALUED = ["-w", "--workspace", "--prefix", "-C", "--cache"];
+/** The options of npm and of npx whose value is a line for a shell. */
+const NPM_CALL = ["-c", "--call"];
+
+/** The verbs of a runner after which what stands is a program of a package, and never a script of the project. */
+const EXEC_VERBS = ["exec", "dlx", "x"];
 
 /** The programs of JavaScript that the expressions of `default-rules.ts` name too, written here once. */
 export const JS = {
   /** What starts a script or a program of `node_modules`. */
   runners: ["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"],
   /** The words that may stand between a runner and what it starts. */
-  runVerbs: ["run", "exec", "dlx", "x"],
-  /** The options of a runner whose value is the next word. */
+  runVerbs: ["run", ...EXEC_VERBS],
+  execVerbs: EXEC_VERBS,
+  /** The runners that start programs only: with no verb, any other may start a script of the project. */
+  programRunners: ["npx", "bunx", "corepack"],
+  /** The words of a runner whose value is the next word. */
   runnerValued: ["--filter", "-F", "--package", "-p"],
   /** Those of one runner alone: `-w` of pnpm, for one, takes none. */
-  ownValued: new Map<string, readonly string[]>([["npm", ["-w", "--workspace"]]]),
+  ownValued: new Map<string, readonly string[]>([
+    ["npm", NPM_VALUED],
+    ["npx", NPM_VALUED],
+    ["pnpm", ["--dir", "-C"]],
+    ["yarn", ["--cwd", "workspace"]],
+    ["bun", ["--cwd"]],
+  ]),
+  /** The words of a runner that hand what follows to a shell: an option added to the line is not the program's. */
+  shellWords: new Map<string, readonly string[]>([
+    ["npm", NPM_CALL],
+    ["npx", NPM_CALL],
+    ["bun", ["exec"]],
+  ]),
+  /** The runners that read the options that stand after the program they start, up to a `--`. */
+  readPastProgram: ["npm"],
+  /** What runs a script, and the script of a package that is a program: its name is that of the program. */
+  runtime: "node",
+  packageScript:
+    /(?:^|\/)node_modules\/(?:\.bin|(?:@[^/]+\/)?[^/.@][^/]*\/bin)\/([^/]+?)(?:\.[cm]?js)?$/,
   typeCheckers: ["tsc", "tsgo"],
   linters: ["eslint", "oxlint"],
   biome: "biome",
@@ -127,6 +157,7 @@ export const TOOLS: readonly Tool[] = [
     general: true,
     shellLines: true,
     valued: JS.runnerValued,
+    ownValued: JS.ownValued,
     grouping: ["run"],
     stays: [...WATCH_ALL, "watch"],
   },
@@ -136,12 +167,12 @@ export const TOOLS: readonly Tool[] = [
     heavy: { tests: ["--test"] },
     valued: [
       ...["--test-name-pattern", "--test-skip-pattern", "-r", "--require", "--import"],
-      ...["--loader", "--experimental-loader", "--env-file"],
+      ...["--loader", "--experimental-loader", "--env-file", "--conditions", "-C"],
       ...["--env-file-if-exists", "--test-reporter"],
       ...["--test-reporter-destination", "--test-concurrency", "--test-timeout"],
     ],
     questions: HELP,
-    stays: ["--watch", "--inspect-brk", "--inspect-wait"],
+    stays: ["--watch", "--watch-path", "--inspect-brk", "--inspect-wait"],
     named: JS.testFile,
   },
   {

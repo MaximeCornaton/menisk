@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codeBlocks } from "../site/kit/build/markdown.ts";
 import { MORE } from "../site/shown.ts";
-import { parseRules } from "../src/adapters/rules-file.ts";
+import { parseRules } from "../src/adapters/rules-format.ts";
 import type { QueueStatus } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
 import { explainReport } from "../src/cli/explain.ts";
@@ -104,7 +104,7 @@ const explain = async (command: string[], file: string) =>
     ).doc,
   );
 const explanation = await explain(["pnpm", "type-check"], RULES_FILE);
-const pages = statusPages(undefined, RULES_FILE);
+const pages = await statusPages(undefined, RULES_FILE);
 
 const runs = (count: number, lane: Lane, klass: string, ran: number, size: number): Finished[] =>
   Array.from({ length: count }, () => ({

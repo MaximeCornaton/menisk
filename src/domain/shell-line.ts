@@ -1,5 +1,5 @@
 import { COMMAND, type Options, optionsFrom } from "./options.ts";
-import { ASSIGNMENT, isComputed } from "./words.ts";
+import { ASSIGNMENT, isComputed, SEPARATORS } from "./words.ts";
 
 /** One program started by a shell line. */
 export interface SimpleCommand {
@@ -39,7 +39,6 @@ const UNSURE_OF_CD = "command";
  * character is one of a word, a no-break space and a carriage return included.
  */
 const BLANKS = " \t";
-const SEPARATORS = ";&|";
 const METACHARACTERS = `${SEPARATORS}<>()`;
 const BLANK = new RegExp(`[${BLANKS}]`);
 /** Each of these is read by the list: a word that stopped at another character would leave the reader where it is. */

@@ -80,10 +80,10 @@ export const money = (usd: number, mode: Mode, estimated = false) => {
   return `${estimated ? ESTIMATE : ""}$${figure}`;
 };
 
-/** Never 0% for something, never 100% for almost all. */
+/** Never 0% for something, never 100% for almost all, and no figure for a share of nothing. */
 export function percent(n: number, of: number): string {
-  if (!known(n) || !known(of)) return UNKNOWN;
-  if (n <= 0 || of <= 0) return "0%";
+  if (!known(n) || !known(of) || of <= 0) return UNKNOWN;
+  if (n <= 0) return "0%";
   const share = (100 * n) / of;
   if (share < 0.5) return "<1%";
   return `${Math.min(Math.max(Math.round(share), 1), n >= of ? 100 : 99)}%`;
@@ -176,10 +176,10 @@ function valuesOf(block: Block): Value[] {
     case "summary":
     case "note":
     case "warning":
-    case "legend":
       return only(block.text);
     case "section":
       return only(block.aside);
+    case "legend":
     case "signs":
       return [];
     case "bar":
@@ -224,6 +224,15 @@ export function signsMeant(doc: Doc): string[] {
   const values = doc.flatMap(valuesOf);
   return SIGNS.filter(({ shownBy }) => values.some(shownBy)).map(({ means }) => means);
 }
+
+/** What the columns that blocks hold mean, each sentence once, in the order of the columns. */
+export const columnsMeant = (doc: Doc): string[] => [
+  ...new Set(
+    doc.flatMap((block) =>
+      block.kind === "table" ? block.columns.flatMap(({ means }) => means ?? []) : [],
+    ),
+  ),
+];
 
 /** The name of a folder is its last part, and its parent is added only where two folders share a name. */
 export function projectNames(doc: Doc): (folder: string) => string {
@@ -276,8 +285,8 @@ function cleanBlock(block: Block): Block {
     case "summary":
     case "note":
     case "warning":
-    case "legend":
       return { ...block, text: cleanInline(block.text) };
+    case "legend":
     case "signs":
       return block;
     case "bar":

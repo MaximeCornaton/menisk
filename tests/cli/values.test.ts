@@ -45,6 +45,8 @@ describe("the one home of every unit", () => {
     expect(percent(1, 1000)).toBe("<1%");
     expect(percent(999, 1000)).toBe("99%");
     expect(percent(10, 10)).toBe("100%");
+    // A share of nothing is not 0%: there is nothing it could be a share of.
+    expect(percent(0, 0)).toBe("-");
   });
 });
 

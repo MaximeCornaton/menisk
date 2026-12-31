@@ -112,6 +112,18 @@ describe("a day", () => {
     expect(day.total.peak.largest).toBe(0.6);
   });
 
+  test("the share of runs above their estimate has the measured runs below it, not every run", () => {
+    const { total } = summarize([
+      job({ peak: 0.6, estimate: 0.5 }),
+      job({ peak: 0.7, estimate: 0.5, outcome: "failed" }),
+      job({ peak: null }),
+      job({ peak: 9, estimate: 0.5, outcome: "stopped" }),
+      job({ peak: 40, estimate: 0.5, outcome: "runaway" }),
+      job({ outcome: "kept", peak: null }),
+    ]);
+    expect(total).toMatchObject({ runs: 5, measured: 2, under: 2, ranAway: 1 });
+  });
+
   test("lists the classes, the one that held most memory first, not the busiest", () => {
     const day = summarize([
       job({ class: "often" }),

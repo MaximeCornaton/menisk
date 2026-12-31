@@ -1,7 +1,7 @@
 import { KeyError } from "../adapters/key-error.ts";
 import { NoAnswer, Unsupported } from "../adapters/no-answer.ts";
 import { ReleaseError } from "../adapters/release.ts";
-import { RulesFileError } from "../adapters/rules-file.ts";
+import { RulesFileError } from "../adapters/rules-file-error.ts";
 import { AnswerLost } from "./answer.ts";
 import { UsageError } from "./usage-error.ts";
 
