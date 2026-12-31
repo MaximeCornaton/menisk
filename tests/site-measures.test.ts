@@ -70,6 +70,10 @@ describe("the commands read from a queue", () => {
     expect(() => runsIn(path, NOW)).toThrow(Refusal);
     expect(existsSync(path)).toBe(false);
   });
+
+  test.each(["", "  ", ":memory:"])("refuses %j, which names no file", (none) => {
+    expect(() => runsIn(none, NOW)).toThrow(Refusal);
+  });
 });
 
 describe("the cubes of the balance", () => {
