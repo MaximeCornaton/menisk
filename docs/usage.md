@@ -585,7 +585,7 @@ To remove Menisk, run:
 $ menisk uninstall
 ```
 
-It takes back exactly its hook, after saving a copy of the settings. A settings file that `menisk install` had to create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of GitHub Copilot CLI is in a file that only Menisk writes, `~/.copilot/hooks/menisk.json`, which is deleted once it holds nothing else: no copy is kept of it, and an empty `hooks/` folder is removed too.
+It takes back exactly its hook, after saving a copy of your settings. A settings file that is then left holding nothing, with no copy of it beside it, is one that `menisk install` had to create (a file that was there before was copied first): it is deleted, and no copy is made of it. The hook of GitHub Copilot CLI is in a file that only Menisk writes, `~/.copilot/hooks/menisk.json`, which is deleted once it holds nothing else: no copy is kept of it, and an empty `hooks/` folder is removed too.
 
 It tells you how to delete the copies it kept (it lists them, with the `rm` line). It deletes no program and no data by itself, so it tells you to delete the rest:
 

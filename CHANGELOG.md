@@ -8,6 +8,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - On the home page, the share of memory that the big commands take now says beside it what it was measured on, instead of at the foot of the page.
 - Of a command it knows nothing of, such as `ls`, `menisk explain` now says only the sentence that answers, which ends "would queue it.": no class, no memory and no lane guessed for a command that is not queued.
 - `menisk status` says of the program that holds the memory: "Menisk does not stop it: only whoever started it should."
+- `menisk uninstall` deletes a settings file that `menisk install` had created and that holds nothing else, instead of leaving it with `{}` and keeping a copy of it.
 
 ## v0.19.3
 

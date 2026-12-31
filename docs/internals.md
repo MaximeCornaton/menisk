@@ -1073,7 +1073,7 @@ hook (`groupedShape` or `flatShape`, where `event`, shell tool, timeout in its u
 refuses decide the line), how its question is read (`ask`, which returns nothing for what it does not send),
 how a refusal is answered (`answer`), its process, and what the person must still do. `index.ts` lists them, and no
 file outside that folder names an agent (a test reads every source file for it, but the files that read the transcripts and the prices of Claude
-Code). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall once nothing else is in it, with no copy kept, and its leftovers and the `hooks/` folder, if empty, go too.
+Code). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall once nothing else is in it, with no copy kept, and its leftovers and the `hooks/` folder, if empty, go too. So is any other hooks file that holds nothing once the hook is out and has no copy beside it: install copies a file before it changes it, so that one is a file install created, and no other record of it is kept.
 
 A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
 `src/domain/hook-file.ts`, and take the shape as an argument.

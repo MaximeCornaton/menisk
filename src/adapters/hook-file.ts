@@ -182,7 +182,7 @@ export function writeHookFile(
 }
 
 /**
- * Deletes a file that is Menisk's own, and what Menisk left beside it: no copy is kept of what is Menisk's.
+ * Deletes a file that Menisk made, and what Menisk left beside it: no copy is kept of what is Menisk's.
  * The file is moved aside in one rename and compared with what was read; one that differs goes back.
  * The copies that earlier installs made of it go too, and the folder of the file, when it is under the
  * folder of the agent and empty (what is not Menisk's in it keeps it).

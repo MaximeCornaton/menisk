@@ -34,8 +34,6 @@ interface Documented {
   lineIn: (file: unknown) => string;
   /** What the file holds once installed on an empty file. */
   installed: (line: string) => Record<string, unknown>;
-  /** The file is Menisk's own: uninstall deletes it. */
-  own: boolean;
   /** A file of the person's that turns every hook off, and the setting the message names. */
   off: { file: unknown; setting: string };
   /** What install says of its permission rules, at its start. */
@@ -68,7 +66,6 @@ const DOCUMENTED: Documented[] = [
       tool_name: "write_file",
       tool_input: { command: "pnpm type-check", file_path: "a.txt" },
     }),
-    own: false,
     off: { file: { hooksConfig: { enabled: false } }, setting: "hooksConfig.enabled" },
     lineIn: (file) => stringAt(file, "hooks", "BeforeTool", 0, "hooks", 0, "command"),
     installed: (line) => ({
@@ -105,7 +102,6 @@ const DOCUMENTED: Documented[] = [
       toolName: "edit",
       toolArgs: { command: "pnpm type-check", path: "a.txt" },
     }),
-    own: true,
     off: { file: { version: 1, disableAllHooks: true }, setting: "disableAllHooks" },
     lineIn: (file) => stringAt(file, "hooks", "preToolUse", 0, "bash"),
     installed: (line) => ({
@@ -201,13 +197,9 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     await menisk("install");
     const { output } = await menisk("uninstall");
     expect(output.split("\n")[0]).toBe("Removed the Menisk hook from 1 coding agent.");
-    if (agent.own) {
-      // A file that install made is deleted whole, with no copy and no folder left behind it.
-      expect(existsSync(path())).toBe(false);
-      expect(existsSync(dirname(path()))).toBe(dirname(agent.file) === ".");
-    } else {
-      expect(read()).toEqual({});
-    }
+    // A file that install made is deleted whole, and no folder it made is left behind it.
+    expect(existsSync(path())).toBe(false);
+    expect(existsSync(dirname(path()))).toBe(dirname(agent.file) === ".");
   });
 
   test("uninstall keeps a file of its own that holds something of the person's, version included", async () => {
@@ -335,6 +327,25 @@ describe("uninstall leaves nothing behind that Menisk made, and nothing of the p
     expect(readdirSync(hooks())).toEqual(["hers.json"]);
   });
 
+  test("a settings file that install had to create goes, with no copy, and the folder of the agent stays", async () => {
+    const folders = [".claude", ".codex", ".gemini"].map((name) => join(home, name));
+    for (const folder of folders) mkdirSync(folder);
+    await menisk("install");
+    const { output } = await menisk("uninstall");
+    expect(output).toStartWith("Removed the Menisk hook from 3 coding agents.");
+    expect(output).not.toContain("cop");
+    expect(folders.map((folder) => readdirSync(folder))).toEqual([[], [], []]);
+  });
+
+  test("a settings file that was there, empty, stays, with its copies", async () => {
+    mkdirSync(join(home, ".codex"));
+    writeFileSync(join(home, ".codex", "hooks.json"), "{}\n");
+    await menisk("install");
+    await menisk("uninstall");
+    expect(readFileSync(join(home, ".codex", "hooks.json"), "utf8")).toBe("{}\n");
+    expect(readdirSync(join(home, ".codex"))).toHaveLength(3);
+  });
+
   test("Copilot: the hooks folder goes when nothing else is in it", async () => {
     mkdirSync(join(home, ".copilot"));
     await menisk("install");
@@ -440,6 +451,6 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
     expect(asked?.agent.answer("why")).toEqual({ no: "why" });
     expect(askedBy({ "made-up": "ls" })).toBeUndefined();
     expect(piped(uninstall([], [fake]))).toContain("Removed the Menisk hook");
-    expect(parseJson(readFileSync(join(folder, "rules.json"), "utf8"))).toEqual({});
+    expect(existsSync(join(folder, "rules.json"))).toBe(false);
   });
 });
