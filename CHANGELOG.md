@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.19.5
 
 - A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit. Where the system never names a run, its command starts even though `digest.key` cannot be used.
 - Where the system does not tell of the process that would hold a command's container, the line that says there is none no longer says that this program was probably replaced. It says that the process ended at once, or that the system does not tell of it.
