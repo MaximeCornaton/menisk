@@ -42,6 +42,7 @@ export async function guard(
   // command starts, and its own start, which names the session it would stop.
   const folder = currentFolder();
   const born = reads.startOf(process.pid);
+  if (born === undefined) return "noGuard";
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
   if ((await channel.next()) !== "go") return "notAsked";
@@ -69,7 +70,7 @@ export async function guard(
   const ended = started.exited.then(PassedThrough.exited);
   const status = await Promise.race([ended, wrapperGone]);
   if (status === undefined) {
-    const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
+    const own: Container = { kind: "session", id: process.pid, born };
     try {
       const steps = sessionSteps(reads, own, signalTo, {
         own: process.pid,

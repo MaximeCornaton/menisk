@@ -621,8 +621,8 @@ or on `RefusedFact` ([a fact the system refuses](#a-fact-the-system-refuses)), a
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
 A run that the system never names starts at once, beside the queue (`neverNamed`, `src/app/job-mark.ts`): the name is what its command carries, and a `menisk run` inside it that could not be told that
-it is inside would wait for a place that is held until it ends itself. One that only fails to be named this time waits
-like any other.
+it is inside would wait for a place that is held until it ends itself. One that only fails to be named this time says so
+and ends, its command not started: asked again, it may have its name.
 
 Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, where the
 run is never named, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.

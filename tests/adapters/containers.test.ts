@@ -290,17 +290,20 @@ describe("a container that cannot be made", () => {
     expect(() => readFileSync(marker)).toThrow();
   });
 
-  test("a guard that cannot name itself does not start the command, and is not waited for", async () => {
+  test.each([
+    ["is refused its start", 'throw new Error("not told")'],
+    ["does not read its start this time", "return undefined"],
+  ])("a guard that %s does not start the command, and is not waited for", async (_, startOf) => {
     const marker = file("begun-unnamed");
     // The guard alone fails: whoever starts it reads its start.
     program(
       "unnamed-guard.js",
       `import { guard } from ${JSON.stringify(join(import.meta.dir, "../../src/adapters/posix/guard.ts"))};
        import { PROTOCOL } from ${JSON.stringify(join(import.meta.dir, "../../src/domain/container.ts"))};
-       const startOf = () => { throw new Error("not read this time"); };
+       const startOf = () => { ${startOf}; };
        await guard({ startOf }, PROTOCOL, process.argv.slice(process.argv.indexOf("--") + 1));`,
     );
-    const starting = startInSession(system, ["touch", marker], process.env, process.cwd());
+    const starting = containers.start(["touch", marker], process.env, process.cwd());
     await expect(starting).rejects.toBeInstanceOf(NoContainer);
     expect(() => readFileSync(marker)).toThrow();
   });
