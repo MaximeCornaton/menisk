@@ -51,7 +51,7 @@ In a second one, while the first runs:
     menisk run --cost 1000 -- echo done
 
 The second says that it is waiting, and prints `done` when the first ends. `menisk status`, in a third, shows both.
-`--cost 1000` says that a command needs 1000 GB, more than a laptop or a desktop computer holds: each such command
+`--cost 1000` says that a command needs 1,000 GB, more than a laptop or a desktop computer holds: each such command
 runs alone, with little memory or much. If your shell does not find `menisk`, the installer printed the line that puts
 it in your PATH.
 

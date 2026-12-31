@@ -1692,11 +1692,18 @@ a reader of the page hears the value it stands on, never the ones it passes.
 Its water (`site/draw/liquid.ts`) is drawn with the swells of the page's water (`site/draw/water.ts`), and its level
 is a function of the reel's position: it rises only while the reel turns.
 
-The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
-elsewhere are made up, and the page says so; the footer says how many commands the cubes come from. What was measured lives in `site/measured.ts`: the hundred cubes, from
-which the share of each side is computed (`shareOf`), and how many commands they rest on. `site/text/measures.ts`
-puts them into words, through the formatters of the language (`count`, `figure`, `percent`, and `fraction`, the
-nearest simple fraction of a share); no text writes one of them.
+The area of a cube is the memory of its command. The hundred cubes on the balance are measured, but for the names on
+them, which are examples; the commands elsewhere are made up, and the page says so. What was measured lives in
+`site/measured.ts`: how many commands, and the cubes in piles, from which the share of each side is computed
+(`shareOf`). Each cube is a hundredth of the commands, from the biggest, at the mean memory of its pile. `bun
+scripts/site-measures.ts` measures them again from the history of a queue, this machine's by default: it opens the file
+read only, leaves out the rows with no peak and those dated ahead, and prints the lines of `site/measured.ts`, with
+totals only. Its rule is said twice over: the fewest of the biggest cubes that hold half the memory are the big commands
+and the others the small ones, and each side is cut the same way into two piles. It reads with its own statement and not
+through the queue of the program, which opens a file to write. The drawing takes one scale for both pans, the largest at
+which each pile holds in its own (`pilesOf`). `site/text/measures.ts` puts the figures into words, through the
+formatters of the language (`count`, `figure`, `percent`, and `fraction`, the nearest simple fraction of a share); no
+text writes one of them.
 
 Numbers in a sentence go through `site/text/numbers.ts`, their one home. `count` spells a count in words up to
 `IN_WORDS_UP_TO` ("five", "cinq", "a hundred", "cent"), from a named word table per language, and writes it in
