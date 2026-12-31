@@ -1460,8 +1460,8 @@ would run the programs its `config` names (a git older than 2.38 does not know t
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
 - What shares one `~/.menisk` across [views of the processes](#views-of-the-processes) does not count each other's jobs.
   While a version without views shares the file, it still takes those it cannot see for ended, and the rows it wrote name
-  no view, so a side that cannot see them takes them for ended too. The number of a namespace tells the views of one kernel
-  apart: two machines that share the folder still take each other's jobs for ended.
+  no view, so a side that cannot see them takes them for ended too. A view does not tell machines apart: two Macs, or two
+  plain Linux machines, that share the folder still take each other's jobs for ended.
 - Under memory pressure, a job of a sandbox can be named as a program outside the queue: the processes of the sandbox are
   seen from the host, and its rows are not read there.
 - Only the rows of jobs have a view. The turns and refusals (`served`, `refusal`) and the finished runs of a session
