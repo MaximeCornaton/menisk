@@ -620,7 +620,12 @@ needs the queue and the one home of the wait, with two callers: the naming of a 
 or on `RefusedFact` ([a fact the system refuses](#a-fact-the-system-refuses)), a job takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
-Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
+Only a run that the system names takes the place (`ownRun`, `src/app/job-mark.ts`): the name is what its command
+carries, and a `menisk run` inside it that could not be told that it is inside would wait for a place that is held
+until it ends itself. A run with no name starts at once, whatever the error.
+
+Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, where the
+run has no name, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
 
 - The place is an exclusive lock on the home folder, opened read only: it is there before anything of Menisk is made,
   so a home that cannot be written carries it and nothing is left behind. Two `HOME`s are two queues and two places.
@@ -662,14 +667,18 @@ A `NoAnswer` is asked again at the next poll. A refusal gives the same answer ea
 with no end: under the macOS sandbox of a coding agent, which lets neither `kern.memorystatus_vm_pressure_level` nor
 `kern.boottime` be read, `menisk run` never started its command. The adapter that reads a fact tells the two apart and
 throws `RefusedFact`, a `NoAnswer`: whoever only needs to know that something is unknown does the same for both, and
-whoever would ask again (`orUnanswered`) lets it go to `orBeside`, as an `Unusable` queue does (`isForGood`).
+whoever would ask again (`orUnanswered`) lets it go to `orBeside`, as an `Unusable` queue does (`isForGood`). The
+name of the run is one of what `orBeside` asks, with the name of its command.
 
 - macOS: `sysctl` fails with `EPERM`, or with `ENOENT` for a name this system does not have (`src/adapters/macos/sysctl.ts`),
   and the size of the memory reads as 0 (`src/adapters/macos/system.ts`). Any other failure is asked again.
 - Linux: a file that answers `EACCES` or `EPERM`, and a file of the machine itself that is not there (`/proc/meminfo`,
-  `/proc/self/status`). The boot id is one too, but it names each process: without it `menisk run` ends on an error, and
-  does not start the command. What a system can do without (the stalls, a limit of a cgroup) is left out.
-  Not tried in a real sandbox of Linux.
+  `/proc/self/status`). The boot id is one too (refused, not there, or empty, as a sandbox that masks it leaves it):
+  it names each process, so without it no run has a name and each command starts at once, with no turn and no queue.
+  Nor is there a container, which is its leader's number and start: a second line says so, and the command runs as
+  [without one](#a-job-and-its-processes). No process is named by less than the boot and its start: a program refused
+  the boot id on a queue that others write would take their jobs for ended. What a system can do without (the stalls, a
+  limit of a cgroup) is left out. Not tried in a real sandbox of Linux.
 
 The command goes beside the queue rather than waiting in it without the fact: a process that is refused a part of what
 it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it

@@ -3,7 +3,7 @@ import { isForGood, NoAnswer, RefusedFact, Unsupported, Unusable } from "../adap
 import type { JobMark } from "../domain/job-mark.ts";
 import type { Limits } from "../domain/machine.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
-import { runLives } from "./job-mark.ts";
+import { ownRun, runLives } from "./job-mark.ts";
 import type { Pauses } from "./next-poll.ts";
 
 /** The job runs in the place of the one around it, and has none of its own. */
@@ -44,6 +44,8 @@ interface BesideWaiting {
  * - A file of Menisk that cannot be used (`Unusable`), or a fact the system refuses (`RefusedFact`), leaves one place
  *   beside the queue: the job takes it, or waits for it, asking the queue first at each poll, so that a queue put
  *   right takes it back. Where there is no such place, the command starts.
+ * - A run that the system does not name (`ownRun`) takes no turn: its command starts. What runs inside it could not
+ *   be told that it is inside, and would wait for a place that is held until it ends.
  */
 export async function orBeside<Answer>(
   mark: JobMark,
@@ -58,7 +60,8 @@ export async function orBeside<Answer>(
       if (!isForGood(error)) throw error;
       // What the queue runs cannot be asked of it now.
       if (runLives(mark)) return { outcome: "inside", limits: toldLimits() };
-      const takesTurns = error instanceof Unusable || error instanceof RefusedFact;
+      const takesTurns =
+        (error instanceof Unusable || error instanceof RefusedFact) && ownRun() !== undefined;
       if (!(takesTurns && placeBeside.take() === "held"))
         return { outcome: "beside", reason: error.message, limits: toldLimits() };
       if (!waited) say(`${error.message}, so it waits for the command beside the queue`);

@@ -265,6 +265,8 @@ test("a process is named with the boot: without its id, none can be, for good", 
   expect(machine({ ...files, [boot]: "one-boot\n" }).startOf(PID)).toBe("one-boot:500");
   rmSync(join(root, boot));
   expect(() => machine(files).startOf(PID)).toThrow(RefusedFact);
+  // A sandbox may mask the file rather than remove it.
+  expect(() => machine({ ...files, [boot]: "" }).startOf(PID)).toThrow(RefusedFact);
 });
 
 test

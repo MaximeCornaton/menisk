@@ -612,6 +612,8 @@ La file, son dossier ou la clé peuvent être hors d’atteinte : un dossier où
 
 Il en va de même quand le système refuse de dire à Menisk une chose dont il a besoin, même si la file pouvait être écrite. Le bac à sable où un agent peut lancer ses commandes sur macOS ne laisse pas lire la pression mémoire : là, chaque commande tourne à côté de la file, une à la fois, après la ligne `macOS refuses to tell its memory pressure, so the command runs beside the queue`. `menisk status` lancé dans un tel bac à sable dit la première partie et ne montre aucune file. Le hook y fonctionne encore.
 
+Sur un Linux qui ne dit pas son démarrage (`/proc/sys/kernel/random/boot_id` refusé, absent ou vide, comme un bac à sable peut le laisser), Menisk ne peut nommer aucun processus, donc il ne peut pas savoir ce qui tourne à l’intérieur de quoi. Là, chaque commande démarre tout de suite à côté de la file, sans attendre de tour, après une ligne comme `Linux does not tell its boot (EACCES), so the command runs beside the queue`. Sans terminal, elle n’a pas non plus de conteneur, ce qu’une seconde ligne dit : un arrêt atteint la commande et ce qui est encore en dessous d’elle, pas ce qui est devenu orphelin en chemin, et un `menisk run` tué la laisse tourner. `menisk status` dit la première partie et ne montre aucune file. Le hook y fonctionne encore.
+
 Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, sauf sur un Linux sans cgroup v2, qui ne donne à aucune commande de limites de workers ni de surveillance de la mémoire ([Limites](#limites)). Dans un bac à sable qui refuse la pression mémoire, une commande qui s’emballe n’est pas arrêtée, et `menisk run` dit que l’exécution n’est pas gardée. Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
 
 Ce qu’il ne fait pas :
@@ -710,4 +712,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 746fc762f986 -->
+<!-- From docs/usage.md, 97c4320588c8 -->

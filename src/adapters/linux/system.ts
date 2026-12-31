@@ -62,7 +62,7 @@ export function linuxAt(
   let boot: string | undefined;
   const bootId = (): string => {
     boot ??= required("/proc/sys/kernel/random/boot_id", "its boot").trim();
-    if (!boot) throw new NoAnswer("Linux does not tell its boot");
+    if (!boot) throw new RefusedFact("Linux does not tell its boot (it is empty)");
     return boot;
   };
 

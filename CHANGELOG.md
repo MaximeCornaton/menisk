@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- On a Linux that does not tell its boot (`/proc/sys/kernel/random/boot_id` refused, missing or empty, as a sandbox may leave it), `menisk run` no longer ends on an error without running the command: it says what is missing and starts the command at once beside the queue. Since no process can be named there, commands take no turns, and without a terminal they get no container.
+
 ## v0.19.3
 
 - On Linux, a sandbox or a container with its own process numbers and its own `/proc`, sharing `~/.menisk`, no longer takes the jobs outside it for ended and removes them from the queue, after which a second large job could start on top. Each side now counts and shows its own waiting and running jobs only, so a job in the sandbox still starts without waiting for those outside. While two versions share the queue, an older one still removes what it cannot see, and what it queued is still removed by a side that cannot see it.

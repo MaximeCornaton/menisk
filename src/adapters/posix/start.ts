@@ -101,11 +101,21 @@ export async function startInSession(
     throw new NoContainer("its guard has no channel to answer on");
   }
   const channel = new Channel(socket);
-  const born = reads.startOf(guard.pid);
-  if (born === undefined || (await within(READY_WAIT, channel.next())) !== "ready") {
+  const none = (why: string) => {
     channel.close();
     guard.kill("SIGKILL");
-    throw new NoContainer("its guard did not answer, this program was probably replaced");
+    return new NoContainer(why);
+  };
+  let born: string | undefined;
+  try {
+    born = reads.startOf(guard.pid);
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error;
+    // A container is its leader's number and start: a guard that cannot be named leads none.
+    throw none(error.message);
+  }
+  if (born === undefined || (await within(READY_WAIT, channel.next())) !== "ready") {
+    throw none("its guard did not answer, this program was probably replaced");
   }
   const container: Container = { kind: "session", id: guard.pid, born };
   const report = reportOf(channel);
