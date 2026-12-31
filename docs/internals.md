@@ -1385,10 +1385,10 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
     the pause of a waiting job, 2 seconds at most); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - `nice -n 10`, found in the path (without one, the command runs at its own priority; one whose program is seen not
-    to run is started without it too, so that Menisk says why and `nice` does not; an interpreter that is
-    missing or cannot be run is only found by starting the script, and `nice` says that one), and the signals (`TERM`,
-    then `KILL`) are the same on both: they need no port.
+  - `nice -n 10`, found in the path (without one, or in a sandbox that lets no process set a priority, the command runs
+    at its own priority; one whose program is seen not to run is started without it too, so that Menisk says why and
+    `nice` does not; an interpreter that is missing or cannot be run is only found by starting the script, and `nice`
+    says that one), and the signals (`TERM`, then `KILL`) are the same on both: they need no port.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. Read every 250 ms, that made long commands 3 to 5% longer when alone, so the pause between two looks follows

@@ -28,11 +28,11 @@ function withoutMemory(): string {
   return profile;
 }
 
-/** What Menisk itself said, once the program has ended: a program that waits for ever fails the test. */
+/** What is said beside the output, once the program has ended: a program that waits for ever fails the test. */
 async function ended(child: ReturnType<typeof sandboxed>) {
   await until(() => child.exitCode !== null);
   const { output, errors, code } = await machine.result(child);
-  return { output, code, said: errors.split("\n").filter((line) => line.startsWith("menisk: ")) };
+  return { output, code, said: errors.split("\n").filter((line) => line !== "") };
 }
 
 test.skipIf(process.platform !== "darwin")(
