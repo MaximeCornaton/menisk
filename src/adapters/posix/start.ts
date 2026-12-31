@@ -114,7 +114,9 @@ export async function startInSession(
     // A container is its leader's number and start: a guard that cannot be named leads none.
     throw none(error.message);
   }
-  if (born === undefined || (await within(READY_WAIT, channel.next())) !== "ready") {
+  // Nothing else is known then: the guard may well be one that would answer.
+  if (born === undefined) throw none("the system does not tell of its guard");
+  if ((await within(READY_WAIT, channel.next())) !== "ready") {
     throw none("its guard did not answer, this program was probably replaced");
   }
   const container: Container = { kind: "session", id: guard.pid, born };

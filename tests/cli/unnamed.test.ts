@@ -42,6 +42,14 @@ test.each([
   expect(said.join("\n")).toContain("so the command runs beside the queue");
 });
 
+test("where /proc does not show the guard, the line of no container says that, and guesses nothing", async () => {
+  const run = machine.start([...fromSources(HIDDEN_PROC), "run", "--", "/bin/echo", "ran"]);
+  const { said } = await ended(run);
+  expect(said).toContain(
+    "menisk: no container (the system does not tell of its guard), so the command runs as it did before them",
+  );
+});
+
 test("a command inside a command starts too: no place is held that it would wait for", async () => {
   const inner = unnamed("run", "--", "/bin/echo", "nested");
   const script = inner.map((word) => `'${word}'`).join(" ");
