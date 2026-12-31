@@ -13,8 +13,10 @@ Commands of npm and yarn workspaces are queued, and the limit on the workers of 
 - A script named `ci`, `add` or `update` is no longer taken for an install when an option stands before `run`, as in `npm --silent run ci`.
 - Nor is `pnpm --filter=app migrate up`: the `up` after the name of a script is its argument.
 
-`menisk history` no longer shows figures that look better than what was seen.
+`menisk history` no longer shows figures that look better than what was seen, and says what was run and what it cost in waiting.
 
+- Two totals stand one above the other: the run time of all the commands, and all their waits. `menisk history --days 7` gives those of the week. `--json` has them as `ran.total` and `waited.total`.
+- The Memory line gives the largest peak among the measured runs.
 - The share of runs above their estimate is now taken from the measured runs alone. Ten runs, two measured and both above, read 100%, no longer 20%.
 - With none of the measured runs above their estimate, the column `UNDER` now reads 0%. It keeps `-` for no measured run.
 - The Memory line says how many runs are left out of that share, and how many of those ran away. With no run to count, it reads `no run counted`, no longer `no run was measured`.

@@ -195,7 +195,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     for (let run = 0; run < 8; run++) addRun(null);
     const output = await shownHistory();
     expect(output).toContain(
-      "Memory: 2 of 2 measured runs seen above the estimate (100%), 8 left out\n",
+      "Memory: 2 of 2 measured runs seen above the estimate (100%), the largest at 0.7GB, 8 left out\n",
     );
     expect(cellsOf(output, "plain")).toMatchObject({ runs: "10", under: "100%" });
     expect((await day()).total).toMatchObject({ runs: 10, measured: 2, under: 2 });
@@ -209,7 +209,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     addRun(0.4);
     const measured = await shownHistory();
     expect(measured).toContain(
-      "Memory: 0 of 1 measured run seen above the estimate (0%), 1 left out\n",
+      "Memory: 0 of 1 measured run seen above the estimate (0%), the largest at 0.4GB, 1 left out\n",
     );
     expect(cellsOf(measured, "plain")).toMatchObject({ under: "0%" });
   });
@@ -223,7 +223,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     addRun(0.4);
     addRun(null, "stopped");
     expect(await shownHistory()).toContain(
-      "Memory: 0 of 1 measured run seen above the estimate (0%), 2 left out, 1 of them ran away\n",
+      "Memory: 0 of 1 measured run seen above the estimate (0%), the largest at 0.4GB, 2 left out, 1 of them ran away\n",
     );
     expect((await day()).total).toMatchObject({ runs: 3, measured: 1, ranAway: 1 });
   });
@@ -235,7 +235,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     );
     const output = await shownHistory();
     expect(output).toContain("1 more passed without running (about 1m30s of machine time saved).");
-    expect(output).not.toContain("Wait:");
+    expect(output).not.toMatch(/^(Work|Wait):/m);
     expect(output).toMatch(/^Passes: answered in 0s for half/m);
     expect(cellsOf(output, "plain")).toMatchObject({ saved: "1m30s" });
     expect(jsonAt((await day()).total, "saved")).toBe(90_000);
@@ -301,7 +301,10 @@ describe("menisk history", () => {
     await machine.run(...sh("exit 0"));
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
-    expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
+    expect(output).toMatch(/^Work: \d+s of run time, added up over the commands$/m);
+    expect(output).toMatch(
+      /^Wait: \d+s added up, half waited \d+s or less, 9 in 10 waited \d+s or less$/m,
+    );
     // A run this short may end before its memory was read once: either sentence is then the true one.
     expect(output).toMatch(
       /^Memory: (no run counted, 1 left out$|0 of 1 measured run seen above)/m,
