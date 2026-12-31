@@ -59,5 +59,5 @@ export function readLimits(): Limits {
 /** GB at which the system kills. It throws where the system does not tell: the memory watch counts that as no ceiling. */
 export const readCeiling = (): number => system.ceiling();
 
-/** The pressure now. It throws where the system does not tell: the memory watch counts that as no pressure read. */
+/** The pressure now. It throws where the system does not tell. */
 export const readPressure = (): Pressure => system.pressure();

@@ -406,7 +406,7 @@ The folder Menisk stands in is read by `currentFolder` (`adapters/folder.ts`) on
 script in a folder that is gone or shut: that folder has no name left, `domain/start-failure.ts` says it as for any
 lost folder, and `cli/main.ts` ends with its code.
 
-Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
+An interpreter that is missing or cannot be run is said by `nice` where the command is started with it ([when it is not](#two-systems)); without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
 test runners, which start one per core by default, each with the whole program in memory. vitest reads it from its environment, jest only from its arguments, so `--maxWorkers` is added to a line whose program is jest (`runOf`, the reader the rules ask too), and to no other: not to a path that ends in `jest`, nor to `yarn jest` or `npm run jest`, which may be scripts of the project, nor to `npx -c jest` or `bun exec jest`, which hand a line to a shell. A path into a package, as `bun node_modules/.bin/jest`, is that file and no script. It stands before a `--` that jest is given, and past the one that `npm exec` keeps for itself, added when the line has none. yarn 1 keeps for itself the options that follow `yarn exec jest` (1.22.22, 30 Dec 2026): the option is added and jest never reads it, so it starts its own number of workers. The threads of one program share its memory
@@ -550,8 +550,8 @@ A runaway is stopped. A command that stays above 1.75 times the memory at which 
 (`System.ceiling`) for 1 minute of awake time, while the pressure of the system is not normal, is stopped by the stop of a time limit
 and ends `runaway`: exit code 137, and a line on stderr with the figures. The rule is `memoryWatch`
 (`src/domain/memory-watch.ts`), one pure judgement for each sample, counted on the awake clock
-(`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count, and a ceiling that cannot be read turns the guard off for
-the run, with one line on stderr: in doubt the work passes.
+(`src/domain/streak.ts`) and never in samples. A measure or a pressure that is not read this time ends the count. A ceiling that cannot be read, or a pressure that is
+never told (`unlessNeverTold`), turns the guard off for the run, with one line on stderr: in doubt the work passes.
 
 The guard saves minutes, it does not prevent the harm: the pressure is often already
 at warning before the share is reached. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
@@ -585,8 +585,8 @@ What Menisk says on stderr waits for its reader, as the output of any program do
 
 A queue lost to many jobs at once must not start them all. `orBeside` (`src/app/beside.ts`) is the one door to what
 needs the queue and the one home of the wait, with two callers: the naming of a command (the key) and each poll of
-`waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone) a job
-takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
+`waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone),
+or on `RefusedFact` ([a fact the system refuses](#a-fact-the-system-refuses)), a job takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
 Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
@@ -624,6 +624,27 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   waits as for a healthy queue until its turn, an end to record or a refusal to write: that write fails, and it takes
   the place beside. The row of a command beside stays, since it cannot be removed, and those behind it wait until
   its `menisk run` ends, then go beside one at a time. Once there is room again the queue takes them back.
+
+### A fact the system refuses
+
+A `NoAnswer` is asked again at the next poll. A refusal gives the same answer each time, so asking it again is a wait
+with no end: under the macOS sandbox of a coding agent, which lets neither `kern.memorystatus_vm_pressure_level` nor
+`kern.boottime` be read, `menisk run` never started its command. The adapter that reads a fact tells the two apart and
+throws `RefusedFact`, a `NoAnswer`: whoever only needs to know that something is unknown does the same for both, and
+whoever would ask again (`orUnanswered`) lets it go to `orBeside`, as an `Unusable` queue does (`isForGood`).
+
+- macOS: `sysctl` fails with `EPERM`, or with `ENOENT` for a name this system does not have (`src/adapters/macos/sysctl.ts`),
+  and the size of the memory reads as 0 (`src/adapters/macos/system.ts`). Any other failure is asked again.
+- Linux: a file that answers `EACCES` or `EPERM`, and a file of the machine itself that is not there (`/proc/meminfo`,
+  `/proc/self/status`). The boot id is one too, but it names each process: without it `menisk run` ends on an error, and
+  does not start the command. What a system can do without (the stalls, a limit of a cgroup) is left out.
+  Not tried in a real sandbox of Linux.
+
+The command goes beside the queue rather than waiting in it without the fact: a process that is refused a part of what
+it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it
+is asked when a process still has the number of a session whose leader is gone.
+
+Where the pressure is refused, no command is stopped as a runaway either ([the guard](#memory-and-the-guard)).
 
 ### A store that cannot answer
 
@@ -1367,10 +1388,10 @@ keep the machine awake (`keepAwake`), to leave the crash reporter of the program
     the pause of a waiting job, 2 seconds at most); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - `nice -n 10`, found in the path (without one, the command runs at its own priority; one whose program is seen not
-    to run is started without it too, so that Menisk says why and `nice` does not; an interpreter that is
-    missing or cannot be run is only found by starting the script, and `nice` says that one), and the signals (`TERM`,
-    then `KILL`) are the same on both: they need no port.
+  - `nice -n 10`, found in the path (without one, or in a sandbox that lets no process set a priority, the command runs
+    at its own priority; one whose program is seen not to run is started without it too, so that Menisk says why and
+    `nice` does not; an interpreter that is missing or cannot be run is only found by starting the script, and `nice`
+    says that one), and the signals (`TERM`, then `KILL`) are the same on both: they need no port.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. Read every 250 ms, that made long commands 3 to 5% longer when alone, so the pause between two looks follows

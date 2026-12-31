@@ -1,5 +1,6 @@
 import { dlopen } from "bun:ffi";
-import { ERRNO_LOCATION, FLOCK, type FlockCalls, placeBesideOf } from "../posix/place-beside.ts";
+import { ERRNO_LOCATION } from "../posix/errno.ts";
+import { FLOCK, type FlockCalls, placeBesideOf } from "../posix/place-beside.ts";
 import { fromLibc } from "./libc.ts";
 
 function flockCalls(): FlockCalls {

@@ -121,7 +121,7 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors.split("\n")).toEqual([
       "menisk: this Linux has no cgroup v2, so the limits of a container are unknown, so the command runs beside the queue",
-      "menisk: the memory at which the machine kills could not be read: this run is not guarded",
+      "menisk: the memory at which the machine kills, or its pressure, cannot be read: this run is not guarded",
       "",
     ]);
   });

@@ -29,6 +29,8 @@ function watched(pressure: () => Pressure | undefined = () => "warning") {
       return pressure();
     },
   });
+  // What its making asked is not of a sample.
+  asked.pressure = 0;
   return {
     watch,
     asked,
@@ -287,12 +289,14 @@ test("where the machine does not tell the memory at which it kills, the watch ke
   expect(watch.strain()).toEqual({ above: 0, pressureAtPeak: undefined });
 });
 
-test("a watch is guarded when its ceiling is read, and not when the ceiling is unknown or fails", () => {
+test("a watch is guarded when its ceiling is read and its pressure can be", () => {
   const pressure = (): Pressure => "warning";
   const failing = () => {
-    throw new Error("the ceiling is not told");
+    throw new Error("it is not told this time");
   };
   expect(memoryWatch({ ceiling: () => CEILING, pressure }).guarded).toBe(true);
   expect(memoryWatch({ ceiling: () => undefined, pressure }).guarded).toBe(false);
   expect(memoryWatch({ ceiling: failing, pressure }).guarded).toBe(false);
+  expect(memoryWatch({ ceiling: () => CEILING, pressure: failing }).guarded).toBe(true);
+  expect(memoryWatch({ ceiling: () => CEILING, pressure: () => undefined }).guarded).toBe(false);
 });

@@ -1,14 +1,13 @@
-import { FFIType, type Pointer, read } from "bun:ffi";
+import { FFIType, type Pointer } from "bun:ffi";
 import { closeSync, openSync } from "node:fs";
 import { constants } from "node:os";
 import type { PlaceBeside } from "../../domain/place-beside.ts";
+import { errnoAt } from "./errno.ts";
 
-const { i32, ptr } = FFIType;
+const { i32 } = FFIType;
 
 /** `flock` of <sys/file.h>, as `dlopen` binds it. */
 export const FLOCK = { args: [i32, i32], returns: i32 } as const;
-/** What gives where the C library keeps `errno`: each system has its own name for it. */
-export const ERRNO_LOCATION = { args: [], returns: ptr } as const;
 
 export interface FlockCalls {
   flock: (descriptor: number, operation: number) => number;
@@ -20,12 +19,6 @@ export interface FlockCalls {
 const EXCLUSIVE_AT_ONCE = 2 | 4;
 /** What `flock` answers when the lock is taken. */
 const DONE = 0;
-
-/** `bun:ffi` does not give `errno` with an answer: it is read where it lies, right after the call that failed. */
-function errnoOf(calls: FlockCalls): number | undefined {
-  const location = calls.errnoLocation();
-  return typeof location === "number" ? read.i32(location) : undefined;
-}
 
 /**
  * The place beside the queue as a lock of the system on `folder` itself, which needs no write and no free byte. The
@@ -46,7 +39,7 @@ export function placeBesideOf(load: () => FlockCalls, folder: string): PlaceBesi
         return "impossible";
       }
       if (calls.flock(descriptor, EXCLUSIVE_AT_ONCE) === DONE) return "taken";
-      const refused = errnoOf(calls);
+      const refused = errnoAt(calls.errnoLocation);
       closeSync(descriptor);
       return refused === constants.errno.EWOULDBLOCK ? "held" : "impossible";
     },

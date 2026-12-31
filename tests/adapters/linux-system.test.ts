@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
-import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, RefusedFact, Unsupported } from "../../src/adapters/no-answer.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import { BYTES_PER_GB, BYTES_PER_KB } from "../../src/domain/units.ts";
 
@@ -205,4 +205,41 @@ test("the folder of a process is its link, with the same rule for a removed one 
 
 test("the folder of a process that is gone, or that is not readable, is not told", () => {
   expect(linuxAt(root).cwdOf(PID)).toBeUndefined();
+});
+
+/** Root reads a file whatever its mode says: there nothing can be refused. */
+const ROOT_USER = process.getuid?.() === 0;
+const HARDWARE = { "/proc/meminfo": meminfo(16, 8) };
+
+test.each(["/proc/meminfo", "/proc/self/status"])("a machine without %s is refused", (name) => {
+  const linux = machine(HARDWARE);
+  rmSync(join(root, name));
+  expect(() => linux.hardware()).toThrow(RefusedFact);
+});
+
+test("a process is named with the boot: without its id, none can be, for good", () => {
+  const boot = "/proc/sys/kernel/random/boot_id";
+  const stat = `${PID} (node) S ${Array(18).fill("1").join(" ")} 500 0`;
+  const files = { [`/proc/${PID}/stat`]: stat };
+  expect(machine({ ...files, [boot]: "one-boot\n" }).startOf(PID)).toBe("one-boot:500");
+  rmSync(join(root, boot));
+  expect(() => machine(files).startOf(PID)).toThrow(RefusedFact);
+});
+
+test
+  .skipIf(ROOT_USER)
+  .each(["/proc/meminfo", "/proc/self/status", "/sys/fs/cgroup/cgroup.controllers"])(
+  "a %s that may not be read is refused, not asked again",
+  (name) => {
+    const linux = machine(HARDWARE);
+    chmodSync(join(root, name), 0);
+    expect(() => linux.hardware()).toThrow(RefusedFact);
+  },
+);
+
+test("a file of the machine that fails to be read this time is no refusal", () => {
+  const linux = machine({});
+  unreadable("/proc/meminfo");
+  expect(() => linux.hardware()).toThrow(NoAnswer);
+  expect(() => linux.hardware()).not.toThrow(RefusedFact);
 });
