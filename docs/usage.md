@@ -306,7 +306,7 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | 124  | Its time limit passed. |
 | 126  | Its program, or the interpreter of its script, is there and cannot be run, or, where the system has no `nice`, the interpreter of its script is missing. |
 | 127  | Its program is not there, or, where the system has `nice`, the interpreter of its script is not. |
-| 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. |
+| 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, or its pressure, the run is not guarded, and says so on stderr. |
 | 143  | Menisk was asked to stop (a signal to `menisk run`). |
 
 A command that cannot be started is said in one line on stderr, and its place is given back. [A job and its processes](internals.md#a-job-and-its-processes) says what else happens as a run ends.
@@ -612,7 +612,7 @@ The queue, its folder or the key may be out of reach: a folder that cannot be wr
 
 The same holds where the system refuses to tell Menisk something it needs, even when the queue could be written. The sandbox an agent may run its commands in on macOS does not let the memory pressure be read: there, every command runs beside the queue, one at a time, after the line `macOS refuses to tell its memory pressure, so the command runs beside the queue`. `menisk status` run inside such a sandbox says the first part and shows no queue. The hook still works there.
 
-A command run beside the queue gets the same worker limits, memory watch, time limit and container as any other, but on a Linux without cgroup v2, which gives no command limits on its workers or a memory watch ([Limits](#limits)). A job started inside a job that runs starts at once. On a disk with no room left, a waiting command keeps waiting until it can take its turn beside the queue.
+A command run beside the queue gets the same worker limits, memory watch, time limit and container as any other, but on a Linux without cgroup v2, which gives no command limits on its workers or a memory watch ([Limits](#limits)). In a sandbox that refuses the memory pressure, a command that runs away is not stopped, and `menisk run` says that the run is not guarded. A job started inside a job that runs starts at once. On a disk with no room left, a waiting command keeps waiting until it can take its turn beside the queue.
 
 What it does not do:
 

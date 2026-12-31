@@ -5,7 +5,7 @@ import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { isFileSystemError } from "../file-system-error.ts";
-import { NoAnswer, Refused, Unsupported } from "../no-answer.ts";
+import { NoAnswer, RefusedFact, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { askedPlace, type SessionCalls } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -55,7 +55,7 @@ export function linuxAt(
   /** A file without which the machine cannot be judged: one that is not there will not come. */
   const required = (name: string, what: string): string => {
     const text = readTold(path(name), what);
-    if (text === undefined) throw new Refused(`Linux does not tell ${what} (no ${name})`);
+    if (text === undefined) throw new RefusedFact(`Linux does not tell ${what} (no ${name})`);
     return text;
   };
 
@@ -254,7 +254,7 @@ export function linuxAt(
 export const linux = linuxAt("");
 
 /**
- * A file that is asked for: undefined when it is not there (its process has ended), `Refused` when the system
+ * A file that is asked for: undefined when it is not there (its process has ended), `RefusedFact` when the system
  * forbids its reading, `NoAnswer` when the reading failed this time. `what` names the fact in the message.
  */
 function readTold(file: string, what: string): string | undefined {
@@ -263,7 +263,7 @@ function readTold(file: string, what: string): string | undefined {
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
     if (saysEnded(error)) return undefined;
-    const Untold = refused(error) ? Refused : NoAnswer;
+    const Untold = refused(error) ? RefusedFact : NoAnswer;
     throw new Untold(`Linux does not tell ${what} (${error.code})`, { cause: error });
   }
 }

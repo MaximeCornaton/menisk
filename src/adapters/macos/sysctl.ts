@@ -1,6 +1,6 @@
 import { constants } from "node:os";
 import type { Pressure } from "../../domain/queue.ts";
-import { NoAnswer, Refused } from "../no-answer.ts";
+import { NoAnswer, RefusedFact } from "../no-answer.ts";
 import { errnoAt } from "../posix/errno.ts";
 import { epochMicroseconds, LITTLE_ENDIAN } from "./libproc.ts";
 import { libSystem } from "./libsystem.ts";
@@ -43,7 +43,7 @@ function isRead(name: string, value: Int32Array | Uint8Array, fact: string): boo
   const size = new BigUint64Array([BigInt(value.byteLength)]);
   if (libSystem.sysctlbyname(Buffer.from(`${name}\0`), value, size, null, 0) === 0) return true;
   if (FOR_GOOD.includes(errnoAt(libSystem.__error))) {
-    throw new Refused(`macOS refuses to tell ${fact}`);
+    throw new RefusedFact(`macOS refuses to tell ${fact}`);
   }
   return false;
 }

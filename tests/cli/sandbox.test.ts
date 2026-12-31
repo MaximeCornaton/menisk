@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { until } from "../until.ts";
 import { fromSources, TestMachine, untilThere } from "./machine.ts";
+import { NOT_GUARDED } from "./unread-ceiling-mark.ts";
 
 // The real program under the sandbox of an agent: it refuses facts that Menisk asks, and a wait for one never ends.
 
@@ -36,13 +37,13 @@ async function ended(child: ReturnType<typeof sandboxed>) {
 }
 
 test.skipIf(process.platform !== "darwin")(
-  "a command runs beside the queue, said once",
+  "a command runs beside the queue and unguarded, each said once",
   async () => {
     const run = sandboxed(["run", "--", "/bin/sh", "-c", "echo ran; exit 3"]);
     expect(await ended(run)).toEqual({
       output: "ran\n",
       code: 3,
-      said: [`menisk: ${PRESSURE}, ${BESIDE}`],
+      said: [`menisk: ${PRESSURE}, ${BESIDE}`, `menisk: ${NOT_GUARDED}`],
     });
   },
 );

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
-import { NoAnswer, Refused } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, RefusedFact } from "../../src/adapters/no-answer.ts";
 import {
   insideOf,
   leaderOnly,
@@ -59,7 +59,7 @@ describe("a boot that the system refuses to tell", () => {
   const refusing = (reads: SessionReads): SessionReads => ({
     ...reads,
     ofThisBoot: () => {
-      throw new Refused("the system refuses to tell when it started");
+      throw new RefusedFact("the system refuses to tell when it started");
     },
   });
 
@@ -72,7 +72,7 @@ describe("a boot that the system refuses to tell", () => {
   test("leaves unknown what a session without its leader holds", () => {
     const { reads, put } = machine();
     put(11, 10, 10, 1, 110);
-    expect(() => insideOf(refusing(reads), LEADER)).toThrow(Refused);
+    expect(() => insideOf(refusing(reads), LEADER)).toThrow(RefusedFact);
   });
 });
 

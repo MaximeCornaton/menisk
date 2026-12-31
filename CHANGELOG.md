@@ -2,13 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
-
-- In such a sandbox, a command is no longer preceded by `nice: setpriority: Operation not permitted`: it runs at its normal priority, with nothing said.
-
 ## v0.19.2
 
-- In the macOS sandbox that a coding agent may run its commands in, `menisk run` no longer waits for ever without starting the command: it says what the system refuses to tell it, and runs the commands one at a time beside the queue.
+- In the macOS sandbox that a coding agent may run its commands in, `menisk run` no longer waits for ever without starting the command: it says what the system refuses to tell it, and runs the commands one at a time beside the queue. The queue does not count them.
+- In such a sandbox a command that runs away is not stopped, since that is judged by the memory pressure, which is refused there. `menisk run` says that the run is not guarded.
 
 ## v0.19.1
 

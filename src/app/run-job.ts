@@ -1,5 +1,6 @@
 import { clock } from "../adapters/clock.ts";
 import { readCeiling, readPressure } from "../adapters/machine.ts";
+import { unlessNeverTold } from "../adapters/no-answer.ts";
 import { enterContainers, keepAwake, leaveCrashHandler } from "../adapters/processes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { memoryWatch } from "../domain/memory-watch.ts";
@@ -73,8 +74,11 @@ export async function runJob(request: JobRequest, ports: RunPorts): Promise<RunE
       : undefined;
   const takesPlace = turn.outcome !== "inside";
   const start = startOf(normal, request, { limits: turn.limits, takesPlace }, placed);
-  // The ceiling is read here, when the watch is made, before the command starts.
-  const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
+  // What a runaway is judged by is read here, when the watch is made, before the command starts.
+  const watch = memoryWatch({
+    ceiling: readCeiling,
+    pressure: () => unlessNeverTold(readPressure),
+  });
   const followed = follow(start, placed, ports, {
     limit,
     stopped,
