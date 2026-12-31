@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container:
-      image: oven/bun:1.4.2
+      image: oven/bun:1.4.3
       options: --memory 6g --cpus 1
     steps:
       - run: apt-get update && apt-get install -y ${TEST_PACKAGES:?}
@@ -82,7 +82,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     container:
-      image: oven/bun:1.4.2
+      image: oven/bun:1.4.3
       options: --memory 2g --memory-swap 2g
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
