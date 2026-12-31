@@ -1166,9 +1166,9 @@ The program is compiled ahead (`--bytecode`): it carries, beside its sources, wh
 them at each start. That flag alone makes CommonJS, which has neither an `await` at the top of a module nor
 `--splitting`, hence `--format=esm`. Against the same program without it (macOS arm64, 31 Dec 2026), the hook took 85
 then 58 million instructions for a light line and 197 then 109 for a heavy one, and `menisk run -- true` 316 then 208.
-The file is 3 MB larger, and no process of Menisk was seen to hold more memory for it (physical footprint, the same
-day): at its peak a hook held 7.0 MB against 7.3 and `menisk run -- true` 19.4 against 21.5, a `menisk run` that waits for
-its command 15.9 against 17.1, and its guard 7.0 against 7.1. `tests/build.test.ts` holds that the runtime
+The file is 3 MB larger, and no process of Menisk was seen to hold more memory for it: a hook, `menisk run -- true`,
+a `menisk run` that waits for its command and its guard each had a physical footprint no larger than without it (macOS
+arm64, the same day). `tests/build.test.ts` holds that the runtime
 compiles no source that `menisk --help` loads, those of the words of every command.
 
 ### Releases
