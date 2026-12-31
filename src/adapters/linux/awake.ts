@@ -19,7 +19,7 @@ const loadLibc: LoadLibc = (name) =>
 
 /**
  * The awake clock of Linux, in whole milliseconds. The library is loaded by the first reading, never at the load of
- * the program: a hook, which never reads it, cannot fail on a system where it does not load.
+ * the program: a hook reads it only to limit what it asks git, and most hooks ask nothing.
  */
 export function awakeReader(load: LoadLibc = loadLibc): () => number {
   let clockGetTime: ClockGetTime | undefined;

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { contentOf, REPOSITORY_VARIABLES, readFolder } from "../../src/adapters/git.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { isNewer } from "../../src/domain/version.ts";
 import { createRepository, runGit } from "../repository.ts";
 
@@ -188,18 +189,49 @@ test("every variable git lists as pointing it at a repository is cleared for eve
   expect(listed.filter((name) => !cleared.includes(name))).toEqual([]);
 });
 
-test("a git that answers nothing is an error, never an unchanged repository", async () => {
-  writeFileSync(join(root, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
-  const script = `
-    const { contentOf, readFolder } = await import(${JSON.stringify(source)});
-    const answers = await Promise.allSettled([contentOf("check", "."), readFolder(".")]);
-    console.log(answers.map((one) => one.reason?.message).join());`;
-  const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
-  expect(await new Response(child.stdout).text()).toBe(
-    "git status answered nothing,git rev-parse answered nothing\n",
-  );
+// A watcher that hangs would hold the place of a job, and one that misses a change would answer for it.
+test("the watcher that a repository names is not asked: git reads the files itself", async () => {
+  const ran = join(root, "..", `${basename(root)}-ran`);
+  const watcher = join(root, ".git", "watcher");
+  writeFileSync(watcher, `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+  gitIn(root, "config", "core.fsmonitor", watcher);
+  gitIn(root, "status");
+  expect(existsSync(ran)).toBe(true);
+  rmSync(ran);
+  expect(await key()).toBeString();
+  expect(existsSync(ran)).toBe(false);
 });
+
+/** Until the test ends and removes this program, so that a test that waits for it fails by its own limit. */
+const HANGS = `while [ -e "$0" ]; do /bin/sleep 1; done`;
+
+// A git that ends by itself has the real limit: a loaded machine can start it late.
+test.each([
+  ["that answers nothing", "exit 0", undefined],
+  ["that someone stops", "kill -9 $$", undefined],
+  ["that never answers", HANGS, SECOND],
+  ["that never answers, with a child that keeps its pipe", `(${HANGS}); exit 0`, SECOND],
+  [
+    "that ends with a part of its answer, its child keeping the pipe",
+    `echo part; (${HANGS}) &`,
+    SECOND,
+  ],
+])(
+  "a git %s leaves the files untold and the folder outside of a repository",
+  async (_, does, limit) => {
+    const git = join(root, "git");
+    writeFileSync(git, `#!/bin/sh\n[ $# = 0 ] && exit\n${does}\n`, { mode: 0o755 });
+    // Started once for nothing: macOS can take seconds to look at a new program, and the limit would end it before it does.
+    Bun.spawnSync([git]);
+    const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
+    const script = `
+    const { contentOf, readFolder } = await import(${JSON.stringify(source)});
+    const [content, { top, folder }] = await Promise.all([contentOf("check", ".", ${limit}), readFolder(".", ${limit})]);
+    console.log(content, top, folder);`;
+    const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
+    expect(await new Response(child.stdout).text()).toBe("undefined undefined .\n");
+  },
+);
 
 describe("readFolder", () => {
   test("the worktrees of a repository share its name, not their top", async () => {

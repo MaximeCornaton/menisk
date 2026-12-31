@@ -42,8 +42,14 @@ describe("from the install to the first refusal, on a home where nothing has eve
     expect(statSync(folder).mode & 0o777).toBe(0o700);
   });
 
-  test("a machine without git has no repository, and the hook and the queue still answer", async () => {
-    const noGit = { PATH: "/nonexistent" };
+  test.each([
+    ["without git", undefined],
+    ["whose git is stopped before it answers", "kill -9 $$"],
+    ["whose git answers nothing", "exit 0"],
+  ])("a machine %s has no repository, and the hook and the queue still answer", async (_, does) => {
+    const bin = join(root, "bin");
+    if (does !== undefined) stranger.program(bin, "git", does);
+    const noGit = { PATH: bin };
     const hook = await menisk(["hook"], { input: call("pnpm type-check"), env: noGit });
     expect([hook.errors, hook.code, denial(hook.output)]).toEqual(["", 0, "deny"]);
     const ran = await menisk(["run", "--", "/bin/echo", "ok"], { env: noGit });

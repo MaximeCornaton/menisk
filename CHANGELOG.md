@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.19.6
+
+- A `git status` that never answers no longer holds the place of a job, and with it the whole lane: Menisk stops it after 30 seconds and runs the command, keeping no pass. It met one with git's own watcher of files (`core.fsmonitor`), which Menisk no longer uses, whatever the settings of the repository say: the files are read by git itself.
+- A git that answers nothing when Menisk asks which repository a folder is in no longer keeps the command from starting: the folder is read as outside of a repository.
+
 ## v0.19.5
 
 - A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit. Where the system never names a run, its command starts even though `digest.key` cannot be used.
