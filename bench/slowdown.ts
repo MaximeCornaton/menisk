@@ -168,7 +168,7 @@ async function measure(command: Command, point: Point, limit: number) {
   return {
     ...{ round, project: command.project, command: command.command, ...point },
     ...{ restGib, makespan, limit: limit / 1000, neighbourCpu, together },
-    runs: runs.map((run, n) => ({ ...run, peakGib: peaks[n] })),
+    runs: runs.map((run, n) => ({ ...run, peakGib: peaks[n] ?? 0 })),
     ...machine,
   } satisfies Omit<Measured, "warmup">;
 }
