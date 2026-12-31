@@ -145,7 +145,7 @@ The first line installs the tools, the second runs what GitHub runs, the third r
 > [!TIP]
 > Run tests through `bun run check` or `scripts/test.ts`. A plain `bun test` from the root is refused, and from a subfolder it keeps a shorter time limit that ends the tests which start programs.
 
-The door gives the whole run one folder for its temporary files (`TMPDIR`) and removes it when the run ends, even by a signal: what a test leaves there goes with it. A program that a test detached is not stopped, and the folder goes from under it; if the folder cannot go, the run says so. Such a program, when it is told to stop, can write its home again and so bring the removed folder back. A signal that the door does not hear, as SIGQUIT or `kill -9`, leaves the folder: a later door removes it at its start. The folder is named after the process of its door, and the run is over when that process is gone, never by its age.
+The door gives the whole run one folder for its temporary files (`TMPDIR`) and removes it when the run ends, even by a signal: what a test leaves there goes with it. A program that a test detached is not stopped, and the folder goes from under it; if the folder cannot go, the run says so. Such a program, when it is told to stop, can write its home again and so bring the removed folder back. A signal that the door does not hear, as SIGQUIT or `kill -9`, leaves the folder.
 
 The program is TypeScript on Bun, compiled to one file. How a version is prepared, built and published is in [Releases](internals.md#releases).
 

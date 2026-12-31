@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -6,13 +6,10 @@ import {
   readdirSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { constants, tmpdir, userInfo } from "node:os";
+import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
-import { removeEndedRunFolders, runFolderPrefix } from "../scripts/run-folders.ts";
-import { thisProcess } from "../src/adapters/processes.ts";
 import { present } from "../src/domain/present.ts";
 import { alive } from "./support.ts";
 import { until } from "./until.ts";
@@ -104,72 +101,6 @@ await Bun.sleep(60_000);`;
   },
 );
 
-test("a door leaves the folder of a run still going, and removes that of one that was killed", async () => {
-  const told = join(folder, "told");
-  const body = `${LEAVES_SEALED}
-fs.writeFileSync(${JSON.stringify(told)}, process.pid + "\\n");
-await Bun.sleep(60_000);`;
-  // In a group of its own, so that the door is killed with what it started, as by a time limit.
-  const door = Bun.spawn({
-    ...byHand([DOOR, testFile(body)]),
-    detached: true,
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  const pid = await until(() => toldPid(told));
-  const passing = join(folder, "passing.test.ts");
-  writeFileSync(passing, 'import { test } from "bun:test";\ntest("passes", () => {});\n');
-  const another = () => Bun.spawnSync(byHand([DOOR, passing])).exitCode;
-  const running = readdirSync(given);
-  try {
-    expect(running).toHaveLength(1);
-    expect(another()).toBe(0);
-    expect(readdirSync(given)).toEqual(running);
-  } finally {
-    process.kill(-door.pid, "SIGKILL");
-  }
-  await door.exited;
-  await until(() => alive([pid]).length === 0);
-  expect(readdirSync(given)).toEqual(running);
-  expect(another()).toBe(0);
-  expect(readdirSync(given)).toEqual([]);
-});
-
-/** A folder in `given` named as that of a run that is over: the pid of this process, which started at another moment. */
-function endedRunFolder(): string {
-  const { pid, born } = thisProcess();
-  return join(given, `${runFolderPrefix({ pid, born: `${born}0` })}Ab12Cd`);
-}
-
-const USER = userInfo().uid;
-
-test("the folder of a run whose pid another process has now is removed", () => {
-  mkdirSync(endedRunFolder());
-  removeEndedRunFolders(given, USER);
-  expect(readdirSync(given)).toEqual([]);
-});
-
-test("the folder of another user is left", () => {
-  mkdirSync(endedRunFolder());
-  removeEndedRunFolders(given, USER + 1);
-  expect(readdirSync(given)).toHaveLength(1);
-});
-
-test("what is not named as the folder of a run, or is no folder, is left", () => {
-  const outside = join(folder, "outside");
-  mkdirSync(outside);
-  writeFileSync(join(outside, "kept"), "");
-  // A name that says no process: nothing tells that its run is over.
-  mkdirSync(join(given, "menisk-tests-Ab12Cd"));
-  mkdirSync(join(given, "other"));
-  symlinkSync(outside, endedRunFolder());
-  writeFileSync(`${endedRunFolder()}-file`, "");
-  const before = readdirSync(given);
-  removeEndedRunFolders(given, USER);
-  expect(readdirSync(given)).toEqual(before);
-  expect(readdirSync(outside)).toEqual(["kept"]);
-});
-
 /** Root removes from a folder that is read only, and opens a sealed one. */
 const ROOT_USER = process.getuid?.() === 0;
 
@@ -215,7 +146,7 @@ fs.symlinkSync(${JSON.stringify(outside)}, run);
 fs.chmodSync(holds, 0o500);`;
   try {
     const run = Bun.spawnSync(byHand([DOOR, testFile(body)]));
-    expect(run.stderr.toString()).toContain("menisk: a temporary folder of a run is left");
+    expect(run.stderr.toString()).toContain("menisk: the temporary folder of the run is left");
     expectUntouched(outside);
   } finally {
     chmodSync(given, 0o700);
@@ -224,29 +155,12 @@ fs.chmodSync(holds, 0o500);`;
 });
 
 test.skipIf(ROOT_USER)(
-  "a folder of an ended run that cannot be removed is said, and no more",
-  () => {
-    const stale = endedRunFolder();
-    mkdirSync(stale);
-    chmodSync(given, 0o500);
-    const said = spyOn(console, "error").mockImplementation(() => {});
-    try {
-      removeEndedRunFolders(given, USER);
-      expect(said.mock.calls).toEqual([[`menisk: a temporary folder of a run is left: ${stale}`]]);
-    } finally {
-      said.mockRestore();
-      chmodSync(given, 0o700);
-    }
-  },
-);
-
-test.skipIf(ROOT_USER)(
   "a folder of the run that cannot be removed is said, and the verdict stays that of the tests",
   () => {
     // Nothing can be taken out of a folder that is read only: here the one that holds the run's.
     const run = Bun.spawnSync(byHand([DOOR, testFile("fs.chmodSync(dirname(tmpdir()), 0o500);")]));
     try {
-      expect(run.stderr.toString()).toContain("menisk: a temporary folder of a run is left");
+      expect(run.stderr.toString()).toContain("menisk: the temporary folder of the run is left");
       expect(run.exitCode).toBe(0);
     } finally {
       chmodSync(given, 0o700);
@@ -269,7 +183,7 @@ child.unref();
 fs.writeFileSync(${JSON.stringify(told)}, child.pid + "\\n");
 while (fs.readdirSync(root).length === 0) await Bun.sleep(1);`;
   const run = Bun.spawnSync(byHand([DOOR, testFile(body)]));
-  const said = run.stderr.toString().includes("menisk: a temporary folder of a run is left");
+  const said = run.stderr.toString().includes("menisk: the temporary folder of the run is left");
   const pid = present(toldPid(told), "pid of the program that churns");
   process.kill(pid, "SIGKILL");
   await until(() => alive([pid]).length === 0);
