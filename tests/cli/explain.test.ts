@@ -95,7 +95,7 @@ test("a command no rule describes learns its memory from the same program on oth
   writeFileSync(script, "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
   const explained = async (file: string) =>
     (await machine.result(machine.menisk("explain", "--", script, file))).output;
-  expect(await explained("d.txt")).toContain("from its rule: not measured enough yet");
+  expect(await explained("d.txt")).not.toContain("memory:");
 
   for (const file of ["a.txt", "b.txt", "c.txt"]) {
     const ran = await machine.result(machine.menisk("run", "--", script, file));
@@ -104,6 +104,12 @@ test("a command no rule describes learns its memory from the same program on oth
   const output = await explained("d.txt");
   expect(output).toContain("measured on commands like it");
   expect(output).toContain("lane: small jobs");
+});
+
+test("of a command it knows nothing of, explain says the one sentence that answers", async () => {
+  const told = await machine.result(machine.menisk("explain", "--", "ls"));
+  expect(told.output).toContain("Only menisk run -- ls would queue it.");
+  expect(told.output).not.toMatch(/class:|memory:|lane:|limit:|rules read/);
 });
 
 test.each([

@@ -97,9 +97,17 @@ export async function adviceOf({
 
 const untold = (why: () => Untold): Advice => ({ kind: "untold", why });
 
+/**
+ * Whether the queue knows nothing of a command: no rule describes it and nothing like it was measured. Its cost is then
+ * a precaution, and says nothing of what it needs.
+ */
+export const knowsNothing = ({ rule, estimate }: Pick<Judged, "rule" | "estimate">): boolean =>
+  describesNothing(rule) && estimate.from === "default";
+
 /** Why a command needs no place in the queue: undefined when it is large. */
-function silenceOfSize({ rule, estimate, lane }: Judged): Silence | undefined {
-  // The cost of a command no rule describes is a precaution. Only its own runs or its kind say what it needs.
-  if (describesNothing(rule) && estimate.from === "default") return "unmeasured";
+function silenceOfSize(judged: Judged): Silence | undefined {
+  // Only its own runs or its kind say what a command no rule describes needs.
+  if (knowsNothing(judged)) return "unmeasured";
+  const { lane } = judged;
   return lane === "large" ? undefined : "small";
 }

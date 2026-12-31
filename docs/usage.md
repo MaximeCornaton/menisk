@@ -105,7 +105,7 @@ Installs of JavaScript packages are queued too. `tsc`, `vitest`, `jest`, `playwr
 - **Named test files pass.** A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else is light. An option Menisk does not know is taken to have no value, so a file given to one counts as named.
 - **A filtered run is priced like any other.** `pytest -k a` learns from its own runs only, and from no other line of these tools. Until then its first figure comes from measures of public projects on Linux, where its tool was measured, or else is often 4 GB, and yours replace it after three runs that passed. The 2 GB of `pytest`, `mypy`, `swift` and `dotnet` is not a measure: it is the least that stands above a small job.
 
-It does not know `docker`, whose memory is outside the processes Menisk measures, nor `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` or `uv sync`. For those, [a rule of your own](#a-program-menisk-does-not-know) does it. `menisk explain -- <command>` says the class of any line.
+It does not know `docker`, whose memory is outside the processes Menisk measures, nor `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` or `uv sync`. For those, [a rule of your own](#a-program-menisk-does-not-know) does it. `menisk explain -- <command>` says whether your agent is told to queue a line, and why.
 
 ## Permission rules
 
@@ -216,7 +216,7 @@ full: large jobs may book 13.0 GB
 
 ### `menisk explain`
 
-Whether your agent is told to queue a command, its class and the memory it needs. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
+Whether your agent is told to queue a command, and its class and the memory it needs when a rule describes it or runs like it were measured. It runs nothing. If the estimate looks wrong, [write a rule](#your-own-rules).
 
 A single argument is read as a shell line, as your agent's would be: `menisk explain -- 'cd web && npx tsc'`. Of the commands of a line, it speaks of those your agent is told of, or of each of them when it is told of none.
 

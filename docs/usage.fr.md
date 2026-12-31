@@ -105,7 +105,7 @@ Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest
 - **Les fichiers de test nommés passent.** Une exécution de `pytest`, `unittest`, `node --test`, `vitest` ou `jest` qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
 - **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies. Les 2 Go de `pytest`, `mypy`, `swift` et `dotnet` ne sont pas une mesure : c’est le moins qui dépasse une petite commande.
 
-Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit la classe de toute ligne.
+Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit si votre agent est prié de mettre une ligne en file, et pourquoi.
 
 ## Règles de permission
 
@@ -216,7 +216,7 @@ full: large jobs may book 13.0 GB
 
 ### `menisk explain`
 
-Si votre agent est prié de mettre la commande en file, sa classe et la mémoire qu’elle demande. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
+Si votre agent est prié de mettre la commande en file, et sa classe et la mémoire qu’elle demande quand une règle la décrit ou que des exécutions semblables ont été mesurées. Ne lance rien. Si l’estimation semble fausse, [écrivez une règle](#vos-propres-règles).
 
 Un argument seul est lu comme une ligne de shell, comme celle de votre agent : `menisk explain -- 'cd web && npx tsc'`. Des commandes d’une ligne, il parle de celles dont votre agent est averti, ou de chacune quand il n’est averti d’aucune.
 
@@ -710,4 +710,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 746fc762f986 -->
+<!-- From docs/usage.md, 38e2c253a988 -->
