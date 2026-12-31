@@ -5,6 +5,7 @@ import { POLL } from "../../src/domain/queue.ts";
 import { queuedCaller } from "../../src/domain/queued-form.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";
+import { DEMO_COST_GB } from "../repository.ts";
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn, daysIn } from "./numbers.ts";
 
@@ -153,8 +154,7 @@ export const en = {
       title: "See a command wait.",
       first: "While no agent is at work, type in one terminal",
       second: "then in a second one",
-      outcome:
-        "Both ask for 1000 GB, more than a laptop or a desktop computer holds, so each runs alone: the second says it is waiting, and runs when the first ends.",
+      outcome: `Both ask for ${count(DEMO_COST_GB)} GB, more than a laptop or a desktop computer holds, so each runs alone: the second says it is waiting, and runs when the first ends.`,
     },
     guide: "Full guide",
     remove: "To remove it:",

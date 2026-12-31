@@ -30,7 +30,7 @@ import {
   shareOf,
 } from "../site/measured.ts";
 import { DOCS, pageOf, SITE_PAGES, type TextKind } from "../site/pages.ts";
-import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { AUTHOR, DEMO_COST_GB, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
@@ -942,6 +942,13 @@ describe("the measured commands", () => {
         { cubes: `${figure(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
       ]);
       expect(footerNote(words)).toBe(words.footer(count(COMMANDS_MEASURED)));
+    }
+  });
+
+  test("the page says the cost of its two lines as they type it", () => {
+    for (const language of LANGUAGE_CODES) {
+      const { count, install } = wordsIn(language);
+      expect(install.seeIt.outcome).toContain(` ${count(DEMO_COST_GB)} G`);
     }
   });
 
