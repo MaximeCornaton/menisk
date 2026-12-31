@@ -33,7 +33,7 @@ describe("the words of a refusal", () => {
   });
 
   const WITHOUT_IT =
-    "more than all the queue's jobs together. Menisk does not stop it, and nobody should but whoever started it.";
+    "more than all the queue's jobs together. Menisk does not stop it: only whoever started it should.";
   const whoHolds = (name: string | null, processes: number) =>
     piped(shortageBlocks("warning", { name, pid: 41230, processes, used: 19.5 })).split("\n")[1];
 

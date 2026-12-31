@@ -47,8 +47,8 @@ interface Unqueued {
 }
 
 /**
- * Names the command for the store, arrives in the queue and waits for the turn: everything that needs the queue, and
- * the key that stands with it, so that each asks through `orBeside`.
+ * Names the command and this run for the store, arrives in the queue and waits for the turn: everything that needs the
+ * queue, with the key and the name of its process that stand with it, so that each asks through `orBeside`.
  */
 export async function takeTurn(
   request: TurnRequest,
@@ -65,19 +65,19 @@ export async function takeTurn(
     turn,
   });
   const { placeBeside, stopped, say } = ports;
-  const named = await orBeside(parent, () => namedCommand(line, location, ports.digest), {
-    placeBeside,
-    pauses: pausesUntil(stopped),
-    say,
-  });
+  const named = await orBeside(
+    parent,
+    () => ({ ...namedCommand(line, location, ports.digest), run: thisProcess() }),
+    { placeBeside, pauses: pausesUntil(stopped), say },
+  );
   // Nothing was asked of the queue yet: no row to leave, no files read.
   if (named.outcome === "stopped") return unqueued(named);
   if (named.outcome === "inside") return unqueued(named);
   if (named.outcome === "beside") return unqueued({ ...named, queuedAs: undefined });
-  const { task, shown } = named.answer;
+  const { task, shown, run } = named.answer;
   const readContent = contentReader(task, checks);
   const identity: Identity = {
-    ...thisProcess(),
+    ...run,
     session: request.session,
     class: rule.class,
     task,

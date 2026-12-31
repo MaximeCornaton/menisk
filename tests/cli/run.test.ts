@@ -242,7 +242,7 @@ describe("the memory a command needs", () => {
     expect(await explained(...hold(200))).toMatch(
       /memory: about 0\.[2-4]GB, the highest of its last/,
     );
-    expect(await explained(...hold(300))).toContain("memory: about 4.0GB, from its rule");
+    expect(await explained(...hold(300))).not.toContain("memory:");
   });
 
   test("a job stopped on request teaches nothing", async () => {
@@ -252,8 +252,8 @@ describe("the memory a command needs", () => {
       stopped.kill("SIGTERM");
       await stopped.exited;
     }
-    expect(await explained("/bin/sh", "-c", "echo start >> $LOG; sleep 60")).toContain(
-      "memory: about 4.0GB, from its rule",
+    expect(await explained("/bin/sh", "-c", "echo start >> $LOG; sleep 60")).not.toContain(
+      "memory:",
     );
   });
 });

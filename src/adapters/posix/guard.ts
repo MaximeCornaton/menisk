@@ -38,8 +38,11 @@ export async function guard(
 ): Promise<GuardEnding> {
   if (protocol !== PROTOCOL) return "otherProtocol";
   for (const signal of ENDING_SIGNALS) process.on(signal, () => {});
-  // Read before `ready`: the folder of the job, where its command starts.
+  // Read before `ready`, since a guard that cannot tell them must start nothing: the folder of the job, where its
+  // command starts, and its own start, which names the session it would stop.
   const folder = currentFolder();
+  const born = reads.startOf(process.pid);
+  if (born === undefined) return "noGuard";
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
   if ((await channel.next()) !== "go") return "notAsked";
@@ -60,7 +63,6 @@ export async function guard(
     return report(start.failure.ending);
   }
   const started = start.child;
-  const born = reads.startOf(process.pid);
   const wrapperGone = (async () => {
     while ((await channel.next()) !== undefined);
   })();
@@ -68,7 +70,7 @@ export async function guard(
   const ended = started.exited.then(PassedThrough.exited);
   const status = await Promise.race([ended, wrapperGone]);
   if (status === undefined) {
-    const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
+    const own: Container = { kind: "session", id: process.pid, born };
     try {
       const steps = sessionSteps(reads, own, signalTo, {
         own: process.pid,

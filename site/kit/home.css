@@ -197,6 +197,7 @@ ul.counted li b {
   color: var(--ink);
 }
 /* What to type to see it work, under what counts */
+p.limits,
 p.see-it {
   max-width: var(--install-width);
   margin: var(--space-5) auto 0;
@@ -206,6 +207,13 @@ p.see-it {
 }
 p.see-it b {
   color: var(--ink);
+}
+p.limits a {
+  color: inherit;
+  text-decoration: underline;
+}
+p.limits code {
+  white-space: nowrap;
 }
 /* From the install, to the guide */
 a.guide {

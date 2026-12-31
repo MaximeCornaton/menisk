@@ -36,7 +36,7 @@ import { PILE_ROOM, pilesOf } from "../site/sections/balance.ts";
 import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
-import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
+import { measuredNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
 import { capitalised, daysIn, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
 import {
   FRACTION_TOLERANCE,
@@ -957,11 +957,11 @@ describe("the measured commands", () => {
   // What the page says of the measured facts takes every count and share it states; none is written in a text.
   test("the texts of the measured facts take every count and share they say", () => {
     for (const language of LANGUAGE_CODES) {
-      const { memory, footer } = wordsIn(language);
+      const { memory } = wordsIn(language);
       const said = memory.title("<big>", "<all>", "<share>");
       for (const part of ["<big>", "<all>", "<share>"])
         expect([language, said]).toEqual([language, expect.stringContaining(part)]);
-      expect([language, footer("<commands>")]).toEqual([
+      expect([language, memory.measured("<commands>")]).toEqual([
         language,
         expect.stringContaining("<commands>"),
       ]);
@@ -979,7 +979,7 @@ describe("the measured commands", () => {
         { cubes: `${figure(cubesIn(BIG))} ${words.memory.big}`, share: percent(shareOf(BIG)) },
         { cubes: `${figure(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
       ]);
-      expect(footerNote(words)).toBe(words.footer(count(COMMANDS_MEASURED)));
+      expect(measuredNote(words)).toBe(words.memory.measured(count(COMMANDS_MEASURED)));
     }
   });
 
@@ -1148,12 +1148,12 @@ describe("a count in a sentence", () => {
     const en = wordsIn("en");
     const fr = wordsIn("fr");
     expect(memoryTitle(fr)).toBe("Dix commandes sur cent prennent la moitié de la mémoire.");
-    expect(footerNote(fr)).toBe(
-      "La taille des cubes de la balance vient de 15\u00a0919 commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.",
+    expect(measuredNote(fr)).toBe(
+      "Mesuré sur 15\u00a0919 commandes lancées par Menisk sur un Mac.",
     );
     expect(memoryTitle(en)).toBe("Ten commands in a hundred take half the memory.");
-    expect(footerNote(en)).toBe(
-      "The size of the cubes on the balance comes from 15,919 commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.",
+    expect(measuredNote(en)).toBe(
+      "Measured on 15,919 commands that ran through Menisk on one Mac.",
     );
   });
 });

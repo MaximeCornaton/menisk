@@ -95,7 +95,7 @@ test("a command no rule describes learns its memory from the same program on oth
   writeFileSync(script, "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
   const explained = async (file: string) =>
     (await machine.result(machine.menisk("explain", "--", script, file))).output;
-  expect(await explained("d.txt")).toContain("from its rule: not measured enough yet");
+  expect(await explained("d.txt")).not.toContain("memory:");
 
   for (const file of ["a.txt", "b.txt", "c.txt"]) {
     const ran = await machine.result(machine.menisk("run", "--", script, file));
@@ -104,6 +104,34 @@ test("a command no rule describes learns its memory from the same program on oth
   const output = await explained("d.txt");
   expect(output).toContain("measured on commands like it");
   expect(output).toContain("lane: small jobs");
+});
+
+test("of a command it knows nothing of, explain says the one sentence that answers", async () => {
+  const told = await machine.result(machine.menisk("explain", "--", "ls"));
+  // The caller is `menisk` or its whole path, as the machine that runs this has it in its PATH or not.
+  expect(told.output).toMatch(/Only .*\bmenisk"? run -- ls would queue it\./);
+  expect(told.output).not.toMatch(/class:|memory:|lane:|limit:|folder:|rules read/);
+});
+
+test("with a rule of the person that did not match, explain also says the folder it was compared with", async () => {
+  const ruled = new TestMachine([
+    {
+      class: "mix",
+      why: "it builds",
+      match: "^mix\\b",
+      folder: "^web/",
+      cost: 2,
+      timeout: 30,
+      cached: false,
+    },
+  ]);
+  try {
+    const told = await ruled.result(ruled.menisk("explain", "--", "mix", "compile"));
+    expect(told.output).toContain("folder: the top of the repository");
+    expect(told.output).not.toMatch(/class:|memory:|lane:|limit:/);
+  } finally {
+    await ruled.stop();
+  }
 });
 
 test.each([

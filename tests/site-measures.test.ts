@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,6 +70,24 @@ describe("the commands read from a queue", () => {
     mkdirSync(join(home, DATA_FOLDER));
     expect(() => runsIn(path, NOW)).toThrow(Refusal);
     expect(existsSync(path)).toBe(false);
+  });
+
+  test.each(["", "  ", ":memory:"])("refuses %j, which names no file", (none) => {
+    expect(() => runsIn(none, NOW)).toThrow(Refusal);
+  });
+
+  test("keeps a fault that is not of SQLite as it is, and no refusal", () => {
+    history([{ at: NOW, peak: 1 }]);
+    const fault = new TypeError("a bug");
+    const broken = spyOn(Database.prototype, "query").mockImplementation(() => {
+      throw fault;
+    });
+    try {
+      expect(() => runsIn(path, NOW)).toThrow(fault);
+      expect(() => runsIn(path, NOW)).not.toThrow(Refusal);
+    } finally {
+      broken.mockRestore();
+    }
   });
 });
 

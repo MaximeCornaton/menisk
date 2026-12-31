@@ -3,6 +3,7 @@
 // nothing but totals is printed. Not part of the program.
 
 import { Database, SQLiteError } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { type Group, PARTS } from "../site/measured.ts";
 import { recentSql } from "../src/adapters/queue/queue-schema.ts";
 import { meniskFile } from "../src/cli/menisk-file.ts";
@@ -24,6 +25,9 @@ export interface Run {
  * The connection of the program is not used, since it opens to write.
  */
 export function runsIn(path: string, now: number): Run[] {
+  // Bun takes an empty or blank path for a database in memory, which it then refuses with no `SQLiteError`.
+  if (!existsSync(path))
+    throw new Refusal("the queue cannot be read: there is no file at its path");
   try {
     const db = new Database(path, { readonly: true, strict: true });
     try {

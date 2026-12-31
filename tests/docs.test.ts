@@ -340,6 +340,13 @@ describe("docs", () => {
     },
   );
 
+  test("README.md states the limits the site states beside the install, in the same words", () => {
+    const { memory, unseen } = wordsIn("en").install.limits;
+    const said = [memory, unseen((typed) => `\`${typed}\``).join("")];
+    const readme = read(README).replace(/\s+/g, " ");
+    for (const sentence of said) expect(readme).toContain(sentence);
+  });
+
   test("README.md shows a wait with the two lines the site shows", () => {
     expect(read(README)).toContain(`needs ${wordsIn("en").count(DEMO_COST_GB)} GB,`);
     for (const line of [DEMO_HOLDS, DEMO_WAITS]) expect(read(README)).toContain(`\n    ${line}\n`);

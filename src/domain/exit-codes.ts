@@ -41,7 +41,7 @@ export const EXIT_CODES = Object.freeze({
 export const GUARD_EXIT_CODES = Object.freeze({
   /** The wrapper went away before it said `go`: nothing was started. */
   notAsked: 0,
-  /** This system has no guard to lead a session. */
+  /** Nothing here can lead a session: this system has no guard, or the guard cannot name itself. */
   noGuard: 2,
   /** The wrapper speaks another protocol. */
   otherProtocol: 2,

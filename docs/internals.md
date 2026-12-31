@@ -615,12 +615,17 @@ What Menisk says on stderr waits for its reader, as the output of any program do
 ## A queue that cannot be used
 
 A queue lost to many jobs at once must not start them all. `orBeside` (`src/app/beside.ts`) is the one door to what
-needs the queue and the one home of the wait, with two callers: the naming of a command (the key) and each poll of
-`waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone),
+needs the queue and the one home of the wait, with two callers: the naming of a command (the key, the
+name of the run) and each poll of `waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone),
 or on `RefusedFact` ([a fact the system refuses](#a-fact-the-system-refuses)), a job takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
-Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
+A run that the system never names starts at once, beside the queue (`neverNamed`, `src/app/job-mark.ts`): the name is what its command carries, and a `menisk run` inside it that could not be told that
+it is inside would wait for a place that is held until it ends itself. One that only fails to be named this time says so
+and ends, its command not started: asked again, it may have its name.
+
+Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, where the
+run is never named, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
 
 - The place is an exclusive lock on the home folder, opened read only: it is there before anything of Menisk is made,
   so a home that cannot be written carries it and nothing is left behind. Two `HOME`s are two queues and two places.
@@ -638,7 +643,7 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   line it looks at, before anything is judged. A variable says nothing by itself: a program that outlives its job (a terminal
   server, an editor, a daemon it started) keeps it for good, and every agent opened from it. A job whose mark names no
   run, or a run that the system does not describe, is told to queue: the run it types finds the row of its parent and
-  starts at once, and where the system describes no process it ends on an error, as it does outside a job.
+  starts at once.
 - A command beside the queue has no row, and the queue is told nothing about it. A job that waited with a row
   takes it out (`src/app/leave-queue.ts`, the act `leave`), at each poll until the queue answers or its command
   ends: left there, a waiting row holds back the jobs behind it. A `menisk run` has at most one row in a queue, told
@@ -649,8 +654,8 @@ Some commands start at once, beside the queue, with no place to wait for: on a s
   already runs may hold the row it waited with: the end of the run takes it by the same rule (`settleRun`), or keeps
   it with its stop when something is left, and the sweeps free it if the run dies first. While the run lives nothing
   sweeps it, so it holds back its lane at most until the command ends.
-- Every run is launched by one code (`follow` and `begin` in `src/app/start-command.ts`): beside the queue, a
-  command gets the worker limits, the memory watch and a container like any other.
+- Every run is launched by one code (`follow` and `begin` in `src/app/start-command.ts`), beside the queue as
+  in it.
 - A disk with no room left still lets the queue be read. A waiting job writes only when something changes, so it
   waits as for a healthy queue until its turn, an end to record or a refusal to write: that write fails, and it takes
   the place beside. The row of a command beside stays, since it cannot be removed, and those behind it wait until
@@ -662,14 +667,20 @@ A `NoAnswer` is asked again at the next poll. A refusal gives the same answer ea
 with no end: under the macOS sandbox of a coding agent, which lets neither `kern.memorystatus_vm_pressure_level` nor
 `kern.boottime` be read, `menisk run` never started its command. The adapter that reads a fact tells the two apart and
 throws `RefusedFact`, a `NoAnswer`: whoever only needs to know that something is unknown does the same for both, and
-whoever would ask again (`orUnanswered`) lets it go to `orBeside`, as an `Unusable` queue does (`isForGood`).
+whoever would ask again (`orUnanswered`) lets it go to `orBeside`, as an `Unusable` queue does (`isForGood`). The
+name of the run is one of what `orBeside` asks, with the name of its command.
 
 - macOS: `sysctl` fails with `EPERM`, or with `ENOENT` for a name this system does not have (`src/adapters/macos/sysctl.ts`),
   and the size of the memory reads as 0 (`src/adapters/macos/system.ts`). Any other failure is asked again.
 - Linux: a file that answers `EACCES` or `EPERM`, and a file of the machine itself that is not there (`/proc/meminfo`,
-  `/proc/self/status`). The boot id is one too, but it names each process: without it `menisk run` ends on an error, and
-  does not start the command. What a system can do without (the stalls, a limit of a cgroup) is left out.
-  Not tried in a real sandbox of Linux.
+  `/proc/self/status`). The boot id is one too (refused, not there, or empty, as a sandbox that masks it leaves it):
+  it names each process. So is the `stat` of the run itself (refused, or not there, as in the `/proc` of others), though that of
+  another process that is not there has only ended. Without either [the run is never named](#a-queue-that-cannot-be-used).
+  With no boot id there is no container either, which is its leader's number and start: a second line says so, and the
+  command runs as [without one](#a-job-and-its-processes). No process is named by less than the boot and its start: a
+  program refused the boot id on a queue that others write would take their jobs for ended. What a system can do
+  without (the stalls, a limit of a cgroup) is left out. Tried on a real Linux under `bwrap`: a boot id that is refused
+  and one that is empty. With no `/proc` at all the program itself does not start: Bun finds its code there.
 
 The command goes beside the queue rather than waiting in it without the fact: a process that is refused a part of what
 it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it
@@ -1156,7 +1167,9 @@ The program is compiled ahead (`--bytecode`): it carries, beside its sources, wh
 them at each start. That flag alone makes CommonJS, which has neither an `await` at the top of a module nor
 `--splitting`, hence `--format=esm`. Against the same program without it (macOS arm64, 31 Dec 2026), the hook took 85
 then 58 million instructions for a light line and 197 then 109 for a heavy one, and `menisk run -- true` 316 then 208.
-The file is 3 MB larger and each process of Menisk holds about 0.5 MB more. `tests/build.test.ts` holds that the runtime
+The file is 3 MB larger, and no process of Menisk was seen to hold more memory for it: a hook, `menisk run -- true`,
+a `menisk run` that waits for its command and its guard each had a physical footprint no larger than without it (macOS
+arm64, the same day). `tests/build.test.ts` holds that the runtime
 compiles no source that `menisk --help` loads, those of the words of every command.
 
 ### Releases

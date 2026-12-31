@@ -6,7 +6,7 @@ import { queueJudge } from "../app/line-judge.ts";
 import { commandsOf } from "../app/line-of.ts";
 import type { QueueReads } from "../app/queue-view.ts";
 import { type RefusalsOn, refusalsOn } from "../app/refusals-on.ts";
-import type { Silence } from "../domain/advice.ts";
+import { knowsNothing, type Silence } from "../domain/advice.ts";
 import type { Estimate } from "../domain/estimate.ts";
 import { QUEUE_COMMAND } from "../domain/queued-form.ts";
 import type { Location } from "../domain/task.ts";
@@ -19,7 +19,7 @@ import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { foldersWords, ruleWords, unreadBlocks } from "./refusal-words.ts";
 import { noRuleNotice } from "./rules-notice.ts";
-import { b, type Doc, type Inline, type Report, v } from "./terminal/blocks.ts";
+import { b, type Doc, type Fact, type Inline, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
 export const EXPLAIN_HELP: HelpEntry = {
@@ -75,7 +75,7 @@ export async function explainReport(
     queueJudge(machine.rules, { pastOf, limits, digest }),
     { caller, person, inside },
   );
-  const said = { caller, folders: person.folders };
+  const said = { caller, folders: person.folders, ownRules: machine.rules.length > 0 };
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
@@ -116,13 +116,15 @@ interface Said {
   caller: string;
   /** The folders whose rules were read. */
   folders: readonly string[];
+  /** Whether the person wrote rules for the queue. */
+  ownRules: boolean;
 }
 
 /** The only way to queue a command the hook says nothing of. */
 const onlyQueued = (line: string, caller: string): Inline => [
   ". Only ",
   v.command(`${caller} ${line}`),
-  " would.",
+  " would queue it.",
 ];
 
 /** Why an agent is not told of a command, said after its name. */
@@ -140,37 +142,59 @@ const SILENCES: Record<Silence, (line: string, caller: string) => Inline> = {
   inside: () => ["it runs inside a job of Menisk, in the place of that job."],
 };
 
+/** The answer, and whether a rule of the person gave it. */
+interface Verdict {
+  said: Inline;
+  byPerson: boolean;
+}
+
 /** The answer first: what the agent is told of the command, as the hook tells it. */
-function verdict(line: string, { advice, lane }: Explanation, caller: string): Inline {
+function verdict(line: string, { advice, lane }: Explanation, caller: string): Verdict {
   switch (advice.kind) {
     case "refused":
-      return ["Your agent is told that ", v.command(line), " is refused."];
+      return {
+        said: ["Your agent is told that ", v.command(line), " is refused."],
+        byPerson: false,
+      };
     case "write-plain":
-      return [
-        "Your agent is told that ",
-        v.command(line),
-        " may go around your ",
-        ...ruleWords(advice.ruledBy),
-        `, and to write it without ${QUEUE_COMMAND}.`,
-      ];
+      return {
+        said: [
+          "Your agent is told that ",
+          v.command(line),
+          " may go around your ",
+          ...ruleWords(advice.ruledBy),
+          `, and to write it without ${QUEUE_COMMAND}.`,
+        ],
+        byPerson: true,
+      };
     case "queue":
-      return [
-        "Your agent is told to queue ",
-        v.command(line),
-        `: it goes to the ${lane} jobs and needs about `,
-        v.size(advice.cost),
-        ".",
-      ];
+      return {
+        said: [
+          "Your agent is told to queue ",
+          v.command(line),
+          `: it goes to the ${lane} jobs and needs about `,
+          v.size(advice.cost),
+          ".",
+        ],
+        byPerson: false,
+      };
     case "untold": {
       const why = advice.why();
-      return [
-        "Your agent is not told to queue ",
-        v.command(line),
-        ": ",
-        ...(why.kind === "silent"
-          ? SILENCES[why.silence](line, caller)
-          : ["your ", ...ruleWords(why.ruledBy), " may speak of it, so it is left to that rule."]),
-      ];
+      return {
+        said: [
+          "Your agent is not told to queue ",
+          v.command(line),
+          ": ",
+          ...(why.kind === "silent"
+            ? SILENCES[why.silence](line, caller)
+            : [
+                "your ",
+                ...ruleWords(why.ruledBy),
+                " may speak of it, so it is left to that rule.",
+              ]),
+        ],
+        byPerson: why.kind === "left-to-rule",
+      };
     }
   }
 }
@@ -189,20 +213,33 @@ function folderText({ repository, folder }: Location): string {
   return folder === "" ? "the top of the repository" : folder;
 }
 
-export function explainDoc(line: string, explanation: Explanation, said: Said): Doc {
+/**
+ * What the queue knows of a command. When it knows nothing the answer says all there is, and the folder, which a rule
+ * the person wrote may have been compared with in vain.
+ */
+function knownFacts(explanation: Explanation, ownRules: boolean): Fact[] {
   const { rule, location, estimate, lane, keepsPass } = explanation;
+  const folder = { label: "folder", text: [folderText(location)] };
+  if (knowsNothing(explanation)) return ownRules ? [folder] : [];
   return [
-    b.summary(verdict(line, explanation, said.caller)),
-    b.facts([
-      { label: "class", text: [rule.class] },
-      { label: "why", text: [rule.why] },
-      { label: "folder", text: [folderText(location)] },
-      { label: "memory", text: ["about ", v.size(estimate.cost), SOURCES[estimate.from]] },
-      { label: "lane", text: [`${lane} jobs`] },
-      { label: "limit", text: [v.minutes(rule.timeout)] },
-      { label: "pass", text: [keepsPass ? "kept, not run again on the same content" : "not kept"] },
-      ...(rule.refused ? [{ label: "refusal", text: [REFUSALS[rule.refused]] }] : []),
-      { label: "rules read", text: foldersWords(said.folders) },
-    ]),
+    { label: "class", text: [rule.class] },
+    { label: "why", text: [rule.why] },
+    folder,
+    { label: "memory", text: ["about ", v.size(estimate.cost), SOURCES[estimate.from]] },
+    { label: "lane", text: [`${lane} jobs`] },
+    { label: "limit", text: [v.minutes(rule.timeout)] },
+    { label: "pass", text: [keepsPass ? "kept, not run again on the same content" : "not kept"] },
+    ...(rule.refused ? [{ label: "refusal", text: [REFUSALS[rule.refused]] }] : []),
   ];
+}
+
+export function explainDoc(line: string, explanation: Explanation, said: Said): Doc {
+  const { said: answer, byPerson } = verdict(line, explanation, said.caller);
+  const known = knownFacts(explanation, said.ownRules);
+  // The folders read stand under what is known, and under the answer of a rule that was read in one of them.
+  const facts =
+    known.length > 0 || byPerson
+      ? [...known, { label: "rules read", text: foldersWords(said.folders) }]
+      : [];
+  return [b.summary(answer), ...(facts.length > 0 ? [b.facts(facts)] : [])];
 }

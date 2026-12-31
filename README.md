@@ -16,7 +16,8 @@ Type-checks, test suites and builds of several agents at once can fill the memor
 Menisk queues them by the memory each is expected to need, and shows where your Claude Code tokens go. One
 hook (a command the agent runs before each of its own), in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI,
 tells the agent to put `menisk run --` before a heavy command. It has been tried in Claude Code only: the three others
-are written from their documentation and not yet run.
+are written from their documentation and not yet run. It does not see what is behind a script of your own
+(`npm run ci`, a shell script): type `menisk run --` before it, or write a rule, though none reaches a script given to `sh` or `bash`.
 
 It is for machines whose memory runs short. When there is enough, it makes nothing faster: see
 [what was measured on three public projects](docs/usage.md#when-it-helps-and-when-it-does-not), on Linux machines and on

@@ -263,7 +263,7 @@ export const DOCS: Record<string, Doc> = {
       keepsPass: true,
       advice: { kind: "queue", cost: 4 },
     },
-    { caller: "menisk run --", folders: ["/work/app"] },
+    { caller: "menisk run --", folders: ["/work/app"], ownRules: true },
   ),
   tokens: tokensDoc(report, { days: 7, split: "session", top: 10 }),
   help: helpDoc("1.0.0"),

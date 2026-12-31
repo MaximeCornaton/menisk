@@ -1,5 +1,6 @@
 import type { RunEnding } from "./exits.ts";
 import { shownProgram } from "./redaction.ts";
+import { givenBy } from "./words.ts";
 
 /** Whether the folder of a command can still be entered. */
 export type FolderState = "open" | "gone" | "shut";
@@ -35,9 +36,15 @@ export function startFailure({
   code,
 }: FailedStart): StartFailure {
   if (folderState !== "open") return folderFailure(folderState, folder);
-  const program = shownProgram(command);
-  if (missing) return notStarted("notFound", `${program} is not found`);
-  return notStarted("notExecutable", `${program} cannot be run (${code})`);
+  if (missing) return notStarted("notFound", missingSaid(command));
+  return notStarted("notExecutable", `${shownProgram(command)} cannot be run (${code})`);
+}
+
+/** A variable typed where the program goes is named, never its value: nothing of the shell reads it there. */
+function missingSaid(command: readonly string[]): string {
+  const variable = givenBy(command[0] ?? "");
+  if (variable === undefined) return `${shownProgram(command)} is not found`;
+  return `${variable} is a variable, not a program: put it before menisk, or after env`;
 }
 
 /** The folder Menisk stands in, once it is lost: the system no longer says its name. */

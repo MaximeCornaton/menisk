@@ -2,6 +2,15 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.19.4
+
+- On a Linux that does not tell its boot (`/proc/sys/kernel/random/boot_id` refused, missing or empty, as a sandbox may leave it), or does not show `menisk run` its own process, `menisk run` no longer ends on an error without running the command: it says what is missing and starts the command at once beside the queue. Commands take no turns there, and on a Linux that does not tell its boot they get no container without a terminal.
+- The site states beside the install when Menisk helps and what it does not see, in the words of the README, and no longer says that each heavy command goes through the queue: only those the hook sees do. The README now says that what is behind a script of your own is not seen.
+- On the home page, the share of memory that the big commands take now says beside it what it was measured on, instead of at the foot of the page.
+- Of a command it knows nothing of, such as `ls`, `menisk explain` now says only the sentence that answers, which ends "would queue it.": no class, no memory and no lane guessed for a command that is not queued. With rules of your own it also says the folder it judged the command in, and which folders it read permission rules from.
+- `menisk status` says of the program that holds the memory: "Menisk does not stop it: only whoever started it should."
+- A variable typed after `menisk run --` (`CI=1 npm test`) is answered by what to do, put it before `menisk` or after `env`, instead of `CI=#unkeyed is not found`.
+
 ## v0.19.3
 
 - On Linux, a sandbox or a container with its own process numbers and its own `/proc`, sharing `~/.menisk`, no longer takes the jobs outside it for ended and removes them from the queue, after which a second large job could start on top. Each side now counts and shows its own waiting and running jobs only, so a job in the sandbox still starts without waiting for those outside. While two versions share the queue, an older one still removes what it cannot see, and what it queued is still removed by a side that cannot see it.

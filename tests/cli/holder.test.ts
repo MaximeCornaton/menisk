@@ -6,7 +6,7 @@ import { MAIN, TestMachine } from "./machine.ts";
 
 const HOLDS_MUCH = join(import.meta.dir, "holds-much-mark.ts");
 const SENTENCE =
-  'Outside the queue, "node" holds 19.5GB in 1 process (pid 2000000001), more than all the queue\'s jobs together. Menisk does not stop it, and nobody should but whoever started it.';
+  'Outside the queue, "node" holds 19.5GB in 1 process (pid 2000000001), more than all the queue\'s jobs together. Menisk does not stop it: only whoever started it should.';
 
 let machine: TestMachine;
 beforeEach(() => {

@@ -63,7 +63,7 @@ export const fr: Text = {
   how: {
     title: "Menisk fait la queue à leur place.",
     lead: (machine, memory) =>
-      `Quatre agents, ${machine} de ${memory}. Chaque commande lourde passe par la file, et la file répond à l’agent là où il travaille.`,
+      `Quatre agents, ${machine} de ${memory}. Les commandes lourdes que Menisk voit passent par la file, et la file répond à l’agent là où il travaille.`,
     note: (speed: string) =>
       `Commandes inventées, vraies règles de Menisk, ${speed} fois plus vite que la réalité.`,
     done: "Fini",
@@ -106,6 +106,7 @@ export const fr: Text = {
     system: "système",
     small: "petites",
     large: "grosses commandes",
+    measured: (commands) => `Mesuré sur ${commands} commandes lancées par Menisk sur un Mac.`,
   },
   hood: {
     agentTool: "Votre agent",
@@ -153,7 +154,23 @@ export const fr: Text = {
   },
   install: {
     title: "Installez-le.",
-    lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
+    lead: "Pas de compte, rien d’autre à installer.",
+    limits: {
+      memory:
+        "Il est fait pour les machines qui manquent de mémoire. Quand il y en a assez, il n’accélère rien",
+      measured: "ce qui a été mesuré",
+      unseen: <Part>(code: (words: string) => Part): [string, ...(Part | string)[]] => [
+        "Il ne voit pas ce qu’il y a derrière un script à vous (",
+        code("npm run ci"),
+        ", un script shell)\u00a0: tapez ",
+        code(queuedCaller(MENISK)),
+        " devant, ou écrivez une règle, mais aucune n’atteint un script donné à ",
+        code("sh"),
+        " ou ",
+        code("bash"),
+        ".",
+      ],
+    },
     onWindows: "Sur Windows, collez-la dans un terminal WSL2.",
     facts: [
       [
@@ -192,12 +209,10 @@ export const fr: Text = {
     edit: "Le texte brut de cette page sur GitHub",
     note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
   },
-  legalNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
+  licenceNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
   lost: {
     title: "Cette page est tombée du verre.",
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
     back: "Retour à Menisk",
   },
-  footer: (commands) =>
-    `La taille des cubes de la balance vient de ${commands} commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.`,
 };

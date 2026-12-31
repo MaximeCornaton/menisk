@@ -119,7 +119,7 @@ function holderWords({ name, pid, processes, used }: Holder): Inline {
     `Outside the queue, ${who} holds `,
     v.size(used),
     ` in ${where}`,
-    ", more than all the queue's jobs together. Menisk does not stop it, and nobody should but whoever started it.",
+    ", more than all the queue's jobs together. Menisk does not stop it: only whoever started it should.",
   ];
 }
 

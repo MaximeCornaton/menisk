@@ -39,10 +39,10 @@ test.each<[string, Partial<FailedStart>, "catchAll" | "notExecutable" | "notFoun
     "a b is not found",
   ],
   [
-    "a variable taken for the program is said with its secret hidden",
+    "a variable typed where the program goes is named, with where it belongs, and no value",
     { command: ["API_TOKEN=fake", "npx", "tsc"], missing: true },
     "notFound",
-    "API_TOKEN=#unkeyed is not found",
+    "API_TOKEN is a variable, not a program: put it before menisk, or after env",
   ],
 ])("%s", (_name, facts, ending, why) => {
   expect(startFailure({ ...failed, ...facts })).toEqual({ ending, said: line(why) });

@@ -63,7 +63,7 @@ export const en = {
   how: {
     title: "Menisk queues them for you.",
     lead: (machine: string, memory: string) =>
-      `Four agents, ${machine} of ${memory}. Each heavy command goes through the queue, and the queue answers the agent where it works.`,
+      `Four agents, ${machine} of ${memory}. The heavy commands Menisk sees go through the queue, and the queue answers the agent where it works.`,
     note: (speed: string) =>
       `Made-up commands, the real rules of Menisk, ${speed} times faster than life.`,
     done: "Done",
@@ -95,6 +95,9 @@ export const en = {
     system: "system",
     small: "small",
     large: "big commands",
+    /** Under the balance: what its share was measured on. */
+    measured: (commands: string) =>
+      `Measured on ${commands} commands that ran through Menisk on one Mac.`,
   },
   hood: {
     agentTool: "Your coding agent",
@@ -139,7 +142,24 @@ export const en = {
   },
   install: {
     title: "Install it.",
-    lead: "No account, nothing else to install. One line to paste, and it is in place.",
+    lead: "No account, nothing else to install.",
+    /** What Menisk does not do, beside the install line: the sentences of the README. */
+    limits: {
+      memory:
+        "It is for machines whose memory runs short. When there is enough, it makes nothing faster",
+      measured: "what was measured",
+      unseen: <Part>(code: (words: string) => Part): [string, ...(Part | string)[]] => [
+        "It does not see what is behind a script of your own (",
+        code("npm run ci"),
+        ", a shell script): type ",
+        code(queuedCaller(MENISK)),
+        " before it, or write a rule, though none reaches a script given to ",
+        code("sh"),
+        " or ",
+        code("bash"),
+        ".",
+      ],
+    },
     onWindows: "On Windows, paste it in a WSL2 terminal.",
     facts: [
       [
@@ -179,14 +199,11 @@ export const en = {
     edit: "The plain text of this page on GitHub",
     note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
   },
-  /** The line under the brand, on the legal page. */
-  legalNote: "Menisk is free and open source, under the Apache 2.0 licence.",
+  /** The line under the brand, on the home page and the legal one. */
+  licenceNote: "Menisk is free and open source, under the Apache 2.0 licence.",
   lost: {
     title: "This page fell out of the glass.",
     lead: "Nothing is at this address. The rest of Menisk is where it was.",
     back: "Back to Menisk",
   },
-  /** The line under the brand, on the home page: how many commands the balance was measured on. */
-  footer: (commands: string) =>
-    `The size of the cubes on the balance comes from ${commands} commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.`,
 };

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, RefusedFact } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
@@ -245,6 +245,22 @@ describe("a container that cannot be made", () => {
     );
   });
 
+  test("leaves no guard behind when the guard cannot be named", async () => {
+    // It never looks at its channel, so only a kill ends it.
+    program("deaf-guard.js", "setInterval(() => {}, 1000);");
+    let guard = 0;
+    const startOf = (pid: number) => {
+      guard = pid;
+      bystanders.push(pid);
+      throw new RefusedFact("the system refuses to tell its boot");
+    };
+    const { pids, memoryOf } = system;
+    const reads = { pids, memoryOf, startOf, placeOf: () => undefined, ofThisBoot: () => true };
+    const starting = startInSession(reads, ["true"], process.env, process.cwd());
+    await expect(starting).rejects.toBeInstanceOf(NoContainer);
+    await until(() => alive([guard]).length === 0);
+  });
+
   test("leaves the streams of the job clean when the program is an older menisk that prints its help", async () => {
     // What an older binary does with a command it does not know: its help on the output, and a status.
     const old = file("old-menisk.js");
@@ -271,6 +287,24 @@ describe("a container that cannot be made", () => {
     child.kill("SIGKILL");
     await child.exited;
     await until(() => alive([guard]).length === 0);
+    expect(() => readFileSync(marker)).toThrow();
+  });
+
+  test.each([
+    ["is refused its start", 'throw new Error("not told")'],
+    ["does not read its start this time", "return undefined"],
+  ])("a guard that %s does not start the command, and is not waited for", async (_, startOf) => {
+    const marker = file("begun-unnamed");
+    // The guard alone fails: whoever starts it reads its start.
+    program(
+      "unnamed-guard.js",
+      `import { guard } from ${JSON.stringify(join(import.meta.dir, "../../src/adapters/posix/guard.ts"))};
+       import { PROTOCOL } from ${JSON.stringify(join(import.meta.dir, "../../src/domain/container.ts"))};
+       const startOf = () => { ${startOf}; };
+       await guard({ startOf }, PROTOCOL, process.argv.slice(process.argv.indexOf("--") + 1));`,
+    );
+    const starting = containers.start(["touch", marker], process.env, process.cwd());
+    await expect(starting).rejects.toBeInstanceOf(NoContainer);
     expect(() => readFileSync(marker)).toThrow();
   });
 

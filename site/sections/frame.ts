@@ -17,5 +17,5 @@ export function showFrame(
   for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
   document.documentElement.lang = language;
   showHeader(words.nav, words.menu);
-  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, speak);
+  showFooter(words, isDoc(page) ? words.docs.note : words.licenceNote, speak);
 }

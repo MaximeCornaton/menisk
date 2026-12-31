@@ -5,7 +5,7 @@ import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { isFileSystemError } from "../file-system-error.ts";
-import { NoAnswer, RefusedFact, Unsupported } from "../no-answer.ts";
+import { isForGood, NoAnswer, RefusedFact, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { askedPlace, type SessionCalls } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -62,13 +62,24 @@ export function linuxAt(
   let boot: string | undefined;
   const bootId = (): string => {
     boot ??= required("/proc/sys/kernel/random/boot_id", "its boot").trim();
-    if (!boot) throw new NoAnswer("Linux does not tell its boot");
+    if (!boot) throw new RefusedFact("Linux does not tell its boot (it is empty)");
     return boot;
   };
 
-  const alive = (pid: number) => {
-    const stat = parseStat(read(`/proc/${pid}/stat`) ?? "");
+  const living = (text: string | undefined) => {
+    const stat = parseStat(text ?? "");
     return stat && !hasEnded(stat) ? stat : undefined;
+  };
+  const alive = (pid: number) => living(read(`/proc/${pid}/stat`));
+  /** This process has not ended: a file of its own that is refused or not there will not be told, ever. */
+  const itself = () => {
+    try {
+      return living(required(`/proc/${process.pid}/stat`, "which process this is"));
+    } catch (error) {
+      if (isForGood(error)) throw error;
+      // Not read this time, as for any other process: a stop goes on without it.
+      return undefined;
+    }
   };
 
   const meminfo = () => {
@@ -121,7 +132,7 @@ export function linuxAt(
     return found.map(Number);
   };
   const startOf = (pid: number) => {
-    const stat = alive(pid);
+    const stat = pid === process.pid ? itself() : alive(pid);
     // The ticks count from the boot: the same pid and ticks after a reboot is another process.
     return stat && `${bootId()}:${stat.start}`;
   };
