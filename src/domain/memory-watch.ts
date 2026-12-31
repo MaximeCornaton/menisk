@@ -50,8 +50,9 @@ export interface WatchOptions {
    */
   ceiling: () => number | undefined;
   /**
-   * The pressure now. Asked once per sample, and only above the ceiling. It throws, or gives undefined, where the
-   * system does not tell: an unknown pressure ends the span above the ceiling.
+   * The pressure now. Asked once when the watch is made, then once per sample above the ceiling. It gives undefined
+   * where the system never tells it, so that nothing is judged, and throws where it does not this time: an unknown
+   * pressure ends the span above the ceiling.
    */
   pressure: () => Pressure | undefined;
   share?: number;
@@ -74,7 +75,7 @@ export interface MemoryWatch {
    * needed more at another moment than the one the peak was seen at.
    */
   readonly complete: boolean;
-  /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
+  /** Whether the ceiling was read and the pressure can be: without both the watch judges nothing. */
   readonly guarded: boolean;
   /**
    * One sum of its memory, undefined when it could not be read. `now` is called once at most, and only for a sum
@@ -94,6 +95,15 @@ function unreadWhenItFails<Fact>(read: () => Fact | undefined): Fact | undefined
     return read();
   } catch {
     return undefined;
+  }
+}
+
+/** Whether a fact can be told: a failure is of this time only, `undefined` is for good. */
+function canBeTold<Fact>(read: () => Fact | undefined): boolean {
+  try {
+    return read() !== undefined;
+  } catch {
+    return true;
   }
 }
 
@@ -125,7 +135,7 @@ export function memoryWatch({
     get complete() {
       return complete;
     },
-    guarded: known !== undefined,
+    guarded: known !== undefined && canBeTold(pressure),
     sample(memory, now) {
       // A measure that was not read shows nothing: it is under everything, and ends what it was above.
       const gb = memory?.gb ?? 0;

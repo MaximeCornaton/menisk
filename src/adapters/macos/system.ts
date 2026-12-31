@@ -2,7 +2,7 @@ import { totalmem } from "node:os";
 import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
-import { NoAnswer, Refused } from "../no-answer.ts";
+import { NoAnswer, RefusedFact } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { leaveCrashHandler } from "./crash-handler.ts";
 import { holdAwake, startHolder } from "./holder.ts";
@@ -22,7 +22,7 @@ const ofThisBoot = (start: string) => Number(startedAt(start)) >= Number(bootTim
 /** Bun answers 0 bytes where the system refuses them: a Mac of no memory would hold back every job, for ever. */
 const ram = () => {
   const bytes = totalmem();
-  if (bytes === 0) throw new Refused("macOS refuses to tell its memory");
+  if (bytes === 0) throw new RefusedFact("macOS refuses to tell its memory");
   return bytes / BYTES_PER_GB;
 };
 

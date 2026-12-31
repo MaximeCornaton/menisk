@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readLimits } from "../../src/adapters/machine.ts";
-import { Refused, Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
+import { RefusedFact, Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { orBeside } from "../../src/app/beside.ts";
 import { pausesUntil } from "../../src/app/next-poll.ts";
@@ -9,7 +9,7 @@ import type { PlaceBeside } from "../../src/domain/place-beside.ts";
 import { boundedStop, GONE_RUN } from "../support.ts";
 
 const LOST = new Unusable("the queue cannot be used (SQLITE_NOTADB)");
-const REFUSED = new Refused("the system refuses to tell its memory pressure");
+const REFUSED = new RefusedFact("the system refuses to tell its memory pressure");
 const UNREADABLE = new Unsupported("this system cannot be read");
 const NONE = markOf({});
 const BESIDE = { outcome: "beside", limits: readLimits() } as const;

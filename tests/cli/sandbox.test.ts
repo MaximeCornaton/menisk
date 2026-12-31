@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { until } from "../until.ts";
 import { fromSources, TestMachine, untilThere } from "./machine.ts";
+import { NOT_GUARDED } from "./unread-ceiling-mark.ts";
 
 // The real program under the sandbox of an agent: it refuses facts that Menisk asks, and a wait for one never ends.
 
@@ -28,21 +29,21 @@ function withoutMemory(): string {
   return profile;
 }
 
-/** What Menisk itself said, once the program has ended: a program that waits for ever fails the test. */
+/** What is said beside the output, once the program has ended: a program that waits for ever fails the test. */
 async function ended(child: ReturnType<typeof sandboxed>) {
   await until(() => child.exitCode !== null);
   const { output, errors, code } = await machine.result(child);
-  return { output, code, said: errors.split("\n").filter((line) => line.startsWith("menisk: ")) };
+  return { output, code, said: errors.split("\n").filter((line) => line !== "") };
 }
 
 test.skipIf(process.platform !== "darwin")(
-  "a command runs beside the queue, said once",
+  "a command runs beside the queue and unguarded, each said once",
   async () => {
     const run = sandboxed(["run", "--", "/bin/sh", "-c", "echo ran; exit 3"]);
     expect(await ended(run)).toEqual({
       output: "ran\n",
       code: 3,
-      said: [`menisk: ${PRESSURE}, ${BESIDE}`],
+      said: [`menisk: ${PRESSURE}, ${BESIDE}`, `menisk: ${NOT_GUARDED}`],
     });
   },
 );

@@ -1,6 +1,6 @@
 import { clock } from "../adapters/clock.ts";
 import { readSensed, type Sensed } from "../adapters/machine.ts";
-import { NoAnswer, Refused } from "../adapters/no-answer.ts";
+import { isForGood, NoAnswer } from "../adapters/no-answer.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { Place } from "../domain/decide.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
@@ -135,7 +135,7 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
   try {
     return await ask();
   } catch (error) {
-    if (!(error instanceof NoAnswer) || error instanceof Refused) throw error;
+    if (isForGood(error) || !(error instanceof NoAnswer)) throw error;
     return { outcome: "unanswered", reason: `${error.message}, trying again` };
   }
 }
