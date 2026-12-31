@@ -5,7 +5,7 @@ import { chooseSystem } from "./platform.ts";
  * Where the awake clock is read: a file of its own and not `system.ts`, since the processes of a job are started
  * by code that waits on this clock, and a system that loads it must not be loaded by it. Each module loads only
  * on its own system, as in `system.ts`. An unknown system is refused at the reading and not here: the hook loads this
- * file and never reads the clock, and must say nothing there.
+ * file, most often without a reading, and must say nothing there.
  */
 export const awakeMilliseconds: () => number = await chooseSystem({
   linux: async () => (await import("./linux/awake.ts")).awakeMilliseconds,

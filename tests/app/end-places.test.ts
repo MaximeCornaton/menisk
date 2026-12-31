@@ -890,6 +890,7 @@ describe("a run whose stop left something", () => {
           end: "too long",
           peak: 1.5,
           peakedAt: undefined,
+          processor: undefined,
           complete: true,
           strain: NO_STRAIN,
           left,
@@ -909,6 +910,7 @@ describe("a run whose stop left something", () => {
           strain: NO_STRAIN,
           peakedAwake: null,
           pressureAtStart: "normal",
+          processor: null,
         },
       },
     );

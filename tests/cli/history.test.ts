@@ -7,7 +7,16 @@ import { historyDoc } from "../../src/cli/history.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
-import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
+import {
+  at,
+  BURNS_TWICE,
+  expectBurntTwice,
+  inAct,
+  jsonAt,
+  jsonObjects,
+  simulatedProcess,
+  storedJobs,
+} from "../support.ts";
 import { atTerminal } from "../terminal.ts";
 import { until } from "../until.ts";
 import { sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
@@ -64,6 +73,12 @@ const refuseHistory = () =>
   );
 
 describe("what a finished job leaves", () => {
+  test("the processor time of its command, from the guard of its container to the history", async () => {
+    await machine.result(machine.menisk("run", ...sh(BURNS_TWICE)));
+    const row = at(table("select used from history_processor"), 0);
+    expectBurntTwice(jsonAt(row, "used"));
+  });
+
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
     const before = Date.now();
     await runMeasured("--cost", "0.2", ...sh(HOLDS));

@@ -24,7 +24,7 @@ import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { lateStarter, stopOnceBorn } from "../late-starter.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
-import { alive, stopTree, unguarded } from "../support.ts";
+import { alive, BURNS_TWICE, expectBurntTwice, stopTree, unguarded } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -334,6 +334,7 @@ describe("the stop of a command at a terminal", () => {
       exitCode: 0,
       signalCode: null,
       exited: Promise.resolve(0),
+      resourceUsage: () => undefined,
       kill: () => {
         throw new Error("signalled");
       },
@@ -348,6 +349,14 @@ const NO_LIST = () => {
 };
 
 describe("the stop of a command at a terminal, said and measured", () => {
+  test("tells the processor time of its command and of what the command waited for, once it ended", async () => {
+    const root = start(BURNS_TWICE);
+    const running = runningTree(root);
+    expect(running.processorTime()).toBeUndefined();
+    await running.exited;
+    expectBurntTwice(running.processorTime());
+  });
+
   test("says once that only its command could be stopped when the processes cannot be listed", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
@@ -403,6 +412,7 @@ const ENDED: Command = {
   exitCode: 0,
   signalCode: null,
   exited: Promise.resolve(0),
+  resourceUsage: () => undefined,
   kill: () => {
     throw new Error("signalled");
   },
@@ -423,6 +433,7 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
         },
         signalCode: null,
         exited: new Promise(() => {}),
+        resourceUsage: () => undefined,
         kill: (signal) => {
           given.push(signal);
           ended = true;

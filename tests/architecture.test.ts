@@ -436,7 +436,7 @@ describe("architecture", () => {
     ).toEqual(["adapters/connections.ts", "adapters/open-database.ts"]);
   });
 
-  // A hook loads the clock, and reads it only to limit what it asks git: the read of the awake clock is made by the
+  // A hook loads the clock, and reads it only once it opens the queue or asks git: the read of the awake clock is made by the
   // first `now`, and the C library of Linux is bound by it too.
   test("loading the clock reads nothing and opens no library", () => {
     const source = sourceOf("adapters/clock.ts");

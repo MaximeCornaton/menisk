@@ -329,6 +329,7 @@ test.each([
         end: "too long" as const,
         peak: 1,
         peakedAt: undefined,
+        processor: undefined,
         complete: true,
         strain: NO_STRAIN,
         left: { asked: now, killDue: now, found: [command] },
