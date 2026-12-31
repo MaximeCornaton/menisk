@@ -665,9 +665,9 @@ and nowhere else, also on a `queue.db` that was deleted and made again; a `read`
 
 The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
 the one file that loads `bun:sqlite`. It prepares each distinct text once and keeps it: Bun keeps 20 unless asked,
-and prepares again one it let go; its close finalizes every one. It refuses a text that is not one statement with no
-semicolon (of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a
-list of statements, run one by one by `runEach`.
+and prepares again one it let go; its close finalizes every one. It refuses a text that holds a semicolon or a NUL
+(of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a list of
+statements, run one by one by `runEach`, and a value that holds one of the two is bound.
 
 Whatever SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
 database that cannot be used `Unusable`, an `Unsupported`. On the last two the connection lets the file go, and the next act opens

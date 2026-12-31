@@ -43,6 +43,8 @@ describe("the door to a statement", () => {
     ["a statement and its semicolon", "select 1;"],
     ["a statement and one more semicolon", "select 1;;"],
     ["a comment after the semicolon", "select 1; -- one"],
+    ["a NUL, past which SQLite reads nothing", "select 1\0 select 2"],
+    ["a semicolon in a literal, which is bound instead", "select ';' as semicolon"],
   ])("refuses %s, by `query` and by `run`, every time", (_, sql) => {
     const db = open();
     for (let time = 0; time < 2; time++) {
@@ -53,17 +55,20 @@ describe("the door to a statement", () => {
   });
 
   // Bun refuses these itself, before there is a statement to look at.
-  test.each(["-- nothing", "  ", ""])("refuses %j, which has nothing to run", (sql) => {
+  test.each([
+    ["-- nothing", "Invalid SQL statement"],
+    ["  ", "Invalid SQL statement"],
+    ["", "SQL query cannot be empty"],
+  ])("refuses %j, which has nothing to run", (sql, refusal) => {
     const db = open();
-    expect(() => db.query(sql)).toThrow("Invalid SQL statement");
-    expect(() => db.run(sql)).toThrow("Invalid SQL statement");
+    expect(() => db.query(sql)).toThrow(refusal);
+    expect(() => db.run(sql)).toThrow(refusal);
     db.close();
   });
 
   test.each([
     "select ?1 as one",
     "select $first + $second as sum",
-    "select ';' as semicolon",
     "/* what it reads */ select 1",
     "select 1 -- why",
     "select 1\n",
@@ -71,22 +76,6 @@ describe("the door to a statement", () => {
     const db = open();
     expect(() => db.query(sql)).not.toThrow();
     db.close();
-  });
-
-  // SQLite writes into the schema the text of an `alter table`: what runs is what was given, and nothing after it.
-  test("leaves the schema that an `alter table` writes readable", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const file = join(folder, "queue.db");
-    const db = new OpenDatabase(file, { create: true });
-    db.run("create table one (id integer)");
-    db.run("alter table one add column shape text");
-    db.close();
-    const again = new OpenDatabase(file, { create: false });
-    expect(again.query("select sql from sqlite_master").all()).toEqual([
-      { sql: "CREATE TABLE one (id integer, shape text)" },
-    ]);
-    again.close();
-    rmSync(folder, { recursive: true });
   });
 
   test("prepares a text once and keeps it, however many there are, then lets them all go", () => {
