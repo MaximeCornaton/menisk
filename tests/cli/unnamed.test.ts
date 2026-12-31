@@ -7,8 +7,8 @@ import { fromSources, TestMachine } from "./machine.ts";
 // The real program on a system that names no process: it cannot tell what runs inside what, so no command waits.
 
 const UNNAMED = join(import.meta.dir, "unnamed.ts");
+const HIDDEN_PROC = join(import.meta.dir, "hidden-proc.ts");
 const BOOT = "Linux does not tell its boot (EACCES)";
-const BESIDE = `menisk: ${BOOT}, so the command runs beside the queue`;
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -25,11 +25,16 @@ async function ended(child: ReturnType<TestMachine["start"]>) {
   return { output, code, said: errors.split("\n").filter((line) => line !== "") };
 }
 
-test("a command runs, and answers with its own code", async () => {
-  const run = machine.start(unnamed("run", "--", "/bin/sh", "-c", "echo ran; exit 3"));
+test.each([
+  ["no boot id", UNNAMED, BOOT],
+  ["no /proc", HIDDEN_PROC, "Linux does not tell which process this is"],
+])("with %s a command runs, and answers with its own code", async (_, preload, why) => {
+  const script = "echo ran; exit 3";
+  const run = machine.start([...fromSources(preload), "run", "--", "/bin/sh", "-c", script]);
   const { output, code, said } = await ended(run);
   expect({ output, code }).toEqual({ output: "ran\n", code: 3 });
-  expect(said).toContain(BESIDE);
+  expect(said.join("\n")).toContain(`menisk: ${why}`);
+  expect(said.join("\n")).toContain("so the command runs beside the queue");
 });
 
 test("a command inside a command starts too: no place is held that it would wait for", async () => {

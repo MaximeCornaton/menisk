@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- On a Linux that does not tell its boot (`/proc/sys/kernel/random/boot_id` refused, missing or empty, as a sandbox may leave it), `menisk run` no longer ends on an error without running the command: it says what is missing and starts the command at once beside the queue. Since no process can be named there, commands take no turns, and without a terminal they get no container.
+- On a Linux that does not tell its boot (`/proc/sys/kernel/random/boot_id` refused, missing or empty, as a sandbox may leave it), or does not show `menisk run` its own process, `menisk run` no longer ends on an error without running the command: it says what is missing and starts the command at once beside the queue. Commands take no turns there, and on a Linux that does not tell its boot they get no container without a terminal.
 
 ## v0.19.3
 

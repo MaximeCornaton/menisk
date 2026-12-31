@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, RefusedFact } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
@@ -243,6 +243,22 @@ describe("a container that cannot be made", () => {
     await expect(containers.start(["true"], process.env, process.cwd())).rejects.toBeInstanceOf(
       NoContainer,
     );
+  });
+
+  test("leaves no guard behind when the guard cannot be named", async () => {
+    // It never looks at its channel, so only a kill ends it.
+    program("deaf-guard.js", "setInterval(() => {}, 1000);");
+    let guard = 0;
+    const startOf = (pid: number) => {
+      guard = pid;
+      bystanders.push(pid);
+      throw new RefusedFact("the system refuses to tell its boot");
+    };
+    const { pids, memoryOf } = system;
+    const reads = { pids, memoryOf, startOf, placeOf: () => undefined, ofThisBoot: () => true };
+    const starting = startInSession(reads, ["true"], process.env, process.cwd());
+    await expect(starting).rejects.toBeInstanceOf(NoContainer);
+    await until(() => alive([guard]).length === 0);
   });
 
   test("leaves the streams of the job clean when the program is an older menisk that prints its help", async () => {

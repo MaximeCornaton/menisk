@@ -66,10 +66,13 @@ export function linuxAt(
     return boot;
   };
 
-  const alive = (pid: number) => {
-    const stat = parseStat(read(`/proc/${pid}/stat`) ?? "");
+  const living = (text: string | undefined) => {
+    const stat = parseStat(text ?? "");
     return stat && !hasEnded(stat) ? stat : undefined;
   };
+  const alive = (pid: number) => living(read(`/proc/${pid}/stat`));
+  /** This process has not ended: a file of its own that is refused or not there will not be told. */
+  const itself = () => living(required(`/proc/${process.pid}/stat`, "which process this is"));
 
   const meminfo = () => {
     const found = parseMeminfo(required("/proc/meminfo", "its memory"));
@@ -121,7 +124,7 @@ export function linuxAt(
     return found.map(Number);
   };
   const startOf = (pid: number) => {
-    const stat = alive(pid);
+    const stat = pid === process.pid ? itself() : alive(pid);
     // The ticks count from the boot: the same pid and ticks after a reboot is another process.
     return stat && `${bootId()}:${stat.start}`;
   };

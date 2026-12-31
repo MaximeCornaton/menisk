@@ -269,6 +269,27 @@ test("a process is named with the boot: without its id, none can be, for good", 
   expect(() => machine({ ...files, [boot]: "" }).startOf(PID)).toThrow(RefusedFact);
 });
 
+const OWN_STAT = `/proc/${process.pid}/stat`;
+
+test("a run whose own stat is not there is never named, a process that is gone has only ended", () => {
+  const linux = machine({});
+  expect(() => linux.startOf(process.pid)).toThrow(RefusedFact);
+  expect(linux.startOf(PID)).toBeUndefined();
+});
+
+test.skipIf(ROOT_USER)("an own stat that may not be read is refused", () => {
+  const linux = machine({ [OWN_STAT]: "" });
+  chmodSync(join(root, OWN_STAT), 0);
+  expect(() => linux.startOf(process.pid)).toThrow(RefusedFact);
+});
+
+test("an own stat that fails to be read this time is no refusal", () => {
+  const linux = machine({});
+  unreadable(OWN_STAT);
+  expect(() => linux.startOf(process.pid)).toThrow(NoAnswer);
+  expect(() => linux.startOf(process.pid)).not.toThrow(RefusedFact);
+});
+
 test
   .skipIf(ROOT_USER)
   .each(["/proc/meminfo", "/proc/self/status", "/sys/fs/cgroup/cgroup.controllers"])(
