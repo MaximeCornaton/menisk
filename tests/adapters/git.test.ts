@@ -201,24 +201,30 @@ test("the watcher that a repository names is not asked: git reads the files itse
   expect(existsSync(ran)).toBe(false);
 });
 
+/** Until the test ends and removes this program, so that a test that waits for it fails by its own limit. */
+const HANGS = `while [ -e "$0" ]; do /bin/sleep 1; done`;
+
+// The limit is cut to a second for a git that hangs, and kept for one that ends by itself: a loaded machine starts it late.
 test.each([
-  ["that answers nothing", "exit 0", "answered nothing"],
-  ["that never answers", "exec /bin/sleep 60", "was stopped before it answered"],
-])("a git %s is an error, never an unchanged repository", async (_, does, said) => {
-  writeFileSync(join(root, "git"), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
-  const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
-  // The limit is a thirtieth of the real one: a second.
-  const script = `
+  ["that answers nothing", "exit 0", 1],
+  ["that someone stops", "kill -9 $$", 1],
+  ["that never answers", HANGS, 30],
+  ["that never answers, with a child that keeps its pipe", `(${HANGS}); exit 0`, 30],
+])(
+  "a git %s leaves the files untold and the folder outside of a repository",
+  async (_, does, cut) => {
+    writeFileSync(join(root, "git"), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
+    const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
+    const script = `
     const { spawn } = Bun;
-    Bun.spawn = (command, options) => spawn(command, { ...options, timeout: options.timeout / 30 });
+    Bun.spawn = (command, options) => spawn(command, { ...options, timeout: options.timeout && options.timeout / ${cut} });
     const { contentOf, readFolder } = await import(${JSON.stringify(source)});
-    const answers = await Promise.allSettled([contentOf("check", "."), readFolder(".")]);
-    console.log(answers.map((one) => one.reason?.message).join());`;
-  const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
-  expect(await new Response(child.stdout).text()).toBe(
-    `git status ${said},git rev-parse ${said}\n`,
-  );
-});
+    const [content, { top, folder }] = await Promise.all([contentOf("check", "."), readFolder(".")]);
+    console.log(content, top, folder);`;
+    const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
+    expect(await new Response(child.stdout).text()).toBe("undefined undefined .\n");
+  },
+);
 
 describe("readFolder", () => {
   test("the worktrees of a repository share its name, not their top", async () => {

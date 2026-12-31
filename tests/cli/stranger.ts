@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { NO_CACHE_IN_HOME } from "../../scripts/test-env.ts";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { endOf } from "../support.ts";
@@ -28,9 +28,13 @@ export class Stranger {
 
   /** The program of the install, by default the sources, started as the installed one is. */
   put(home: string, program = `exec ${SOURCES.map((word) => `"${word}"`).join(" ")} "$@"`) {
-    const file = join(home, ".local", "bin", "menisk");
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, `#!/bin/sh\n${program}\n`, { mode: 0o755 });
+    this.program(join(home, ".local", "bin"), "menisk", program);
+  }
+
+  /** A program of the shell in a folder, made if need be. */
+  program(folder: string, name: string, does: string) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, name), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
   }
 
   /** `program` to its end, in `root`, with nothing of the environment of the tests. */

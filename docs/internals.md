@@ -1450,8 +1450,10 @@ costs a few ms on a full machine, and a synchronous subprocess sometimes loses i
 subprocess, asynchronous and outside of any transaction. It is asked with `safe.bareRepository=explicit`: a folder
 that holds `HEAD`, `config`, `objects` and `refs` can be committed, git would take it for a repository, and `status`
 would run the programs its `config` names (a git older than 2.38 does not know the setting). And with `core.fsmonitor=false`: a watcher of files that hangs held
-git, and with it the place of the job, and one that misses a change would let a pass answer for files nobody checked. An answer that is missing is an error
-(`NoAnswer`), never "nothing runs" or "nothing changed".
+git, and with it the place of the job, and one that misses a change would let a pass answer for files nobody checked.
+An answer of the system that is missing is an error (`NoAnswer`), never "nothing runs". Git has one way to give none,
+whether it is absent, refuses, says nothing or is stopped after 30 seconds: "not a repository" for a folder, and files
+that cannot be told, never "nothing changed". So the command always runs.
 
 ## Known limits
 

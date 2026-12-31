@@ -4,7 +4,6 @@ import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
 import { SECOND } from "../domain/units.ts";
 import { hash } from "./hash.ts";
-import { NoAnswer } from "./no-answer.ts";
 
 /** Above this, reading the files costs more than it saves. */
 const MOST_FILES = 200;
@@ -138,7 +137,9 @@ const NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"] as const;
 const NO_WATCHER = ["-c", "core.fsmonitor=false"] as const;
 
 /**
- * Undefined when git refuses, and when there is no git: a machine without it has no repository.
+ * Undefined when git gives no answer: it refuses, there is none on this machine, it was stopped by its limit or by
+ * someone, or it said nothing, since every question asked here has an answer. A folder is then read as one outside of
+ * a repository, and files as ones that cannot be told: the command runs, and no pass is kept.
  * Takes no lock: other agents work in the same repository.
  */
 async function git(folder: string, ...args: string[]): Promise<string | undefined> {
@@ -166,14 +167,26 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
   } catch {
     return undefined;
   }
-  const [answer, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  // Stopped, by its limit or by someone: it did not refuse, it did not answer.
-  if (child.signalCode !== null)
-    throw new NoAnswer(`git ${args[0]} was stopped before it answered`);
-  if (!succeeded(code)) return undefined;
-  // Every question asked here has an answer: nothing must not read as "no change".
-  if (answer === "") throw new NoAnswer(`git ${args[0]} answered nothing`);
-  return answer;
+  // Read while git runs, since a long answer fills its pipe.
+  const reader = child.stdout.getReader();
+  const answer = textOf(reader);
+  if (!succeeded(await child.exited)) {
+    // What a stopped git had started can hold the pipe open, and this process with it, long after it.
+    await reader.cancel();
+    return undefined;
+  }
+  return (await answer) || undefined;
+}
+
+/** All that is read until the end, or until the reader is cancelled. */
+async function textOf(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 /** Its mode and what it holds, undefined when it is not for us to read or leaves meanwhile. */
