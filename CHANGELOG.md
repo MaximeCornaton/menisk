@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.19.2
 
 - In the macOS sandbox that a coding agent may run its commands in, `menisk run` no longer waits for ever without starting the command: it says what the system refuses to tell it, and runs the commands one at a time beside the queue.
 
