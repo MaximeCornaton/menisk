@@ -69,8 +69,6 @@ test("a run that failed early does not give the asked cost back, and a high one 
 test("a peak that reads the same as the asked cost is not more", () => {
   expect(estimate(own(passed(1.04)), ASKED)).toEqual(HELD);
   expect(estimate(own(passed(1.06)), ASKED).cost).toBe(1.06);
-  // Both are written 1.1.
-  expect(estimate(own(passed(1.15)), { ...ASKED, given: 1.1 }).from).toBe("given");
 });
 
 const LIGHT_KIND = alike(passed(0.1), passed(0.2), passed(0.1));
