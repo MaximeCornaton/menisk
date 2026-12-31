@@ -11,7 +11,7 @@ import { copyOf } from "./copies.ts";
 import { launch } from "./launch.ts";
 import { projectNamed } from "./projects.ts";
 import { forgetCaches, read, type Sample, watch } from "./sensors.ts";
-import { commandsOf, MOST_COPIES, type Point, pointsOf } from "./slowdown-plan.ts";
+import { commandsOf, type Measured, MOST_COPIES, type Point, pointsOf } from "./slowdown-plan.ts";
 
 /** How often the neighbour reads each of its pages. */
 const SWEEP_SECONDS = 10;
@@ -170,7 +170,7 @@ async function measure(command: Command, point: Point, limit: number) {
     ...{ restGib, makespan, limit: limit / 1000, neighbourCpu, together },
     runs: runs.map((run, n) => ({ ...run, peakGib: peaks[n] })),
     ...machine,
-  };
+  } satisfies Omit<Measured, "warmup">;
 }
 
 /** Whatever a command left behind ends with its run. */

@@ -39,3 +39,29 @@ export function pointsOf(round: number): Point[] {
 }
 
 export const commandsOf = (round: number) => rotated(COMMANDS, round - 1);
+
+/** One run of a command, as one line of runs.jsonl keeps it. */
+export interface Run {
+  /** Wall time, from the start of the point to its end. */
+  seconds: number;
+  ok: boolean;
+  givenUp: boolean;
+  cpu: { user: number; system: number } | null;
+  peakGib: number;
+}
+
+/** What the measure of one point leaves in runs.jsonl: what its reader needs of it. */
+export interface Measured extends Point {
+  round: number;
+  project: string;
+  command: string;
+  warmup: boolean;
+  restGib: number;
+  /** Seconds until all the copies ended. */
+  makespan: number;
+  /** Seconds after which a run was given up. */
+  limit: number;
+  swappedOutGib: number;
+  warningShare: number;
+  runs: Run[];
+}
