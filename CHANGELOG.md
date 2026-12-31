@@ -7,6 +7,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - The site states beside the install what Menisk does not do, in the words of the README, and no longer says that each heavy command goes through the queue: only those the hook sees do. The README now says that what is behind a script of your own is not seen.
 - On the home page, the share of memory that the big commands take now says beside it what it was measured on, instead of at the foot of the page.
 - Of a command it knows nothing of, such as `ls`, `menisk explain` now says only the sentence that answers, which ends "would queue it.": no class, no memory and no lane guessed for a command that is not queued.
+- `menisk status` says of the program that holds the memory: "Menisk does not stop it: only whoever started it should."
 
 ## v0.19.3
 
