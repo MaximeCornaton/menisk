@@ -36,6 +36,8 @@ export interface Agent {
   name: string;
   /** What a drawing with little room calls it. */
   shortName: string;
+  /** Menisk was run inside it. The others are written from their documentation. */
+  tried?: true;
   /** The variable of the environment that says where it keeps its folder, instead of the home. */
   folderVariable: string;
   /** Its folder, which exists once the agent has run. */

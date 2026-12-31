@@ -63,7 +63,7 @@ export const en = {
   how: {
     title: "Menisk queues them for you.",
     lead: (machine: string, memory: string) =>
-      `Four agents, ${machine} of ${memory}. Each heavy command goes through the queue, and the queue answers the agent where it works.`,
+      `Four agents, ${machine} of ${memory}. The heavy commands Menisk sees go through the queue, and the queue answers the agent where it works.`,
     note: (speed: string) =>
       `Made-up commands, the real rules of Menisk, ${speed} times faster than life.`,
     done: "Done",
@@ -139,7 +139,26 @@ export const en = {
   },
   install: {
     title: "Install it.",
-    lead: "No account, nothing else to install. One line to paste, and it is in place.",
+    lead: "No account, nothing else to install.",
+    /** What Menisk does not do, beside the install line: the sentences of the README (text/limits.ts). */
+    limits: {
+      memory:
+        "It is for machines whose memory runs short. When there is enough, it makes nothing faster",
+      measured: "what was measured",
+      tried: (agent: string, others: string) =>
+        `It has been tried in ${agent} only: the ${others} others are written from their documentation and not yet run.`,
+      unseen: <Part>(code: (words: string) => Part): [string, ...(Part | string)[]] => [
+        "It does not see what is behind a script of your own (",
+        code("npm run ci"),
+        ", a shell script): type ",
+        code(queuedCaller(MENISK)),
+        " before it, or write a rule, though none reaches a script given to ",
+        code("sh"),
+        " or ",
+        code("bash"),
+        ".",
+      ],
+    },
     onWindows: "On Windows, paste it in a WSL2 terminal.",
     facts: [
       [

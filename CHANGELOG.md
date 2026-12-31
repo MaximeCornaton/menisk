@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- The site states beside the install what Menisk does not do, in the words of the README, and no longer says that each heavy command goes through the queue: only those the hook sees do. The README now says that what is behind a script of your own is not seen.
+
 ## v0.19.3
 
 - On Linux, a sandbox or a container with its own process numbers and its own `/proc`, sharing `~/.menisk`, no longer takes the jobs outside it for ended and removes them from the queue, after which a second large job could start on top. Each side now counts and shows its own waiting and running jobs only, so a job in the sandbox still starts without waiting for those outside. While two versions share the queue, an older one still removes what it cannot see, and what it queued is still removed by a side that cannot see it.

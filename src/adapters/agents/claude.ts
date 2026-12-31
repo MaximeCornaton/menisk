@@ -185,6 +185,7 @@ export function claudeRefusals(
 export const CLAUDE_CODE: Agent = {
   name: "Claude Code",
   shortName: "Claude Code",
+  tried: true,
   folderVariable: FOLDER_VARIABLE,
   folder: claudeFolder,
   file: "settings.json",

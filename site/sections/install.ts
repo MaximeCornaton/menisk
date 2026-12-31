@@ -7,6 +7,7 @@ import type { Rendering } from "../kit/lifetime.ts";
 import { typedWindow } from "../kit/typed.ts";
 import { linkTo } from "../language.ts";
 import { DEMO_HOLDS, DEMO_WAITS, INSTALL_LINE } from "../repository.ts";
+import { triedSaid } from "../text/limits.ts";
 import type { Words } from "../text/words.ts";
 import { saidToVisitor } from "../visitor.ts";
 
@@ -29,6 +30,18 @@ export function showInstall(words: Words, rendering: Rendering): void {
     return make("li", blockAlone(hue, count, 52), ...words);
   });
   const { window, typing } = typedWindow("zsh", [INSTALL_LINE], shown.install, words);
+  const { limits } = words.install;
+  const measured = make("a", limits.measured);
+  measured.setAttribute("href", `${linkTo("usage")}#when-it-helps-and-when-it-does-not`);
+  // Words that stand side by side are one text, as the HTML of the built page holds them.
+  const [unseen, ...rest] = limits.unseen((typed) => make("code", typed));
+  const limited = make(
+    "p.limits",
+    `${limits.memory} (`,
+    measured,
+    `). ${triedSaid(words, shown.agents)} ${unseen}`,
+    ...rest,
+  );
   const waiting = make(
     "p.see-it",
     make("b", seeIt.title),
@@ -44,12 +57,13 @@ export function showInstall(words: Words, rendering: Rendering): void {
   const opening = heading(title, saidToVisitor(lead, onWindows));
   const section = find("install");
   section.replaceChildren(
-    make("div.page.install", opening, window, make("ul.counted", ...list), waiting, guide),
+    make("div.page.install", opening, window, limited, make("ul.counted", ...list), waiting, guide),
   );
   // All with the section: what stands at the end of the page may never be higher in the window.
   comeIn(rendering, section, [
     [opening, "below"],
     [window, "left"],
+    [limited, "below"],
     ...list.map((fact) => [fact, "right"] as const),
     [waiting, "below"],
     [guide, "below"],

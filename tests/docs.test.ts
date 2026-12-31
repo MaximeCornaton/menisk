@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { programShows } from "../site/build/shown.ts";
 import { ledBy, linksLed } from "../site/kit/build/links.ts";
 import {
   codeBlocks,
@@ -14,6 +15,7 @@ import { TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { HOOK_MS } from "../site/measured.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
 import { AUTHOR, DEMO_COST_GB, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
+import { triedSaid } from "../site/text/limits.ts";
 import { daysIn } from "../site/text/numbers.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { FIELDS } from "../src/adapters/rules-format.ts";
@@ -339,6 +341,18 @@ describe("docs", () => {
       expect(read(file).match(/(?<!GitHub )Copilot CLI|and Copilot,|et Copilot,/g)).toBeNull();
     },
   );
+
+  test("README.md states the limits the site states beside the install, in the same words", () => {
+    const words = wordsIn("en");
+    const { memory, unseen } = words.install.limits;
+    const said = [
+      memory,
+      triedSaid(words, programShows().agents),
+      unseen((typed) => `\`${typed}\``).join(""),
+    ];
+    const readme = read(README).replace(/\s+/g, " ");
+    for (const sentence of said) expect(readme).toContain(sentence);
+  });
 
   test("README.md shows a wait with the two lines the site shows", () => {
     expect(read(README)).toContain(`needs ${wordsIn("en").count(DEMO_COST_GB)} GB,`);

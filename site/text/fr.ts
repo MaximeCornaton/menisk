@@ -63,7 +63,7 @@ export const fr: Text = {
   how: {
     title: "Menisk fait la queue à leur place.",
     lead: (machine, memory) =>
-      `Quatre agents, ${machine} de ${memory}. Chaque commande lourde passe par la file, et la file répond à l’agent là où il travaille.`,
+      `Quatre agents, ${machine} de ${memory}. Les commandes lourdes que Menisk voit passent par la file, et la file répond à l’agent là où il travaille.`,
     note: (speed: string) =>
       `Commandes inventées, vraies règles de Menisk, ${speed} fois plus vite que la réalité.`,
     done: "Fini",
@@ -153,7 +153,25 @@ export const fr: Text = {
   },
   install: {
     title: "Installez-le.",
-    lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
+    lead: "Pas de compte, rien d’autre à installer.",
+    limits: {
+      memory:
+        "Il est fait pour les machines qui manquent de mémoire. Quand il y en a assez, il n’accélère rien",
+      measured: "ce qui a été mesuré",
+      tried: (agent, others) =>
+        `Il n’a été essayé que dans ${agent}\u00a0: les ${others} autres sont écrits d’après leur documentation et pas encore lancés.`,
+      unseen: <Part>(code: (words: string) => Part): [string, ...(Part | string)[]] => [
+        "Il ne voit pas ce qu’il y a derrière un script à vous (",
+        code("npm run ci"),
+        ", un script shell)\u00a0: tapez ",
+        code(queuedCaller(MENISK)),
+        " devant, ou écrivez une règle, mais aucune n’atteint un script donné à ",
+        code("sh"),
+        " ou ",
+        code("bash"),
+        ".",
+      ],
+    },
     onWindows: "Sur Windows, collez-la dans un terminal WSL2.",
     facts: [
       [
