@@ -6,6 +6,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 - A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit.
 - Where the system does not tell of the process that would hold a command's container, the line that says there is none no longer says that this program was probably replaced.
+- `menisk uninstall` no longer ends on an error when a folder beside a hook file of its own is named like one of its copies: the folder stays.
 
 ## v0.19.4
 

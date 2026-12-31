@@ -264,6 +264,7 @@ describe("deleteHookFile", () => {
   test("deletes the file, the copies that earlier installs made of it, and keeps no copy of its own", () => {
     const file = own();
     writeFileSync(`${path}.menisk-20260101000000000`, "{}");
+    writeFileSync(`${path}.menisk-cut-short.tmp`, "{");
     expect(deleteHookFile(path, file, folder)).toEqual({ kind: "written", copy: undefined });
     expect(files()).toEqual([]);
   });
@@ -285,6 +286,13 @@ describe("deleteHookFile", () => {
     if (again.kind !== "readable" || !again.file) throw new Error("not readable");
     deleteHookFile(inside, again.file, folder);
     expect(readdirSync(hooks)).toEqual(["hers.json"]);
+  });
+
+  test("what is not a file is not one that Menisk left, whatever its name: it stays", () => {
+    const file = own();
+    mkdirSync(`${path}.menisk-hers`);
+    expect(deleteHookFile(path, file, folder)).toEqual({ kind: "written", copy: undefined });
+    expect(files()).toEqual(["settings.json.menisk-hers"]);
   });
 
   test("a file that changed meanwhile goes back whole, and no copy is left", () => {
