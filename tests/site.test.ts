@@ -1142,11 +1142,11 @@ describe("a count in a sentence", () => {
     const fr = wordsIn("fr");
     expect(memoryTitle(fr)).toBe("Dix commandes sur cent prennent la moitié de la mémoire.");
     expect(footerNote(fr)).toBe(
-      "Les cubes viennent de 15\u00a0919 commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.",
+      "La taille des cubes vient de 15\u00a0919 commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.",
     );
     expect(memoryTitle(en)).toBe("Ten commands in a hundred take half the memory.");
     expect(footerNote(en)).toBe(
-      "The cubes come from 15,919 commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.",
+      "The size of the cubes comes from 15,919 commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.",
     );
   });
 });
