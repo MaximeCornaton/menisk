@@ -43,7 +43,7 @@ export function startedAt(start: string | undefined): number | undefined {
 /**
  * Whether a program in the view `mine` (`System.view`) can judge what was written in the view `theirs`: a pid means
  * something in one view only. A program that cannot tell its view judges all, and so does every program what names no
- * view (an older menisk wrote it).
+ * view (an older menisk wrote it, or one that cannot tell its view).
  */
 export const judges = (mine: string | undefined, theirs: string | null): boolean =>
   mine === undefined || theirs === null || mine === theirs;

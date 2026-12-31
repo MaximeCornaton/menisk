@@ -381,10 +381,11 @@ no claim. This holds for the rows of `job` and what follows them by id, not for 
   boot, so a plain machine reads its rows of before a restart as its own, and ends them.
 - A program that cannot tell its view judges every row and writes none, as a version without views does: its `/proc` is
   that of another namespace (`/proc/self` is not its pid, or is not there), or the link of the namespace is absent or
-  refused. Such a sandbox reads the processes outside, so it still waits behind their jobs. Its own rows hold the start of
-  whatever process has its number there. A reading that fails this time is a missing answer, never no view.
+  refused. In the first case it reads the processes outside, so it still waits behind their jobs, and its own rows hold
+  the start of whatever process has its number there. In the second, with a `/proc` of its own, it sees nobody outside and
+  still takes their jobs for ended. A reading that fails this time is a missing answer, never no view.
 - One function reads the rows of `job` (`rowsOf`, `src/adapters/queue/jobs.ts`), and it gives the judged ones alone.
-  `tests/architecture.test.ts` lists every statement that names the table. A write by run looks for its row among the
+  `tests/architecture.test.ts` lists every string of the queue that names the table. A write by run looks for its row among the
   judged ones too: two namespaces can give two runs the same pid and the same start.
 - A row is removed only by a program that judges it. A boot id does not tell that a view has ended: a container can be
   given a `boot_id` of its own on the kernel of its host (`systemd-nspawn`, LXC with `autodev`).
@@ -674,7 +675,7 @@ The command goes beside the queue rather than waiting in it without the fact: a 
 it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it
 is asked when a process still has the number of a session whose leader is gone.
 
-Where the pressure is refused, no command is stopped as a runaway either ([the guard](#memory-and-the-guard)).
+Where the pressure is refused, no command is stopped as a runaway ([the guard](#memory-and-the-guard)).
 
 ### A store that cannot answer
 
@@ -1458,7 +1459,11 @@ would run the programs its `config` names (a git older than 2.38 does not know t
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
 - What shares one `~/.menisk` across [views of the processes](#views-of-the-processes) does not count each other's jobs.
-  A version without views on the same file still takes those it cannot see for ended.
+  While a version without views shares the file, it still takes those it cannot see for ended, and the rows it wrote name
+  no view, so a side that cannot see them takes them for ended too. The number of a namespace tells the views of one kernel
+  apart: two machines that share the folder still take each other's jobs for ended.
+- Under memory pressure, a job of a sandbox can be named as a program outside the queue: the processes of the sandbox are
+  seen from the host, and its rows are not read there.
 - Only the rows of jobs have a view. The turns and refusals (`served`, `refusal`) and the finished runs of a session
   (`history_session`) are keyed by the session, which is a pid: two sessions of two views that have the same pid share
   their turn and their refusals, and the screen of each view lists the finished runs of all.

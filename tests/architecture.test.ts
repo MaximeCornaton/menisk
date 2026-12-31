@@ -107,6 +107,7 @@ const strayTraps = (source: string) => {
 
 /** The folder of the queue adapter, and its facade. */
 const QUEUE_ADAPTER = "adapters/queue/";
+const queueFiles = files.filter(({ name }) => name.startsWith(QUEUE_ADAPTER));
 const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
 /** The one ladder that every stop climbs. */
 const STOP_LADDER = "adapters/stop.ts";
@@ -474,27 +475,27 @@ describe("architecture", () => {
 
   // A pid says something in one view of the processes (`judges`): `rowsOf` reads the rows of `job` and gives the judged
   // ones alone. Another statement that names the table is looked at before it joins this list.
-  test("the statements that name the table of jobs are these", () => {
-    // After a word that takes a table, or a comma of a list of tables, however the name is quoted.
-    const named =
-      /(?:\b(?:from|join|into|update|exists)|,)\s*(?:main\s*\.\s*)?["'`[]?job\b[^\n]*/gi;
-    expect(inStrings(named, files)).toEqual([
+  test("the strings of the queue that name the table of jobs are these", () => {
+    // From the word before the name: whatever joins, quotes or cuts the statement, the name is in a string.
+    expect(inStrings(/(?:\S+ )?\S*\bjob\b[^\n]*/g, queueFiles)).toEqual([
       `adapters/queue/jobs.ts: from job \${where}\``,
       'adapters/queue/jobs.ts: from job where id = ?"',
       "adapters/queue/jobs.ts: into job (pid, born, session, class, task, line, folder, content, priority,",
       'adapters/queue/jobs.ts: from job)"',
       'adapters/queue/jobs.ts: from job)"',
-      'adapters/queue/jobs.ts: update job set started_at = ?, started_awake = ?, cost = ? where id = ?"',
-      'adapters/queue/jobs.ts: update job set command_pid = ?, command_born = ? where id = ?"',
+      'adapters/queue/jobs.ts: "update job set started_at = ?, started_awake = ?, cost = ? where id = ?"',
+      'adapters/queue/jobs.ts: "update job set command_pid = ?, command_born = ? where id = ?"',
+      'adapters/queue/queue-schema.ts: "job"',
       "adapters/queue/queue-schema.ts: exists job (",
+      "adapters/queue/queue-schema.ts: select 'job', cast(unixepoch('subsec') * 1000 as integer)",
+      "adapters/queue/queue-schema.ts: = 'job')`",
     ]);
   });
 
   // Such a statement is not seen by the list above: the tables that the queue takes from a variable are these.
   test("the statements of the queue that take their table from a variable are these", () => {
     const taken = /\b(?:from|join|into|update)\s+(?:[\w.]+(?:\s+\w+)?\s*,\s*)*["'`[]?\$\{[^}]*\}/gi;
-    const queue = files.filter(({ name }) => name.startsWith(QUEUE_ADAPTER));
-    expect(inStrings(taken, queue)).toEqual([
+    expect(inStrings(taken, queueFiles)).toEqual([
       `adapters/queue/history.ts: from \${SESSION.table}`,
       `adapters/queue/history.ts: from \${SESSION.table}`,
       `adapters/queue/queue-schema.ts: from \${table}`,
@@ -1383,7 +1384,7 @@ describe("the record of waits", () => {
     const queue = [
       "adapters/database.ts",
       "adapters/connections.ts",
-      ...files.map(({ name }) => name).filter((name) => name.startsWith(QUEUE_ADAPTER)),
+      ...queueFiles.map(({ name }) => name),
       "adapters/usage-store.ts",
     ];
     expect(queue.filter((name) => reached(ADAPTER).has(name))).toEqual([]);
