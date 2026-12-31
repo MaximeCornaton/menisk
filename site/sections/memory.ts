@@ -6,7 +6,7 @@ import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts"
 import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
 import { advanceByFrame, jobsThat, simulate, type Work } from "../simulation.ts";
-import { memoryTitle, sidesOf } from "../text/measures.ts";
+import { measuredNote, memoryTitle, sidesOf } from "../text/measures.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { drawBalance } from "./balance.ts";
@@ -52,8 +52,9 @@ export function showMemory(words: Words, rendering: Rendering): void {
   );
   if (!one || !other) throw new Error("a balance has two sides");
   const weighed = make("div.balance", balance.svg, make("div.sides", one, other));
-  find("memory").replaceChildren(make("div.page", opening, weighed, picker, machine));
-  for (const block of [opening, picker, machine]) comeIn(rendering, block);
+  const measured = make("p.small.note", measuredNote(words));
+  find("memory").replaceChildren(make("div.page", opening, weighed, measured, picker, machine));
+  for (const block of [opening, measured, picker, machine]) comeIn(rendering, block);
   comeIn(rendering, weighed, [
     [balance.svg, "below"],
     [one, "left"],

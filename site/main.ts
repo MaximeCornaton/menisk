@@ -11,7 +11,6 @@ import { showHow } from "./sections/how.ts";
 import { showInstall } from "./sections/install.ts";
 import { showMemory } from "./sections/memory.ts";
 import { drawSurface } from "./sections/surface.ts";
-import { footerNote } from "./text/measures.ts";
 import { type Language, wordsIn } from "./text/words.ts";
 
 function speak(language: Language): void {
@@ -21,7 +20,7 @@ function speak(language: Language): void {
   document.title = words.meta.title;
   showHeader(words.nav, words.menu);
   for (const show of [showHero, showHow, showMemory, showHood, showInstall]) show(words, rendering);
-  showFooter(words, footerNote(words), speak);
+  showFooter(words, words.licenceNote, speak);
 }
 
 followLight();

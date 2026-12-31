@@ -106,6 +106,7 @@ export const fr: Text = {
     system: "système",
     small: "petites",
     large: "grosses commandes",
+    measured: (commands) => `Mesuré sur ${commands} commandes lancées par Menisk sur un Mac.`,
   },
   hood: {
     agentTool: "Votre agent",
@@ -210,12 +211,10 @@ export const fr: Text = {
     edit: "Le texte brut de cette page sur GitHub",
     note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
   },
-  legalNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
+  licenceNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
   lost: {
     title: "Cette page est tombée du verre.",
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
     back: "Retour à Menisk",
   },
-  footer: (commands) =>
-    `La taille des cubes de la balance vient de ${commands} commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.`,
 };

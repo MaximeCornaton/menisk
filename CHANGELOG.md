@@ -5,6 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - The site states beside the install what Menisk does not do, in the words of the README, and no longer says that each heavy command goes through the queue: only those the hook sees do. The README now says that what is behind a script of your own is not seen.
+- On the home page, the share of memory that the big commands take now says beside it what it was measured on, instead of at the foot of the page.
 
 ## v0.19.3
 

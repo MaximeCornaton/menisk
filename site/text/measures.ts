@@ -32,5 +32,6 @@ export function sidesOf(words: Words): { cubes: string; share: string }[] {
   return [side(BIG, big), side(SMALL, few)];
 }
 
-/** The line under the brand on the home page: how many commands the cubes come from. */
-export const footerNote = (words: Words): string => words.footer(words.count(COMMANDS_MEASURED));
+/** What stands under the balance: how many commands its cubes come from, and where. */
+export const measuredNote = (words: Words): string =>
+  words.memory.measured(words.count(COMMANDS_MEASURED));

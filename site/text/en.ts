@@ -95,6 +95,9 @@ export const en = {
     system: "system",
     small: "small",
     large: "big commands",
+    /** Under the balance: what its share was measured on. */
+    measured: (commands: string) =>
+      `Measured on ${commands} commands that ran through Menisk on one Mac.`,
   },
   hood: {
     agentTool: "Your coding agent",
@@ -198,14 +201,11 @@ export const en = {
     edit: "The plain text of this page on GitHub",
     note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
   },
-  /** The line under the brand, on the legal page. */
-  legalNote: "Menisk is free and open source, under the Apache 2.0 licence.",
+  /** The line under the brand, on the home page and the legal one. */
+  licenceNote: "Menisk is free and open source, under the Apache 2.0 licence.",
   lost: {
     title: "This page fell out of the glass.",
     lead: "Nothing is at this address. The rest of Menisk is where it was.",
     back: "Back to Menisk",
   },
-  /** The line under the brand, on the home page: how many commands the balance was measured on. */
-  footer: (commands: string) =>
-    `The size of the cubes on the balance comes from ${commands} commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.`,
 };
