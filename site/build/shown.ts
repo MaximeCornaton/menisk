@@ -51,7 +51,7 @@ function installed(): string[] {
 
 export const programShows = (): Shown => ({
   install: installed(),
-  agents: AGENTS.map(({ name, shortName, tried = false }) => ({ name, short: shortName, tried })),
+  agents: AGENTS.map(({ name, shortName }) => ({ name, short: shortName })),
 });
 
 export default {

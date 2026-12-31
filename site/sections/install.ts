@@ -7,7 +7,6 @@ import type { Rendering } from "../kit/lifetime.ts";
 import { typedWindow } from "../kit/typed.ts";
 import { linkTo } from "../language.ts";
 import { DEMO_HOLDS, DEMO_WAITS, INSTALL_LINE } from "../repository.ts";
-import { triedSaid } from "../text/limits.ts";
 import type { Words } from "../text/words.ts";
 import { saidToVisitor } from "../visitor.ts";
 
@@ -35,13 +34,7 @@ export function showInstall(words: Words, rendering: Rendering): void {
   measured.setAttribute("href", `${linkTo("usage")}#when-it-helps-and-when-it-does-not`);
   // Words that stand side by side are one text, as the HTML of the built page holds them.
   const [unseen, ...rest] = limits.unseen((typed) => make("code", typed));
-  const limited = make(
-    "p.limits",
-    `${limits.memory} (`,
-    measured,
-    `). ${triedSaid(words, shown.agents)} ${unseen}`,
-    ...rest,
-  );
+  const limited = make("p.limits", `${limits.memory} (`, measured, `). ${unseen}`, ...rest);
   const waiting = make(
     "p.see-it",
     make("b", seeIt.title),

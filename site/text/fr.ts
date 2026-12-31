@@ -159,8 +159,6 @@ export const fr: Text = {
       memory:
         "Il est fait pour les machines qui manquent de mémoire. Quand il y en a assez, il n’accélère rien",
       measured: "ce qui a été mesuré",
-      tried: (agent, others) =>
-        `Il n’a été essayé que dans ${agent}\u00a0: les ${others} autres sont écrits d’après leur documentation et pas encore lancés.`,
       unseen: <Part>(code: (words: string) => Part): [string, ...(Part | string)[]] => [
         "Il ne voit pas ce qu’il y a derrière un script à vous (",
         code("npm run ci"),

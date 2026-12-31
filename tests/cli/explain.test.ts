@@ -108,7 +108,8 @@ test("a command no rule describes learns its memory from the same program on oth
 
 test("of a command it knows nothing of, explain says the one sentence that answers", async () => {
   const told = await machine.result(machine.menisk("explain", "--", "ls"));
-  expect(told.output).toContain("Only menisk run -- ls would queue it.");
+  // The caller is `menisk` or its whole path, as the machine that runs this has it in its PATH or not.
+  expect(told.output).toMatch(/Only .*\bmenisk"? run -- ls would queue it\./);
   expect(told.output).not.toMatch(/class:|memory:|lane:|limit:|folder:|rules read/);
 });
 

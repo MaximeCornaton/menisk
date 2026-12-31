@@ -143,13 +143,11 @@ export const en = {
   install: {
     title: "Install it.",
     lead: "No account, nothing else to install.",
-    /** What Menisk does not do, beside the install line: the sentences of the README (text/limits.ts). */
+    /** What Menisk does not do, beside the install line: the sentences of the README. */
     limits: {
       memory:
         "It is for machines whose memory runs short. When there is enough, it makes nothing faster",
       measured: "what was measured",
-      tried: (agent: string, others: string) =>
-        `It has been tried in ${agent} only: the ${others} others are written from their documentation and not yet run.`,
       unseen: <Part>(code: (words: string) => Part): [string, ...(Part | string)[]] => [
         "It does not see what is behind a script of your own (",
         code("npm run ci"),
