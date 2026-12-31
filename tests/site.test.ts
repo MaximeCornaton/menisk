@@ -1144,7 +1144,6 @@ describe("a count in a sentence", () => {
     ]);
   });
 
-  // The sentences the owner approved, word for word.
   test("reads in the page as these sentences", () => {
     const en = wordsIn("en");
     const fr = wordsIn("fr");
