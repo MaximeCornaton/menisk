@@ -24,7 +24,7 @@ const LIMIT_FACTOR = 8;
 const LIMIT_LEAST = 4 * 60_000;
 const LIMIT_MOST = 15 * 60_000;
 /** No point starts after this: the job has an end, and what is left is said. */
-const MEASURE_LIMIT = 53 * 60_000;
+const MEASURE_LIMIT = 70 * 60_000;
 const LOG_TAIL = 2000;
 const TIMELINE_EVERY = 1000;
 const BYTES_PER_GIB = 1024 ** 3;
