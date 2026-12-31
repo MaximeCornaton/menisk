@@ -9,6 +9,7 @@ import {
   type Place,
   type Verdict,
 } from "../domain/decide.ts";
+import type { Estimate } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
 import { rowOf } from "../domain/processes.ts";
@@ -51,7 +52,12 @@ export interface Started {
  * What a poll finds: a turn, a pass that is not yet confirmed, or why it waits. `queued` waits for its place,
  * `follows` for the result of the same check.
  */
-export type Polled =
+export type Polled = Found & {
+  /** What the job was booked at, told by the one poll that gives it its row. */
+  booked?: Estimate;
+};
+
+type Found =
   | Started
   | Inside
   | { outcome: "passed"; kept: Remembered }
@@ -80,12 +86,10 @@ export function poll(act: Act, asking: Asking): Polled {
         apply(store, one.verdict.changes, one.look.now);
         return one;
       };
-      let one = settle();
-      if (one.verdict.changes.enters) {
-        enter(asking);
-        one = settle();
-      }
-      return told(asking, one);
+      const one = settle();
+      if (!one.verdict.changes.enters) return told(asking, one);
+      const booked = enter(asking);
+      return { ...told(asking, settle()), booked };
     },
     leave: (judged) => told(asking, judged),
   });
@@ -104,7 +108,7 @@ function take(asking: Asking, look: QueueLook): Taken {
   const parent = { id: arrival.parent.id, runs: runLives(arrival.parent) };
   return {
     asker: { kind: "arriving", parent, content, passed },
-    keptWeight: passed ? weightAtEntry(asking) : undefined,
+    keptWeight: passed ? weightAtEntry(asking).cost : undefined,
   };
 }
 
@@ -123,17 +127,19 @@ function apply(store: PollStore, changes: Changes, now: Reading): void {
 }
 
 /** Asked at the one time the weight ends up in the books, with what only its owner knows. */
-function weightAtEntry({ store, arrival: { job, givenCost, ofWrapper } }: Asking): number {
+function weightAtEntry({ store, arrival: { job, givenCost, ofWrapper } }: Asking): Estimate {
   return weigh(store.runs.past(job.task.text), job, { given: givenCost, ofWrapper });
 }
 
 /** Gives the arriving job its row. */
-function enter(asking: Asking): void {
+function enter(asking: Asking): Estimate {
   const { store, arrival, key } = asking;
-  store.jobs.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
+  const booked = weightAtEntry(asking);
+  store.jobs.add({ ...arrival.job, content: key, weight: booked.cost });
+  return booked;
 }
 
-function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polled {
+function told(asking: Asking, { look, taken, verdict, machine }: Polling): Found {
   const { capacity: limits, pressure } = machine;
   const { told } = verdict;
   switch (told.outcome) {

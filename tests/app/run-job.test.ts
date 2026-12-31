@@ -340,6 +340,7 @@ describe("a whole run", () => {
           say: (text) => said.push(text),
           placeBeside: NO_PLACE_BESIDE,
           describe: () => "",
+          describeOverruled: () => "",
           units: { minutes: String, size: String },
         },
       );

@@ -26,6 +26,8 @@ export interface Waiting {
   say: (text: string) => void;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
+  /** The words for an asked cost that a run showed too low, and what is booked for it, in GB. */
+  describeOverruled: (asked: number, booked: number) => string;
   /** Where a job waits when the queue cannot be used. */
   placeBeside: PlaceBeside;
 }
@@ -59,7 +61,7 @@ export async function waitForTurn(
   waiting: Waiting,
   read: () => Sensed = readSensed,
 ): Promise<Turn> {
-  const { store, acts, stopped, say, describe } = waiting;
+  const { store, acts, stopped, say, describe, describeOverruled } = waiting;
   const pauses = pausesUntil(stopped);
   /** Whether the queue was told to keep a row for this job. */
   let hasRow = false;
@@ -74,6 +76,9 @@ export async function waitForTurn(
           const key = content?.key ?? null;
           const asking = { store, arrival, key, read, describe };
           const arrived = acts.run("runPoll", (act) => poll(act, asking));
+          const { booked } = arrived;
+          if (booked?.overruled !== undefined)
+            say(describeOverruled(booked.overruled, booked.cost));
           return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
         }),
       {

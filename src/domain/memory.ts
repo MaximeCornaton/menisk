@@ -20,9 +20,14 @@ export interface JobMemory {
 /** The decimals a figure in GB is shown with. */
 export const GB_DECIMALS = 1;
 
+/** A figure in GB in the steps it is shown in. */
+const shownSteps = (gb: number): number => Math.round(gb * 10 ** GB_DECIMALS);
+
+/** Whether `gb` reads higher than `than`: two figures that are shown alike do not contradict each other. */
+export const readsHigher = (gb: number, than: number): boolean => shownSteps(gb) > shownSteps(than);
+
 /** Whether a figure tells anything: a minimum that would read 0 does not, and is never "takes nothing". */
-export const tells = ({ gb, complete }: JobMemory): boolean =>
-  complete || Math.round(gb * 10 ** GB_DECIMALS) > 0;
+export const tells = ({ gb, complete }: JobMemory): boolean => complete || readsHigher(gb, 0);
 
 /** The one sum of GB. */
 export const gbOf = (those: readonly { gb: number }[]): number =>

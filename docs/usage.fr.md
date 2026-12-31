@@ -290,7 +290,7 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 
 Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
 
-- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
+- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Cette valeur vaut tant que les dernières exécutions de la même commande, au même endroit, n’ont pas pris plus : c’est alors la plus haute de ses dernières exécutions qui est réservée, et `menisk run` le dit en une ligne, jusqu’à ce qu’une exécution plus récente réussisse sans dépasser `GB`. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
 - **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
 - **`--priority`.** La sert en premier dans sa voie.
 - **`--allow-refused`.** Lance une commande qu’une de vos règles refuse avec `unless-allowed`.
@@ -673,7 +673,7 @@ Menisk est jeune. Voici ce qu’il ne fait pas.
 - **Essayé sur peu de machines.** Chaque version est construite et lancée une fois sur macOS arm64, macOS Intel, Linux x64 et Linux arm64, mais les chiffres de mémoire ont été réglés sur un seul Mac.
 - **Une machine.** La file est par machine et par utilisateur. Quand un même `~/.menisk` est partagé, sur une machine, par des processus qui ne se voient pas (deux conteneurs, ou un bac à sable de Linux qui a ses propres numéros de processus et son propre `/proc`, et ce qui tourne en dehors), chaque côté ne compte et ne montre que ses propres travaux en attente ou en cours, et les lance sans attendre ceux de l’autre. Les travaux terminés sont montrés à tous, et deux sessions d’agent qui y ont le même numéro de processus n’en font qu’une pour l’ordre de passage et pour les refus. Un Menisk plus ancien sur ce dossier prend toujours pour terminés les travaux qu’il ne voit pas, et ceux qu’il a mis en file sont toujours pris pour terminés par un côté qui ne les voit pas.
 - **Un travail dans un travail.** Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.
-- **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.
+- **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Avec un `--cost` à son nouveau prix, elle ne garde l’ancien que pour une exécution : dès que celle-ci a réussi avec toute sa mémoire connue, le `--cost` vaut. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, garde l’ancien prix aussi longtemps que cela dure, avec ou sans `--cost`.
 - **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
 - **Windows.** Seulement dans WSL2. Menisk voit la mémoire que Windows donne à WSL2 (la moitié de celle du PC, sauf si vous l’avez changée) et rien de ce qui tourne en dehors. Les tests de Menisk y sont lancés sur une machine Windows Server, avec Ubuntu. Aucun agent de code n’y a été essayé.
 - **Non pris en charge.** WSL 1 et Linux Musl (Alpine).
@@ -712,4 +712,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 9858a9d1c1e0 -->
+<!-- From docs/usage.md, 52fbe2b074a1 -->

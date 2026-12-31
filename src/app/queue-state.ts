@@ -1,5 +1,5 @@
 import type { Stamp } from "../domain/awake.ts";
-import { type Asked, basisOf, estimate, type Past } from "../domain/estimate.ts";
+import { type Asked, basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
 import { dateSessions, type Lane, laneOf, type Served, type WaitingJob } from "../domain/queue.ts";
 import { type Refusals, refusalId, refusedFor } from "../domain/refusal.ts";
@@ -39,9 +39,9 @@ export function weigh(
   past: Past,
   job: Pick<StoredJob, "class" | "defaultCost">,
   asked: Asked,
-): number {
+): Estimate {
   const rule = { class: job.class, cost: job.defaultCost };
-  return estimate(past, basisOf(rule, asked)).cost;
+  return estimate(past, basisOf(rule, asked));
 }
 
 /**
@@ -59,7 +59,7 @@ function pastOfOlder(store: StateReads, task: string): Past {
  */
 function weightOf(store: StateReads, job: StoredJob): number {
   if (job.weight !== null) return job.weight;
-  return weigh(pastOfOlder(store, job.task), job, { given: null, ofWrapper: false });
+  return weigh(pastOfOlder(store, job.task), job, { given: null, ofWrapper: false }).cost;
 }
 
 /** The state of the queue at `now`. */

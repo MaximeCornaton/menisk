@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk run --cost` holds until a run shows more. When the newest runs of the same command there used more than the `--cost`, the highest of its last runs is booked instead, and `menisk run` says so in one line; after one newer run that passes and needs no more, the `--cost` holds again. A `--cost` above what was measured always holds. A heavy command announced as light now waits among the large jobs: less memory is in use beside what was booked, and such commands may wait longer.
+
 ## v0.19.5
 
 - A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit. Where the system never names a run, its command starts even though `digest.key` cannot be used.

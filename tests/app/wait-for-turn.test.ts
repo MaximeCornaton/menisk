@@ -144,6 +144,7 @@ const waitingOn = (store: StoredQueue, given: Partial<Waiting> = {}): Waiting =>
   stopped: new Promise(() => {}),
   say: () => {},
   describe: words,
+  describeOverruled: (asked, booked) => `${asked} overruled by ${booked}`,
   placeBeside: NO_PLACE_BESIDE,
   acts,
   ...given,
@@ -1041,6 +1042,8 @@ describe("the weight of a job", () => {
   const MEASURED = 2;
   const PASSES = 3;
   const BELOW_BY = 0.25;
+  /** Milliseconds in which a wait polls several times. */
+  const POLLS_LATER = 1_500;
 
   /** A store whose "task" passed enough times at `MEASURED` GB, and a job that runs and leaves no room. */
   function busy(): StoredQueue {
@@ -1091,14 +1094,39 @@ describe("the weight of a job", () => {
     store.close();
   });
 
-  test("is the cost its caller gives, above or below what its runs measured", async () => {
-    // Both are large jobs, so both wait behind the one that runs.
-    for (const givenCost of [MEASURED - BELOW_BY, MEASURED * 2]) {
-      const store = busy();
-      const entered = await enter(store, givenCost);
-      expect(entered.weights()).toEqual([givenCost]);
-      await entered.stop();
-      store.close();
-    }
+  const saidOverruled = (lines: string[]) => lines.filter((line) => line.includes("overruled"));
+
+  test("is the cost its caller gives, above what its runs measured", async () => {
+    const store = busy();
+    const entered = await enter(store, MEASURED * 2);
+    expect(entered.weights()).toEqual([MEASURED * 2]);
+    expect(saidOverruled(entered.lines)).toEqual([]);
+    await entered.stop();
+    store.close();
+  });
+
+  test("is what its runs measured when they showed more than its caller gives, said once", async () => {
+    const store = busy();
+    const entered = await enter(store, MEASURED - BELOW_BY);
+    expect(entered.weights()).toEqual([MEASURED]);
+    await until(() => entered.lines.length > 1);
+    // A few polls of the same wait say it no more.
+    await Bun.sleep(POLLS_LATER);
+    expect(saidOverruled(entered.lines)).toEqual([
+      `${MEASURED - BELOW_BY} overruled by ${MEASURED}`,
+    ]);
+    await entered.stop();
+    store.close();
+  });
+
+  test("is the cost its caller gives again after one newer run that needed no more", async () => {
+    const store = busy();
+    const given = MEASURED - BELOW_BY;
+    inAct(store, () => store.runs.saveRun(taskNamed("task"), { peak: given, showsNeed: true }));
+    const entered = await enter(store, given);
+    expect(entered.weights()).toEqual([given]);
+    expect(saidOverruled(entered.lines)).toEqual([]);
+    await entered.stop();
+    store.close();
   });
 });

@@ -82,6 +82,16 @@ describe("what a finished job leaves", () => {
     expect(Object.keys(row)).not.toContain("queued_at");
   });
 
+  test("a --cost that its last run showed too low is told, and the measure is booked", async () => {
+    await runMeasured("--cost", "0.01", ...sh(HOLDS));
+    const second = await machine.run("--cost", "0.01", ...sh(HOLDS));
+    const rows = table("select estimate, peak from history order by id");
+    const first = jsonAt(at(rows, 0), "peak");
+    expect(at(rows, 1)).toMatchObject({ estimate: first });
+    expect(second.errors).toContain("menisk: the last runs of this command here used up to ");
+    expect(second.errors).toContain(", so that is booked, not the 0.0GB of --cost");
+  });
+
   test("how it ended, whatever its exit code or its end", async () => {
     // 0.1 GB is a small job on any machine.
     await machine.run("--cost", "0.1", ...sh("exit 0"));
