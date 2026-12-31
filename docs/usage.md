@@ -238,14 +238,15 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 ### `menisk history`
 
-What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. Older rows are not read, and leave the file two at a time as commands end, one more being written each time, so after a busy week some can stay on disk for a long time. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. Waits count only the jobs that started: one given up while it waited is in none of them. UNDER is a share of the measured runs, not of all of them: a run that ended before its first measure, was stopped or ran away is left out, and with no run but those it reads `-`. SAVED is the time the machine would have run the commands that a pass answered, from their usual run time. It is not your time: you may have waited for the run that gave the pass. With `--json`, it is `saved`, in milliseconds, `measured` is the number of runs that `peak`, `estimate` and `under` are taken from, and `ranAway` the number that ran away. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says how many of the measured runs were seen above their estimate, how many runs are left out, and how many of those ran away. The legend under the tables explains the columns the window shows: a narrow one leaves some out, `--json` has them all.
+What the queue did: waits, run times, estimates, memory held. `--days` goes up to 7. Older rows are not read, and leave the file two at a time as commands end, one more being written each time, so after a busy week some can stay on disk for a long time. HELD is the share of the memory held over those days: what each run booked, times the time it ran. A stopped run counts, a pass does not. The classes are listed by it, and a class high in it is the one to make lighter. With `--json`, `held` is in GB.h. Work and Wait add up the run times and the waits of the commands: agents work side by side, so neither is a stretch of your day, and nothing recorded says what would have happened without the queue. Waits count only the jobs that started: one given up while it waited is in none of them. UNDER is a share of the measured runs, not of all of them: a run that ended before its first measure, was stopped or ran away is left out, and with no run but those it reads `-`. SAVED is the time the machine would have run the commands that a pass answered, from their usual run time. It is not your time: you may have waited for the run that gave the pass. With `--json`, it is `saved`, in milliseconds, `measured` is the number of runs that `peak`, `estimate` and `under` are taken from, and `ranAway` the number that ran away. When `other`, the commands no rule describes, held far more than any class, a line says that [a rule of your own](#your-own-rules) names them. The Memory line says how many of the measured runs were seen above their estimate, the largest peak among them, how many runs are left out, and how many of those ran away. The legend under the tables explains the columns the window shows: a narrow one leaves some out, `--json` has them all.
 
 ```console
 $ menisk history
 Last 24 hours: 18 commands ran.
 
-  Wait    half waited 0s or less, 9 in 10 waited 0s or less
-  Memory  0 of 18 measured runs seen above the estimate (0%)
+  Work    16m 36s of run time, added up over the commands
+  Wait    0s added up, half waited 0s or less, 9 in 10 waited 0s or less
+  Memory  0 of 18 measured runs seen above the estimate (0%), the largest at 4.0 GB
 
 By lane
   LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
@@ -609,7 +610,7 @@ A stop ends everything the job holds, and forces what is left after 10 seconds. 
 
 The queue, its folder or the key may be out of reach: a folder that cannot be written, as in the sandbox of an agent, or a damaged database. Then `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right.
 
-A command run beside the queue gets the same worker limits, memory watch, time limit and container as any other. A job started inside a job that runs starts at once. On a disk with no room left, a waiting command keeps waiting until it can take its turn beside the queue.
+A command run beside the queue gets the same worker limits, memory watch, time limit and container as any other, but on a Linux without cgroup v2, which gives no command limits on its workers or a memory watch ([Limits](#limits)). A job started inside a job that runs starts at once. On a disk with no room left, a waiting command keeps waiting until it can take its turn beside the queue.
 
 What it does not do:
 
@@ -672,7 +673,7 @@ Menisk is young. Here is what it does not do.
 - **A clock set back.** On macOS, after a restart and a clock set back, Menisk can take other processes for those of an old job, and stop them ([why](internals.md#known-limits)).
 - **Windows.** Only inside WSL2. Menisk sees the memory that Windows gives to WSL2 (half of the memory of the PC, unless you changed it), and nothing of what runs outside. The tests of Menisk are run there on a Windows Server machine, with Ubuntu. No coding agent was tried in it.
 - **Not supported.** WSL 1 and Musl Linux (Alpine).
-- **No cgroup v2.** On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
+- **No cgroup v2.** On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no limit on its workers and no memory guard, says that it runs beside the queue and unguarded, and the hook lets everything pass.
 - **Not signed.** The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
 
 <details>

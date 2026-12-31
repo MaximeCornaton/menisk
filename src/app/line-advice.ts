@@ -2,7 +2,7 @@ import { type Advice, adviceOf, adviceOfAround, answeredAlone } from "../domain/
 import type { NormalLine } from "../domain/command-line.ts";
 import type { LineJudge, QueueJudge, Subject } from "./line-judge.ts";
 import { type Around, goingAround, type Started, type Written } from "./line-of.ts";
-import type { QueueView } from "./queue-view.ts";
+import type { CommandForecast } from "./queue-view.ts";
 import type { RefusalsOn } from "./refusals-on.ts";
 
 /** Who asks about the commands of a line. */
@@ -64,7 +64,7 @@ export async function adviceOnQueued(
 }
 
 /** A command of a line as `explain` speaks of it: what the agent is told, and what the queue would do. */
-export interface Explained extends QueueView {
+export interface Explained extends CommandForecast {
   line: NormalLine;
   advice: Advice;
 }

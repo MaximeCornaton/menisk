@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, normalize } from "node:path";
 import { SHOWN } from "../site/build/shown.ts";
+import { CLAUDE_CODE } from "../src/adapters/agents/claude.ts";
+import { AGENTS, type Agent } from "../src/adapters/agents/index.ts";
 import { DAY } from "../src/domain/units.ts";
 import { flagsOfShebang } from "./shebang.ts";
 import { readSourceTree } from "./source-tree.ts";
@@ -75,9 +77,12 @@ const isTypeOnly = ({ clause }: Import) => /^type(?:\s*[{*]|\s+[\w$])/.test(clau
 /** Every import of a file of `src`, read once when the file loads. */
 const importsOf = derive(({ name, source }) => importsIn(name, source));
 
-/** Whether a file of `src` loads a module, in any form of import. */
+/** Whether a file of `src` loads a module that is not of `src`, by its name, in any form of import. */
 const loads = (name: string, module: string) =>
   importsOf(name).some(({ specifier }) => specifier === module);
+
+/** Whether a file of `src` imports the file `path` of `src`, however its specifier writes it. */
+const takes = (name: string, path: string) => importsOf(name).some((taken) => taken.path === path);
 
 const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsWith(".ts"));
 
@@ -103,6 +108,13 @@ const strayTraps = (source: string) => {
 /** The folder of the queue adapter, and its facade. */
 const QUEUE_ADAPTER = "adapters/queue/";
 const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
+/** The one ladder that every stop climbs. */
+const STOP_LADDER = "adapters/stop.ts";
+
+/** The word that names an agent wherever it is written: that of the variable which says where its folder is. */
+const wordOf = ({ folderVariable }: Agent) => folderVariable.split("_", 1).join("");
+/** Any of `agents`, by its word. */
+const namesOneOf = (agents: readonly Agent[]) => new RegExp(agents.map(wordOf).join("|"), "i");
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -298,10 +310,10 @@ describe("architecture", () => {
   ]);
   test.each(files)("$name names no coding agent", ({ name, source }) => {
     if (name.startsWith("adapters/agents/")) return;
-    const words = READS_CLAUDE_FILES.has(name)
-      ? /codex|cursor|gemini|copilot/i
-      : /claude|codex|cursor|gemini|copilot/i;
-    expect(source.match(words)?.[0]).toBeUndefined();
+    const refused = READS_CLAUDE_FILES.has(name)
+      ? AGENTS.filter((agent) => agent !== CLAUDE_CODE)
+      : AGENTS;
+    expect(source.match(namesOneOf(refused))?.[0]).toBeUndefined();
   });
 
   // Bun.spawnSync loses the output of a command now and then, and blocks the process it runs in.
@@ -512,6 +524,14 @@ describe("architecture", () => {
       "cli/rules-notice.ts",
       "cli/run.ts",
     ]);
+    // Who has its path can read it: each call that asks for the path, to show it or to hand it to this owner.
+    expect(calls(/\brulesFile\(/g)).toEqual([
+      "cli/explain.ts",
+      "cli/machine-rules.ts",
+      "cli/rules-notice.ts",
+      "cli/status.ts",
+      "cli/status.ts",
+    ]);
   });
 
   // Working out the caller searches the PATH: a command whose answer writes no reason does not pay for it.
@@ -543,6 +563,11 @@ describe("architecture", () => {
   // `install.sh` is held to them by its own test.
   test("the places of Menisk on disk are written in one place", () => {
     expect(holding(/["'`~/]\.(?:local|menisk)(?=[/"'`])/)).toEqual(["domain/places.ts"]);
+  });
+
+  // A file made under one name and looked for under another would be left behind, and never told of.
+  test("the name of what is put beside a file of the person is written once", () => {
+    expect(calls(/\.menisk-/g)).toEqual(["adapters/private-file.ts"]);
   });
 
   // A job that lives leaves the queue by one act, and every run is started by one code.
@@ -860,20 +885,17 @@ describe("architecture", () => {
     expect(queue).toEqual([]);
   });
 
-  // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
-  test("the hook reaches no code that writes to the queue or ends a place", () => {
-    const writers = [
-      "app/run-job.ts",
-      "app/take-turn.ts",
-      "app/start-command.ts",
-      "app/end-run.ts",
-      "app/end-places.ts",
-      "app/wait-for-turn.ts",
-      "app/supervise.ts",
-      "app/beside.ts",
-      "app/leave-queue.ts",
-    ];
-    expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
+  // A hook runs before every command of every agent: it reads the queue, and changes nothing of it. What changes
+  // it is known by the word it cannot do without: `writeAct` for a write of the queue, the end of a place included, and
+  // the types of the place beside the queue and of a command that runs, for who takes the one or follows the other.
+  test.each([
+    ["writes to the queue", /\bwriteAct\b/],
+    ["takes the place beside it", /\bPlaceBeside\b/],
+    ["follows a command that runs", /\bRunning\b/],
+  ])("the hook reaches no code of app/ that %s", (_, word) => {
+    const who = holding(word).filter((name) => name.startsWith("app/"));
+    expect(who).not.toEqual([]);
+    expect(who.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
 
   // What an agent reads is written by the wrapper, through forAgent: the guard tells it the facts over the socket.
@@ -1465,7 +1487,7 @@ describe("the units of time and of memory", () => {
 // A signal of a stop is made from the look made just before it: only the one act of the ladder calls a step's signals.
 test("only the ladder of a stop asks or forces what a look found", () => {
   const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
-  expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
+  expect(signals.map(({ name }) => name)).toEqual([STOP_LADDER]);
 });
 
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.
@@ -1473,9 +1495,10 @@ describe("the mode of a queue", () => {
   test("is unknown to what stops a process", () => {
     const stops = files.filter(
       ({ name, source }) =>
-        /\.kill\(|\bsteps\.(?:ask|force)\(/.test(source) || loads(name, "../adapters/stop.ts"),
+        /\.kill\(|\bsteps\.(?:ask|force)\(/.test(source) || takes(name, STOP_LADDER),
     );
-    expect(stops.length).toBeGreaterThan(0);
+    // The ladder is still where it is looked for.
+    expect(stops.filter(({ name }) => takes(name, STOP_LADDER))).not.toEqual([]);
     const knowing = stops.filter(
       ({ name, source }) =>
         importsOf(name).some(({ path }) => path?.endsWith("/mode.ts")) ||

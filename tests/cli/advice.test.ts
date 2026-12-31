@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readLimits } from "../../src/adapters/machine.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { JOB_VARIABLE } from "../../src/domain/queue.ts";
 import type { Environment } from "../../src/domain/workers.ts";
@@ -22,8 +23,13 @@ const rule = (match: string, more: object = {}) => ({
   cached: false,
   ...more,
 });
+/** GB the heaviest small job of this machine needs, and how far above it a job is just a large one. */
+const LARGEST_SMALL = readLimits().small.each;
+const JUST_ABOVE = LARGEST_SMALL + 0.1;
 const RULES = [
   rule("^npm publish", { refused: "unless-allowed" }),
+  rule("^npm run edge", { cost: LARGEST_SMALL }),
+  rule("^npm run past", { cost: JUST_ABOVE }),
   rule("^npm ls", { cost: 0.2 }),
   rule("^npm "),
   rule("^make site", { folder: "^web/$" }),
@@ -59,6 +65,15 @@ type Row = [string, string, Environment, string | undefined, string];
 
 test.each<Row>([
   ["queue", "npm test", OUTSIDE, "needs 4.0GB: put", "Your agent is told to queue npm test:"],
+  // The two sides of the small lane: a command of the program that judged a size itself would move this edge.
+  ["just large", "npm run past", OUTSIDE, ": put", "Your agent is told to queue npm run past:"],
+  [
+    "the largest small",
+    "npm run edge",
+    OUTSIDE,
+    undefined,
+    silent("npm run edge", "it needs little"),
+  ],
   ["refused", "npm publish", OUTSIDE, "is refused: never here", refused("npm publish")],
   [
     "refused, queued around a rule",

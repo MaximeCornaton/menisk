@@ -6,7 +6,7 @@
  */
 
 import type { WithHolder } from "../app/memory-holder.ts";
-import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
+import type { MemoryShares, SeenView, StatusView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import type { StuckPrograms } from "../app/stuck-programs.ts";
@@ -28,7 +28,7 @@ const MOST_LINES = 3;
  * The answer, in the same words wherever it is given: what admission counts, then what still runs without a
  * place (`uncounted`, shown by the live screen only), so that it never says nothing runs above a row that does.
  */
-export function summaryLine(lanes: QueueView["status"]["lanes"], uncounted = 0): string {
+export function summaryLine(lanes: StatusView["status"]["lanes"], uncounted = 0): string {
   const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
   const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
   const still =

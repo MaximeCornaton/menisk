@@ -27,20 +27,23 @@ const READ_DAYS = HISTORY_LIFE / DAY;
 /** What each option is worth when it is not given. */
 export const HISTORY_DEFAULTS = { days: 1 } as const;
 
+const HISTORY_OPTIONS = {
+  days: { type: "string", default: String(HISTORY_DEFAULTS.days) },
+  json: { type: "boolean", default: false },
+} as const;
+
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
   about:
     "What the queue did: how many commands, how long they waited (awake time), what held the memory, whether runs were seen above their estimates.",
   options: `--days ${HISTORY_DEFAULTS.days}  --json`,
+  reads: HISTORY_OPTIONS,
 };
 
 export async function history(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
-    options: {
-      days: { type: "string", default: String(HISTORY_DEFAULTS.days) },
-      json: { type: "boolean", default: false },
-    },
+    options: HISTORY_OPTIONS,
   });
   const days = positive("--days", values.days);
   if (days > READ_DAYS)
@@ -128,14 +131,14 @@ function row(name: string, digest: Digest, allHeld: number): Row {
   ];
 }
 
-/** The runs above their estimate, among the measured ones, and how many are left out of them. */
-function memoryWords({ runs, measured, under, ranAway }: Digest): Inline {
+/** The runs above their estimate and the largest peak, among the measured ones, and how many are left out of them. */
+function memoryWords({ runs, measured, under, ranAway, peak }: Digest): Inline {
   const leftOut = runs - measured;
   const others: Inline = [
     ...(leftOut > 0 ? [", ", v.count(leftOut), " left out"] : []),
     ...(ranAway > 0 ? [", ", v.count(ranAway), " of them ran away"] : []),
   ];
-  if (measured === 0) return ["no run counted", ...others];
+  if (peak.largest === null) return ["no run counted", ...others];
   return [
     v.count(under),
     " of ",
@@ -143,7 +146,8 @@ function memoryWords({ runs, measured, under, ranAway }: Digest): Inline {
     measured === 1 ? " measured run" : " measured runs",
     " seen above the estimate (",
     v.percent(under, measured),
-    ")",
+    "), the largest at ",
+    v.size(peak.largest),
     ...others,
   ];
 }
@@ -171,14 +175,19 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       ".",
     ]),
     b.facts([
-      // With no run, there is no wait to tell: the passes have theirs.
+      // With no run, there is no work nor wait to tell: the passes have theirs. The wait is the price of the work.
       ...(total.runs === 0
         ? []
         : [
             {
+              label: "Work",
+              text: [v.duration(total.ran.total), " of run time, added up over the commands"],
+            },
+            {
               label: "Wait",
               text: [
-                "half waited ",
+                v.duration(total.waited.total),
+                " added up, half waited ",
                 v.duration(total.waited.median),
                 " or less, 9 in 10 waited ",
                 v.duration(total.waited.ninetieth),

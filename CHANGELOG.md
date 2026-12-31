@@ -2,18 +2,21 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.19.0
 
 Commands of npm and yarn workspaces are queued, and the limit on the workers of jest goes to jest alone.
 
 - `npm -w app test`, `npm --workspace app run lint` and `yarn workspace app test` are now told to queue, as `npm test` and `npm run lint` are.
 - So are jest, tsc, eslint and the other heavy JavaScript programs Menisk knows, run through `node` from the `bin` folder of their package or from `node_modules/.bin`, as `node node_modules/jest/bin/jest.js`.
 - A command that only names a folder `jest`, such as `eslint packages/jest` or `tsc -p packages/jest`, is no longer given `--maxWorkers`, which made some of them fail.
-- jest now gets the limit on its workers when it is started by `bunx`, `npx --yes`, `pnpm dlx`, `npm exec`, `yarn dlx`, or `node` on its `jest.js`. Started by its path behind a program that Menisk does not read, as in `npx ts-node node_modules/.bin/jest`, it no longer gets it.
+- jest now gets the limit on its workers when it is started by `bunx`, `npx --yes`, `pnpm dlx`, `npm exec`, `yarn dlx`, or `node` on its `jest.js`, unless node watches or waits for a debugger. Started by its path behind a program that Menisk does not read, as in `npx ts-node node_modules/.bin/jest`, it no longer gets it.
 - A script named `ci`, `add` or `update` is no longer taken for an install when an option stands before `run`, as in `npm --silent run ci`.
+- Nor is `pnpm --filter=app migrate up`: the `up` after the name of a script is its argument.
 
-`menisk history` no longer shows figures that look better than what was seen.
+`menisk history` no longer shows figures that look better than what was seen, and says what was run and what it cost in waiting.
 
+- Two totals stand one above the other: the run time of all the commands, and all their waits. `menisk history --days 7` gives those of the week. `--json` has them as `ran.total` and `waited.total`.
+- The Memory line gives the largest peak among the measured runs.
 - The share of runs above their estimate is now taken from the measured runs alone. Ten runs, two measured and both above, read 100%, no longer 20%.
 - With none of the measured runs above their estimate, the column `UNDER` now reads 0%. It keeps `-` for no measured run.
 - The Memory line says how many runs are left out of that share, and how many of those ran away. With no run to count, it reads `no run counted`, no longer `no run was measured`.
@@ -26,7 +29,19 @@ Commands of npm and yarn workspaces are queued, and the limit on the workers of 
 A wrong `rules.json` is to be seen with `menisk status`.
 
 - `menisk status` now says that no agent is told to queue while the file is wrong, not only that no new job can start.
-- The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer names the file and its fault: `menisk status` does. Commands still run as they are.
+- The hook now writes one line for every shell command, `ls` included, which most agents do not show. It no longer gives its path and its fault: `menisk status` does. Commands still run as they are.
+
+One line of `menisk run` is worded as its other durations are.
+
+- A command not started because the queue stayed busy is now said as `for 1min`, no longer `for a minute`.
+
+A narrow window breaks no line before a mark.
+
+- A line no longer begins with the comma, the full stop or the bracket that follows a number, a path or a word, unless what is written there without a space is wider than a line.
+
+The user guide says what a Linux without cgroup v2 does not give.
+
+- On such a Linux a command gets no limit on its workers and no memory guard. The guide promised the same worker limits to every command run beside the queue.
 
 ## v0.18.1
 

@@ -89,7 +89,7 @@ export interface QueueStatus {
 }
 
 /** What `status` shows, and by pid the waiting jobs whose own reason it says. */
-export interface QueueView {
+export interface StatusView {
   /** What the machine is made of. */
   hardware: Hardware;
   status: QueueStatus;
@@ -103,7 +103,7 @@ export type QueueRows = Pick<QueueJobs, "waiting" | "running"> & {
 };
 
 /** A view with what it read of the queue for who asks which processes are its own. */
-export interface ReadView extends QueueView {
+export interface ReadView extends StatusView {
   rows: QueueRows;
   /** The memory of all the running jobs it shows. */
   held: JobMemory;
@@ -122,7 +122,7 @@ interface SeenRunning extends RunningJobStatus {
  * What a screen that refreshes reads in one transaction, so that every part of it is true at the same `now`.
  * `status` is what admission counts (the lanes, the reasons, the bar); `running` is what lives.
  */
-export interface SeenView extends QueueView {
+export interface SeenView extends StatusView {
   /** The one reading of this view: the instants are read on its wall part, the durations through `lasted`. */
   now: Reading;
   running: SeenRunning[];
@@ -224,7 +224,7 @@ export function viewOf(
   { capacity, pressure, mode }: ModedMachine,
   hardware: Hardware,
   used: (job: StoredRunningJob) => Used,
-): QueueView {
+): StatusView {
   const { waiting, running, now } = state;
   const lanes = LANES.map((lane) => ({
     lane,

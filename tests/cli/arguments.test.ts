@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseRules } from "../../src/adapters/rules-format.ts";
 import { minutes, positive } from "../../src/cli/arguments.ts";
+import { HELP_GROUPS } from "../../src/cli/help.ts";
 
 test.each(["0", "-1", "two", "Infinity"])("%s is not a positive number", (value) => {
   expect(() => positive("--cost", value)).toThrow("--cost takes a positive number");
@@ -47,3 +48,12 @@ describe("the rules file and the command line", () => {
     expect([inFile("cost", "1e999"), inFile("timeout", "1e999")]).toEqual([false, false]);
   });
 });
+
+// Each help line is written by hand, beside the table that reads the options: neither may name one the other lacks.
+test.each(HELP_GROUPS.flatMap(({ entries }) => entries))(
+  "the help of $name names the options it reads",
+  ({ options = "", reads = {} }) => {
+    const named = [...options.matchAll(/--([a-z][a-z-]*)/g)].map(([, option]) => option);
+    expect(named).toEqual(Object.keys(reads));
+  },
+);

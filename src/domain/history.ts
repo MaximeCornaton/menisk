@@ -92,8 +92,10 @@ export interface Digest {
   saved: number;
   /** Milliseconds passes waited for the run of the same check they follow. */
   keptWaited: { median: number; ninetieth: number };
-  waited: { median: number; ninetieth: number };
-  ran: { median: number };
+  /** `total` adds up the waits of the runs, which can be side by side: it is no stretch of anyone's day. */
+  waited: { total: number; median: number; ninetieth: number };
+  /** `total` adds up the run times, as `waited` does the waits. */
+  ran: { total: number; median: number };
   /** GB of the runs that were measured, null when none was. */
   peak: { median: number | null; largest: number | null };
   estimate: { median: number | null };
@@ -146,8 +148,12 @@ function digest(finished: readonly Finished[]): Digest {
     measured: measured.length,
     saved: sum(runs(kept)),
     keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
-    waited: { median: percentile(waits(ended), 50), ninetieth: percentile(waits(ended), 90) },
-    ran: { median: percentile(runs(ended), 50) },
+    waited: {
+      total: sum(waits(ended)),
+      median: percentile(waits(ended), 50),
+      ninetieth: percentile(waits(ended), 90),
+    },
+    ran: { total: sum(runs(ended)), median: percentile(runs(ended), 50) },
     peak: { median: medianOf(peaks), largest: peaks.length === 0 ? null : Math.max(...peaks) },
     estimate: { median: medianOf(measured.map((job) => job.estimate)) },
     under: measured.filter((job) => (job.peak ?? 0) > job.estimate).length,

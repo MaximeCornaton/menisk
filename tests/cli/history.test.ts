@@ -195,7 +195,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     for (let run = 0; run < 8; run++) addRun(null);
     const output = await shownHistory();
     expect(output).toContain(
-      "Memory: 2 of 2 measured runs seen above the estimate (100%), 8 left out\n",
+      "Memory: 2 of 2 measured runs seen above the estimate (100%), the largest at 0.7GB, 8 left out\n",
     );
     expect(cellsOf(output, "plain")).toMatchObject({ runs: "10", under: "100%" });
     expect((await day()).total).toMatchObject({ runs: 10, measured: 2, under: 2 });
@@ -209,7 +209,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     addRun(0.4);
     const measured = await shownHistory();
     expect(measured).toContain(
-      "Memory: 0 of 1 measured run seen above the estimate (0%), 1 left out\n",
+      "Memory: 0 of 1 measured run seen above the estimate (0%), the largest at 0.4GB, 1 left out\n",
     );
     expect(cellsOf(measured, "plain")).toMatchObject({ under: "0%" });
   });
@@ -223,7 +223,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     addRun(0.4);
     addRun(null, "stopped");
     expect(await shownHistory()).toContain(
-      "Memory: 0 of 1 measured run seen above the estimate (0%), 2 left out, 1 of them ran away\n",
+      "Memory: 0 of 1 measured run seen above the estimate (0%), the largest at 0.4GB, 2 left out, 1 of them ran away\n",
     );
     expect((await day()).total).toMatchObject({ runs: 3, measured: 1, ranAway: 1 });
   });
@@ -235,7 +235,7 @@ describe("a figure of history is a share or a time of what it was taken from", (
     );
     const output = await shownHistory();
     expect(output).toContain("1 more passed without running (about 1m30s of machine time saved).");
-    expect(output).not.toContain("Wait:");
+    expect(output).not.toMatch(/^(Work|Wait):/m);
     expect(output).toMatch(/^Passes: answered in 0s for half/m);
     expect(cellsOf(output, "plain")).toMatchObject({ saved: "1m30s" });
     expect(jsonAt((await day()).total, "saved")).toBe(90_000);
@@ -253,15 +253,36 @@ describe("the legend of history", () => {
     estimate: 4,
   });
   const doc = historyDoc(summarize([lane("passed"), lane("kept")]), 1);
-  const heads = ["HELD", "PASSES", "SLOW WAIT", "RAN", "PEAK", "UNDER", "SAVED"];
+  /** The columns that no sentence is about: the names of the rows, and the plain count of runs. */
+  const UNSAID = ["CLASS", "RUNS"];
 
   // A column that the window leaves out is not explained: the reader has nowhere to look for it.
   test.each([200, 80, 70])("names the columns drawn, and no other, at %i columns", (columns) => {
     const lines = atTerminal(doc, { columns, plain: true }).split("\n");
     const head = lines.find((line) => line.trimStart().startsWith("CLASS")) ?? "";
+    const drawn = head.trim().split(/\s{2,}/);
     const prose = lines.join(" ").replace(/\s+/g, " ");
-    const explained = (name: string) => new RegExp(`${name} (is|did)\\b`).test(prose);
-    expect(heads.filter(explained)).toEqual(heads.filter((name) => head.includes(name)));
+    const explained = [...prose.matchAll(/\b([A-Z]{3,}(?: [A-Z]+)*) (?:is|did)\b/g)];
+    expect(explained.map((said) => said[1])).toEqual(
+      drawn.filter((name) => !UNSAID.includes(name)),
+    );
+  });
+
+  // Seven runs, four of them measured: a narrow window wraps the sentence of the memory next to its marks.
+  test.each([
+    [1, 60],
+    [1, 72],
+    [4, 60],
+    [4, 72],
+  ])("parts no mark from what it follows, with %i runs above, at %i columns", (over, columns) => {
+    const runs = [
+      ...Array(over).fill({ ...lane("passed"), peak: 5 }),
+      ...Array(4 - over).fill(lane("passed")),
+      ...Array(3).fill({ ...lane("passed"), peak: null }),
+    ];
+    const text = atTerminal(historyDoc(summarize(runs), 1), { columns, plain: true });
+    expect(text.replace(/\s+/g, " ")).toContain(`${over} of 4 measured runs`);
+    expect(text.split("\n").filter((line) => /^\s*[,.;:)]/.test(line))).toEqual([]);
   });
 
   test("shows what passes saved in a window of 80 columns", () => {
@@ -280,7 +301,10 @@ describe("menisk history", () => {
     await machine.run(...sh("exit 0"));
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
-    expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
+    expect(output).toMatch(/^Work: \d+s of run time, added up over the commands$/m);
+    expect(output).toMatch(
+      /^Wait: \d+s added up, half waited \d+s or less, 9 in 10 waited \d+s or less$/m,
+    );
     // A run this short may end before its memory was read once: either sentence is then the true one.
     expect(output).toMatch(
       /^Memory: (no run counted, 1 left out$|0 of 1 measured run seen above)/m,

@@ -743,15 +743,16 @@ A file of Menisk that cannot be used is the narrower `Unusable`, which [waits](#
 
 ### History
 
-What a job lived is kept in `history` (`src/domain/history.ts`), apart from `run`: one row for each job that
-ended (passed, failed, time limit, runaway, stopped) with its class, lane, wait, run time, peak (none when it ended
-before its first measure) and estimate, and one for each command not run because a pass answered it, with the
-time that command usually takes (the median of its last 10 passes of the week) and how long it waited for the run it
-followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
-the largest peak, the runs seen above the estimate among the measured ones (`measured`: a run that teaches its peak and
-had it read; `ranAway` counts those left out for running away), and the machine time passes saved, which is not the time of the person: a pass may have waited for the
-run it follows. A figure taken from nothing is not shown as a zero: a share of nothing reads `-` (`percent`), and with no
-run there is no line on waits.
+What a job lived is kept in `history` (`src/domain/history.ts`), apart from `run`: one row for each job that ended
+(passed, failed, time limit, runaway, stopped) with its class, lane, wait, run time, peak (none when it ended before its
+first measure) and estimate, and one for each command not run because a pass answered it, with the time that command
+usually takes (the median of its last 10 passes of the week) and how long it waited for the run it followed. `menisk
+history` reads it: for all commands, by lane and by class, how long jobs ran and waited (the median, the 90th percentile
+of the waits, and the time added up, which the tables leave to `--json`), the largest peak, the runs seen above the
+estimate among the measured ones (`measured`: a run that teaches its peak and had it read; `ranAway` counts those left
+out for running away), and the machine time passes saved, which is not the time of the person: a pass may have waited
+for the run it follows. A figure taken from nothing is not shown as a zero: a share of nothing reads `-` (`percent`),
+and with no run there is no line on work nor on waits.
 It also tells the memory each held (`memoryHeld`): what was booked for a run times the time it ran, awake where known.
 A stopped or runaway run counts, as it held its room, though its peak teaches nothing; a pass does not, its time being
 that of another run. The booking is read, never the peak: it is what keeps another command waiting. The tables show it
@@ -913,18 +914,9 @@ only the shell can tell, general rules apply, without those of a repository nor 
 `{"caller": "...", "rules": [...]}`. The rules are tried in order. `caller` is optional: what the hook tells agents
 to put before a heavy command, `menisk run --` by default.
 
-| Field           | Meaning                                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `class`         | Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.        |
-| `why`           | The reason, shown by `menisk explain` and when the command is refused.                                                   |
-| `match`         | A regular expression on the command line.                                                                                |
-| `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
-| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                                                 |
-| `folder`        | Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` matches the top and everything under `apps/web`; `^(apps/web/)?$` matches the top and `apps/web` only, not its subfolders. Any repository the command runs in is meant: pair it with `repositoryHas` to name one. |
-| `cost`          | GB, until the command has been measured enough. A positive, finite number, as `--cost` takes.                            |
-| `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.                                        |
-| `cached`        | Whether it is a check, whose pass is kept when the command is direct.                                                    |
-| `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.                                                      |
+The fields of a rule are listed in [Your own rules](usage.md#your-own-rules). Two of them have more to them in the
+code: `onlyFiles` judges the targets that come after what `match` found, and the pass of a `cached` check is kept only
+when the command is direct.
 
 ## Hooks and agents
 

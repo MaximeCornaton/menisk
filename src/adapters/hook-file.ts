@@ -13,7 +13,7 @@ import {
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseJson } from "../domain/json.ts";
 import { isFileSystemError } from "./file-system-error.ts";
-import { linkIfAbsent, withTemporaryFile } from "./private-file.ts";
+import { besideNameOf, linkIfAbsent, withTemporaryFile } from "./private-file.ts";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
 interface SettingsFile {
@@ -195,7 +195,7 @@ export function deleteHookFile(path: string, file: SettingsFile, agentFolder: st
   }
   rmSync(moved);
   const folder = dirname(path);
-  const own = `${basename(path)}.menisk-`;
+  const own = besideNameOf(basename(path));
   for (const name of readdirSync(folder)) {
     if (name.startsWith(own)) rmSync(join(folder, name), { force: true });
   }
@@ -205,7 +205,7 @@ export function deleteHookFile(path: string, file: SettingsFile, agentFolder: st
 
 /** The file, renamed to the name of its copy: one step, so no write can fall between a check and the move. */
 function movedAside(path: string): string {
-  const copy = `${path}.menisk-${stamp()}`;
+  const copy = `${besideNameOf(path)}${stamp()}`;
   // A rename would replace a copy that is already there, and it is not ours to replace.
   if (lstatOrNothing(copy)) throw Object.assign(new Error("copy exists"), { code: "EEXIST" });
   renameSync(path, copy);
@@ -240,7 +240,7 @@ const stamp = () => new Date().toISOString().replace(/[-:.TZ]/g, "");
 
 /** The copies that install and uninstall kept beside a hook file (not the files of a write in progress). */
 export function copiesOf(path: string): string[] {
-  const prefix = `${basename(path)}.menisk-`;
+  const prefix = besideNameOf(basename(path));
   const names = readdirSync(dirname(path), { withFileTypes: true }).filter(
     (entry) => entry.isFile() && entry.name.startsWith(prefix) && !entry.name.endsWith(".tmp"),
   );

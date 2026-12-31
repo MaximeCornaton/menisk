@@ -40,10 +40,16 @@ import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf, readNotice } from "./update-notice.ts";
 import { shortageBlocks } from "./wait-reason-text.ts";
 
+const STATUS_OPTIONS = {
+  json: { type: "boolean", default: false },
+  live: { type: "boolean", default: false },
+} as const;
+
 export const STATUS_HELP: HelpEntry = {
   name: "status",
   about: "What runs and what waits, in the order it will be served, printed once.",
   options: "--json  --live",
+  reads: STATUS_OPTIONS,
 };
 
 /** How often the live screen reads the queue again. */
@@ -56,10 +62,7 @@ export const PATIENCE = 5;
 export async function status(args: string[], terminal: Terminal): Promise<RunEnding> {
   const { values } = parseArgs({
     args,
-    options: {
-      json: { type: "boolean", default: false },
-      live: { type: "boolean", default: false },
-    },
+    options: STATUS_OPTIONS,
   });
   // The queue is never made here: one that is there is opened for writing, once, which brings an
   // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.

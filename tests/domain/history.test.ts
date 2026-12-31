@@ -75,9 +75,9 @@ describe("a day", () => {
       job({ lane: "large", waited: awake(60_000) }),
     ]);
     const [small, large] = day.lanes;
-    expect(small?.waited).toEqual({ median: 0, ninetieth: 0 });
-    expect(large?.waited).toEqual({ median: 60_000, ninetieth: 60_000 });
-    expect(day.total.waited).toEqual({ median: 0, ninetieth: 9000 });
+    expect(small?.waited).toEqual({ total: 9000, median: 0, ninetieth: 0 });
+    expect(large?.waited).toEqual({ total: 60_000, median: 60_000, ninetieth: 60_000 });
+    expect(day.total.waited).toEqual({ total: 69_000, median: 0, ninetieth: 9000 });
   });
 
   test("a pass that saved a run is counted apart, never as a run nor as a wait", () => {
@@ -87,7 +87,7 @@ describe("a day", () => {
       job({ outcome: "kept", waited: awake(5000), ran: null, peak: null }),
     ]);
     expect(day.total).toMatchObject({ runs: 1, kept: 2, saved: 30_000 });
-    expect(day.total.waited.ninetieth).toBe(100);
+    expect(day.total.waited).toEqual({ total: 100, median: 100, ninetieth: 100 });
     expect(day.total.under).toBe(0);
   });
 
@@ -118,10 +118,14 @@ describe("a day", () => {
       job({ peak: 0.7, estimate: 0.5, outcome: "failed" }),
       job({ peak: null }),
       job({ peak: 9, estimate: 0.5, outcome: "stopped" }),
+      job({ peak: 9, estimate: 0.5, outcome: "stopped" }),
       job({ peak: 40, estimate: 0.5, outcome: "runaway" }),
       job({ outcome: "kept", peak: null }),
     ]);
-    expect(total).toMatchObject({ runs: 5, measured: 2, under: 2, ranAway: 1 });
+    // Two stopped and one that ran away: neither count can be taken for the other.
+    expect(total).toMatchObject({ runs: 6, measured: 2, under: 2, ranAway: 1 });
+    // The run time is that of every run, a stopped one included, and of no pass.
+    expect(total.ran.total).toBe(6000);
   });
 
   test("lists the classes, the one that held most memory first, not the busiest", () => {
@@ -245,8 +249,8 @@ describe("rows that have no awake time", () => {
       runs: 3,
       kept: 2,
       saved: 5007,
-      waited: { median: 10, ninetieth: 40 },
-      ran: { median: 200 },
+      waited: { total: 60, median: 10, ninetieth: 40 },
+      ran: { total: 1200, median: 200 },
     });
   });
 

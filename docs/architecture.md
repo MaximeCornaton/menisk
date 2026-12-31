@@ -39,7 +39,7 @@ The hook only refuses, it never rewrites a command and never allows one, so the 
 
 What an agent is told of a command, and which answer comes before which, is one pure function (`src/domain/advice.ts`). The hook and `menisk explain` both ask it and each says it in its own words, so the two cannot disagree.
 
-Naming a command is not reading a line of text. Menisk looks behind the wrappers in front of it and finds the rule that speaks of it: see [What a command is](internals.md#what-a-command-is). Your own rules live in `~/.menisk/rules.json`, and their fields are listed in [A rule of `rules.json`](internals.md#a-rule-of-rulesjson). For the tools of the other languages, what is heavy is data (`src/domain/tools.ts`) with one reader (`src/domain/tool-reading.ts`), and `src/domain/heard.ts` says which lines the hook has to judge: see [The tools of the table](internals.md#the-tools-of-the-table).
+Naming a command is not reading a line of text. Menisk looks behind the wrappers in front of it and finds the rule that speaks of it: see [What a command is](internals.md#what-a-command-is). Your own rules live in `~/.menisk/rules.json`, and their fields are listed in [Your own rules](usage.md#your-own-rules). For the tools of the other languages, what is heavy is data (`src/domain/tools.ts`) with one reader (`src/domain/tool-reading.ts`), and `src/domain/heard.ts` says which lines the hook has to judge: see [The tools of the table](internals.md#the-tools-of-the-table).
 
 ### In the queue
 

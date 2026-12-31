@@ -459,11 +459,13 @@ describe("docs", () => {
   test("the fields of a rule are in the docs, and the files of the agents in the guide", () => {
     const fieldsIn = (table: string) =>
       [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
-    const architecture = (read(INTERNALS).split("### A rule of")[1] ?? "").split("\n#")[0];
+    const internals = (read(INTERNALS).split("### A rule of")[1] ?? "").split("\n#")[0] ?? "";
     const usage = (read("docs/usage.md").split("| Field ")[1] ?? "").split("\n\n")[0];
     const fields = Object.keys(FIELDS).toSorted();
-    expect(fieldsIn(architecture ?? "")).toEqual(fields);
     expect(fieldsIn(usage ?? "")).toEqual(fields);
+    // One table: the page of the mechanisms sends to the guide.
+    expect(fieldsIn(internals)).toEqual([]);
+    expect(internals).toContain("(usage.md#your-own-rules)");
     const machine = read("docs/usage.md").split("## What it does to your machine")[1] ?? "";
     const agents = [...(machine.split("\n## ")[0] ?? "").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)];
     expect(agents.length).toBe(4);

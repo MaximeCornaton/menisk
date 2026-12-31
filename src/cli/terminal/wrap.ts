@@ -33,8 +33,20 @@ interface Word {
   shown: string | undefined;
 }
 
+/** The cells of `words[from]` with all that follows it with no space between: what no line should part. */
+function unitCells(words: readonly Word[], from: number): number {
+  let unit = "";
+  for (let at = from; at < words.length; at++) {
+    const text = words[at]?.text ?? "";
+    if (at > from && (unit.endsWith(" ") || text.startsWith(" "))) break;
+    unit += text;
+  }
+  return cells(unit.trimEnd());
+}
+
 /**
- * Greedy wrap on the spaces of the prose; a value stays in one piece. The first line starts at the cell
+ * Greedy wrap on the spaces of the prose; a value stays in one piece, and so does what has no space within:
+ * a value and the mark that follows it, unless no line can hold both. The first line starts at the cell
  * `first`, the others at `hang`. The tone of a line paints its prose in one stretch, so a line costs a few
  * escape sequences and not one for each word.
  */
@@ -54,7 +66,7 @@ export function wrap(
   let line: Word[] = [];
   let used = 0;
   let room = Math.max(WORD_MIN, pen.columns - first);
-  for (const word of words) {
+  for (const [at, word] of words.entries()) {
     // A word wider than a whole line is cut: no line is wider than the window, but that of a link.
     const whole = Math.max(WORD_MIN, pen.columns - (lines.length === 0 ? first : hang));
     if (cells(word.text.trimEnd()) > whole && !holdsLink(word)) {
@@ -65,7 +77,10 @@ export function wrap(
       word.shown = original ? pen.piece({ t: "text", v: kept }, tone) : undefined;
       word.text = kept;
     }
-    const long = cells(word.text.trimEnd());
+    const before = words[at - 1]?.text;
+    const parted = before?.endsWith(" ") || word.text.startsWith(" ");
+    // Within a unit, the line is left only when the unit is wider than it.
+    const long = parted ? unitCells(words, at) : cells(word.text.trimEnd());
     if (line.length > 0 && used + long > room) {
       lines.push(line);
       line = [];
