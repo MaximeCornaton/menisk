@@ -37,6 +37,7 @@ interface Queued extends Pick<Arrival, "job"> {
   shown: ShownLine;
   readContent: ContentReader;
   turn: Exclude<Turn, Beside | Stopped>;
+  run: ProcessIdentity;
 }
 
 /** A run that keeps nothing in the queue: beside it, inside a job while it cannot be read, or stopped. */
@@ -44,11 +45,14 @@ interface Unqueued {
   outcome: "unqueued";
   shown: ShownLine;
   turn: Inside | (Beside & { queuedAs: ProcessIdentity | undefined }) | Stopped;
+  /** This `menisk run`, undefined where it was never told. */
+  run: ProcessIdentity | undefined;
 }
 
 /**
  * Names the command and this run for the store, arrives in the queue and waits for the turn: everything that needs the
- * queue, with the key and the name of its process that stand with it, so that each asks through `orBeside`.
+ * queue, with the key and the name of its process that stand with it, so that each asks through `orBeside`. The name is
+ * asked here alone, first and until it is told once: it is what the command carries, however the turn ends.
  */
 export async function takeTurn(
   request: TurnRequest,
@@ -58,26 +62,32 @@ export async function takeTurn(
   limit: number,
 ): Promise<Queued | Unqueued> {
   const parent = markOf(request.env);
+  let run: ProcessIdentity | undefined;
   /** Shown as a command with no key is: what reads it is not a store. */
   const unqueued = (turn: Unqueued["turn"]): Unqueued => ({
     outcome: "unqueued",
     shown: namedCommand(line, location, unkeyed).shown,
     turn,
+    run,
   });
   const { placeBeside, stopped, say } = ports;
   const named = await orBeside(
     parent,
-    () => ({ ...namedCommand(line, location, ports.digest), run: thisProcess() }),
+    () => {
+      // Before the key: a failure to be named this time ends the run, whatever else cannot be had.
+      run ??= thisProcess();
+      return { ...namedCommand(line, location, ports.digest), run };
+    },
     { placeBeside, pauses: pausesUntil(stopped), say },
   );
   // Nothing was asked of the queue yet: no row to leave, no files read.
   if (named.outcome === "stopped") return unqueued(named);
   if (named.outcome === "inside") return unqueued(named);
   if (named.outcome === "beside") return unqueued({ ...named, queuedAs: undefined });
-  const { task, shown, run } = named.answer;
+  const { task, shown, run: self } = named.answer;
   const readContent = contentReader(task, checks);
   const identity: Identity = {
-    ...run,
+    ...self,
     session: request.session,
     class: rule.class,
     task,
@@ -97,5 +107,5 @@ export async function takeTurn(
   });
   const turn = await waitForTurn(arrival, ports);
   if (turn.outcome === "beside" || turn.outcome === "stopped") return unqueued(turn);
-  return { outcome: "queued", task, shown, readContent, job: arrival.job, turn };
+  return { outcome: "queued", task, shown, readContent, job: arrival.job, turn, run: self };
 }

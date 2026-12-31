@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit.
+
 ## v0.19.4
 
 - On a Linux that does not tell its boot (`/proc/sys/kernel/random/boot_id` refused, missing or empty, as a sandbox may leave it), or does not show `menisk run` its own process, `menisk run` no longer ends on an error without running the command: it says what is missing and starts the command at once beside the queue. Commands take no turns there, and on a Linux that does not tell its boot they get no container without a terminal.

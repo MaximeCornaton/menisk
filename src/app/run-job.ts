@@ -73,7 +73,12 @@ export async function runJob(request: JobRequest, ports: RunPorts): Promise<RunE
       ? { id: turn.id, startedAt: turn.started.wall, job: taken.job }
       : undefined;
   const takesPlace = turn.outcome !== "inside";
-  const start = startOf(normal, request, { limits: turn.limits, takesPlace }, placed);
+  const start = startOf(
+    normal,
+    request,
+    { limits: turn.limits, takesPlace, run: taken.run },
+    placed,
+  );
   // What a runaway is judged by is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({
     ceiling: readCeiling,
