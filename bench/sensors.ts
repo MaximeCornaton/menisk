@@ -130,7 +130,10 @@ export function watch(each: (sample: Sample) => void = () => {}) {
       warningShare: warning / whole,
       criticalShare: critical / whole,
       paging: Object.fromEntries(
-        Object.entries(end.paging).map(([name, count]) => [name, count - (first.paging[name] ?? 0)]),
+        Object.entries(end.paging).map(([name, count]) => [
+          name,
+          count - (first.paging[name] ?? 0),
+        ]),
       ),
       oomKills:
         first.oomKills === null || end.oomKills === null ? null : end.oomKills - first.oomKills,

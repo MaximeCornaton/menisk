@@ -25,7 +25,10 @@ export interface Ended {
 const KILLED_CODE = 128 + constants.signals.SIGKILL;
 
 /** Runs one command in a process group of its own, and says how it ended. The one door to a process. */
-export function launch({ command, folder, env, log, started }: Launch, stop: AbortSignal): Promise<Ended> {
+export function launch(
+  { command, folder, env, log, started }: Launch,
+  stop: AbortSignal,
+): Promise<Ended> {
   const [program = "", ...args] = command;
   return new Promise((resolve) => {
     if (stop.aborted) return resolve({ ok: false, code: null, killed: false });
