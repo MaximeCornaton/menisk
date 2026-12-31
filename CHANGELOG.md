@@ -6,6 +6,11 @@ Each version has its section; the release of a tag takes its notes from here.
 
 - `menisk run --cost` holds until a run shows more. When the newest runs of the same command in the same place used more than the `--cost`, the highest of its last runs is booked instead, and `menisk run` says so in one line; after one newer run that passes and needs no more, the `--cost` holds again. A `--cost` above what was measured always holds. A heavy command announced as light now waits among the large jobs: less memory is in use beside what was booked, and such commands may wait longer.
 
+## v0.19.6
+
+- A `git status` that never answers no longer holds the place of a job, and with it the whole lane: Menisk stops it after 30 seconds and runs the command, keeping no pass. It met one with git's own watcher of files (`core.fsmonitor`), which Menisk no longer uses, whatever the settings of the repository say: the files are read by git itself.
+- A git that answers nothing when Menisk asks which repository a folder is in no longer keeps the command from starting: the folder is read as outside of a repository.
+
 ## v0.19.5
 
 - A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit. Where the system never names a run, its command starts even though `digest.key` cannot be used.

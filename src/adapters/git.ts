@@ -2,11 +2,17 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "nod
 import { join, resolve } from "node:path";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
+import { SECOND } from "../domain/units.ts";
 import { hash } from "./hash.ts";
-import { NoAnswer } from "./no-answer.ts";
+import { within } from "./within.ts";
 
 /** Above this, reading the files costs more than it saves. */
 const MOST_FILES = 200;
+/**
+ * Milliseconds git has to answer: a job holds its place while it asks. The slowest answer seen on a loaded machine took
+ * under 2 seconds, so one that takes this long does not come.
+ */
+const LONGEST_ANSWER = 30 * SECOND;
 /** The header line of `git status` that names the commit. */
 const COMMIT = "# branch.oid ";
 const NO_COMMIT = "(initial)";
@@ -24,9 +30,10 @@ export interface Content {
   name: string;
 }
 
-export async function readFolder(path: string): Promise<Folder> {
+export async function readFolder(path: string, limit = LONGEST_ANSWER): Promise<Folder> {
   const answer = await git(
     path,
+    limit,
     ...["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
     "--show-prefix",
   );
@@ -50,9 +57,14 @@ export async function readFolder(path: string): Promise<Folder> {
  * Undefined when the files cannot be told: no commit yet, too many of them changed, one that cannot
  * be read, or another repository inside this one that is not at the commit this one names.
  */
-export async function contentOf(task: string, top: string): Promise<Content | undefined> {
+export async function contentOf(
+  task: string,
+  top: string,
+  limit = LONGEST_ANSWER,
+): Promise<Content | undefined> {
   const status = await git(
     top,
+    limit,
     ...["status", "--porcelain=v2", "--branch", "-z"],
     ...["--untracked-files=all", "--ignore-submodules=none", "--no-renames"],
   );
@@ -126,14 +138,30 @@ const NO_FIXED_REPOSITORY = Object.fromEntries(
 const NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"] as const;
 
 /**
- * Undefined when git refuses, and when there is no git: a machine without it has no repository.
+ * Git reads the files itself, whatever its settings say: a watcher (`core.fsmonitor`) that never answers holds git for
+ * ever, and one that misses a change would let a pass answer for files that nobody checked.
+ */
+const NO_WATCHER = ["-c", "core.fsmonitor=false"] as const;
+
+/**
+ * Undefined when git gives no answer: it refuses, there is none on this machine, someone stopped it, its answer was
+ * not whole within the limit, or it said nothing, since every question asked here has an answer. A folder is then read
+ * as one outside of a repository, and files as ones that cannot be told: the command runs, and no pass is kept.
  * Takes no lock: other agents work in the same repository.
  */
-async function git(folder: string, ...args: string[]): Promise<string | undefined> {
+async function git(folder: string, limit: number, ...args: string[]): Promise<string | undefined> {
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
     child = Bun.spawn(
-      ["git", "--no-optional-locks", ...NO_PLANTED_REPOSITORY, "-C", folder, ...args],
+      [
+        "git",
+        "--no-optional-locks",
+        ...NO_PLANTED_REPOSITORY,
+        ...NO_WATCHER,
+        "-C",
+        folder,
+        ...args,
+      ],
       {
         env: { ...process.env, ...NO_FIXED_REPOSITORY },
         stdin: "ignore",
@@ -144,11 +172,28 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
   } catch {
     return undefined;
   }
-  const [answer, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  if (!succeeded(code)) return undefined;
-  // Every question asked here has an answer: nothing must not read as "no change".
-  if (answer === "") throw new NoAnswer(`git ${args[0]} answered nothing`);
-  return answer;
+  const reader = child.stdout.getReader();
+  // Read while git runs, since a long answer fills its pipe. One limit for both: a child of git can hold the pipe open
+  // long after it, and the reading left open would hold this process.
+  const ended = await within(limit, Promise.all([textOf(reader), child.exited]));
+  if (ended === undefined) {
+    child.kill("SIGKILL");
+    await reader.cancel();
+    return undefined;
+  }
+  const [answer, code] = ended;
+  return succeeded(code) && answer !== "" ? answer : undefined;
+}
+
+/** All that is read until the end, or until the reader is cancelled. */
+async function textOf(reader: ReadableStreamDefaultReader<Uint8Array>): Promise<string> {
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 /** Its mode and what it holds, undefined when it is not for us to read or leaves meanwhile. */
