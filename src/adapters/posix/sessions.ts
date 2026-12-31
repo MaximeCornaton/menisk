@@ -33,21 +33,21 @@ interface Inside {
  * Every process of a job, its leader included: the processes of its session are its roots (see `heldBy`). The
  * number of a session that has ended is given again to another process, which never makes it a leader of this
  * one: a leader that started at another time says the session is gone. So does another boot of the machine, when
- * no process has the number of the leader: nothing outlives a boot. A stop gives its `roster`: what its earlier
+ * no process has the number of the leader: nothing outlives a boot. The boot is asked only when a process has that
+ * session number, the one time it changes the answer: a system that refuses it still tells that nothing is left. A stop gives its `roster`: what its earlier
  * looks found and still lives are roots too. The groups are those of this look, never kept: a group number read
  * earlier is not signalled. Throws `NoAnswer` when it cannot tell.
  */
 export function insideOf(reads: SessionReads, { id, born }: Container, roster?: Roster): Inside[] {
   const leader = reads.startOf(id);
-  const isGone = leader === undefined ? !reads.ofThisBoot(born) : leader !== born;
   const places = new Map<number, Place>();
   for (const pid of reads.pids()) {
     const place = reads.placeOf(pid);
     if (place) places.set(pid, place);
   }
-  const roots = isGone
-    ? []
-    : [...places].filter(([, place]) => place.session === id).map(([pid]) => pid);
+  const inSession = [...places].filter(([, place]) => place.session === id).map(([pid]) => pid);
+  const isGone = () => (leader === undefined ? !reads.ofThisBoot(born) : leader !== born);
+  const roots = inSession.length === 0 || isGone() ? [] : inSession;
   // One whose parent is not told is held by its session alone, and holds what it started.
   const processes = [...places].flatMap(([pid, { parent }]) =>
     parent === undefined ? [] : [{ pid, parent }],

@@ -5,7 +5,7 @@ import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { isFileSystemError } from "../file-system-error.ts";
-import { NoAnswer, Unsupported } from "../no-answer.ts";
+import { NoAnswer, Refused, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { askedPlace, type SessionCalls } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -52,10 +52,16 @@ export function linuxAt(
 ): System {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));
+  /** A file without which the machine cannot be judged: one that is not there will not come. */
+  const required = (name: string, what: string): string => {
+    const text = readTold(path(name), what);
+    if (text === undefined) throw new Refused(`Linux does not tell ${what} (no ${name})`);
+    return text;
+  };
 
   let boot: string | undefined;
   const bootId = (): string => {
-    boot ??= read("/proc/sys/kernel/random/boot_id")?.trim();
+    boot ??= required("/proc/sys/kernel/random/boot_id", "its boot").trim();
     if (!boot) throw new NoAnswer("Linux does not tell its boot");
     return boot;
   };
@@ -66,14 +72,14 @@ export function linuxAt(
   };
 
   const meminfo = () => {
-    const found = parseMeminfo(read("/proc/meminfo") ?? "");
+    const found = parseMeminfo(required("/proc/meminfo", "its memory"));
     if (!found) throw new NoAnswer("Linux does not tell its memory");
     return found;
   };
 
   /** Threads of one core count once, and only the cpus this process may run on count at all. */
   const physicalCores = (): number => {
-    const allowed = parseAllowedCpus(read("/proc/self/status") ?? "");
+    const allowed = parseAllowedCpus(required("/proc/self/status", "its cores"));
     if (allowed.length === 0) throw new NoAnswer("Linux does not tell its cores");
     // A machine that does not describe its topology counts each cpu as a core.
     const cores = allowed.map(
@@ -89,7 +95,8 @@ export function linuxAt(
    */
   const limits = () => {
     // Without cgroup v2 a container's limits are in other files: they are unknown, not absent.
-    if (read(`${CGROUP}/cgroup.controllers`) === undefined) {
+    const controllers = path(`${CGROUP}/cgroup.controllers`);
+    if (readTold(controllers, "the limits of a container") === undefined) {
       throw new Unsupported(
         "this Linux has no cgroup v2, so the limits of a container are unknown",
       );
@@ -247,8 +254,8 @@ export function linuxAt(
 export const linux = linuxAt("");
 
 /**
- * A file of /proc that is asked for: undefined when its process has ended, `NoAnswer` when it is there and
- * cannot be read. `what` names the fact in the message.
+ * A file that is asked for: undefined when it is not there (its process has ended), `Refused` when the system
+ * forbids its reading, `NoAnswer` when the reading failed this time. `what` names the fact in the message.
  */
 function readTold(file: string, what: string): string | undefined {
   try {
@@ -256,7 +263,8 @@ function readTold(file: string, what: string): string | undefined {
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
     if (saysEnded(error)) return undefined;
-    throw new NoAnswer(`Linux does not tell ${what} (${error.code})`, { cause: error });
+    const Untold = refused(error) ? Refused : NoAnswer;
+    throw new Untold(`Linux does not tell ${what} (${error.code})`, { cause: error });
   }
 }
 
