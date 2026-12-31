@@ -37,7 +37,7 @@ One line of `menisk run` is worded as its other durations are.
 
 A narrow window breaks no line before a mark.
 
-- A line no longer begins with the comma, the full stop or the bracket that follows a number, a path or a word, unless that one fills a line by itself.
+- A line no longer begins with the comma, the full stop or the bracket that follows a number, a path or a word, unless what is written there without a space is wider than a line.
 
 The user guide says what a Linux without cgroup v2 does not give.
 
