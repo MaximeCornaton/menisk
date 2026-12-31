@@ -1224,7 +1224,7 @@ cannot be used: the command runs [beside the queue](#a-queue-that-cannot-be-used
 without a key a fixed word that is not hexadecimal stands in for every value. Only a path where nothing lies (`readIfThere`, as for the rules file) is
 no key: a key of another length, or one that cannot be read, a link that leads nowhere or round included, is a
 `KeyError` whose message names the file and what to do: `menisk run` and `menisk explain` stop
-with it; the hook puts the stand-in, so only a command with a hidden value is judged without its history, and says so
+with it once they have a value to hide; the hook puts the stand-in, so only a command with a hidden value is judged without its history, and says so
 in its reason.
 
 `menisk run` judges a line in two steps (`src/app/known-command.ts`): `judgedCommand` finds the rule, the place and
