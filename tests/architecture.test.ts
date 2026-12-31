@@ -107,6 +107,7 @@ const strayTraps = (source: string) => {
 
 /** The folder of the queue adapter, and its facade. */
 const QUEUE_ADAPTER = "adapters/queue/";
+const queueFiles = files.filter(({ name }) => name.startsWith(QUEUE_ADAPTER));
 const QUEUE_FACADE = `${QUEUE_ADAPTER}queue-store.ts`;
 /** The one ladder that every stop climbs. */
 const STOP_LADDER = "adapters/stop.ts";
@@ -145,6 +146,14 @@ const takenByPages = () => {
 /** The names of the files whose code, comments left out, holds what `pattern` says. */
 const holding = (pattern: RegExp, among = files) =>
   among.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+
+/** Each match of `pattern` (a global one) inside a string of these files, after the name of its file. */
+const inStrings = (pattern: RegExp, among: typeof files) =>
+  among.flatMap(({ name, source }) =>
+    [...source.matchAll(STRING_OR_COMMENT)]
+      .flatMap(([, text = ""]) => [...text.matchAll(pattern)])
+      .map(([match]) => `${name}: ${match}`),
+  );
 
 /** The file of each match of `pattern` (a global one) in the code, comments left out: two calls of a file are two. */
 const calls = (pattern: RegExp) =>
@@ -462,6 +471,41 @@ describe("architecture", () => {
       [...withoutComments(source).matchAll(named)].map(([statement]) => `${name}: ${statement}`),
     );
     expect(statements).toEqual(["adapters/queue/passes.ts: delete from pass where content = ?"]);
+  });
+
+  // A pid says something in one view of the processes (`judges`): `rowsOf` reads the rows of `job` and gives the judged
+  // ones alone. Another statement that names the table is looked at before it joins this list.
+  test("the strings of the queue that name the table of jobs are these", () => {
+    // From the word before the name. A name written out is in a string, whatever joins, quotes or cuts the statement;
+    // SQLite reads it in any case.
+    expect(inStrings(/(?:\S+ )?\S*\bjob\b[^\n]*/gi, queueFiles)).toEqual([
+      `adapters/queue/jobs.ts: from job \${where}\``,
+      'adapters/queue/jobs.ts: from job where id = ?"',
+      "adapters/queue/jobs.ts: into job (pid, born, session, class, task, line, folder, content, priority,",
+      'adapters/queue/jobs.ts: from job)"',
+      'adapters/queue/jobs.ts: from job)"',
+      'adapters/queue/jobs.ts: "update job set started_at = ?, started_awake = ?, cost = ? where id = ?"',
+      'adapters/queue/jobs.ts: "update job set command_pid = ?, command_born = ? where id = ?"',
+      'adapters/queue/queue-schema.ts: "job"',
+      "adapters/queue/queue-schema.ts: exists job (",
+      "adapters/queue/queue-schema.ts: select 'job', cast(unixepoch('subsec') * 1000 as integer)",
+      "adapters/queue/queue-schema.ts: = 'job')`",
+    ]);
+  });
+
+  // Such a statement is not seen by the list above: the tables that the queue takes from a variable are these.
+  test("the statements of the queue that take their table from a variable are these", () => {
+    const taken =
+      /\b(?:from|join|into|update)\s+(?:[\w.]+(?:\s+\w+)?\s*,\s*)*(?:\w+\.)?["'`[]?\$\{[^}]*\}/gi;
+    expect(inStrings(taken, queueFiles)).toEqual([
+      `adapters/queue/history.ts: from \${SESSION.table}`,
+      `adapters/queue/history.ts: from \${SESSION.table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+      `adapters/queue/queue-schema.ts: into \${table}`,
+      `adapters/queue/queue-schema.ts: from \${table}`,
+    ]);
   });
 
   // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
@@ -1342,7 +1386,7 @@ describe("the record of waits", () => {
     const queue = [
       "adapters/database.ts",
       "adapters/connections.ts",
-      ...files.map(({ name }) => name).filter((name) => name.startsWith(QUEUE_ADAPTER)),
+      ...queueFiles.map(({ name }) => name),
       "adapters/usage-store.ts",
     ];
     expect(queue.filter((name) => reached(ADAPTER).has(name))).toEqual([]);

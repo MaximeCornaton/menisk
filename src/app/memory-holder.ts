@@ -11,8 +11,8 @@ export type WithHolder<V> = V & { holder?: Holder };
 /**
  * The one door to "who holds the memory". Under pressure only, else no other process is measured, the processes are
  * listed and then `read` reads the queue: a job that starts meanwhile is known as ours, and one that ends is dropped
- * at the exact reading. Nobody is named where the processes or the memory of a job cannot be told: a job is never
- * called an outsider.
+ * at the exact reading. Nobody is named where the processes or the memory of a job cannot be told, and what a row read
+ * here is known to hold is never called an outsider.
  */
 export function lookForHolder<V extends ReadView>(read: () => V): WithHolder<V> {
   const listed = answered(() => (readPressure() === "normal" ? undefined : residents()));

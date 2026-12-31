@@ -193,6 +193,12 @@ export function linuxAt(
     pids,
     parentOf: (pid) => alive(pid)?.parent,
     startOf,
+    view() {
+      // A /proc of another namespace (a sandbox that mounted none of its own) gives this process another number.
+      const self = linkTold(path("/proc/self"), "which process this is");
+      if (self !== String(process.pid)) return undefined;
+      return linkTold(path("/proc/self/ns/pid"), "the namespace of this process");
+    },
     containers: posixContainers({ pids, startOf, memoryOf, placeOf, ofThisBoot }),
     placeBeside,
     pathOf(pid) {
@@ -265,6 +271,20 @@ function readTold(file: string, what: string): string | undefined {
     if (saysEnded(error)) return undefined;
     const Untold = refused(error) ? RefusedFact : NoAnswer;
     throw new Untold(`Linux does not tell ${what} (${error.code})`, { cause: error });
+  }
+}
+
+/**
+ * Where a link of /proc points: undefined when it is not there or the system forbids its reading, `NoAnswer` when the
+ * reading failed this time.
+ */
+function linkTold(link: string, what: string): string | undefined {
+  try {
+    return readlinkSync(link);
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    if (saysEnded(error) || refused(error)) return undefined;
+    throw new NoAnswer(`Linux does not tell ${what} (${error.code})`, { cause: error });
   }
 }
 

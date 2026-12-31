@@ -119,7 +119,10 @@ export interface JobsReading {
   stops(): Map<number, StopState>;
 }
 
-/** The jobs, with what holds their processes and the stops under way. */
+/**
+ * The jobs, with what holds their processes and the stops under way. A job is read, and written by its run, only where
+ * its processes can be judged (`judges`).
+ */
 export interface Jobs extends JobsReading {
   add(job: NewJob): number;
   /**

@@ -1,21 +1,28 @@
 import type { Container } from "../../domain/container.ts";
-import { identityIn, type ProcessIdentity, rowOf, textOf } from "../../domain/processes.ts";
+import { identityIn, judges, type ProcessIdentity, rowOf, textOf } from "../../domain/processes.ts";
 import { merged, type StopState } from "../../domain/stop-record.ts";
 import type { Jobs, JobsReading, StoredJob, StoredRunningJob } from "../../domain/stored-queue.ts";
 import type { Handle } from "../connections.ts";
 import { hash } from "../hash.ts";
+import { system } from "../system.ts";
 import { type Db, JOB_LATE, readableColumns, STOP_LATE, UNREAD } from "./queue-schema.ts";
 
 /** What tells a command line apart where its text must not be kept. */
 export const commandIdOf = (task: string): string => hash(task);
 
-type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "commandId" | "container"> & {
-  priority: number;
-  commandPid: number | null;
-  commandBorn: string | null;
-};
+/** The view a row was written in, null where its writer told none. */
+interface Marked {
+  view: string | null;
+}
 
-function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
+type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "commandId" | "container"> &
+  Marked & {
+    priority: number;
+    commandPid: number | null;
+    commandBorn: string | null;
+  };
+
+function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, view, ...row }: Row<J>) {
   const command =
     commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
   return {
@@ -62,9 +69,26 @@ function containerOf({ kind, value }: ContainerRow): Container | null {
   return { kind, id: leader.pid, born: leader.born };
 }
 
+/**
+ * The one select of the rows of `job`, and it gives those that this program can judge (`judges`) alone: the pid of
+ * another view names a stranger here, or nothing. `columns` is told the late ones as this queue lets them be read.
+ */
+function rowsOf<Read extends Marked>(
+  db: Handle,
+  columns: (late: readonly string[]) => string,
+  where = "",
+): Read[] {
+  const late = readableColumns(db, JOB_LATE);
+  const view = late.includes("view") ? "view" : UNREAD;
+  const mine = system.view();
+  return db
+    .query<Read, []>(`select ${columns(late)}, ${view} as view from job ${where}`)
+    .all()
+    .filter((row) => judges(mine, row.view));
+}
+
 /** The columns of a job; the late ones read as null on a queue that no writer of this version has upgraded. */
-function jobColumns(db: Handle): string {
-  const [queued = UNREAD, started = UNREAD] = readableColumns(db, JOB_LATE);
+function jobColumns([queued = UNREAD, started = UNREAD]: readonly string[]): string {
   return `id, pid, born, session, class, task, line, folder, content, priority,
     default_cost as defaultCost, given_cost as weight, timeout, queued_at as queuedAt,
     ${queued} as queuedAwake, started_at as startedAt, ${started} as startedAwake,
@@ -107,9 +131,7 @@ function stopIn(db: Handle, id: number): StopState | undefined {
  * the transaction that writes: an id read earlier may be another row's, in another file.
  */
 function rowIdOf(db: Handle, run: ProcessIdentity): number | undefined {
-  const rows = db
-    .query<ProcessIdentity & { id: number }, []>("select id, pid, born from job")
-    .all();
+  const rows = rowsOf<ProcessIdentity & Marked & { id: number }>(db, () => "id, pid, born");
   return rowOf(rows, run)?.id;
 }
 
@@ -122,26 +144,15 @@ function removeIn(db: Handle, id: number): void {
 export function jobsReading(db: Db): JobsReading {
   return {
     waiting() {
-      return withContainers(
-        db(),
-        db()
-          .query<Row<StoredJob>, []>(
-            `select ${jobColumns(db())} from job where started_at is null order by id`,
-          )
-          .all()
-          .map(jobOf),
-      );
+      const where = "where started_at is null order by id";
+      const rows = rowsOf<Row<StoredJob>>(db(), jobColumns, where);
+      return withContainers(db(), rows.map(jobOf));
     },
     running() {
-      return withContainers(
-        db(),
-        db()
-          .query<Row<StoredRunningJob>, []>(
-            `select ${jobColumns(db())}, cost from job where started_at is not null order by id`,
-          )
-          .all()
-          .map(jobOf),
-      );
+      const columns = (late: readonly string[]) => `${jobColumns(late)}, cost`;
+      const where = "where started_at is not null order by id";
+      const rows = rowsOf<Row<StoredRunningJob>>(db(), columns, where);
+      return withContainers(db(), rows.map(jobOf));
     },
     stops() {
       // One statement when there is none, which is nearly always.
@@ -168,11 +179,17 @@ export function jobsStore(db: Db): Jobs {
       const { lastInsertRowid } = db()
         .query(
           `insert into job (pid, born, session, class, task, line, folder, content, priority,
-             default_cost, given_cost, timeout, queued_at, queued_awake)
+             default_cost, given_cost, timeout, queued_at, queued_awake, view)
            values ($pid, $born, $session, $class, $task, $line, $folder, $content, $priority,
-             $defaultCost, $weight, $timeout, $queuedAt, $queuedAwake)`,
+             $defaultCost, $weight, $timeout, $queuedAt, $queuedAwake, $view)`,
         )
-        .run({ ...job, task: task.text, line: line.text, priority: priority ? 1 : 0 });
+        .run({
+          ...job,
+          task: task.text,
+          line: line.text,
+          priority: priority ? 1 : 0,
+          view: system.view() ?? null,
+        });
       return Number(lastInsertRowid);
     },
     holdContainer(held) {

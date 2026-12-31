@@ -12,6 +12,11 @@ export interface System {
   parentOf(pid: number): number | undefined;
   /** When it started, as a text that never names another process, even after a reboot. Undefined for a process that has ended. */
   startOf(pid: number): string | undefined;
+  /**
+   * Which processes a pid is read among, as one text: two programs that read the same ones give the same. Undefined
+   * where this process cannot tell. Throws `NoAnswer` when the system does not tell this time.
+   */
+  view(): string | undefined;
   /** The file of its program, empty when the system does not tell. */
   pathOf(pid: number): string;
   /**

@@ -41,6 +41,14 @@ export function startedAt(start: string | undefined): number | undefined {
 }
 
 /**
+ * Whether a program in the view `mine` (`System.view`) can judge what was written in the view `theirs`: a pid means
+ * something in one view only. A program that cannot tell its view judges all, and so does every program what names no
+ * view (an older menisk wrote it, or one that cannot tell its view).
+ */
+export const judges = (mine: string | undefined, theirs: string | null): boolean =>
+  mine === undefined || theirs === null || mine === theirs;
+
+/**
  * Every process a job holds: its roots (the command at a terminal, the processes of its session in a
  * container), and each process whose parent is held now and did not start before that parent. A process that
  * left on purpose (a double fork, whose parent ended) is reparented, so it is not held: the one rule for every

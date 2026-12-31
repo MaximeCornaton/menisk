@@ -2,8 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.19.3
 
+- On Linux, a sandbox or a container with its own process numbers and its own `/proc`, sharing `~/.menisk`, no longer takes the jobs outside it for ended and removes them from the queue, after which a second large job could start on top. Each side now counts and shows its own waiting and running jobs only, so a job in the sandbox still starts without waiting for those outside. While two versions share the queue, an older one still removes what it cannot see, and what it queued is still removed by a side that cannot see it.
 - Menisk is built with Bun 1.4.3: the program is about 9 MB larger, and starts as fast. A project that sets `BUN_BYTECODE_ORDER_OUT` or `BUN_BYTECODE_DIGEST_OUT`, which that Bun answers by writing over the file they name, does not change what Menisk does.
 
 ## v0.19.2

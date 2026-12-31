@@ -14,6 +14,8 @@ import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
 
 const pids = () => Array.from(allPids());
 const born = (pid: number) => startOf(pid)?.toString();
+/** The one view of a Mac, which has no namespaces of processes. */
+const VIEW = "macos";
 /** A text that is no start of macOS is of no boot of it. */
 const ofThisBoot = (start: string) => Number(startedAt(start)) >= Number(bootTime());
 
@@ -28,6 +30,7 @@ export const macos: System = {
   pids,
   parentOf,
   startOf: born,
+  view: () => VIEW,
   pathOf,
   cwdOf: folderOf,
   memoryOf,

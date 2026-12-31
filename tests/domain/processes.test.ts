@@ -1,9 +1,25 @@
 import { describe, expect, test } from "bun:test";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
-import { heldBy, identityIn, type Process, Roster, textOf } from "../../src/domain/processes.ts";
+import {
+  heldBy,
+  identityIn,
+  judges,
+  type Process,
+  Roster,
+  textOf,
+} from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 
 const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
+
+test.each([
+  ["its own view", "pid:[1]", "pid:[1]", true],
+  ["another view", "pid:[1]", "pid:[2]", false],
+  ["a row with none", "pid:[1]", null, true],
+  ["a program with none", undefined, "pid:[2]", true],
+])("who judges a row: %s", (_, mine, theirs, judged) => {
+  expect(judges(mine, theirs)).toBe(judged);
+});
 
 describe("sessionOf", () => {
   const under = (path: string) => [
