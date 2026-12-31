@@ -42,8 +42,8 @@ interface BesideWaiting {
  * - A job whose `menisk run` lives around it starts at once: it is in the place of that one.
  * - A system that can never be read (`Unsupported`) leaves no order to keep: the command starts.
  * - A file of Menisk that cannot be used (`Unusable`), or a fact the system refuses (`Refused`), leaves one place
- *   beside the queue: the job takes it, or waits for it, asking the queue first at each poll, so that a queue put right takes it back. Where there is no such
- *   place, the command starts.
+ *   beside the queue: the job takes it, or waits for it, asking the queue first at each poll, so that a queue put
+ *   right takes it back. Where there is no such place, the command starts.
  */
 export async function orBeside<Answer>(
   mark: JobMark,

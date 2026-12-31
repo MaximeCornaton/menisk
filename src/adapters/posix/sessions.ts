@@ -34,9 +34,9 @@ interface Inside {
  * number of a session that has ended is given again to another process, which never makes it a leader of this
  * one: a leader that started at another time says the session is gone. So does another boot of the machine, when
  * no process has the number of the leader: nothing outlives a boot. The boot is asked only when a process has that
- * session number, the one time it changes the answer: a system that refuses it still tells that nothing is left. A stop gives its `roster`: what its earlier
- * looks found and still lives are roots too. The groups are those of this look, never kept: a group number read
- * earlier is not signalled. Throws `NoAnswer` when it cannot tell.
+ * session number, the one time it changes the answer: a system that refuses it still tells that nothing is left. A
+ * stop gives its `roster`: what its earlier looks found and still lives are roots too. The groups are those of this
+ * look, never kept: a group number read earlier is not signalled. Throws `NoAnswer` when it cannot tell.
  */
 export function insideOf(reads: SessionReads, { id, born }: Container, roster?: Roster): Inside[] {
   const leader = reads.startOf(id);
