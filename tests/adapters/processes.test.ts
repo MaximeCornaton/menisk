@@ -24,7 +24,7 @@ import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { lateStarter, stopOnceBorn } from "../late-starter.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
-import { alive, BURNS_TWICE, BURNT, stopTree, unguarded } from "../support.ts";
+import { alive, BURNS_TWICE, expectBurntTwice, stopTree, unguarded } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -354,7 +354,7 @@ describe("the stop of a command at a terminal, said and measured", () => {
     const running = runningTree(root);
     expect(running.processorTime()).toBeUndefined();
     await running.exited;
-    expect(running.processorTime()).toBeGreaterThanOrEqual(2 * BURNT);
+    expectBurntTwice(running.processorTime());
   });
 
   test("says once that only its command could be stopped when the processes cannot be listed", async () => {

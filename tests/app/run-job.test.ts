@@ -95,6 +95,16 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
   });
 });
 
+test("a run whose processor time nobody told has none in what is remembered, never 0", () => {
+  const result = {
+    end: "exited",
+    status: PassedThrough.exited(0),
+    peak: 1.5,
+    ...GIVEN,
+  } as const;
+  expect(remembered(job, turn, result, endedAfter(9000, 900)).processor).toBeNull();
+});
+
 test("a row written where the awake clock is not read has no awake time, never the calendar under its name", () => {
   const result = {
     end: "exited",

@@ -2,7 +2,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { findsProgramToRun, startProgram } from "../../src/adapters/start-program.ts";
+import {
+  findsProgramToRun,
+  processorTimeOf,
+  startProgram,
+} from "../../src/adapters/start-program.ts";
 import type { Environment } from "../../src/domain/workers.ts";
 
 const NAME = "marker";
@@ -14,6 +18,17 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 const start = (command: string[], env: Environment = {}) =>
   startProgram(folder, command, env, ["ignore", "ignore", "ignore"]);
+
+test.each([
+  [4_200_999n, 4200],
+  [999n, 0],
+])("reads %p microseconds of processor as %p milliseconds", (total, milliseconds) => {
+  expect(processorTimeOf({ resourceUsage: () => ({ cpuTime: { total } }) })).toBe(milliseconds);
+});
+
+test("tells no processor time, never 0, where the runtime tells none", () => {
+  expect(processorTimeOf({ resourceUsage: () => undefined })).toBeUndefined();
+});
 
 test("a call that is wrong is a bug, thrown with its stack, and never the failure of a command", () => {
   expect(() => start([])).toThrow();

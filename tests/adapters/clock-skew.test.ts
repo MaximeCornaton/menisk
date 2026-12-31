@@ -147,6 +147,7 @@ describe("what a write removes", () => {
     const annexed = {
       strain: { above: 1, pressureAtPeak: "warning" },
       pressureAtStart: "warning",
+      processor: 1,
     } as const;
     write(NOW + WRONG, annexed);
     for (let at = NOW; at < NOW + HISTORY_LIFE + 3 * DAY; at += 6 * HOUR) write(at, annexed);

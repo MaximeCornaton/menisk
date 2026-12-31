@@ -129,7 +129,7 @@ test.each<[NodeJS.Signals, string[]]>([
 const USED = 1234;
 
 test.each([
-  ["ended by itself", Promise.resolve(PassedThrough.exited(1)), USED],
+  ["was not stopped by Menisk", Promise.resolve(PassedThrough.exited(1)), USED],
   ["was stopped", new Promise<PassedThrough | undefined>(() => {}), undefined],
 ])("tells the processor time of a command only when it %s", async (_, exited, told) => {
   const result = await supervise(

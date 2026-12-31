@@ -15,8 +15,9 @@ export type Supervised = End & {
   /** When it came near that peak (`MemoryWatch.peakedAt`). */
   peakedAt: Reading | undefined;
   /**
-   * `Running.processorTime` of a command that ended by itself. Undefined for any other end: a stop signals all of
-   * it at once, so what a parent had not waited for yet is lost, and the figure would be an unknown part.
+   * `Running.processorTime` of a command that Menisk did not stop: one killed from outside has it too. Undefined
+   * for any other end: a stop signals all of it at once, so what a parent had not waited for yet is lost, and the
+   * figure would be an unknown part.
    */
   processor: number | undefined;
   /** Whether every measure of its memory was read, and complete (`MemoryWatch.complete`). */

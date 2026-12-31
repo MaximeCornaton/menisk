@@ -10,7 +10,7 @@ import { HOUR, SECOND } from "../../src/domain/units.ts";
 import {
   at,
   BURNS_TWICE,
-  BURNT,
+  expectBurntTwice,
   inAct,
   jsonAt,
   jsonObjects,
@@ -76,7 +76,7 @@ describe("what a finished job leaves", () => {
   test("the processor time of its command, from the guard of its container to the history", async () => {
     await machine.result(machine.menisk("run", ...sh(BURNS_TWICE)));
     const row = at(table("select used from history_processor"), 0);
-    expect(jsonAt(row, "used")).toBeGreaterThanOrEqual(2 * BURNT);
+    expectBurntTwice(jsonAt(row, "used"));
   });
 
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {

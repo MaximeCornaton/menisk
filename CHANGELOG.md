@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- The history now records the processor time of each command that ended by itself, at least: what its processes left running, or nobody waited for, is not counted. Nothing shows it and nothing decides by it yet.
+- The history now records the processor time of each command that Menisk did not stop, at least: what its processes left running, or nobody waited for, is not counted. Nothing shows it and nothing decides by it yet.
 
 ## v0.19.5
 

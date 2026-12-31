@@ -44,11 +44,16 @@ export function startProgram(
   }
 }
 
+/** What `processorTimeOf` reads of a program: the figure of the runtime, in microseconds. */
+interface Measured {
+  resourceUsage(): { cpuTime: { total: bigint } } | undefined;
+}
+
 /**
  * Milliseconds of processor a program that ended used, with the descendants it waited for (the `wait4` of the
  * runtime); undefined while it runs, or when the runtime does not tell.
  */
-export function processorTimeOf(child: Pick<Bun.Subprocess, "resourceUsage">): number | undefined {
+export function processorTimeOf(child: Measured): number | undefined {
   const used = child.resourceUsage()?.cpuTime.total;
   return used === undefined ? undefined : Number(used / MICROSECONDS_PER_MILLISECOND);
 }
