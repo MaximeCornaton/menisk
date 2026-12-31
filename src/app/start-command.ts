@@ -11,11 +11,11 @@ import type { NormalLine } from "../domain/command-line.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { marked } from "../domain/job-mark.ts";
 import type { Limits } from "../domain/machine.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
 import type { StoredQueue } from "../domain/stored-queue.ts";
 import { MINUTE } from "../domain/units.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import type { Arrival } from "./arrival.ts";
-import { ownRun } from "./job-mark.ts";
 import { notRecorded, recorded } from "./not-recorded.ts";
 import type { Telling } from "./run-ending.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
@@ -54,13 +54,17 @@ export interface Placed {
 export function startOf(
   line: NormalLine,
   { env, folder }: { env: Environment; folder: string },
-  { limits, takesPlace }: { limits: Limits | undefined; takesPlace: boolean },
+  {
+    limits,
+    takesPlace,
+    run,
+  }: { limits: Limits | undefined; takesPlace: boolean; run: ProcessIdentity | undefined },
   placed: Placed | undefined,
 ): Start {
   const limited = limits ? limitedEnvironment(env, limits) : env;
   return {
     argv: limits ? limitedCommand(line, limits) : [...line.raw],
-    env: takesPlace ? marked(limited, { run: ownRun(), id: placed?.id }) : limited,
+    env: takesPlace ? marked(limited, { run, id: placed?.id }) : limited,
     folder,
     contained: takesPlace,
   };

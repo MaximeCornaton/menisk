@@ -135,7 +135,7 @@ Il lui faut une seconde forme, étroite, pour la commande en file. Mettez d’ab
 ```
 
 > [!WARNING]
-> N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande.
+> N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande. Ni une règle pour un programme qui exécute n’importe quel code, comme `Bash(menisk run -- python *)` : en [mode auto](https://code.claude.com/docs/en/permission-modes), Claude Code écarte `Bash(python *)`, et ne dit pas qu’il fait de même derrière Menisk.
 
 **Codex** compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)). Dans `~/.codex/rules/default.rules` :
 
@@ -445,7 +445,7 @@ Ce que la file garde d’une commande, et montre (`menisk status`, `menisk histo
 
 Le prix : ce qui suit un secret dans le même argument n’est plus lisible. `sh -c "API_TOKEN=... npx tsc"` est montré comme `sh -c API_TOKEN=#...`, `git commit -m "fix(auth): the login"` et `git commit -m "auth: ..."` perdent leur message, et une option dont le nom dit un secret et qui ne prend pas de valeur cache le mot suivant (`docker run -eGITHUB_TOKEN img`, `env -uGITHUB_TOKEN npx tsc`). Les commandes restent distinguées, par les chiffres. Pour garder une ligne lisible, écrivez `API_TOKEN=... menisk run -- npx tsc` ou `env API_TOKEN=... npx tsc`.
 
-Chaque valeur est remplacée par `#` et 12 chiffres hexadécimaux, qui distinguent les valeurs égales et ne rendent rien. La clé est `~/.menisk/digest.key` : un fichier de clé qui ne peut pas être lu, ou d’une autre longueur, est une erreur qui dit quoi faire, et `menisk run` et `menisk explain` s’arrêtent dessus. Copier `queue.db` seul montre quelles valeurs sont égales et rien qu’on puisse en deviner. [Comment un secret est masqué](internals.md#how-a-secret-is-hidden) en dit plus sur la clé.
+Chaque valeur est remplacée par `#` et 12 chiffres hexadécimaux, qui distinguent les valeurs égales et ne rendent rien. La clé est `~/.menisk/digest.key` : un fichier de clé qui ne peut pas être lu, ou d’une autre longueur, est une erreur qui dit quoi faire, et `menisk run` et `menisk explain` s’arrêtent dessus dès qu’ils ont une valeur à masquer. Un `menisk run` que le système ne nomme jamais lance quand même sa commande, puisqu’il ne garde rien. Copier `queue.db` seul montre quelles valeurs sont égales et rien qu’on puisse en deviner. [Comment un secret est masqué](internals.md#how-a-secret-is-hidden) en dit plus sur la clé.
 
 Les exécutions écrites avant cette version, ou par une plus ancienne qui travaille encore sur le même fichier, restent dans `queue.db` comme elles ont été écrites, secrets en clair compris, et certaines pour toujours. Pour vous en défaire, supprimez le fichier quand aucun `menisk run` n’attend ni ne tourne : l’historique repart de zéro.
 
@@ -712,4 +712,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, e32f9e82e330 -->
+<!-- From docs/usage.md, 9858a9d1c1e0 -->

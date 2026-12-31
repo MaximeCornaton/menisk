@@ -37,6 +37,11 @@ function closeToOthers(folder: string): void {
  */
 export const besideNameOf = (file: string) => `${file}.menisk-`;
 
+/** What the name of a write in progress ends with, which tells it from a copy. */
+const IN_PROGRESS = ".tmp";
+
+export const isWriteInProgress = (name: string) => name.endsWith(IN_PROGRESS);
+
 /**
  * Writes `content` to a file of its own beside `path`, private from its first byte, gives its name to `use`, and
  * removes it whatever happens. Whatever `use` links to its place is whole when it appears there.
@@ -46,7 +51,7 @@ export function withTemporaryFile<Result>(
   content: string | Uint8Array,
   use: (temporary: string) => Result,
 ): Result {
-  const temporary = `${besideNameOf(path)}${randomUUID()}.tmp`;
+  const temporary = `${besideNameOf(path)}${randomUUID()}${IN_PROGRESS}`;
   try {
     writeFileSync(temporary, content, { flag: "wx", mode: PRIVATE_MODE });
     return use(temporary);

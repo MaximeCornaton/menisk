@@ -2,6 +2,13 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.19.5
+
+- A `menisk run` that the system fails to name for a moment can no longer start its command without the mark that a `menisk run` inside it reads: with a queue that cannot be used, that one could wait for the place of its own parent until a time limit. Where the system never names a run, its command starts even though `digest.key` cannot be used.
+- Where the system does not tell of the process that would hold a command's container, the line that says there is none no longer says that this program was probably replaced. It says that the process ended at once, or that the system does not tell of it.
+- `menisk uninstall` no longer ends on an error when a folder beside a hook file of its own is named like one of its copies: the folder stays.
+- The guide warns against allowing any program that runs code behind `menisk run --`, as `Bash(menisk run -- python *)`. In auto mode Claude Code sets `Bash(python *)` aside, and does not say that it does the same behind Menisk.
+
 ## v0.19.4
 
 - On a Linux that does not tell its boot (`/proc/sys/kernel/random/boot_id` refused, missing or empty, as a sandbox may leave it), or does not show `menisk run` its own process, `menisk run` no longer ends on an error without running the command: it says what is missing and starts the command at once beside the queue. Commands take no turns there, and on a Linux that does not tell its boot they get no container without a terminal.

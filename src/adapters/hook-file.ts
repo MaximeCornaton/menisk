@@ -13,7 +13,12 @@ import {
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseJson } from "../domain/json.ts";
 import { isFileSystemError } from "./file-system-error.ts";
-import { besideNameOf, linkIfAbsent, withTemporaryFile } from "./private-file.ts";
+import {
+  besideNameOf,
+  isWriteInProgress,
+  linkIfAbsent,
+  withTemporaryFile,
+} from "./private-file.ts";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
 interface SettingsFile {
@@ -195,10 +200,7 @@ export function deleteHookFile(path: string, file: SettingsFile, agentFolder: st
   }
   rmSync(moved);
   const folder = dirname(path);
-  const own = besideNameOf(basename(path));
-  for (const name of readdirSync(folder)) {
-    if (name.startsWith(own)) rmSync(join(folder, name), { force: true });
-  }
+  for (const left of leftBeside(path)) rmSync(left, { force: true });
   if (folder !== agentFolder && readdirSync(folder).length === 0) rmdirSync(folder);
   return { kind: "written", copy: undefined };
 }
@@ -238,11 +240,16 @@ function indentOf(text: string | undefined): string | number {
 
 const stamp = () => new Date().toISOString().replace(/[-:.TZ]/g, "");
 
-/** The copies that install and uninstall kept beside a hook file (not the files of a write in progress). */
-export function copiesOf(path: string): string[] {
+/** The files Menisk left beside `path`: its copies, and what a write in progress or cut short has there. */
+function leftBeside(path: string): string[] {
   const prefix = besideNameOf(basename(path));
-  const names = readdirSync(dirname(path), { withFileTypes: true }).filter(
-    (entry) => entry.isFile() && entry.name.startsWith(prefix) && !entry.name.endsWith(".tmp"),
-  );
-  return names.map((entry) => join(dirname(path), entry.name)).sort();
+  return readdirSync(dirname(path), { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.startsWith(prefix))
+    .map((entry) => join(dirname(path), entry.name));
 }
+
+/** The copies that install and uninstall kept beside a hook file (not the files of a write in progress). */
+export const copiesOf = (path: string): string[] =>
+  leftBeside(path)
+    .filter((left) => !isWriteInProgress(left))
+    .sort();

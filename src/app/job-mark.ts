@@ -1,7 +1,6 @@
-import { NoAnswer, unlessNeverTold } from "../adapters/no-answer.ts";
-import { livingAmong, thisProcess } from "../adapters/processes.ts";
+import { NoAnswer } from "../adapters/no-answer.ts";
+import { livingAmong } from "../adapters/processes.ts";
 import { type JobMark, markOf } from "../domain/job-mark.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Environment } from "../domain/workers.ts";
 
 /**
@@ -18,16 +17,6 @@ export function runLives({ run }: JobMark): boolean {
  */
 export function insideJob(env: Environment): boolean {
   return runLives(markOf(env));
-}
-
-/** This `menisk run` as a mark names it, undefined where the system does not describe it. */
-export function ownRun(): ProcessIdentity | undefined {
-  return told(thisProcess);
-}
-
-/** Whether the system will never name this `menisk run`: one that it only fails to name this time has a name. */
-export function neverNamed(): boolean {
-  return told(() => unlessNeverTold(thisProcess) === undefined) === true;
 }
 
 /** What the system tells, undefined when it does not answer: it then tells of no living process. */

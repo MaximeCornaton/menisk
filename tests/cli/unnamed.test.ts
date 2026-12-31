@@ -1,14 +1,19 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { chmodSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
-import { until } from "../until.ts";
-import { fromSources, TestMachine } from "./machine.ts";
+import { until, within } from "../until.ts";
+import { fromSources, MAIN, TestMachine } from "./machine.ts";
+import { NAMED_TIMES } from "./named-mark.ts";
 
 // The real program on a system that names no process: it cannot tell what runs inside what, so no command waits.
 
 const UNNAMED = join(import.meta.dir, "unnamed.ts");
 const HIDDEN_PROC = join(import.meta.dir, "hidden-proc.ts");
+const NAMED = join(import.meta.dir, "named.ts");
 const BOOT = "Linux does not tell its boot (EACCES)";
+/** Milliseconds a job inside another has to end: it waits for nothing. */
+const NESTED_BOUND = 15_000;
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -35,6 +40,14 @@ test.each([
   expect({ output, code }).toEqual({ output: "ran\n", code: 3 });
   expect(said.join("\n")).toContain(`menisk: ${why}`);
   expect(said.join("\n")).toContain("so the command runs beside the queue");
+});
+
+test("where /proc does not show the guard, the line of no container says that, and guesses nothing", async () => {
+  const run = machine.start([...fromSources(HIDDEN_PROC), "run", "--", "/bin/echo", "ran"]);
+  const { said } = await ended(run);
+  expect(said).toContain(
+    "menisk: no container (its guard ended at once, or the system does not tell of it), so the command runs as it did before them",
+  );
 });
 
 test("a command inside a command starts too: no place is held that it would wait for", async () => {
@@ -64,4 +77,28 @@ test("the hook still judges", async () => {
   });
   const { output } = await ended(machine.start(unnamed("hook"), { input }));
   expect(output).toContain('"permissionDecision":"deny"');
+});
+
+/** \`menisk run\` on a system that names it \`times\` times, then fails to for this time. */
+const named = (times: number, ...args: string[]) =>
+  machine.start([...fromSources(NAMED), "run", "--", ...args], {
+    env: { [NAMED_TIMES]: String(times) },
+  });
+
+test("a run named once says so to what it starts: a job inside it beside a lost queue does not wait for it", async () => {
+  expect((await ended(machine.start([...fromSources(), "run", "--", "/bin/echo"]))).code).toBe(0);
+  machine.damageQueue();
+  const run = named(1, "/bin/sh", "-c", '"$0" run -- /bin/echo nested', MAIN);
+  expect(await within(() => run.exitCode !== null, NESTED_BOUND)).toBe(true);
+  const { output, code } = await machine.result(run);
+  expect({ output, code }).toEqual({ output: "nested\n", code: 0 });
+});
+
+test("a run that is not named this time ends, its command not started, though no key can be made", async () => {
+  chmodSync(join(machine.home, ".menisk"), 0o500);
+  // A value to hide: naming the command needs the key, which cannot be made.
+  const { output, code, said } = await ended(named(0, "env", "NODE_ENV=fake", "/bin/echo", "ran"));
+  chmodSync(join(machine.home, ".menisk"), 0o700);
+  expect({ output, code }).toEqual({ output: "", code: EXIT_CODES.forThePerson });
+  expect(said.join("\n")).toContain("the system does not describe processes");
 });

@@ -620,9 +620,11 @@ name of the run) and each poll of `waitForTurn`, which keeps its row. On `Unusab
 or on `RefusedFact` ([a fact the system refuses](#a-fact-the-system-refuses)), a job takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
-A run that the system never names starts at once, beside the queue (`neverNamed`, `src/app/job-mark.ts`): the name is what its command carries, and a `menisk run` inside it that could not be told that
+A run that the system never names starts at once, beside the queue (`named`, `src/app/beside.ts`): the name is what its command carries, and a `menisk run` inside it that could not be told that
 it is inside would wait for a place that is held until it ends itself. One that only fails to be named this time says so
-and ends, its command not started: asked again, it may have its name.
+and ends, its command not started: asked again, it may have its name. A run asks its name before the key and the queue,
+in one place (`src/app/take-turn.ts`), and keeps what it was told: asked again at the start, a name that fails then would leave the
+command with no mark.
 
 Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, where the
 run is never named, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried.
@@ -1222,7 +1224,7 @@ cannot be used: the command runs [beside the queue](#a-queue-that-cannot-be-used
 without a key a fixed word that is not hexadecimal stands in for every value. Only a path where nothing lies (`readIfThere`, as for the rules file) is
 no key: a key of another length, or one that cannot be read, a link that leads nowhere or round included, is a
 `KeyError` whose message names the file and what to do: `menisk run` and `menisk explain` stop
-with it; the hook puts the stand-in, so only a command with a hidden value is judged without its history, and says so
+with it once they have a value to hide; the hook puts the stand-in, so only a command with a hidden value is judged without its history, and says so
 in its reason.
 
 `menisk run` judges a line in two steps (`src/app/known-command.ts`): `judgedCommand` finds the rule, the place and
