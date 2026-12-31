@@ -79,6 +79,8 @@ export async function waitForTurn(
       {
         placeBeside: waiting.placeBeside,
         pauses,
+        // Its row holds its name.
+        named: () => true,
         // What was said of the queue is over once something else is: its next line is said again.
         say: (text) => {
           said = undefined;

@@ -1,8 +1,7 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { readLimits } from "../../src/adapters/machine.ts";
 import { NoAnswer, RefusedFact, Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
-import { system } from "../../src/adapters/system.ts";
 import { orBeside } from "../../src/app/beside.ts";
 import { pausesUntil } from "../../src/app/next-poll.ts";
 import { markOf } from "../../src/domain/job-mark.ts";
@@ -25,6 +24,7 @@ function waiting(answers: ReturnType<PlaceBeside["take"]>[], stopped = boundedSt
     placeBeside: { take: () => answers[Math.min(taken++, answers.length - 1)] ?? "impossible" },
     pauses: pausesUntil(stopped),
     say: (text: string) => void said.push(text),
+    named: () => true,
   };
 }
 
@@ -89,32 +89,18 @@ describe("what needs the queue", () => {
   test.each([
     ["a lost queue", LOST],
     ["a refused fact", REFUSED],
-  ])("of a run that the system does not name starts at once on %s", async (_, error) => {
-    const unnamed = spyOn(system, "startOf").mockImplementation(() => {
-      throw new RefusedFact("the system refuses to tell its boot");
-    });
-    try {
-      const wait = waiting(["held"]);
-      const asked = await orBeside(NONE, queue(error).ask, wait);
-      expect(asked).toEqual({ ...BESIDE, reason: error.message });
-      expect([wait.taken(), wait.said]).toEqual([0, []]);
-    } finally {
-      unnamed.mockRestore();
-    }
+  ])("of a run that has no name starts at once on %s", async (_, error) => {
+    const wait = { ...waiting(["held"]), named: () => false };
+    const asked = await orBeside(NONE, queue(error).ask, wait);
+    expect(asked).toEqual({ ...BESIDE, reason: error.message });
+    expect([wait.taken(), wait.said]).toEqual([0, []]);
   });
 
-  test("of a run that is only not named this time still waits for the place", async () => {
-    const unnamed = spyOn(system, "startOf").mockImplementation(() => {
-      throw new NoAnswer("the system did not tell this time");
-    });
-    try {
-      const wait = waiting(["held", "taken"]);
-      const asked = await orBeside(NONE, queue(LOST, LOST).ask, wait);
-      expect(asked).toEqual({ ...BESIDE, reason: LOST.message });
-      expect(wait.taken()).toBe(2);
-    } finally {
-      unnamed.mockRestore();
-    }
+  test("lets a failure of this time through, whoever holds the place", async () => {
+    const wait = waiting(["held"]);
+    const passing = new NoAnswer("the system did not tell this time");
+    await expect(orBeside(NONE, queue(passing).ask, wait)).rejects.toThrow(passing.message);
+    expect(wait.taken()).toBe(0);
   });
 
   test("of a job inside a job that runs starts without asking for the place", async () => {

@@ -46,7 +46,7 @@ test("where /proc does not show the guard, the line of no container says that, a
   const run = machine.start([...fromSources(HIDDEN_PROC), "run", "--", "/bin/echo", "ran"]);
   const { said } = await ended(run);
   expect(said).toContain(
-    "menisk: no container (the system does not tell of its guard), so the command runs as it did before them",
+    "menisk: no container (its guard ended at once, or the system does not tell of it), so the command runs as it did before them",
   );
 });
 

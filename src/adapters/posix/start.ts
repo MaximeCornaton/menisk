@@ -114,8 +114,8 @@ export async function startInSession(
     // A container is its leader's number and start: a guard that cannot be named leads none.
     throw none(error.message);
   }
-  // Nothing else is known then: the guard may well be one that would answer.
-  if (born === undefined) throw none("the system does not tell of its guard");
+  // The two look the same from here, and neither says that this program was replaced.
+  if (born === undefined) throw none("its guard ended at once, or the system does not tell of it");
   if ((await within(READY_WAIT, channel.next())) !== "ready") {
     throw none("its guard did not answer, this program was probably replaced");
   }

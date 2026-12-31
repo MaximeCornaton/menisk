@@ -620,10 +620,10 @@ name of the run) and each poll of `waitForTurn`, which keeps its row. On `Unusab
 or on `RefusedFact` ([a fact the system refuses](#a-fact-the-system-refuses)), a job takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
 put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
 
-A run that the system never names starts at once, beside the queue (`neverNamed`, `src/app/job-mark.ts`): the name is what its command carries, and a `menisk run` inside it that could not be told that
+A run that the system never names starts at once, beside the queue (`named`, `src/app/beside.ts`): the name is what its command carries, and a `menisk run` inside it that could not be told that
 it is inside would wait for a place that is held until it ends itself. One that only fails to be named this time says so
-and ends, its command not started: asked again, it may have its name. A run asks its name before anything else
-(`src/app/take-turn.ts`) and keeps what it was told: asked again at the start, a name that fails then would leave the
+and ends, its command not started: asked again, it may have its name. A run asks its name before the key and the queue,
+in one place (`src/app/take-turn.ts`), and keeps what it was told: asked again at the start, a name that fails then would leave the
 command with no mark.
 
 Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, where the

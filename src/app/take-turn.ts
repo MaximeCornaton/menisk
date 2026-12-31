@@ -78,7 +78,7 @@ export async function takeTurn(
       run ??= thisProcess();
       return { ...namedCommand(line, location, ports.digest), run };
     },
-    { placeBeside, pauses: pausesUntil(stopped), say },
+    { placeBeside, pauses: pausesUntil(stopped), say, named: () => run !== undefined },
   );
   // Nothing was asked of the queue yet: no row to leave, no files read.
   if (named.outcome === "stopped") return unqueued(named);
