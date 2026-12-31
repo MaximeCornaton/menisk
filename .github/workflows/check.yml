@@ -1,73 +1,50 @@
 name: check
-# This branch only, never to merge: the dispatch of `check` runs bench/ on a Mac. Every job ends green: read the files.
-# One run is one job, so that a run GitHub has no Mac for is cancelled and asked again without losing another.
-run-name: ${{ inputs.kind }} ${{ inputs.round }}, ${{ inputs.agents }} agents, ${{ inputs.contenders }}
+# This branch only, never to merge: the dispatch of `check` measures on a Mac how a heavy command slows down when
+# several run at once and memory gets short (bench/slowdown.ts). One run is one round on one machine.
+run-name: ${{ github.event_name == 'push' && 'types' || format('slowdown round {0}', inputs.round) }}
 on:
+  push:
+    branches: [bench-slowdown]
   workflow_dispatch:
     inputs:
-      kind:
-        description: check tries the harness on the release, smoke proves the sensors, teach has Menisk measure each command, round measures
-        default: round
       round:
         default: "1"
-      agents:
-        default: "5"
-      projects:
-        default: excalidraw,outline,mantine
-      contenders:
-        description: those of a round that run in this job, comma separated
-        default: nothing,2 slots,balanced
-      taught:
-        description: the run of kind teach a round starts from
 permissions:
   contents: read
-  # A round fetches what another run of this repository taught.
-  actions: read
 env:
   MENISK_NO_UPDATE_CHECK: "1"
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 100
-    continue-on-error: true
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version-file: .bun-version
+      - uses: ./.github/actions/setup-bun
+      - run: bun install --frozen-lockfile
+      - run: bunx tsc --noEmit -p bench
+      - run: bunx biome check bench
+
+  mac:
+    if: github.event_name == 'workflow_dispatch'
+    needs: types
+    runs-on: macos-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
       - run: corepack enable
       - run: sysctl hw.memsize hw.physicalcpu hw.model vm.swapusage && sw_vers
-      - if: inputs.kind == 'check'
-        continue-on-error: true
-        timeout-minutes: 15
-        run: sh bench/check.sh "$RUNNER_TEMP/cell-check"
-      - if: inputs.kind == 'smoke'
-        continue-on-error: true
+      - run: bun bench/prepare.ts "$RUNNER_TEMP/bench" outline excalidraw mantine
         timeout-minutes: 25
-        run: |
-          sh bench/probe.sh "$RUNNER_TEMP/cell-probe"
-          bun bench/prepare.ts "$RUNNER_TEMP/solo"
-          bun bench/alone.ts --root "$RUNNER_TEMP/solo" 2>&1 | tee "$RUNNER_TEMP/cell-probe/alone.txt"
-          rm -rf "$RUNNER_TEMP/solo"
-      - if: inputs.kind == 'teach' || inputs.kind == 'round'
-        continue-on-error: true
-        timeout-minutes: 90
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAUGHT_RUN: ${{ inputs.taught }}
-          KIND: ${{ inputs.kind }}
-          CONTENDERS: ${{ inputs.contenders }}
-          ROUND: ${{ inputs.round }}
-          AGENTS: ${{ inputs.agents }}
-          PROJECTS: ${{ inputs.projects }}
-        run: sh bench/cell.sh "$RUNNER_TEMP/bench" "$RUNNER_TEMP/cell-$AGENTS-$ROUND.json" "$KIND" "$AGENTS" "$ROUND" "$PROJECTS" "$CONTENDERS"
+      - run: bun bench/slowdown.ts --round "${{ inputs.round }}" --root "$RUNNER_TEMP/bench" --out "$RUNNER_TEMP/out"
+        timeout-minutes: 100
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: cell-${{ inputs.kind }}-${{ inputs.agents }}-${{ inputs.round }}
-          path: ${{ runner.temp }}/cell-*
+          name: slowdown-${{ inputs.round }}
+          path: ${{ runner.temp }}/out
