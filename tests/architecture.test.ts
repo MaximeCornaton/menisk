@@ -385,6 +385,7 @@ describe("architecture", () => {
   // itself.
   const WAITS: Record<string, { why: string; raw: boolean }> = {
     "adapters/agents/claude.ts": { why: "the limit of one question to `ps`", raw: false },
+    "adapters/git.ts": { why: "the limit of one question to git", raw: false },
     "adapters/posix/start.ts": { why: "the wait for the guard to say it is ready", raw: false },
     "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
     "adapters/stop.ts": { why: "the ladder", raw: true },
@@ -435,7 +436,7 @@ describe("architecture", () => {
     ).toEqual(["adapters/connections.ts", "adapters/open-database.ts"]);
   });
 
-  // A hook loads the clock for the limits it shares and never reads it: the read of the awake clock is made by the
+  // A hook loads the clock, and reads it only to limit what it asks git: the read of the awake clock is made by the
   // first `now`, and the C library of Linux is bound by it too.
   test("loading the clock reads nothing and opens no library", () => {
     const source = sourceOf("adapters/clock.ts");

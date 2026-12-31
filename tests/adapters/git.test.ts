@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { contentOf, REPOSITORY_VARIABLES, readFolder } from "../../src/adapters/git.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { isNewer } from "../../src/domain/version.ts";
 import { createRepository, runGit } from "../repository.ts";
 
@@ -204,22 +205,25 @@ test("the watcher that a repository names is not asked: git reads the files itse
 /** Until the test ends and removes this program, so that a test that waits for it fails by its own limit. */
 const HANGS = `while [ -e "$0" ]; do /bin/sleep 1; done`;
 
-// The limit is cut to a second for a git that hangs, and kept for one that ends by itself: a loaded machine starts it late.
+// A git that ends by itself has the real limit: a loaded machine can start it late.
 test.each([
-  ["that answers nothing", "exit 0", 1],
-  ["that someone stops", "kill -9 $$", 1],
-  ["that never answers", HANGS, 30],
-  ["that never answers, with a child that keeps its pipe", `(${HANGS}); exit 0`, 30],
+  ["that answers nothing", "exit 0", undefined],
+  ["that someone stops", "kill -9 $$", undefined],
+  ["that never answers", HANGS, SECOND],
+  ["that never answers, with a child that keeps its pipe", `(${HANGS}); exit 0`, SECOND],
+  [
+    "that ends with a part of its answer, its child keeping the pipe",
+    `echo part; (${HANGS}) &`,
+    30,
+  ],
 ])(
   "a git %s leaves the files untold and the folder outside of a repository",
-  async (_, does, cut) => {
+  async (_, does, limit) => {
     writeFileSync(join(root, "git"), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
     const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
     const script = `
-    const { spawn } = Bun;
-    Bun.spawn = (command, options) => spawn(command, { ...options, timeout: options.timeout && options.timeout / ${cut} });
     const { contentOf, readFolder } = await import(${JSON.stringify(source)});
-    const [content, { top, folder }] = await Promise.all([contentOf("check", "."), readFolder(".")]);
+    const [content, { top, folder }] = await Promise.all([contentOf("check", ".", ${limit}), readFolder(".", ${limit})]);
     console.log(content, top, folder);`;
     const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
     expect(await new Response(child.stdout).text()).toBe("undefined undefined .\n");

@@ -4,6 +4,7 @@ import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
 import { SECOND } from "../domain/units.ts";
 import { hash } from "./hash.ts";
+import { within } from "./within.ts";
 
 /** Above this, reading the files costs more than it saves. */
 const MOST_FILES = 200;
@@ -29,9 +30,10 @@ export interface Content {
   name: string;
 }
 
-export async function readFolder(path: string): Promise<Folder> {
+export async function readFolder(path: string, limit = LONGEST_ANSWER): Promise<Folder> {
   const answer = await git(
     path,
+    limit,
     ...["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
     "--show-prefix",
   );
@@ -55,9 +57,14 @@ export async function readFolder(path: string): Promise<Folder> {
  * Undefined when the files cannot be told: no commit yet, too many of them changed, one that cannot
  * be read, or another repository inside this one that is not at the commit this one names.
  */
-export async function contentOf(task: string, top: string): Promise<Content | undefined> {
+export async function contentOf(
+  task: string,
+  top: string,
+  limit = LONGEST_ANSWER,
+): Promise<Content | undefined> {
   const status = await git(
     top,
+    limit,
     ...["status", "--porcelain=v2", "--branch", "-z"],
     ...["--untracked-files=all", "--ignore-submodules=none", "--no-renames"],
   );
@@ -137,12 +144,12 @@ const NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"] as const;
 const NO_WATCHER = ["-c", "core.fsmonitor=false"] as const;
 
 /**
- * Undefined when git gives no answer: it refuses, there is none on this machine, it was stopped by its limit or by
- * someone, or it said nothing, since every question asked here has an answer. A folder is then read as one outside of
- * a repository, and files as ones that cannot be told: the command runs, and no pass is kept.
+ * Undefined when git gives no answer: it refuses, there is none on this machine, someone stopped it, its answer was
+ * not whole within the limit, or it said nothing, since every question asked here has an answer. A folder is then read
+ * as one outside of a repository, and files as ones that cannot be told: the command runs, and no pass is kept.
  * Takes no lock: other agents work in the same repository.
  */
-async function git(folder: string, ...args: string[]): Promise<string | undefined> {
+async function git(folder: string, limit: number, ...args: string[]): Promise<string | undefined> {
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
     child = Bun.spawn(
@@ -160,22 +167,22 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
         stdin: "ignore",
         stdout: "pipe",
         stderr: "ignore",
-        timeout: LONGEST_ANSWER,
-        killSignal: "SIGKILL",
       },
     );
   } catch {
     return undefined;
   }
-  // Read while git runs, since a long answer fills its pipe.
   const reader = child.stdout.getReader();
-  const answer = textOf(reader);
-  if (!succeeded(await child.exited)) {
-    // What a stopped git had started can hold the pipe open, and this process with it, long after it.
+  // Read while git runs, since a long answer fills its pipe. One limit for both: a child of git can hold the pipe open
+  // long after it, and the reading left open would hold this process.
+  const ended = await within(limit, Promise.all([textOf(reader), child.exited]));
+  if (ended === undefined) {
+    child.kill("SIGKILL");
     await reader.cancel();
     return undefined;
   }
-  return (await answer) || undefined;
+  const [answer, code] = ended;
+  return succeeded(code) && answer !== "" ? answer : undefined;
 }
 
 /** All that is read until the end, or until the reader is cancelled. */

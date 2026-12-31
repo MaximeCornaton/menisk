@@ -1255,7 +1255,7 @@ pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes
 - The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked
   file with its mode and its text. They cannot when a submodule differs from its commit, when another
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
-  changed. Nor when git gives no answer in 30 seconds: it is stopped, since a job holds its place while it asks. The
+  changed. Nor when git has not given its whole answer in 30 seconds: it is stopped, since a job holds its place while it asks. The
   command then runs, and nothing is kept.
 
 The files must still be the same at the end, and when a pass answers. A pass answers for the files as they are
