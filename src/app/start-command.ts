@@ -68,7 +68,7 @@ export function startOf(
 
 /**
  * Starts the command and follows it to its end, the one launch of every run; undefined when it was not allowed to
- * run, and said why. No command is started without a watch, said unguarded when its ceiling is unknown, before it
+ * run, and said why. No command is started without a watch, said unguarded when it can judge nothing, before it
  * starts.
  */
 export async function follow(
@@ -78,7 +78,9 @@ export async function follow(
   supervision: Supervision,
 ): Promise<Supervised | undefined> {
   if (!supervision.watch.guarded)
-    ports.say("the memory at which the machine kills could not be read: this run is not guarded");
+    ports.say(
+      "the memory at which the machine kills, or its pressure, cannot be read: this run is not guarded",
+    );
   const running = await begin(start, placed, ports);
   if (running === undefined) return undefined;
   return supervise(running, supervision);

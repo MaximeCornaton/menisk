@@ -1,3 +1,4 @@
+import { getPriority, setPriority } from "node:os";
 import type { Container, Running } from "../domain/container.ts";
 import { Exit, PassedThrough } from "../domain/exits.ts";
 import type { Resident } from "../domain/holder.ts";
@@ -313,11 +314,21 @@ export function enterContainers(): void {
  */
 function belowTheScreen(command: readonly string[], folder: string, env: Environment): string[] {
   const [program = ""] = command;
-  const nice = findsProgramToRun(program, folder, env) ? Bun.which("nice") : null;
-  return niced(command, nice);
+  const canNice = maySetPriority() && findsProgramToRun(program, folder, env);
+  return niced(command, canNice ? Bun.which("nice") : null);
 }
 
-/** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
+/** A sandbox may refuse it even the priority it has: `nice` would then complain before each command, for nothing. */
+function maySetPriority(): boolean {
+  try {
+    setPriority(getPriority());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Without a `nice` that can do it (a minimal image, a sandbox) the command runs at its own priority: it still runs. */
 export function niced(command: readonly string[], nice: string | null): string[] {
   return nice ? [nice, "-n", "10", ...command] : [...command];
 }

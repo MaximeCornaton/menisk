@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
-import { NoAnswer, Unusable } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, RefusedFact, Unusable } from "../../src/adapters/no-answer.ts";
 import { commandIdOf } from "../../src/adapters/queue/jobs.ts";
 import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import * as timing from "../../src/adapters/within.ts";
@@ -194,6 +194,23 @@ test("a job that waits keeps its row through a queue lost for one poll", async (
   expect(rows()).toEqual(before);
   stop();
   expect((await turn).outcome).toBe("stopped");
+});
+
+test("a fact that the system refuses is asked once: the job goes beside the queue", async () => {
+  const refused = new RefusedFact("the system refuses to tell its memory pressure");
+  let asked = 0;
+  const said: string[] = [];
+  const waiting = waitingOn(openQueue(":memory:", simulatedProcess()), {
+    stopped: boundedStop().stopped,
+    say: (text) => said.push(text),
+    placeBeside: { take: () => "taken" },
+  });
+  const turn = await waitForTurn(await arrival(), waiting, () => {
+    asked++;
+    throw refused;
+  });
+  expect(turn).toMatchObject({ outcome: "beside", reason: refused.message });
+  expect([asked, said]).toEqual([1, []]);
 });
 
 test("a job that goes beside the queue after waiting in it says the run whose row has to go", async () => {

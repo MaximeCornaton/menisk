@@ -304,9 +304,9 @@ Le code de sortie de `menisk run` est celui de sa commande. Quand Menisk termine
 | 1    | Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée) ou parce que son dossier n’existe plus ou n’est pas accessible, ou Menisk a planté. |
 | 2    | Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu. |
 | 124  | Sa limite de temps est passée. |
-| 126  | Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté, ou, là où le système n’a pas `nice`, l’interpréteur de son script n’existe pas. |
-| 127  | Son programme n’existe pas, ou, là où le système a `nice`, l’interpréteur de son script n’existe pas. |
-| 137  | Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. |
+| 126  | Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté, ou, là où Menisk la lance sans `nice` (le système n’en a pas, ou un bac à sable le refuse), l’interpréteur de son script n’existe pas. |
+| 127  | Son programme n’existe pas, ou, là où Menisk la lance avec `nice`, l’interpréteur de son script n’existe pas. |
+| 137  | Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, ou sa pression, l’exécution n’est pas gardée, et le dit sur stderr. |
 | 143  | Menisk a reçu l’ordre de s’arrêter (un signal envoyé à `menisk run`). |
 
 Une commande qui ne peut pas démarrer est dite en une ligne sur stderr, et sa place est rendue. [Un travail et ses processus](internals.md#a-job-and-its-processes) dit ce qui se passe d’autre à la fin d’une exécution.
@@ -610,7 +610,9 @@ Un arrêt met fin à tout ce que le travail tient, et force ce qui reste après 
 
 La file, son dossier ou la clé peuvent être hors d’atteinte : un dossier où l’on ne peut pas écrire, comme dans le bac à sable d’un agent, ou une base endommagée. Alors `menisk run` lance une seule commande à la fois à côté de la file, sur macOS comme sur Linux. Les autres attendent, le disent une fois, et continuent d’interroger la file, donc elles y reviennent quand elle est réparée.
 
-Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, sauf sur un Linux sans cgroup v2, qui ne donne à aucune commande de limites de workers ni de surveillance de la mémoire ([Limites](#limites)). Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
+Il en va de même quand le système refuse de dire à Menisk une chose dont il a besoin, même si la file pouvait être écrite. Le bac à sable où un agent peut lancer ses commandes sur macOS ne laisse pas lire la pression mémoire : là, chaque commande tourne à côté de la file, une à la fois, après la ligne `macOS refuses to tell its memory pressure, so the command runs beside the queue`. `menisk status` lancé dans un tel bac à sable dit la première partie et ne montre aucune file. Le hook y fonctionne encore.
+
+Une commande lancée à côté de la file reçoit les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, sauf sur un Linux sans cgroup v2, qui ne donne à aucune commande de limites de workers ni de surveillance de la mémoire ([Limites](#limites)). Dans un bac à sable qui refuse la pression mémoire, une commande qui s’emballe n’est pas arrêtée, et `menisk run` dit que l’exécution n’est pas gardée. Un travail lancé dans un travail en cours démarre tout de suite. Sur un disque plein, une commande en attente attend encore jusqu’à pouvoir prendre son tour à côté de la file.
 
 Ce qu’il ne fait pas :
 
@@ -708,4 +710,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 957be0db09d9 -->
+<!-- From docs/usage.md, 1e645537772c -->

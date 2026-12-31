@@ -1,5 +1,5 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
-import { Unsupported } from "../adapters/no-answer.ts";
+import { isForGood } from "../adapters/no-answer.ts";
 import { RulesFileError } from "../adapters/rules-file-error.ts";
 import { commandsOf, goingAround } from "../app/line-of.ts";
 import type { HookEnding } from "../domain/exits.ts";
@@ -44,7 +44,7 @@ export async function hook(): Promise<HookEnding> {
     return "answered";
   } catch (error) {
     // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
-    if (error instanceof Unsupported) return "nothingToSay";
+    if (isForGood(error)) return "nothingToSay";
     const { say } = await import("./messages.ts");
     const told = error instanceof Error ? error.message : String(error);
     await say(error instanceof RulesFileError ? UNTOLD_BY_WRONG_RULES : told);

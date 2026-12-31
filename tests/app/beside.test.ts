@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readLimits } from "../../src/adapters/machine.ts";
-import { Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
+import { RefusedFact, Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { orBeside } from "../../src/app/beside.ts";
 import { pausesUntil } from "../../src/app/next-poll.ts";
@@ -9,6 +9,7 @@ import type { PlaceBeside } from "../../src/domain/place-beside.ts";
 import { boundedStop, GONE_RUN } from "../support.ts";
 
 const LOST = new Unusable("the queue cannot be used (SQLITE_NOTADB)");
+const REFUSED = new RefusedFact("the system refuses to tell its memory pressure");
 const UNREADABLE = new Unsupported("this system cannot be read");
 const NONE = markOf({});
 const BESIDE = { outcome: "beside", limits: readLimits() } as const;
@@ -68,6 +69,13 @@ describe("what needs the queue", () => {
     const stopped = Promise.resolve<NodeJS.Signals>("SIGTERM");
     const asked = await orBeside(NONE, queue(LOST, LOST).ask, waiting(["held"], stopped));
     expect(asked).toEqual({ outcome: "stopped" });
+  });
+
+  test("of a system that refuses a fact takes turns beside the queue, as for a lost one", async () => {
+    const wait = waiting(["held", "taken"]);
+    const asked = await orBeside(NONE, queue(REFUSED, REFUSED).ask, wait);
+    expect(asked).toEqual({ ...BESIDE, reason: REFUSED.message });
+    expect(wait.said).toEqual([`${REFUSED.message}, so it waits for the command beside the queue`]);
   });
 
   test("of a system that cannot be read starts at once, whoever holds the place", async () => {
