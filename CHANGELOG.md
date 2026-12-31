@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.19.0
 
 Commands of npm and yarn workspaces are queued, and the limit on the workers of jest goes to jest alone.
 
