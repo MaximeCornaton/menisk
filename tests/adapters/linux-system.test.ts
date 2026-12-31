@@ -283,11 +283,11 @@ test.skipIf(ROOT_USER)("an own stat that may not be read is refused", () => {
   expect(() => linux.startOf(process.pid)).toThrow(RefusedFact);
 });
 
-test("an own stat that fails to be read this time is no refusal", () => {
+// A guard reads its own start in each look of its stop, which goes on without it.
+test("an own stat that fails to be read this time is not told, as that of any other process", () => {
   const linux = machine({});
   unreadable(OWN_STAT);
-  expect(() => linux.startOf(process.pid)).toThrow(NoAnswer);
-  expect(() => linux.startOf(process.pid)).not.toThrow(RefusedFact);
+  expect(linux.startOf(process.pid)).toBeUndefined();
 });
 
 test

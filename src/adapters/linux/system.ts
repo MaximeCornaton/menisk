@@ -5,7 +5,7 @@ import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { isFileSystemError } from "../file-system-error.ts";
-import { NoAnswer, RefusedFact, Unsupported } from "../no-answer.ts";
+import { isForGood, NoAnswer, RefusedFact, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { askedPlace, type SessionCalls } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -71,8 +71,16 @@ export function linuxAt(
     return stat && !hasEnded(stat) ? stat : undefined;
   };
   const alive = (pid: number) => living(read(`/proc/${pid}/stat`));
-  /** This process has not ended: a file of its own that is refused or not there will not be told. */
-  const itself = () => living(required(`/proc/${process.pid}/stat`, "which process this is"));
+  /** This process has not ended: a file of its own that is refused or not there will not be told, ever. */
+  const itself = () => {
+    try {
+      return living(required(`/proc/${process.pid}/stat`, "which process this is"));
+    } catch (error) {
+      if (isForGood(error)) throw error;
+      // Not read this time, as for any other process: a stop goes on without it.
+      return undefined;
+    }
+  };
 
   const meminfo = () => {
     const found = parseMeminfo(required("/proc/meminfo", "its memory"));

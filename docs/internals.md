@@ -674,12 +674,13 @@ name of the run is one of what `orBeside` asks, with the name of its command.
   and the size of the memory reads as 0 (`src/adapters/macos/system.ts`). Any other failure is asked again.
 - Linux: a file that answers `EACCES` or `EPERM`, and a file of the machine itself that is not there (`/proc/meminfo`,
   `/proc/self/status`). The boot id is one too (refused, not there, or empty, as a sandbox that masks it leaves it):
-  it names each process. So is the `stat` of the run itself (refused, or not there, as with no `/proc`), though that of
+  it names each process. So is the `stat` of the run itself (refused, or not there, as in the `/proc` of others), though that of
   another process that is not there has only ended. Without either [the run is never named](#a-queue-that-cannot-be-used).
   With no boot id there is no container either, which is its leader's number and start: a second line says so, and the
   command runs as [without one](#a-job-and-its-processes). No process is named by less than the boot and its start: a
   program refused the boot id on a queue that others write would take their jobs for ended. What a system can do
-  without (the stalls, a limit of a cgroup) is left out. Not tried in a real sandbox of Linux.
+  without (the stalls, a limit of a cgroup) is left out. Tried on a real Linux under `bwrap`: a boot id that is refused
+  and one that is empty. With no `/proc` at all the program itself does not start: Bun finds its code there.
 
 The command goes beside the queue rather than waiting in it without the fact: a process that is refused a part of what
 it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it

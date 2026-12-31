@@ -27,7 +27,7 @@ async function ended(child: ReturnType<TestMachine["start"]>) {
 
 test.each([
   ["no boot id", UNNAMED, BOOT],
-  ["no /proc", HIDDEN_PROC, "Linux does not tell which process this is"],
+  ["a /proc that does not show the run", HIDDEN_PROC, "Linux does not tell which process this is"],
 ])("with %s a command runs, and answers with its own code", async (_, preload, why) => {
   const script = "echo ran; exit 3";
   const run = machine.start([...fromSources(preload), "run", "--", "/bin/sh", "-c", script]);
