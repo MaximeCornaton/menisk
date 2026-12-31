@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readLimits } from "../../src/adapters/machine.ts";
-import { RefusedFact, Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, RefusedFact, Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
+import { system } from "../../src/adapters/system.ts";
 import { orBeside } from "../../src/app/beside.ts";
 import { pausesUntil } from "../../src/app/next-poll.ts";
 import { markOf } from "../../src/domain/job-mark.ts";
@@ -83,6 +84,37 @@ describe("what needs the queue", () => {
     const asked = await orBeside(NONE, queue(UNREADABLE).ask, wait);
     expect(asked).toEqual({ ...BESIDE, reason: UNREADABLE.message });
     expect(wait.taken()).toBe(0);
+  });
+
+  test.each([
+    ["a lost queue", LOST],
+    ["a refused fact", REFUSED],
+  ])("of a run that the system does not name starts at once on %s", async (_, error) => {
+    const unnamed = spyOn(system, "startOf").mockImplementation(() => {
+      throw new RefusedFact("the system refuses to tell its boot");
+    });
+    try {
+      const wait = waiting(["held"]);
+      const asked = await orBeside(NONE, queue(error).ask, wait);
+      expect(asked).toEqual({ ...BESIDE, reason: error.message });
+      expect([wait.taken(), wait.said]).toEqual([0, []]);
+    } finally {
+      unnamed.mockRestore();
+    }
+  });
+
+  test("of a run that is only not named this time still waits for the place", async () => {
+    const unnamed = spyOn(system, "startOf").mockImplementation(() => {
+      throw new NoAnswer("the system did not tell this time");
+    });
+    try {
+      const wait = waiting(["held", "taken"]);
+      const asked = await orBeside(NONE, queue(LOST, LOST).ask, wait);
+      expect(asked).toEqual({ ...BESIDE, reason: LOST.message });
+      expect(wait.taken()).toBe(2);
+    } finally {
+      unnamed.mockRestore();
+    }
   });
 
   test("of a job inside a job that runs starts without asking for the place", async () => {

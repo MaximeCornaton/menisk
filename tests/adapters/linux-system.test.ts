@@ -265,6 +265,29 @@ test("a process is named with the boot: without its id, none can be, for good", 
   expect(machine({ ...files, [boot]: "one-boot\n" }).startOf(PID)).toBe("one-boot:500");
   rmSync(join(root, boot));
   expect(() => machine(files).startOf(PID)).toThrow(RefusedFact);
+  // A sandbox may mask the file rather than remove it.
+  expect(() => machine({ ...files, [boot]: "" }).startOf(PID)).toThrow(RefusedFact);
+});
+
+const OWN_STAT = `/proc/${process.pid}/stat`;
+
+test("a run whose own stat is not there is never named, a process that is gone has only ended", () => {
+  const linux = machine({});
+  expect(() => linux.startOf(process.pid)).toThrow(RefusedFact);
+  expect(linux.startOf(PID)).toBeUndefined();
+});
+
+test.skipIf(ROOT_USER)("an own stat that may not be read is refused", () => {
+  const linux = machine({ [OWN_STAT]: "" });
+  chmodSync(join(root, OWN_STAT), 0);
+  expect(() => linux.startOf(process.pid)).toThrow(RefusedFact);
+});
+
+// A guard reads its own start in each look of its stop, which goes on without it.
+test("an own stat that fails to be read this time is not told, as that of any other process", () => {
+  const linux = machine({});
+  unreadable(OWN_STAT);
+  expect(linux.startOf(process.pid)).toBeUndefined();
 });
 
 test
