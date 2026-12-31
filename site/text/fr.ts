@@ -5,6 +5,7 @@ import { POLL } from "../../src/domain/queue.ts";
 import { queuedCaller } from "../../src/domain/queued-form.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";
+import { DEMO_COST_GB } from "../repository.ts";
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn, daysIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
@@ -166,8 +167,7 @@ export const fr: Text = {
       title: "Voyez une commande attendre.",
       first: "Quand aucun agent ne travaille, tapez dans un terminal",
       second: "puis dans un second",
-      outcome:
-        "Les deux demandent 1000 Go, plus que n’en a un ordinateur portable ou de bureau, et chacune tourne donc seule\u00a0: la seconde dit qu’elle attend, et s’exécute quand la première finit.",
+      outcome: `Les deux demandent ${count(DEMO_COST_GB)} Go, plus que n’en a un ordinateur portable ou de bureau, et chacune tourne donc seule\u00a0: la seconde dit qu’elle attend, et s’exécute quand la première finit.`,
     },
     guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
@@ -199,5 +199,5 @@ export const fr: Text = {
     back: "Retour à Menisk",
   },
   footer: (commands) =>
-    `Les cubes viennent de ${commands} vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.`,
+    `La taille des cubes de la balance vient de ${commands} commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.`,
 };

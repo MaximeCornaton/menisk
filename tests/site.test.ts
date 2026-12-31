@@ -26,11 +26,13 @@ import {
   MEASURED,
   MEMORY_MEASURED,
   memoryIn,
+  PARTS,
   SMALL,
   shareOf,
 } from "../site/measured.ts";
 import { DOCS, pageOf, SITE_PAGES, type TextKind } from "../site/pages.ts";
-import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { AUTHOR, DEMO_COST_GB, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { PILE_ROOM, pilesOf } from "../site/sections/balance.ts";
 import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
@@ -904,6 +906,42 @@ describe("the measured commands", () => {
     expect(shareOf(BIG) + shareOf(SMALL)).toBeCloseTo(1);
   });
 
+  // What the rule of the script gives (scripts/site-measures.ts), held against a figure changed by hand.
+  test("the cubes are a whole of hundredths, biggest first, the big ones holding half the memory", () => {
+    expect(cubesIn(MEASURED)).toBe(PARTS);
+    const weights = MEASURED.map(({ memory }) => memory);
+    expect(weights).toEqual([...weights].sort((a, b) => b - a));
+    expect(shareOf(BIG)).toBeGreaterThanOrEqual(1 / 2);
+    expect(shareOf(BIG)).toBeLessThan(1 / 2 + (MEASURED[0]?.memory ?? 0) / MEMORY_MEASURED);
+  });
+
+  // Whatever is measured next: piles of one huge command, or of commands of about the same memory.
+  test("the two piles stand in the room of their pans, at one scale, and no cube on another", () => {
+    const sides = [
+      [BIG, SMALL],
+      [[{ cubes: 1, memory: 40 }], [{ cubes: 99, memory: 0.01 }]],
+      [[{ cubes: 50, memory: 1 }], [{ cubes: 50, memory: 1 }]],
+    ] as const;
+    for (const [big, small] of sides) {
+      const piles = pilesOf(big, small);
+      for (const pile of piles)
+        pile.forEach((one, at) => {
+          for (const other of pile.slice(at + 1)) {
+            const apart = Math.max(Math.abs(one.x - other.x), Math.abs(one.y - other.y));
+            expect(apart).toBeGreaterThan((one.size + other.size) / 2);
+          }
+        });
+      const cubes = piles.flat();
+      expect(cubes).toHaveLength(cubesIn(big) + cubesIn(small));
+      for (const { x, y, size } of cubes) {
+        expect(Math.abs(x) + size / 2).toBeLessThanOrEqual(PILE_ROOM.half);
+        expect(y - size / 2).toBeGreaterThanOrEqual(-PILE_ROOM.height);
+      }
+      const scales = cubes.map(({ size, memory }) => size / Math.sqrt(memory));
+      expect(Math.max(...scales) - Math.min(...scales)).toBeLessThan(1e-9);
+    }
+  });
+
   // The share is said in one place: text/measures.ts writes it from the cubes with no number of its own, and the page's
   // texts state no percentage.
   test("nothing else states the share", () => {
@@ -942,6 +980,13 @@ describe("the measured commands", () => {
         { cubes: `${figure(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
       ]);
       expect(footerNote(words)).toBe(words.footer(count(COMMANDS_MEASURED)));
+    }
+  });
+
+  test("the page says the cost of its two lines as they type it", () => {
+    for (const language of LANGUAGE_CODES) {
+      const { count, install } = wordsIn(language);
+      expect(install.seeIt.outcome).toContain(` ${count(DEMO_COST_GB)} G`);
     }
   });
 
@@ -988,8 +1033,14 @@ describe("the measured commands", () => {
   });
 
   test("the count of the commands is written in one place, never in a text", () => {
+    // However a text would group its thousands.
+    const written = new RegExp(
+      String(COMMANDS_MEASURED)
+        .split(/(?=(?:\d{3})+$)/)
+        .join("[\\s,.\\u00a0\\u202f]?"),
+    );
     const typed = files.filter(
-      ({ name, source }) => name !== "measured.ts" && /4[\s,.\u00a0\u202f]?042/.test(source),
+      ({ name, source }) => name !== "measured.ts" && written.test(source),
     );
     expect(typed.map(({ name }) => name)).toEqual([]);
   });
@@ -1094,16 +1145,16 @@ describe("a count in a sentence", () => {
   });
 
   // The sentences the owner approved, word for word.
-  test("reads in the page as the owner approved it", () => {
+  test("reads in the page as these sentences", () => {
     const en = wordsIn("en");
     const fr = wordsIn("fr");
-    expect(memoryTitle(fr)).toBe("Cinq commandes sur cent prennent la moitié de la mémoire.");
+    expect(memoryTitle(fr)).toBe("Dix commandes sur cent prennent la moitié de la mémoire.");
     expect(footerNote(fr)).toBe(
-      "Les cubes viennent de 4\u00a0042 vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.",
+      "La taille des cubes de la balance vient de 15\u00a0919 commandes mesurées, lancées par Menisk sur un Mac, et la file tourne avec le vrai code de Menisk.",
     );
-    expect(memoryTitle(en)).toBe("Five commands in a hundred take half the memory.");
+    expect(memoryTitle(en)).toBe("Ten commands in a hundred take half the memory.");
     expect(footerNote(en)).toBe(
-      "The cubes come from 4,042 real measured commands, and the queue runs on Menisk’s own code.",
+      "The size of the cubes on the balance comes from 15,919 commands measured as they ran through Menisk on one Mac, and the queue runs on Menisk’s own code.",
     );
   });
 });

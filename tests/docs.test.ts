@@ -13,7 +13,7 @@ import {
 import { TONE_NAMES } from "../site/kit/build/spoken.ts";
 import { HOOK_MS } from "../site/measured.ts";
 import { DOCS, type DocPage } from "../site/pages.ts";
-import { AUTHOR, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
+import { AUTHOR, DEMO_COST_GB, DEMO_HOLDS, DEMO_WAITS } from "../site/repository.ts";
 import { daysIn } from "../site/text/numbers.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { FIELDS } from "../src/adapters/rules-format.ts";
@@ -341,6 +341,7 @@ describe("docs", () => {
   );
 
   test("README.md shows a wait with the two lines the site shows", () => {
+    expect(read(README)).toContain(`needs ${wordsIn("en").count(DEMO_COST_GB)} GB,`);
     for (const line of [DEMO_HOLDS, DEMO_WAITS]) expect(read(README)).toContain(`\n    ${line}\n`);
   });
 
