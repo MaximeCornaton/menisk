@@ -4,25 +4,23 @@ import { Database, type SQLQueryBindings } from "bun:sqlite";
 Database.MAX_QUERY_CACHE_SIZE = Number.POSITIVE_INFINITY;
 
 /**
- * A comment put after a text to look at it, on its own line. SQLite reads of a text its first statement only: the
- * comment is part of it when nothing ends that statement before, so when the text is one statement with no semicolon.
- * A text is never run with it: SQLite keeps in the schema the text of an `alter table`, and the comment would cut it.
+ * What can end a statement before its text ends: a semicolon, or a NUL, past which SQLite reads nothing. A text that
+ * holds neither is one statement at most. One that holds either is refused wherever it stands, a literal included, whose
+ * value is bound instead: telling where it stands would take a second statement prepared for every text, at each start.
  */
-const END_OF_TEXT = "--end";
+const MAY_END_A_STATEMENT = /[;\0]/;
 
-/** A text that is not exactly one statement: of a script, only the first would be run, or its failures lost. */
+/** A text that may hold more than one statement: of a script, only the first would be run, or its failures lost. */
 export class NotOneStatement extends Error {}
 
 /**
- * One open database, and the only way to a statement of it: each distinct text is checked and prepared once, kept, and
- * finalized when the database is closed. The one holder of a `Database` of Bun.
+ * One open database, and the only way to a statement of it: each distinct text is prepared once, kept, and finalized
+ * when the database is closed. The one holder of a `Database` of Bun.
  */
 export class OpenDatabase {
   readonly #db: Database;
   /** Whether SQLite lets this connection write: it does until told otherwise. */
   #writes = true;
-  /** The texts found to be one statement. */
-  readonly #checked = new Set<string>();
 
   /** `create` makes the file when there is none. */
   constructor(path: string, { create }: { create: boolean }) {
@@ -32,7 +30,7 @@ export class OpenDatabase {
   query<Row = unknown, Bindings extends SQLQueryBindings | SQLQueryBindings[] = SQLQueryBindings[]>(
     sql: string,
   ) {
-    this.#check(sql);
+    if (MAY_END_A_STATEMENT.test(sql)) throw new NotOneStatement(`not one statement: ${sql}`);
     return this.#db.query<Row, Bindings>(sql);
   }
 
@@ -56,16 +54,6 @@ export class OpenDatabase {
     if (allowed === this.#writes) return;
     this.#db.run(`pragma query_only = ${allowed ? "off" : "on"}`);
     this.#writes = allowed;
-  }
-
-  /** Each distinct text is looked at once, on a statement of its own that is finalized at once. */
-  #check(sql: string): void {
-    if (this.#checked.has(sql)) return;
-    const look = this.#db.prepare(`${sql}\n${END_OF_TEXT}`);
-    const whole = look.toString().endsWith(END_OF_TEXT);
-    look.finalize();
-    if (!whole) throw new NotOneStatement(`not one statement: ${sql}`);
-    this.#checked.add(sql);
   }
 
   get inTransaction(): boolean {

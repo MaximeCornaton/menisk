@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.19.1
+
+- `menisk hook` and `menisk run` start sooner: the program is now compiled ahead, and each takes about a fifth less processor time (on a Mac with an Apple chip). The program is about 3 MB larger.
+
 ## v0.19.0
 
 Commands of npm and yarn workspaces are queued, and the limit on the workers of jest goes to jest alone.

@@ -665,9 +665,9 @@ and nowhere else, also on a `queue.db` that was deleted and made again; a `read`
 
 The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
 the one file that loads `bun:sqlite`. It prepares each distinct text once and keeps it: Bun keeps 20 unless asked,
-and prepares again one it let go; its close finalizes every one. It refuses a text that is not one statement with no
-semicolon (of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a
-list of statements, run one by one by `runEach`.
+and prepares again one it let go; its close finalizes every one. It refuses a text that holds a semicolon or a NUL
+(of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a list of
+statements, run one by one by `runEach`, and a value that holds one of the two is bound.
 
 Whatever SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
 database that cannot be used `Unusable`, an `Unsupported`. On the last two the connection lets the file go, and the next act opens
@@ -952,7 +952,8 @@ says.
   is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
   of the call ran, since every agent refuses a shell call whole.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/commands.ts`, and
-  `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.
+  `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command. Those
+  times are from before the program was [compiled ahead](#the-program).
 
 The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
 `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
@@ -1098,6 +1099,13 @@ exactly once by itself. And `tests/build.test.ts` sets each variable on the buil
 `BUN_*` names that the program carries: at a change of `.bun-version`, a new name turns it red until somebody has looked
 at what it does. That test sees only a name standing by itself, between two NUL bytes: one held inside a longer string
 is not seen.
+
+The program is compiled ahead (`--bytecode`): it carries, beside its sources, what the runtime would otherwise make of
+them at each start. That flag alone makes CommonJS, which has neither an `await` at the top of a module nor
+`--splitting`, hence `--format=esm`. Against the same program without it (macOS arm64, 31 Dec 2026), the hook took 85
+then 58 million instructions for a light line and 197 then 109 for a heavy one, and `menisk run -- true` 316 then 208.
+The file is 3 MB larger and each process of Menisk holds about 0.5 MB more. `tests/build.test.ts` holds that the runtime
+compiles no source that `menisk --help` loads, those of the words of every command.
 
 ### Releases
 
