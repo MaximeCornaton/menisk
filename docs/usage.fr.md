@@ -585,7 +585,7 @@ Pour retirer Menisk, lancez :
 $ menisk uninstall
 ```
 
-Il reprend exactement son crochet, après avoir enregistré une copie de vos réglages. Un fichier de réglages qui ne contient alors plus rien, sans aucune copie de lui à côté, est un fichier que `menisk install` a dû créer (un fichier déjà là a d’abord été copié) : il est supprimé, et aucune copie n’en est faite. Le crochet de GitHub Copilot CLI est dans un fichier que seul Menisk écrit, `~/.copilot/hooks/menisk.json`, qui est supprimé dès qu’il ne contient plus rien d’autre : aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.
+Il reprend exactement son crochet, après avoir enregistré une copie des réglages. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition. Le crochet de GitHub Copilot CLI est dans un fichier que seul Menisk écrit, `~/.copilot/hooks/menisk.json`, qui est supprimé dès qu’il ne contient plus rien d’autre : aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.
 
 Il vous dit comment supprimer les copies qu’il a gardées (il les liste, avec la ligne `rm`). Il ne supprime ni programme ni données de lui-même, donc il vous dit de supprimer le reste :
 
@@ -712,4 +712,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 33402fb1c30e -->
+<!-- From docs/usage.md, e32f9e82e330 -->

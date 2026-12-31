@@ -75,7 +75,7 @@ export async function explainReport(
     queueJudge(machine.rules, { pastOf, limits, digest }),
     { caller, person, inside },
   );
-  const said = { caller, folders: person.folders };
+  const said = { caller, folders: person.folders, ownRules: machine.rules.length > 0 };
   const notice = noRuleNotice(machine, file);
   return {
     doc: [
@@ -116,6 +116,8 @@ interface Said {
   caller: string;
   /** The folders whose rules were read. */
   folders: readonly string[];
+  /** Whether the person wrote rules for the queue. */
+  ownRules: boolean;
 }
 
 /** The only way to queue a command the hook says nothing of. */
@@ -211,14 +213,18 @@ function folderText({ repository, folder }: Location): string {
   return folder === "" ? "the top of the repository" : folder;
 }
 
-/** What the queue knows of a command, none when it knows nothing: the answer then says all there is. */
-function knownFacts(explanation: Explanation): Fact[] {
-  if (knowsNothing(explanation)) return [];
+/**
+ * What the queue knows of a command. When it knows nothing the answer says all there is, and the folder, which a rule
+ * the person wrote may have been compared with in vain.
+ */
+function knownFacts(explanation: Explanation, ownRules: boolean): Fact[] {
   const { rule, location, estimate, lane, keepsPass } = explanation;
+  const folder = { label: "folder", text: [folderText(location)] };
+  if (knowsNothing(explanation)) return ownRules ? [folder] : [];
   return [
     { label: "class", text: [rule.class] },
     { label: "why", text: [rule.why] },
-    { label: "folder", text: [folderText(location)] },
+    folder,
     { label: "memory", text: ["about ", v.size(estimate.cost), SOURCES[estimate.from]] },
     { label: "lane", text: [`${lane} jobs`] },
     { label: "limit", text: [v.minutes(rule.timeout)] },
@@ -229,7 +235,7 @@ function knownFacts(explanation: Explanation): Fact[] {
 
 export function explainDoc(line: string, explanation: Explanation, said: Said): Doc {
   const { said: answer, byPerson } = verdict(line, explanation, said.caller);
-  const known = knownFacts(explanation);
+  const known = knownFacts(explanation, said.ownRules);
   // The folders read stand under what is known, and under the answer of a rule that was read in one of them.
   const facts =
     known.length > 0 || byPerson

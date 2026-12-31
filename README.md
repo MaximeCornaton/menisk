@@ -74,7 +74,7 @@ what the machine can take is computed from its memory and cores. Options and you
 
     menisk uninstall
 
-It takes back exactly that hook, after saving a copy of your settings, and tells you what to delete yourself: the copies
+It takes back exactly that hook, after saving a copy of the settings, and tells you what to delete yourself: the copies
 of your settings it kept, `~/.local/bin/menisk` and `~/.menisk`.
 
 ## Read more

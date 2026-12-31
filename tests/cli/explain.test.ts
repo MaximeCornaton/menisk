@@ -109,7 +109,28 @@ test("a command no rule describes learns its memory from the same program on oth
 test("of a command it knows nothing of, explain says the one sentence that answers", async () => {
   const told = await machine.result(machine.menisk("explain", "--", "ls"));
   expect(told.output).toContain("Only menisk run -- ls would queue it.");
-  expect(told.output).not.toMatch(/class:|memory:|lane:|limit:|rules read/);
+  expect(told.output).not.toMatch(/class:|memory:|lane:|limit:|folder:|rules read/);
+});
+
+test("with a rule of the person that did not match, explain also says the folder it was compared with", async () => {
+  const ruled = new TestMachine([
+    {
+      class: "mix",
+      why: "it builds",
+      match: "^mix\\b",
+      folder: "^web/",
+      cost: 2,
+      timeout: 30,
+      cached: false,
+    },
+  ]);
+  try {
+    const told = await ruled.result(ruled.menisk("explain", "--", "mix", "compile"));
+    expect(told.output).toContain("folder: the top of the repository");
+    expect(told.output).not.toMatch(/class:|memory:|lane:|limit:/);
+  } finally {
+    await ruled.stop();
+  }
 });
 
 test.each([
