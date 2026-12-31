@@ -214,12 +214,15 @@ test.each([
   [
     "that ends with a part of its answer, its child keeping the pipe",
     `echo part; (${HANGS}) &`,
-    30,
+    SECOND,
   ],
 ])(
   "a git %s leaves the files untold and the folder outside of a repository",
   async (_, does, limit) => {
-    writeFileSync(join(root, "git"), `#!/bin/sh\n${does}\n`, { mode: 0o755 });
+    const git = join(root, "git");
+    writeFileSync(git, `#!/bin/sh\n[ $# = 0 ] && exit\n${does}\n`, { mode: 0o755 });
+    // Started once for nothing: macOS can take seconds to look at a new program, and the limit would end it before it does.
+    Bun.spawnSync([git]);
     const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
     const script = `
     const { contentOf, readFolder } = await import(${JSON.stringify(source)});
