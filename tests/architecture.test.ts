@@ -885,9 +885,9 @@ describe("architecture", () => {
     expect(queue).toEqual([]);
   });
 
-  // A hook runs before every command of every agent: it reads the queue, and changes nothing of it. What changes
-  // it is known by the word it cannot do without: `writeAct` for a write of the queue, the end of a place included, and
-  // the types of the place beside the queue and of a command that runs, for who takes the one or follows the other.
+  // A hook runs before every command of every agent: it only reads the queue, takes no place beside it and follows no
+  // command. Each thing it must not do is known by a word that cannot be done without: `writeAct` for a write of the
+  // queue (the end of a place included), and the types of the place beside it and of a command that runs.
   test.each([
     ["writes to the queue", /\bwriteAct\b/],
     ["takes the place beside it", /\bPlaceBeside\b/],
