@@ -406,7 +406,7 @@ The folder Menisk stands in is read by `currentFolder` (`adapters/folder.ts`) on
 script in a folder that is gone or shut: that folder has no name left, `domain/start-failure.ts` says it as for any
 lost folder, and `cli/main.ts` ends with its code.
 
-Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
+An interpreter that is missing or cannot be run is said by `nice` where the command is started with it ([when it is not](#two-systems)); without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run from the sources, the line and the exit code, 1, are Menisk's.
 
 A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the workers of
 test runners, which start one per core by default, each with the whole program in memory. vitest reads it from its environment, jest only from its arguments, so `--maxWorkers` is added to a line whose program is jest (`runOf`, the reader the rules ask too), and to no other: not to a path that ends in `jest`, nor to `yarn jest` or `npm run jest`, which may be scripts of the project, nor to `npx -c jest` or `bun exec jest`, which hand a line to a shell. A path into a package, as `bun node_modules/.bin/jest`, is that file and no script. It stands before a `--` that jest is given, and past the one that `npm exec` keeps for itself, added when the line has none. yarn 1 keeps for itself the options that follow `yarn exec jest` (1.22.22, 30 Dec 2026): the option is added and jest never reads it, so it starts its own number of workers. The threads of one program share its memory
@@ -550,8 +550,8 @@ A runaway is stopped. A command that stays above 1.75 times the memory at which 
 (`System.ceiling`) for 1 minute of awake time, while the pressure of the system is not normal, is stopped by the stop of a time limit
 and ends `runaway`: exit code 137, and a line on stderr with the figures. The rule is `memoryWatch`
 (`src/domain/memory-watch.ts`), one pure judgement for each sample, counted on the awake clock
-(`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count, and a ceiling that cannot be read turns the guard off for
-the run, with one line on stderr: in doubt the work passes.
+(`src/domain/streak.ts`) and never in samples. A measure or a pressure that is not read this time ends the count. A ceiling that cannot be read, or a pressure that is
+never told (`unlessNeverTold`), turns the guard off for the run, with one line on stderr: in doubt the work passes.
 
 The guard saves minutes, it does not prevent the harm: the pressure is often already
 at warning before the share is reached. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
@@ -644,9 +644,7 @@ The command goes beside the queue rather than waiting in it without the fact: a 
 it judges by would decide, and sweep, for those that are not. A refused boot time leaves unknown only what needs it: it
 is asked when a process still has the number of a session whose leader is gone.
 
-Where the pressure is refused, no command is stopped as a runaway: that is judged under pressure alone. The memory watch
-is told so when it is made (`unlessNeverTold`), and `menisk run` says that the run is not guarded, as for an unknown
-ceiling. A pressure that is only not told this time ends the span above the ceiling, and the run stays guarded.
+Where the pressure is refused, no command is stopped as a runaway either ([the guard](#memory-and-the-guard)).
 
 ### A store that cannot answer
 

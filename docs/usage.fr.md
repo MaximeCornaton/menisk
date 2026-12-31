@@ -304,8 +304,8 @@ Le code de sortie de `menisk run` est celui de sa commande. Quand Menisk termine
 | 1    | Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée) ou parce que son dossier n’existe plus ou n’est pas accessible, ou Menisk a planté. |
 | 2    | Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu. |
 | 124  | Sa limite de temps est passée. |
-| 126  | Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté, ou, là où le système n’a pas `nice`, l’interpréteur de son script n’existe pas. |
-| 127  | Son programme n’existe pas, ou, là où le système a `nice`, l’interpréteur de son script n’existe pas. |
+| 126  | Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté, ou, là où Menisk la lance sans `nice` (le système n’en a pas, ou un bac à sable le refuse), l’interpréteur de son script n’existe pas. |
+| 127  | Son programme n’existe pas, ou, là où Menisk la lance avec `nice`, l’interpréteur de son script n’existe pas. |
 | 137  | Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, ou sa pression, l’exécution n’est pas gardée, et le dit sur stderr. |
 | 143  | Menisk a reçu l’ordre de s’arrêter (un signal envoyé à `menisk run`). |
 
@@ -710,4 +710,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 12b5e40e73bc -->
+<!-- From docs/usage.md, 1e645537772c -->
