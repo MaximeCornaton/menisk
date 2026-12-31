@@ -12,7 +12,8 @@ const ROOT = join(import.meta.dir, "..");
 const ENTRY = join(ROOT, "src", "cli", "main.ts");
 /**
  * `--bytecode` puts beside the sources what the runtime would make of them at each start, which was most of what the hook
- * and `menisk run` cost. It is made for a module only, hence `--format=esm`. `tests/build.test.ts` holds that it is read.
+ * and `menisk run` cost. Alone it makes CommonJS, with neither an `await` at the top of a module nor `--splitting`, hence
+ * `--format=esm`. `tests/build.test.ts` holds that it is read.
  */
 const FLAGS = [
   "--compile",

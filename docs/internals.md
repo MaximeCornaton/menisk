@@ -952,8 +952,8 @@ says.
   is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
   of the call ran, since every agent refuses a shell call whole.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/commands.ts`, and
-  `--splitting` in the `build` script), and compiled ahead ([the program](#the-program)): about 15 ms for most lines,
-  40 ms for one that holds a direct command.
+  `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command. Those
+  times are from before the program was [compiled ahead](#the-program).
 
 The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
 `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
@@ -1094,17 +1094,18 @@ of `scripts/runtime-names.ts` are written over in the program by names as long t
 still reach the command that `menisk run` starts, and no second process is started for it. Then macOS has the program
 signed again. It is made beside its place and moved there last, so a step that fails leaves no program.
 
-The program is compiled ahead (`--bytecode`, which needs `--format=esm`): it carries, beside its sources, what the
-runtime would otherwise make of them at each start. Against the same program without it (macOS arm64, 31 Dec 2026),
-the hook took 85 then 58 million instructions for a light line and 197 then 109 for a heavy one, and `menisk run -- true`
-316 then 208. The file is 3 MB larger and each process of Menisk holds about 0.5 MB more. `tests/build.test.ts` holds
-that the runtime compiles no source of the program.
-
 This changes what another project built, so it is held twice. The build refuses a program that does not hold each name
 exactly once by itself. And `tests/build.test.ts` sets each variable on the built program, and holds the list of the
 `BUN_*` names that the program carries: at a change of `.bun-version`, a new name turns it red until somebody has looked
 at what it does. That test sees only a name standing by itself, between two NUL bytes: one held inside a longer string
 is not seen.
+
+The program is compiled ahead (`--bytecode`): it carries, beside its sources, what the runtime would otherwise make of
+them at each start. That flag alone makes CommonJS, which has neither an `await` at the top of a module nor
+`--splitting`, hence `--format=esm`. Against the same program without it (macOS arm64, 31 Dec 2026), the hook took 85
+then 58 million instructions for a light line and 197 then 109 for a heavy one, and `menisk run -- true` 316 then 208.
+The file is 3 MB larger and each process of Menisk holds about 0.5 MB more. `tests/build.test.ts` holds that the runtime
+compiles no source that `menisk --help` loads, those of the words of every command.
 
 ### Releases
 
