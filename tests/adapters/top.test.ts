@@ -43,6 +43,10 @@ test("each unit of top is read, a change mark apart, and nothing above the names
   ]);
 });
 
+test("a line above the names of the columns is no process, whatever it looks like", () => {
+  expect([...parseTop("12    34M\nPID    MEM  \n901    1K")]).toEqual([[901, KB]]);
+});
+
 test("an empty output, and one that is not what was asked for, tell of nothing", () => {
   expect(parseTop("").size).toBe(0);
   expect(parseTop("901    22G\n900    163M").size).toBe(0);
