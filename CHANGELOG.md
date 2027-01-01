@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- On a Mac, when memory is short, `menisk status` can now name a process of macOS or of another user that holds it, such as `fseventsd`, which was left out before. Of a process of macOS it says that only an administrator can stop it, and `status --json` has `system` in `holder`. `status` then takes about two seconds more.
+
 ## v0.20.0
 
 - There is one queue. Small and large jobs no longer have a lane each: every job takes its turn in the same order and books its memory from the same budget. A small job still starts while a large one waits, if it fits, but it no longer has room set apart: when the queue is full, or a large job is owed its room, it waits too.

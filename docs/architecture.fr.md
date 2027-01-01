@@ -73,7 +73,7 @@ Le programme tourne sur macOS et sur Linux, et les règles sont les mêmes sur l
 
 Ce que Menisk demande à un système est un seul port, `System` dans `src/domain/system.ts` : les processus et leur mémoire, la machine et sa pression, et quelques actes comme garder la machine éveillée. `src/adapters/system.ts` est le seul endroit qui choisit une implémentation, `src/adapters/macos` ou `src/adapters/linux`.
 
-Les processus et la mémoire sont lus dans le système lui-même, sans outil comme `ps` entre les deux. Une réponse manquante est une erreur, jamais une réponse vide, parce que « je ne sais pas » et « rien ne tourne » mènent à des décisions opposées.
+Les processus et la mémoire sont lus dans le système lui-même, sans outil comme `ps` entre les deux, sauf dans un cas : sur un Mac, la mémoire d’un processus d’un autre utilisateur est demandée à `top` (voir [Qui tient la mémoire](internals.md#who-holds-the-memory)). Une réponse manquante est une erreur, jamais une réponse vide, parce que « je ne sais pas » et « rien ne tourne » mènent à des décisions opposées.
 
 Les deux systèmes ne disent pas les mêmes choses, et Menisk le dit plutôt que de deviner : voir [Deux systèmes](internals.md#two-systems). Ce qui peut encore échapper au compte est listé dans [Les limites connues](internals.md#known-limits).
 
@@ -165,4 +165,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, d58409253822 -->
+<!-- From docs/architecture.md, d9c6f57998d1 -->
