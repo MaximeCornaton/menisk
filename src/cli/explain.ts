@@ -172,7 +172,7 @@ function verdict(line: string, { advice }: Explanation, caller: string): Verdict
         said: [
           "Your agent is told to queue ",
           v.command(line),
-          ": it is queued and needs about ",
+          ": it needs about ",
           v.size(advice.cost),
           ".",
         ],

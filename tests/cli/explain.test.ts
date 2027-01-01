@@ -134,7 +134,7 @@ test("with a rule of the person that did not match, explain also says the folder
 });
 
 test.each([
-  ["npm test", "Your agent is told to queue npm test: it is queued and needs about"],
+  ["npm test", "Your agent is told to queue npm test: it needs about"],
   ["docker build .", "Your agent is not told to queue docker build .: its hook does not look"],
   ["npm frobnicate", "Your agent is not told to queue npm frobnicate: no rule describes it"],
   ["bun test a.test.ts", "Your agent is not told to queue bun test a.test.ts: it needs little"],

@@ -83,7 +83,7 @@ export const en = {
       ["It weighs", "It remembers the most memory each command needed on its past runs."],
       [
         "It makes them wait",
-        `One queue, each agent in turn. A command that fits may go first. After ${count(HEAD_PATIENCE / MINUTE)} minutes, only if it leaves the waiting one its room.`,
+        `One queue, each agent in turn. Commands that fit may pass the first one that does not. After ${count(HEAD_PATIENCE / MINUTE)} minutes, only if they leave it enough room.`,
       ],
       ["It lets them in", "As soon as there is room. The output comes back to the agent as usual."],
     ],
@@ -91,7 +91,7 @@ export const en = {
   memory: {
     title: (big: string, all: string, share: string) =>
       `${capitalised(big)} commands in ${all} take ${share} the memory.`,
-    lead: "So Menisk counts what yours need. Commands start while they fit, and the rest is left to the system. Mac or Linux, it works out the size itself.",
+    lead: "So Menisk counts what yours need. Commands start while they fit, and the rest is left to the system. Mac or Linux, it works out how much they may take.",
     big: "big commands",
     few: "small ones",
     part: "of the memory",

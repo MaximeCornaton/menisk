@@ -218,7 +218,7 @@ A single argument is read as a shell line, as your agent's would be: `menisk exp
 
 ```console
 $ menisk explain -- pnpm type-check
-Your agent is told to queue pnpm type-check: it is queued and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it needs about 4.0 GB.
 
   class       type-check
   why         a type-check loads a whole program in memory
@@ -309,7 +309,7 @@ A run whose memory the system did not fully tell does not count as one that pass
 
 ### When a command has to wait
 
-The queue is served in its order. Behind a job that does not fit, those that fit start for up to ten minutes. From then on the job is owed its room: only jobs that leave it that room pass it. A priority job that does not fit is owed its room at once.
+The queue is served in its order. The first job that does not fit is passed by those behind it that do, for ten minutes at most. From then on it is owed its room: only jobs that leave it that room pass it. A priority job that does not fit is owed its room at once.
 
 A session has one turn, whatever the weight of what it runs: one that has just run a light command goes behind the others for its next heavy one too.
 

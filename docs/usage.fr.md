@@ -218,7 +218,7 @@ Un argument seul est lu comme une ligne de shell, comme celle de votre agent : `
 
 ```console
 $ menisk explain -- pnpm type-check
-Your agent is told to queue pnpm type-check: it is queued and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it needs about 4.0 GB.
 
   class       type-check
   why         a type-check loads a whole program in memory
@@ -309,7 +309,7 @@ Une exécution dont le système n’a pas dit toute la mémoire ne compte pas co
 
 ### Quand une commande doit attendre
 
-La file est servie dans son ordre. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus. Ensuite sa place lui est due : seules les commandes qui la lui laissent passent devant. La place d’une commande prioritaire qui ne tient pas lui est due tout de suite.
+La file est servie dans son ordre. La première commande qui ne tient pas laisse passer celles qui tiennent, pendant dix minutes au plus. Ensuite sa place lui est due : seules les commandes qui la lui laissent passent devant. La place d’une commande prioritaire qui ne tient pas lui est due tout de suite.
 
 Une session a un seul tour, quel que soit le poids de ce qu’elle lance : celle qui vient de lancer une commande légère passe aussi après les autres pour la lourde suivante.
 
@@ -705,4 +705,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 1a3f653a2ffb -->
+<!-- From docs/usage.md, c63e075a0d41 -->

@@ -35,7 +35,7 @@ function clauseOf(reason: WaitReason): Inline {
     case "out of memory":
       return ["the machine is out of memory: a job starts only when none runs"];
     case "short of memory":
-      return ["the machine is short of memory: jobs may book ", v.size(reason.room)];
+      return ["the machine is short of memory: at most ", v.size(reason.room), " is booked"];
     case "alone":
       return [ALONE_OF_ITSELF[reason.big]];
     case "at once":

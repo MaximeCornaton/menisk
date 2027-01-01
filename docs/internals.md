@@ -93,9 +93,8 @@ system tells and that choice. `full` counts only where the system lends memory r
 change applies to the next starts: what runs is neither stopped nor booked anew, even above the new figure.
 
 The system has the last word, after the mode, through one figure, `roomOf` in `src/domain/queue.ts`: the memory that
-may be booked now. Short of memory, no more than 63% of the memory of the machine is booked at once
-(five eighths). Out of memory,
-a job starts only when none runs. A job always starts when nothing runs, nothing that runs is stopped, and the number
+may be booked now. Short of memory, no more than five eighths of the memory of the machine is booked at
+once. Out of memory, a job starts only when none runs. A job always starts when nothing runs, nothing that runs is stopped, and the number
 of places stays.
 
 ## Who starts, and who passes
@@ -155,8 +154,8 @@ The bound: an owed job starts at the latest when all that ran as it became owed 
 same. Until then it also waits, as any job does, for those before it in the order of turns and for an older owed
 job: they owe it nothing. If the machine runs short of memory while jobs that passed it still run, it waits for
 them too. The ten minutes are not given back while the same command line comes back within ten minutes. The row is
-not kept, and nothing is held back for the job while it is away: a job cancelled more often than its patience
-lasts may never start, as in v0.8.0, and neither may one whose command line changes each time. The turn of its
+not kept, and nothing is held back for the job while it is away: a job cancelled more often than the queue
+takes to empty may never start, as in v0.8.0, and neither may one whose command line changes each time. The turn of its
 session is kept: see [Turns between sessions](#turns-between-sessions).
 
 A new command line starts ten new minutes. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved.
@@ -196,9 +195,9 @@ judges again under the write lock, so only one starts. A wrong loss costs an ord
 
 Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the first job it refuses (`head`), whose patience runs. A job that does not fit is `refused`, with its own `WaitReason` and, for the first one, the time during which it may still be passed (`passable`, computed by `serve` alone). A job that fits and would take the room of an owed one is `behind`, with the id of that job and its reason as `ahead`. The screen shows the reasons of the jobs that are refused; the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the owed job into its place).
 
-A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs in the order they are served and is read by `decide` and by `viewOf`, so the place the line names is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (how long a job that fits may pass it); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
+A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs in the order they are served and is read by `decide` and by `viewOf`, so the place the line names is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (how long a job that fits may pass it); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`toldBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
 
-What the queue refuses whatever the pressure is said first (`bookingRefusal`), and the pressure only of a job that would fit, but for it, beside what runs and what starts before it: a job that does not fit says why it does not. It does not follow that the job would start under normal pressure, since another could then start before it and take the room. Which jobs are refused does not depend on which is said first: each reason refuses alone. The banner of the machine says the pressure whatever any job says.
+A job larger than the budget, and a queue with no place left, are said first. Of a job that lacks memory, the reason is the pressure of the machine when there is one, with the room it leaves, and the GB that the queue lacks only when there is none: so no figure is counted against a room that is not the one in force. Which jobs are refused does not depend on which reason is said: each refuses alone. The banner of the machine says the pressure whatever any job says.
 
 The reasons are: out of memory, short of memory (with the room in force), alone (a job larger than the budget, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the machine takes, and a queue short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules written again in the test, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
 

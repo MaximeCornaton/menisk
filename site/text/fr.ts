@@ -86,7 +86,7 @@ export const fr: Text = {
       ],
       [
         "Il fait attendre",
-        `Une seule file, chaque agent à son tour. Une commande qui tient peut passer devant. Après ${count(HEAD_PATIENCE / MINUTE)} minutes, seulement si elle laisse sa place à celle qui attend.`,
+        `Une seule file, chaque agent à son tour. Celles qui tiennent passent devant la première qui ne tient pas. Après ${count(HEAD_PATIENCE / MINUTE)} minutes, seulement s’il lui reste assez de place.`,
       ],
       [
         "Il laisse entrer",
@@ -97,7 +97,7 @@ export const fr: Text = {
   memory: {
     title: (big, all, share) =>
       `${capitalised(big)} commandes sur ${all} prennent ${share} de la mémoire.`,
-    lead: "Alors Menisk compte ce que demandent les vôtres. Elles partent tant qu’elles tiennent, et le reste est laissé au système. Mac ou Linux, il calcule la taille tout seul.",
+    lead: "Alors Menisk compte ce que demandent les vôtres. Elles partent tant qu’elles tiennent, et le reste est laissé au système. Mac ou Linux, il calcule tout seul ce qu’elles peuvent prendre.",
     big: "grosses commandes",
     few: "petites",
     part: "de la mémoire",

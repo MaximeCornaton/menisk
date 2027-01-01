@@ -102,14 +102,15 @@ describe("why a job waits", () => {
     });
   });
 
-  test("under pressure a job that does not fit anyway says why, and one the pressure alone holds says the pressure", () => {
+  test("under pressure the memory a job lacks is never counted against a room that is not in force: the pressure is said", () => {
     const said = (cost: number, running: RunningJob[], pressure: Pressure) =>
       refusal(job(9, cost), running, machine(pressure));
     const short = { why: "short of memory", room: SHORT } as const;
-    expect(said(18, [runs(1, 4)], "warning")).toEqual({ why: "memory", gb: 2 });
+    expect(said(18, [runs(1, 4)], "normal")).toEqual({ why: "memory", gb: 2 });
+    expect(said(18, [runs(1, 4)], "warning")).toEqual(short);
     expect(said(SHORT - 3, [runs(1, 4)], "warning")).toEqual(short);
     expect(said(25, [runs(1, 4)], "warning")).toEqual({ why: "alone", big: "itself" });
-    expect(said(18, [runs(1, 4)], "critical")).toEqual({ why: "memory", gb: 2 });
+    expect(said(18, [runs(1, 4)], "critical")).toEqual({ why: "out of memory" });
     expect(said(4, [runs(1, 0.2)], "critical")).toEqual({ why: "out of memory" });
   });
 
@@ -207,8 +208,8 @@ function reference(
     if (one.cost > memory) return { why: "alone", big: "itself" };
     if (beside.some((other) => other.cost > memory)) return { why: "alone", big: "another" };
     if (beside.length >= jobs) return { why: "at once", jobs };
-    if (sum > memory) return { why: "memory", gb: sum - memory };
     if (sum <= room) return undefined;
+    if (pressure === "normal") return { why: "memory", gb: sum - memory };
     return pressure === "critical" ? { why: "out of memory" } : { why: "short of memory", room };
   };
   const taken = [...running];

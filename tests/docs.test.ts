@@ -28,6 +28,7 @@ import { parseJson } from "../src/domain/json.ts";
 import { capacityOf, SHARE_BOOKED, SHARE_BOOKED_WHEN_SHORT } from "../src/domain/machine.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { PASS_LIFE } from "../src/domain/pass-life.ts";
+import { present } from "../src/domain/present.ts";
 import { GUIDE_PARTS } from "../src/domain/project.ts";
 import { HEAD_PATIENCE, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
 import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";
@@ -206,6 +207,13 @@ const permissionSections = LANGUAGE_CODES.map((language) => {
 /** The machine the guide gives as an example. */
 const EXAMPLE_MAC = { memory: 16, cores: 10 };
 
+/** The share as the pages say it, in words: another share has none until it is written here and in them. */
+const SHARES_IN_WORDS = new Map([[5 / 8, { en: "five eighths", fr: "cinq huitièmes" }]]);
+const BOOKED_WHEN_SHORT = present(
+  SHARES_IN_WORDS.get(SHARE_BOOKED_WHEN_SHORT),
+  "words of the share booked when memory is short",
+);
+
 /** The sentences of the pages that hold a figure of the program, each written from its constant, per language. A
     translation is checked against its first language by the digits alone, and a figure written in words has none. */
 function figuresSaid(language: Language): Record<string, string[]> {
@@ -220,16 +228,17 @@ function figuresSaid(language: Language): Record<string, string[]> {
     en: {
       "docs/usage.md": [
         `book ${share} of the memory, ${booked} GB on a ${EXAMPLE_MAC.memory} GB Mac`,
-        `those that fit start for up to ${patience} minutes`,
+        `is passed by those behind it that do, for ${patience} minutes at most`,
         `queued again within ${patience} minutes`,
         `a check whose pass is kept for ${kept}`,
         `is not run again on the same files for ${kept}`,
         `The question waits ${notice} seconds at most`,
+        `no more than ${BOOKED_WHEN_SHORT.en} of it is then booked`,
         `about ${usual} ms for most commands and ${direct} ms`,
       ],
       [INTERNALS]: [
         `the jobs may book ${share} of the memory, ${booked} GB on a ${EXAMPLE_MAC.memory} GB Mac`,
-        `no more than ${percent(SHARE_BOOKED_WHEN_SHORT)} of the memory of the machine is booked at once`,
+        `no more than ${BOOKED_WHEN_SHORT.en} of the memory of the machine is booked at once`,
         `(${patience} minutes the machine is awake)`,
         `comes back within ${patience} minutes`,
         `about ${usual} ms for most lines, ${direct} ms`,
@@ -238,11 +247,12 @@ function figuresSaid(language: Language): Record<string, string[]> {
     fr: {
       "docs/usage.fr.md": [
         `réservent ${share} de la mémoire, ${booked} GB sur un Mac de ${EXAMPLE_MAC.memory} GB`,
-        `démarrent pendant ${patience} minutes au plus`,
+        `laisse passer celles qui tiennent, pendant ${patience} minutes au plus`,
         `en moins de ${patience} minutes`,
         `dont la réussite est gardée ${kept}`,
         `n’est pas relancée sur les mêmes fichiers pendant ${kept}`,
         `Elle attend ${notice} seconde au plus`,
+        `pas plus de ${BOOKED_WHEN_SHORT.fr}`,
         `environ ${usual} ms pour la plupart des commandes et ${direct} ms`,
       ],
     },

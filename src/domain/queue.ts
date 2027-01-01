@@ -198,25 +198,10 @@ export function pressureReason(machine: Machine): WaitReason | undefined {
 
 const booked = (jobs: readonly Job[]): number => jobs.reduce((sum, { cost }) => sum + cost, 0);
 
-/** Why the capacity refuses a job beside `beside`, whatever the pressure. */
-function bookingRefusal(
-  job: Job,
-  beside: readonly Job[],
-  { memory, jobs }: Capacity,
-): WaitReason | undefined {
-  // One that needs more than may be booked is not short of a figure: it is waiting for the queue to be empty (or for
-  // the job that needs it to end).
-  if (job.cost > memory) return { why: "alone", big: "itself" };
-  if (beside.some((other) => other.cost > memory)) return { why: "alone", big: "another" };
-  if (beside.length >= jobs) return { why: "at once", jobs };
-  const together = booked(beside) + job.cost;
-  return together > memory ? { why: "memory", gb: together - memory } : undefined;
-}
-
 /**
  * Whether a job may start beside `beside`, what runs and what starts before it: why not, or undefined. Beside nothing
- * a job always starts, so one that needs more than the room would not wait for ever. What the machine would refuse when
- * its pressure is normal is said first: the pressure is named only when it alone holds the job.
+ * a job always starts, so one that needs more than the room would not wait for ever. The memory a job lacks is a
+ * figure of a machine under no pressure: under one, the pressure is the reason, with the room it leaves.
  */
 export function refusal(
   job: Job,
@@ -224,9 +209,14 @@ export function refusal(
   machine: Machine,
 ): WaitReason | undefined {
   if (beside.length === 0) return undefined;
-  const full = bookingRefusal(job, beside, machine.capacity);
-  if (full) return full;
-  return booked(beside) + job.cost > roomOf(machine) ? pressureReason(machine) : undefined;
+  const { memory, jobs } = machine.capacity;
+  // One that needs more than may be booked is not short of a figure: it is waiting for the queue to be empty (or for
+  // the job that needs it to end).
+  if (job.cost > memory) return { why: "alone", big: "itself" };
+  if (beside.some((other) => other.cost > memory)) return { why: "alone", big: "another" };
+  if (beside.length >= jobs) return { why: "at once", jobs };
+  const lacking = booked(beside) + job.cost - roomOf(machine);
+  return lacking > 0 ? (pressureReason(machine) ?? { why: "memory", gb: lacking }) : undefined;
 }
 
 /** A job that does not fit now. */
