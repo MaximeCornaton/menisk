@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.20.0
 
 - There is one queue. Small and large jobs no longer have a lane each: every job takes its turn in the same order and books its memory from the same budget. A small job still starts while a large one waits, if it fits, but it no longer has room set apart: when the queue is full, or a large job is owed its room, it waits too.
 - In `balanced`, the jobs may book 85% of the memory of the machine, and in `full` all of it. As many may run at once as the machine has cores, and never fewer than two.
