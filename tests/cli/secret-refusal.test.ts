@@ -5,9 +5,9 @@ import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** GB of every job here: more than any machine has, so that the second waits and is refused. */
-const WHOLE_LANE = 1000;
+const MORE_THAN_ANY = 1000;
 const RULES = [
-  { class: "form", why: "w", match: ".", cost: WHOLE_LANE, timeout: 5, cached: false },
+  { class: "form", why: "w", match: ".", cost: MORE_THAN_ANY, timeout: 5, cached: false },
 ];
 /** In every secret of this test, and in nothing else. */
 const MARKER = "fake-refused-secret";
@@ -46,7 +46,7 @@ test("what is written and shown of a refused job holds no secret, and two secret
   void (async () => {
     for await (const chunk of live.stdout) screen += new TextDecoder().decode(chunk);
   })();
-  await until(() => screen.includes("smaller jobs may pass it"));
+  await until(() => screen.includes("any job that fits may pass it"));
   const files = readdirSync(machine.home, { recursive: true, withFileTypes: true }).filter(
     (entry) => entry.isFile(),
   );

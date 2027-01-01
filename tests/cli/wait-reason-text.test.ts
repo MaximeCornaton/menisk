@@ -101,7 +101,7 @@ describe("the words of a refusal", () => {
     const head = { kind: "refused", reason: PRESSURE, passable: 90_000 } as const;
     const said = (station: Refused) => waitLine({ place: 1, of: 2, cost: 1, station });
     expect(said(head)).toEndWith(
-      ", smaller jobs may pass it; after 10m00s at most, only jobs that leave it its room pass it",
+      ", any job that fits may pass it; after 10m00s at most, only jobs that leave it its room pass it",
     );
     const owed = { ...head, passable: 0 };
     expect(said(owed)).toEndWith(", only jobs that leave it its room pass it");

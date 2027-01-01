@@ -71,6 +71,8 @@ export function stationWords(station: Station): Inline {
   return [behindWords(station.place), ...toldBehind(station.ahead)];
 }
 
+/** What is true of a refused job until it has been passed for as long as it may be. */
+const MAY_BE_PASSED = "any job that fits may pass it";
 /** What is true of a refused job once it has been passed for as long as it may be. */
 const ROOM_KEPT = "only jobs that leave it its room pass it";
 
@@ -82,7 +84,7 @@ function passingRule(station: Station): Inline {
   if (station.kind !== "refused" || station.passable === undefined) return [];
   return station.passable === 0
     ? [`, ${ROOM_KEPT}`]
-    : [", smaller jobs may pass it; after ", v.duration(HEAD_PATIENCE), ` at most, ${ROOM_KEPT}`];
+    : [`, ${MAY_BE_PASSED}; after `, v.duration(HEAD_PATIENCE), ` at most, ${ROOM_KEPT}`];
 }
 
 /** What the wait line says of where a job stands: its station, and whether it may be passed. */
@@ -94,9 +96,7 @@ export function waitWords(station: Station): Inline {
 export function passingStep({ passable }: Refused): Step[] {
   if (passable === undefined) return [];
   const [name, facts]: [string, Inline] =
-    passable === 0
-      ? [ROOM_KEPT, []]
-      : ["any job that fits may pass it", ["for ", v.duration(passable)]];
+    passable === 0 ? [ROOM_KEPT, []] : [MAY_BE_PASSED, ["for ", v.duration(passable)]];
   return [{ mark: "more", name: v.text(name), facts }];
 }
 
