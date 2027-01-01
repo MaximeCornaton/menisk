@@ -14,7 +14,7 @@ export interface Hardware {
  */
 export const SHARE_BOOKED: Record<Mode, number> = { balanced: 0.85, full: 1 };
 /** The share of the memory of the machine that may be booked while its system says it is short of memory. */
-export const SHARE_BOOKED_WHEN_SHORT = 1 / 2;
+export const SHARE_BOOKED_WHEN_SHORT = 5 / 8;
 /** Even on one core, a long job never keeps every other one waiting by itself, the memory allowing it. */
 const AT_LEAST_AT_ONCE = 2;
 /**

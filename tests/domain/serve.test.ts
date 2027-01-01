@@ -92,7 +92,7 @@ describe("why a job waits", () => {
 
   test("the machine is short of memory, or out of it", () => {
     const over = SHORT - 1;
-    expect(refusals([job(2, 4)], [runs(1, over)], "warning").get(2)).toEqual({
+    expect(refusals([job(2, 2)], [runs(1, over)], "warning").get(2)).toEqual({
       why: "short of memory",
       room: SHORT,
     });
@@ -107,7 +107,7 @@ describe("why a job waits", () => {
       refusal(job(9, cost), running, machine(pressure));
     const short = { why: "short of memory", room: SHORT } as const;
     expect(said(18, [runs(1, 4)], "warning")).toEqual({ why: "memory", gb: 2 });
-    expect(said(14, [runs(1, 4)], "warning")).toEqual(short);
+    expect(said(SHORT - 3, [runs(1, 4)], "warning")).toEqual(short);
     expect(said(25, [runs(1, 4)], "warning")).toEqual({ why: "alone", big: "itself" });
     expect(said(18, [runs(1, 4)], "critical")).toEqual({ why: "memory", gb: 2 });
     expect(said(4, [runs(1, 0.2)], "critical")).toEqual({ why: "out of memory" });
