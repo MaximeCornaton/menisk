@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 
 /**
- * What Menisk 0.19.6 does with what one queue replaced: the schema and the statements of its `served`, `refusal` and
- * `history` tables, frozen. Never update it to follow the sources: it is the other process the new one lives beside.
- * This version makes neither of its two tables, and a command of 0.19.6 that waits dies without them.
+ * What Menisk 0.19.6 does with its `served`, `refusal` and `history` tables: their schema and statements, frozen. It
+ * keeps a date and a refusal for each of its two lanes. Never update it to follow the sources: it is the other process
+ * the new one lives beside.
  */
 const SCHEMA_0196 = [
   `create table if not exists served (
@@ -17,6 +17,8 @@ const SCHEMA_0196 = [
   ) strict`,
 ];
 
+type Lane = "small" | "large";
+
 export class Menisk0196 {
   readonly db: Database;
 
@@ -26,27 +28,35 @@ export class Menisk0196 {
     for (const statement of SCHEMA_0196) this.db.run(statement);
   }
 
-  serve(session: number, at: number): void {
+  serve(lane: Lane, session: number, at: number): void {
     this.db
       .query("insert or replace into served (lane, session, at) values (?, ?, ?)")
-      .run("large", session, at);
+      .run(lane, session, at);
   }
 
-  refuse(session: number, at: number): void {
+  refuse(lane: Lane, session: number, at: number): void {
     this.db
       .query(
         `insert or replace into refusal
            (lane, session, command_id, since_at, since_awake, seen_at, seen_awake, weight)
          values (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run("large", session, "build", at, at, at, at, 9);
+      .run(lane, session, "build", at, at, at, at, 9);
   }
 
-  /** The two rows it keeps for its own waits. */
+  /** What it reads of its two tables: every date and every refusal, by lane. */
   kept(): unknown[] {
     return ["served", "refusal"].map((table) =>
-      this.db.query(`select lane, session from ${table}`).all(),
+      this.db.query(`select lane, session from ${table} order by lane, session`).all(),
     );
+  }
+
+  servedAt(lane: Lane, session: number): number | undefined {
+    return this.db
+      .query<{ at: number }, [string, number]>(
+        "select at from served where lane = ? and session = ?",
+      )
+      .get(lane, session)?.at;
   }
 
   /** Its insert of a row of history: it names the lane. */

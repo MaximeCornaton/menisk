@@ -1535,21 +1535,26 @@ test("only the ladder of a stop asks or forces what a look found", () => {
   expect(signals.map(({ name }) => name)).toEqual([STOP_LADDER]);
 });
 
-// One queue and one budget. The column stays for the older menisk that inserts and reads it (`history.ts`).
+// One queue and one budget. The column stays for the older menisk that reads the same rows (`LANE_IN_STORE`).
 // `cli/` is not held to it yet: it still says the words of the two queues it draws.
-test("nothing below `cli/` has a lane, but the column of history that is written empty", () => {
-  const naming = files
+test("nothing below `cli/` knows a lane, but the queue adapter, which writes one constant in the column", () => {
+  const lines = files
     .filter(({ name }) => !name.startsWith("cli/"))
     .flatMap(({ name, source }) =>
       withoutComments(source)
         .split("\n")
-        .filter((line) => /lane/i.test(line))
-        .map((line) => [name, line.trim()]),
+        .map((line) => ({ name, line })),
     );
-  expect(naming).toEqual([
-    ["adapters/queue/history.ts", expect.stringContaining("(at, task, class, lane, outcome,")],
-    ["adapters/queue/queue-schema.ts", expect.stringContaining("lane text not null")],
+  const naming = new Set(lines.filter(({ line }) => /lane/i.test(line)).map(({ name }) => name));
+  expect([...naming]).toEqual([
+    "adapters/queue/history.ts",
+    "adapters/queue/queue-schema.ts",
+    "adapters/queue/turns.ts",
   ]);
+  const values = lines.filter(
+    ({ name, line }) => naming.has(name) && /["'](small|large)["']/.test(line),
+  );
+  expect(values.map(({ line }) => line)).toEqual(['export const LANE_IN_STORE = "large";']);
 });
 
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.

@@ -430,8 +430,7 @@ describe("the runs of commands of one kind", () => {
       db.close();
       return names;
     };
-    // `served` is the one table this version no longer makes. It is never dropped: an older menisk waits on it.
-    const first = columns((db) => db.run(SCHEMA_V1)).filter(({ table }) => table !== "served");
+    const first = columns((db) => db.run(SCHEMA_V1));
     const firstTables = new Set(first.map(({ table }) => table));
     const now = columns((db) => runEach(db, QUEUE_SCHEMA.create));
     expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);

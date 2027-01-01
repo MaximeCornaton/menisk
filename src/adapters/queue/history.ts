@@ -11,6 +11,7 @@ import {
   HISTORY,
   HISTORY_LATE,
   isMade,
+  LANE_IN_STORE,
   readableColumns,
   recentSql,
   removeStale,
@@ -120,17 +121,16 @@ export function historyStore(db: Db): HistoryBook {
       const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
       const recent = recentWindow(HISTORY_LIFE, now);
       const ran = job.outcome === "kept" ? usualRun(db(), task.text, recent) : lived;
-      // `lane` says nothing any more: the column is `not null` and an older menisk inserts and reads it, so it
-      // stays, and every row of this one writes it empty. Here only.
       const { lastInsertRowid } = db()
         .query(
           `insert into history
              (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, peaked_awake, estimate)
            values
-             ($now, $task, $class, '', $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $peakedAwake, $estimate)`,
+             ($now, $task, $class, $lane, $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $peakedAwake, $estimate)`,
         )
         .run({
           ...finished,
+          lane: LANE_IN_STORE,
           task: task.text,
           now,
           waited: waited.wall,

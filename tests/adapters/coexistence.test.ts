@@ -503,51 +503,61 @@ test("a history of an older menisk has no awake time: it is read as unknown, and
 const HELD = { session: 100, commandId: "build", weight: 9 };
 const STAMP = { wall: ORIGIN.wall, awake: ORIGIN.awake };
 
-test("0.19.6 and the new one each keep their own dates and refusals, and neither drops or touches the other's", () => {
+// A session dated apart by each would be before the other for each: both would wait for ever.
+test("0.19.6 and the new one read the same dates and refusals of its large jobs, and its small ones are left as they are", () => {
   const older = new Menisk0196(path);
-  older.serve(100, 10);
-  older.refuse(100, 10);
+  for (const lane of ["small", "large"] as const) {
+    older.serve(lane, 100, lane === "small" ? 5 : 10);
+    older.refuse(lane, 100, 10);
+  }
   const fresh = openQueue(path, simulatedProcess());
+  const read = () =>
+    inAct(fresh, () => [
+      fresh.turns.servedAt(100),
+      fresh.turns.refusals().map((one) => one.weight),
+    ]);
+  expect(read()).toEqual([10, [9]]);
   inAct(fresh, () => {
-    fresh.turns.serve(200, 20);
-    fresh.turns.keepRefusal({ ...HELD, since: STAMP, seen: STAMP });
+    fresh.turns.serve(100, 20);
     fresh.turns.endRefusal(HELD);
+    fresh.turns.serve(200, 30);
+    fresh.turns.keepRefusal({ ...HELD, session: 200, since: STAMP, seen: STAMP });
   });
+  expect([older.servedAt("large", 100), older.servedAt("large", 200)]).toEqual([20, 30]);
+  expect(older.servedAt("small", 100)).toBe(5);
   expect(older.kept()).toEqual([
-    [{ lane: "large", session: 100 }],
-    [{ lane: "large", session: 100 }],
-  ]);
-  expect(inAct(fresh, () => [fresh.turns.servedAt(100), fresh.turns.servedAt(200)])).toEqual([
-    null,
-    20,
+    [
+      { lane: "large", session: 100 },
+      { lane: "large", session: 200 },
+      { lane: "small", session: 100 },
+    ],
+    [
+      { lane: "large", session: 200 },
+      { lane: "small", session: 100 },
+    ],
   ]);
   older.close();
   fresh.close();
 });
 
-test("the tables of one queue are read as empty where no writer has made them, by a reader already open too once one has", () => {
-  new Menisk0196(path).close();
-  const reader = openReading(path, simulatedProcess(), "none");
-  const read = () =>
-    inReadAct(reader, () => [reader.turns.servedAt(100), reader.turns.refusals().length]);
-  expect(read()).toEqual([null, 0]);
+test("a file that no older menisk wrote has the dates and refusals that its read-only views read", () => {
   const fresh = openQueue(path, simulatedProcess());
-  inAct(fresh, () => {
-    fresh.turns.serve(100, 20);
-    fresh.turns.keepRefusal({ ...HELD, since: STAMP, seen: STAMP });
-  });
-  expect(read()).toEqual([20, 1]);
+  inAct(fresh, () => fresh.turns.serve(100, 20));
+  const reader = openReading(path, simulatedProcess(), "none");
+  expect(
+    inReadAct(reader, () => [reader.turns.servedAt(100), reader.turns.refusals().length]),
+  ).toEqual([20, 0]);
   fresh.close();
   reader.close();
 });
 
-test("a row of history of the new one has an empty lane, which 0.19.6 reads, and the row of 0.19.6 is read back", () => {
+test("a row of history of the new one is of the large lane for 0.19.6, and the row of 0.19.6 is read back", () => {
   const fresh = openQueue(path, simulatedProcess());
   inAct(fresh, () => fresh.history.remember(ended("new task"), 2));
   const older = new Menisk0196(path);
   older.remember(3);
   expect(older.history()).toEqual([
-    { class: "tests", lane: "", outcome: "passed", waited: 5_000 },
+    { class: "tests", lane: "large", outcome: "passed", waited: 5_000 },
     { class: "c", lane: "small", outcome: "passed", waited: 7 },
   ]);
   expect(inAct(fresh, () => fresh.history.finishedIn(EVER)).map((row) => row.class)).toEqual([
