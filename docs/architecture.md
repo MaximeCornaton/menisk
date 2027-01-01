@@ -45,7 +45,7 @@ Naming a command is not reading a line of text. Menisk looks behind the wrappers
 
 There is no daemon. Each `menisk run` reads one shared file and decides with the same pure function as every other, so there is no server to start, to crash or to keep up to date: see [Who starts, and who passes](internals.md#who-starts-and-who-passes).
 
-Small and large jobs wait in two lanes, and a large job that does not fit is not passed forever. Sessions take their turns, so one busy agent does not starve the others: see [Turns between sessions](internals.md#turns-between-sessions).
+Every job waits in one queue with one memory budget. A job that does not fit is not passed for ever: its room is kept for it. Sessions take their turns, so one busy agent does not starve the others: see [Turns between sessions](internals.md#turns-between-sessions).
 
 The estimate comes from what the same command took before, and from commands like it while it has no past of its own: see [How memory is expected](internals.md#how-memory-is-expected). The room comes from the machine itself and, on a Mac, from the [mode](usage.md#menisk-mode): see [What a machine takes](internals.md#what-a-machine-takes).
 
@@ -99,7 +99,7 @@ Menisk copies a settings file before it changes it, and rewrites only the lines 
 
 The hook runs before every shell command of every agent, so it is the part that must be the most careful.
 
-It has no list of heavy commands of its own. It asks the rules and the history of the queue, so a command that the queue would treat as large is the one that is refused, and a refusal carries what the agent needs to type it again: see [What the hook does](internals.md#what-the-hook-does).
+It has no list of heavy commands of its own. It asks the rules and the history of the queue, so a command that the queue would take is the one that is refused, and a refusal carries what the agent needs to type it again: see [What the hook does](internals.md#what-the-hook-does).
 
 It is built to get out of the way. What it cannot read, or cannot decide in time, passes: see [In doubt the command passes](internals.md#in-doubt-the-command-passes).
 

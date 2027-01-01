@@ -1,10 +1,10 @@
-import { laneBlocks, type ShownLane } from "../../src/cli/lane-blocks.ts";
+import { queueBlocks, type ShownQueue } from "../../src/cli/queue-blocks.ts";
 import { ownLine } from "../../src/cli/terminal/agent-line.ts";
 import type { Block, Inline } from "../../src/cli/terminal/blocks.ts";
 import { inline, projectNames } from "../../src/cli/terminal/values.ts";
 import { placeWords } from "../../src/cli/wait-line.ts";
 import { MENISK } from "../../src/domain/project.ts";
-import { LANES, type Lane, placesIn } from "../../src/domain/queue.ts";
+import { placesIn } from "../../src/domain/queue.ts";
 import { queuedCaller } from "../../src/domain/queued-form.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { cubeAlone, hueOf, sideOf, TYPED } from "../draw/cube.ts";
@@ -14,7 +14,7 @@ import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
 import { MORE } from "../shown.ts";
-import { type Agent, advanceByFrame, jobsThat, simulate, usedBy } from "../simulation.ts";
+import { type Agent, advanceByFrame, jobsThat, ranFor, simulate, usedBy } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 
@@ -101,11 +101,9 @@ function refresh(): void {
   if (moment === drawn.moment) return;
   drawn.moment = moment;
   const { words, life } = drawn;
+  const placed = placesIn(jobsThat(agents, "waiting"));
   const places = new Map(
-    LANES.flatMap((lane) => {
-      const placed = placesIn(jobsThat(agents, "waiting"), lane);
-      return placed.map(({ job, place }) => [job, { place, of: placed.length, lane }] as const);
-    }),
+    placed.map(({ job, place }) => [job, { place, of: placed.length }] as const),
   );
   show(
     ".agents",
@@ -138,10 +136,10 @@ function refresh(): void {
       ? make("div", ...waiting.map(({ command, cost }) => cubeAlone(command, sideOf(cost), true)))
       : make("p.small", words.how.nobody),
   );
-  picture(".enters", gauge(running, capacity.large.memory, words));
+  picture(".enters", gauge(running, capacity.memory, words));
 }
 
-/** What the running commands take of the memory kept for the big ones. */
+/** What the running commands take of the memory that may be booked. */
 function gauge(running: Job[], memory: number, { gigabytes }: Words): HTMLElement {
   const parts = running.map(({ command, cost }) => {
     const part = make("i");
@@ -185,9 +183,9 @@ function agentWindow(
     make("span", ...calls(TYPED[job.command])),
     make("span.room", ...calls(LONGEST_TYPED)),
   );
-  // The longest of what it says: last in the longest line of the lane with the longest name.
+  // The longest of what it says: the last place of the longest queue.
   const last = simulation.agents.length;
-  const longest = waitsAs({ place: last, of: last, lane: "large" });
+  const longest = waitsAs({ place: last, of: last });
   const said = make("p.says.kept", make("span", says), make("span.room", longest));
   const window = terminal(agentName(words, index), folder, call, said);
   window.classList.add(state);
@@ -197,14 +195,12 @@ function agentWindow(
 
 const agentName = ({ how }: Words, index: number) => `${how.agent} ${index + 1}`;
 
-/** A lane as `menisk status` reads it, and the agents behind the rows of its table, in the same order. */
-function laneOfAgents(
-  lane: Lane,
+/** The queue as `menisk status` reads it, and the agents behind the rows of its table, in the same order. */
+function queueOfAgents(
   agents: readonly Agent[],
   placeOf: (agent: Agent) => number,
-): { shown: ShownLane; rows: Agent[] } {
-  const inState = (state: Agent["state"]) =>
-    agents.filter((agent) => agent.state === state && agent.job.lane === lane);
+): { shown: ShownQueue; rows: Agent[] } {
+  const inState = (state: Agent["state"]) => agents.filter((agent) => agent.state === state);
   const running = inState("running").sort((one, other) => one.job.id - other.job.id);
   const waiting = inState("waiting").sort((one, other) => placeOf(one) - placeOf(other));
   const told = ({ folder, job }: Agent) => ({
@@ -215,11 +211,10 @@ function laneOfAgents(
   });
   return {
     shown: {
-      lane,
       running: running.map((agent) => ({
         ...told(agent),
         ...usedBy(agent.job),
-        ran: agent.since * SECOND,
+        ran: ranFor(agent),
       })),
       waiting: waiting.map((agent) => ({
         ...told(agent),
@@ -232,7 +227,7 @@ function laneOfAgents(
   };
 }
 
-/** The window of `menisk status`: what the program prints of each lane, drawn as HTML. */
+/** The window of `menisk status`: what the program prints of the queue, drawn as HTML. */
 function queueWindow(
   agents: readonly Agent[],
   placeOf: (agent: Agent) => number,
@@ -240,27 +235,25 @@ function queueWindow(
 ): HTMLElement {
   const { capacity } = simulation;
   const names = new Map(agents.map(({ job }, index) => [job.session, agentName(words, index)]));
-  const drawnOf = (them: readonly Agent[]) =>
-    LANES.flatMap((lane) => {
-      const { shown, rows } = laneOfAgents(lane, them, placeOf);
-      const blocks = laneBlocks(shown, { capacity, pressure: "normal" }, names);
-      const written = writerOf(blocks);
-      return blocks.map((block) => blockDrawn(block, rows, written));
-    });
-  // The queue at its fullest: every agent has its row. The jobs are those of the moment: they are all of the large lane,
-  // so the lanes drawn are always the same.
+  const drawnOf = (them: readonly Agent[]) => {
+    const { shown, rows } = queueOfAgents(them, placeOf);
+    const blocks = queueBlocks(shown, { hardware: VISITOR, capacity, pressure: "normal" }, names);
+    const written = writerOf(blocks);
+    return blocks.map((block) => blockDrawn(block, rows, written));
+  };
+  // The queue at its fullest: every agent has its row.
   const fullest = agents.map((agent) => ({ ...agent, state: "running" as const }));
-  const lanes = make(
+  const queue = make(
     "div.kept",
     make("div", ...drawnOf(agents)),
     make("div.room", ...drawnOf(fullest)),
   );
-  const window = terminal(words.how.queue, "menisk status", lanes);
+  const window = terminal(words.how.queue, "menisk status", queue);
   window.classList.add("dark");
   return window;
 }
 
-/** Writes the values of a lane as the program does for a person, without colours. */
+/** Writes the values of the queue as the program does for a person, without colours. */
 function writerOf(blocks: readonly Block[]): (parts: Inline) => string {
   const context = {
     columns: Number.POSITIVE_INFINITY,
@@ -272,7 +265,7 @@ function writerOf(blocks: readonly Block[]): (parts: Inline) => string {
   return (parts) => inline(parts, "person", context);
 }
 
-/** A block of a lane (lane-blocks.ts) as HTML. Its cells say which of the columns they are of give way. */
+/** A block of the queue (queue-blocks.ts) as HTML. Its cells say which of the columns they are of give way. */
 function blockDrawn(
   block: Block,
   rows: readonly Agent[],
@@ -280,7 +273,7 @@ function blockDrawn(
 ): HTMLElement {
   if (block.kind === "section")
     return make("p", make("b", block.title), ` ${written(block.aside)}`);
-  if (block.kind !== "table") throw new Error(`a lane holds no ${block.kind} on the page`);
+  if (block.kind !== "table") throw new Error(`the queue holds no ${block.kind} on the page`);
   const { columns } = block;
   /** A cell of the column at `at`, marked when a narrow window does without it. */
   const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) => {

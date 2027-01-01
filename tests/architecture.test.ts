@@ -180,7 +180,7 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
 // the drawing alone, never the outside world.
 test("what the pages of the site take of cli/ is pure", () => {
   const doors = [...new Set(takenByPages())];
-  expect(doors).toContain("cli/lane-blocks.ts");
+  expect(doors).toContain("cli/queue-blocks.ts");
   const run = (taken: Import) => !isTypeOnly(taken);
   const reachedByPages = doors.flatMap((door) => [...reached(door, run)]);
   const impure = [...new Set(reachedByPages)].filter(

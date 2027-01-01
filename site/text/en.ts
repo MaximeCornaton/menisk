@@ -1,9 +1,9 @@
 import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
 import { PASS_LIFE } from "../../src/domain/pass-life.ts";
 import { MENISK } from "../../src/domain/project.ts";
-import { POLL } from "../../src/domain/queue.ts";
+import { HEAD_PATIENCE, POLL } from "../../src/domain/queue.ts";
 import { queuedCaller } from "../../src/domain/queued-form.ts";
-import { SECOND } from "../../src/domain/units.ts";
+import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";
 import { DEMO_COST_GB } from "../repository.ts";
 import type { Marks } from "./marks.ts";
@@ -76,16 +76,22 @@ export const en = {
         "Your agent asks",
         "Your agent calls Menisk before each command. It is one hook in its settings.",
       ],
-      ["Menisk sends it", "Too big to start alone: it goes through the queue. Small ones pass."],
+      [
+        "Menisk sends it",
+        "Too big to start alone: it goes through the queue. Small ones run at once.",
+      ],
       ["It weighs", "It remembers the most memory each command needed on its past runs."],
-      ["It makes them wait", "Big ones form one queue, and each agent gets its turn."],
+      [
+        "It makes them wait",
+        `One queue, each agent in turn. A command that fits may go first. After ${count(HEAD_PATIENCE / MINUTE)} minutes, only if it leaves the waiting one its room.`,
+      ],
       ["It lets them in", "As soon as there is room. The output comes back to the agent as usual."],
     ],
   },
   memory: {
     title: (big: string, all: string, share: string) =>
       `${capitalised(big)} commands in ${all} take ${share} the memory.`,
-    lead: "So Menisk splits yours: a share for the big ones, a share for the small ones, the rest for the system. Mac or Linux, it works out the sizes itself.",
+    lead: "So Menisk counts what yours need. Commands start while they fit, and the rest is left to the system. Mac or Linux, it works out the size itself.",
     big: "big commands",
     few: "small ones",
     part: "of the memory",
@@ -93,8 +99,7 @@ export const en = {
     run: (n: number) => `${capitalised(howMany(n))} ${n === 1 ? "runs" : "run"}`,
     wait: (n: number) => `${howMany(n)} ${n === 1 ? "waits" : "wait"}`,
     system: "system",
-    small: "small",
-    large: "big commands",
+    commands: "commands",
     /** Under the balance: what its share was measured on. */
     measured: (commands: string) =>
       `Measured on ${commands} commands that ran through Menisk on one Mac.`,
@@ -126,7 +131,7 @@ export const en = {
       ],
       [
         "is there room?",
-        "It reads the memory, the cores and the pressure. Short of memory, big ones go one at a time.",
+        "It reads the memory, the cores and the pressure. Short of memory, it starts less at once.",
       ],
       ["start", "The command starts as usual. A test runner gets a few workers, not one per core."],
       [

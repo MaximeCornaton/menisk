@@ -1,9 +1,9 @@
 import { SHORTEST_PAUSE } from "../../src/domain/memory-watch.ts";
 import { PASS_LIFE } from "../../src/domain/pass-life.ts";
 import { MENISK } from "../../src/domain/project.ts";
-import { POLL } from "../../src/domain/queue.ts";
+import { HEAD_PATIENCE, POLL } from "../../src/domain/queue.ts";
 import { queuedCaller } from "../../src/domain/queued-form.ts";
-import { SECOND } from "../../src/domain/units.ts";
+import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import { HOOK_MS } from "../measured.ts";
 import { DEMO_COST_GB } from "../repository.ts";
 import type { Marks } from "./marks.ts";
@@ -78,13 +78,16 @@ export const fr: Text = {
       ],
       [
         "Menisk l’oriente",
-        "Trop grosse pour partir seule, elle passe par la file. Les petites passent.",
+        "Trop grosse pour partir seule, elle passe par la file. Les petites partent tout de suite.",
       ],
       [
         "Il pèse",
         "Il retient le maximum de mémoire que chaque commande a pris les fois précédentes.",
       ],
-      ["Il fait attendre", "Les grosses forment une file, et chaque agent a son tour."],
+      [
+        "Il fait attendre",
+        `Une seule file, chaque agent à son tour. Une commande qui tient peut passer devant. Après ${count(HEAD_PATIENCE / MINUTE)} minutes, seulement si elle laisse sa place à celle qui attend.`,
+      ],
       [
         "Il laisse entrer",
         "Dès qu’il y a la place. Le résultat revient à l’agent, comme d’habitude.",
@@ -94,7 +97,7 @@ export const fr: Text = {
   memory: {
     title: (big, all, share) =>
       `${capitalised(big)} commandes sur ${all} prennent ${share} de la mémoire.`,
-    lead: "Alors Menisk partage la vôtre\u00a0: une part pour les grosses, une part pour les petites, le reste pour le système. Mac ou Linux, il calcule les tailles tout seul.",
+    lead: "Alors Menisk compte ce que demandent les vôtres. Elles partent tant qu’elles tiennent, et le reste est laissé au système. Mac ou Linux, il calcule la taille tout seul.",
     big: "grosses commandes",
     few: "petites",
     part: "de la mémoire",
@@ -104,8 +107,7 @@ export const fr: Text = {
       n === 0 ? "Aucune ne tourne" : `${capitalised(count(n))} ${n === 1 ? "tourne" : "tournent"}`,
     wait: (n) => (n === 0 ? "aucune n’attend" : `${count(n)} ${n === 1 ? "attend" : "attendent"}`),
     system: "système",
-    small: "petites",
-    large: "grosses commandes",
+    commands: "commandes",
     measured: (commands) => `Mesuré sur ${commands} commandes lancées par Menisk sur un Mac.`,
   },
   hood: {
@@ -135,7 +137,7 @@ export const fr: Text = {
       ],
       [
         "y a-t-il la place\u00a0?",
-        "Il lit la mémoire, les cœurs et la pression. Si la mémoire manque, les grosses passent une par une.",
+        "Il lit la mémoire, les cœurs et la pression. Si la mémoire manque, il en lance moins à la fois.",
       ],
       [
         "départ",
