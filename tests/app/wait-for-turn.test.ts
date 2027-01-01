@@ -1120,6 +1120,24 @@ describe("the weight of a job", () => {
     store.close();
   });
 
+  test("is what its runs measured in the row of a pass, not what its caller gives", async () => {
+    const store = busy();
+    inAct(store, () => store.passes.savePass("content", Date.now()));
+    const arrived = await arrival(
+      {},
+      reads(content("content")),
+      false,
+      undefined,
+      MEASURED - BELOW_BY,
+    );
+    const turn = await waitForTurn(arrived, waitingOn(store), () => SENSED);
+    expect(turn).toMatchObject({ outcome: "passed" });
+    expect(inAct(store, () => store.history.finishedIn(EVER))).toMatchObject([
+      { outcome: "kept", estimate: MEASURED },
+    ]);
+    store.close();
+  });
+
   test("is the cost its caller gives again after one newer run that needed no more", async () => {
     const store = busy();
     const given = MEASURED - BELOW_BY;

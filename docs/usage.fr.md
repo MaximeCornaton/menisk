@@ -290,7 +290,7 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 
 Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
 
-- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Cette valeur vaut tant que les dernières exécutions de la même commande, au même endroit, n’ont pas pris plus : c’est alors la plus haute de ses dernières exécutions qui est réservée, et `menisk run` le dit en une ligne, jusqu’à ce qu’une exécution plus récente réussisse sans dépasser `GB`. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
+- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Cette valeur vaut tant que les dernières exécutions de la même commande, au même endroit, n’ont pas pris plus. Sinon, c’est la plus haute de ses dernières exécutions qui est réservée, et `menisk run` le dit en une ligne, jusqu’à ce qu’une exécution plus récente réussisse sans dépasser `GB`. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
 - **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
 - **`--priority`.** La sert en premier dans sa voie.
 - **`--allow-refused`.** Lance une commande qu’une de vos règles refuse avec `unless-allowed`.
