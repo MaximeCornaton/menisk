@@ -27,9 +27,10 @@ import {
   POLL,
   POLL_PER_PLACE,
   type Pressure,
+  TURN_KEPT,
 } from "../../src/domain/queue.ts";
 import type { StoredQueue } from "../../src/domain/stored-queue.ts";
-import { MINUTE, SECOND } from "../../src/domain/units.ts";
+import { HOUR, MINUTE, SECOND } from "../../src/domain/units.ts";
 import {
   awakeOf,
   boundedStop,
@@ -48,6 +49,7 @@ import {
   simulatedProcess,
   spanOf,
   storedJobs,
+  type TestClock,
   taskNamed,
   testActs,
   testClock,
@@ -1087,5 +1089,77 @@ describe("the weight of a job", () => {
       await entered.stop();
       store.close();
     }
+  });
+});
+
+// Beside nothing the first of the order always starts: a job told to wait then waits for one that does not come.
+describe("a job that waits while nothing runs", () => {
+  /** Neither of two fits beside the other. */
+  const LARGE = 9;
+
+  /**
+   * A job waits behind one that holds the turn and never asks, on a clock that its own pauses move: `pausing` says
+   * what else happens at each of them.
+   */
+  async function behindOneThatNeverAsks(
+    pausing: (ask: number, store: StoredQueue, time: TestClock) => void = () => {},
+  ) {
+    // A job asks twice a second at place 2, and reads the clock at each look.
+    const time = testClock(readingAt(0), 20 * (TURN_KEPT / POLL_PER_PLACE));
+    const store = openQueue(":memory:", simulatedProcess());
+    inAct(store, () => store.jobs.add(job({ defaultCost: LARGE, session: 2 })));
+    const real = timing.within;
+    let asks = 0;
+    const spies = [
+      spyOn(clock, "now").mockImplementation(() => time.now()),
+      spyOn(timing, "within").mockImplementation((milliseconds, end) => {
+        if (milliseconds === 0) return real(0, end);
+        time.run(milliseconds);
+        pausing(asks++, store, time);
+        return real(0, end);
+      }),
+    ];
+    const from = time.now();
+    try {
+      const turn = await waitForTurn(await arrival({ defaultCost: LARGE }), waitingOn(store));
+      const ran = awakeOf(time.now()) - awakeOf(from);
+      return { turn, ran };
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      store.close();
+    }
+  }
+
+  test("starts once it has seen that for `TURN_KEPT`, and not before", async () => {
+    const { turn, ran } = await behindOneThatNeverAsks();
+    expect(turn).toMatchObject({ outcome: "started", cost: LARGE });
+    expect(ran).toBeGreaterThanOrEqual(TURN_KEPT);
+    expect(ran).toBeLessThan(TURN_KEPT + POLL);
+  });
+
+  test("counts the time the machine is awake: a sleep is no time in which a turn was not taken", async () => {
+    const { ran } = await behindOneThatNeverAsks((ask, _, time) => {
+      if (ask === 0) time.sleep(HOUR);
+    });
+    expect(ran).toBeGreaterThanOrEqual(TURN_KEPT);
+  });
+
+  test("counts anew once something has run", async () => {
+    const BUSY_AT = 10;
+    const FREE_AT = 12;
+    let holder = 0;
+    let freed = 0;
+    const { turn, ran } = await behindOneThatNeverAsks((ask, store, time) => {
+      if (ask === BUSY_AT) {
+        holder = inAct(store, () => store.jobs.add(job({ defaultCost: 1, session: 3 })));
+        inAct(store, () => store.jobs.start(holder, 1, time.now()));
+      }
+      if (ask === FREE_AT) {
+        inAct(store, () => store.jobs.remove(holder));
+        freed = awakeOf(time.now());
+      }
+    });
+    expect(turn.outcome).toBe("started");
+    expect(ran).toBeGreaterThanOrEqual(freed - awakeOf(readingAt(0)) + TURN_KEPT);
   });
 });

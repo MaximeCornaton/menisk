@@ -14,6 +14,7 @@ import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { Mode } from "../../src/domain/mode.ts";
 import { present } from "../../src/domain/present.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { TURN_KEPT } from "../../src/domain/queue.ts";
 import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { holdRead } from "../adapters/holder.ts";
 import {
@@ -89,10 +90,11 @@ async function readyPoll(
   run: ProcessIdentity | undefined,
   coming: Coming = {},
   read: () => Sensed = () => SENSED,
+  vacantSince?: Reading,
 ): Promise<() => Polled> {
   const arrival = await arrivalOf({ ...coming, run });
   const key = arrival.content?.key ?? null;
-  const asking = { store, arrival, key, read, describe: () => "" };
+  const asking = { store, arrival, key, read, describe: () => "", vacantSince };
   return () => testActs().run("runPoll", (act) => poll(act, asking));
 }
 
@@ -400,4 +402,15 @@ test("short of memory, full starts nothing beside a heavy job that leaves no roo
   choose("full");
   const read = () => ({ ...SENSED, pressure: "warning" }) as const;
   expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome: "queued" });
+});
+
+test("of two jobs that have seen a turn not taken, one starts: the other then finds it running", async () => {
+  queued({ defaultCost: HEAVY });
+  const second = queued({ defaultCost: HEAVY, session: 2 });
+  const third = queued({ defaultCost: HEAVY, session: 3 });
+  const seen = readingAt(-TURN_KEPT);
+  const polls = [second, third].map((run) => readyPoll(aProcess(), run, {}, undefined, seen));
+  const [one, two] = await Promise.all(polls);
+  expect(one?.()).toMatchObject({ outcome: "started" });
+  expect(two?.()).toMatchObject({ outcome: "queued", vacantSince: undefined });
 });

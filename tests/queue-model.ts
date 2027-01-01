@@ -1,6 +1,6 @@
 import { queueState, type StateReads } from "../src/app/queue-state.ts";
-import type { Stamp } from "../src/domain/awake.ts";
-import { decide } from "../src/domain/decide.ts";
+import { lasted, type Stamp } from "../src/domain/awake.ts";
+import { decide, vacantSince } from "../src/domain/decide.ts";
 import type { Past } from "../src/domain/estimate.ts";
 import type { Machine } from "../src/domain/queue.ts";
 import type { StoredJob, StoredRunningJob } from "../src/domain/stored-queue.ts";
@@ -19,6 +19,8 @@ export class QueueModel {
   running: StoredRunningJob[] = [];
   readonly turns = new TurnsBook();
   readonly reads: StateReads;
+  /** What each job keeps between two asks (`vacantSince`). */
+  readonly #vacant = new Map<number, Stamp>();
 
   constructor(past: StateReads["runs"]["past"] = () => NO_PAST) {
     this.reads = {
@@ -35,7 +37,12 @@ export class QueueModel {
   poll(id: number, machine: Machine, now: Stamp): boolean {
     const state = queueState(this.reads, now);
     const alive = new Map([...this.waiting, ...this.running].map((job) => [job.id, LIVES]));
-    const { changes } = decide({ ...state, asker: { kind: "waiting", id }, alive }, machine, now);
+    const since = this.#vacant.get(id);
+    const asker = { kind: "waiting", id, vacantFor: since ? lasted(since, now) : 0 } as const;
+    const { changes, told } = decide({ ...state, asker, alive }, machine, now);
+    const kept = vacantSince(since, told, now);
+    if (kept) this.#vacant.set(id, kept);
+    else this.#vacant.delete(id);
     this.turns.keep(changes);
     if (changes.start) this.start(changes.start.id, changes.start.cost, now);
     return changes.start !== undefined;

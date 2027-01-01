@@ -17,6 +17,7 @@ import {
   type Served,
   type Standing,
   serve,
+  TURN_KEPT,
   type WaitingJob,
 } from "./queue.ts";
 import { type HeldRefusal, type RefusalKey, type Refusals, refusalChanges } from "./refusal.ts";
@@ -31,11 +32,13 @@ interface Queued extends TimedJob {
 }
 
 /**
- * Who asks: a job that waits, named by its row, or one that arrives (no row of it waits). `content` is the check it
- * shares with others, null for a job that shares with none; `passed` says that its pass is kept.
+ * Who asks: a job that waits, named by its row, or one that arrives (no row of it waits). `vacantFor` is what the
+ * waiting one has seen: the milliseconds for which it was told to wait while nothing ran, 0 when it was not
+ * (`vacantSince`). `content` is the check it shares with others, null for a job that shares with none; `passed` says
+ * that its pass is kept.
  */
 export type Asker =
-  | { kind: "waiting"; id: number }
+  | { kind: "waiting"; id: number; vacantFor: number }
   | { kind: "arriving"; parent: Parent; content: string | null; passed: boolean };
 
 /** The job that started the one that arrives, as far as it is named: its row, and whether its `menisk run` lives. */
@@ -100,7 +103,20 @@ type Told =
   | { outcome: "follows"; pid: number }
   | { outcome: "enters" }
   | { outcome: "started"; start: Start }
-  | { outcome: "queued"; place: Place };
+  /** `vacant` says that nothing runs: whose turn it is has not come to take it. */
+  | { outcome: "queued"; place: Place; vacant: boolean };
+
+/**
+ * Since when an asker has been told to wait while nothing ran, after what it was just told: what it keeps between two
+ * asks, in its own memory and nowhere else. Undefined once anything runs, or once it is told something else.
+ */
+export function vacantSince<At extends Stamp>(
+  before: At | undefined,
+  told: Told,
+  now: At,
+): At | undefined {
+  return told.outcome === "queued" && told.vacant ? (before ?? now) : undefined;
+}
 
 export interface Verdict {
   changes: Changes;
@@ -122,6 +138,12 @@ export function changesNothing({ ended, refusals, start, served, enters }: Chang
  * What one poll changes of the queue, and what it says. The one decision of a poll: the look asks for the act when the
  * changes are not empty, and the act runs it again on what it reads and applies them. Places that have ended are not
  * counted; the one that asks is never one of them, since it lives.
+ *
+ * A turn that nobody takes is lost. Beside nothing the first of the order always starts, so a job that waits while
+ * nothing runs waits for another to come: one of an older menisk that orders otherwise, a stopped one, a stuck one.
+ * Once the asker has seen that for `TURN_KEPT`, it starts itself. It starts alone, which any job may whatever its
+ * size and the pressure, and in the act, where what runs is read again: of two that have seen it, the second finds the
+ * first running. Only an order is lost, never a place nor memory.
  */
 export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdict {
   const { asker, alive } = snapshot;
@@ -147,7 +169,9 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
     waiting.find((job) => job.id === asker.id),
     "waiting job that asks",
   );
-  const turn = starting.find((job) => job.id === asker.id);
+  const vacant = running.length === 0;
+  const turn =
+    vacant && asker.vacantFor >= TURN_KEPT ? mine : starting.find((job) => job.id === asker.id);
   // Before this job starts, in the same act: no job passes a head whose patience is not written down.
   const refusals = refusalChanges({
     held: snapshot.refusals,
@@ -172,7 +196,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   }
   return {
     changes: { ...unchanged, refusals, served: datesToWrite(snapshot.due, waiting) },
-    told: { outcome: "queued", place: placeOf(mine, waiting, standings) },
+    told: { outcome: "queued", place: placeOf(mine, waiting, standings), vacant },
   };
 }
 

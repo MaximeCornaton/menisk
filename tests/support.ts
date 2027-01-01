@@ -193,7 +193,7 @@ export interface TestClock extends Clock {
   lose(): void;
 }
 
-export function testClock(from: Reading = readingAt(0)): TestClock {
+export function testClock(from: Reading = readingAt(0), mostReads = READ_LIMIT): TestClock {
   let reading: Reading = { ...from };
   let unread: string | undefined;
   let reads = 0;
@@ -203,8 +203,8 @@ export function testClock(from: Reading = readingAt(0)): TestClock {
     },
     now() {
       reads += 1;
-      if (reads > READ_LIMIT)
-        throw new Error(`the test clock was read more than ${READ_LIMIT} times`);
+      if (reads > mostReads)
+        throw new Error(`the test clock was read more than ${mostReads} times`);
       return { ...reading, awake: unread === undefined ? reading.awake : null };
     },
     run(ms) {

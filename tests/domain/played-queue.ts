@@ -69,7 +69,7 @@ export class PlayedQueue {
     const now = minute(at);
     const read = this.read(now);
     const alive = new Map([...this.waiting, ...this.running].map((job) => [job.id, LIVES]));
-    const asker = { kind: "waiting", id } as const;
+    const asker = { kind: "waiting", id, vacantFor: 0 } as const;
     const { changes, told } = decide({ ...read, asker, alive }, machine, now);
     this.#apply(changes, now);
     return { told, read };

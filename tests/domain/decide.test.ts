@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { type Asker, changesNothing, decide, type Snapshot } from "../../src/domain/decide.ts";
+import {
+  type Asker,
+  changesNothing,
+  decide,
+  type Snapshot,
+  vacantSince,
+} from "../../src/domain/decide.ts";
 import type { Alive } from "../../src/domain/end-of-place.ts";
-import type { Served } from "../../src/domain/queue.ts";
+import { type Machine, type Served, TURN_KEPT } from "../../src/domain/queue.ts";
 import { refusalId } from "../../src/domain/refusal.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { machineAt } from "./machines.ts";
 
 const MACHINE = machineAt();
@@ -73,7 +80,7 @@ function look({
 }
 
 const verdictOf = (looked: Looked) => decide(look(looked), MACHINE, NOW);
-const waitingFor = (id: number): Asker => ({ kind: "waiting", id });
+const waitingFor = (id: number, vacantFor = 0): Asker => ({ kind: "waiting", id, vacantFor });
 const arriving = (given: Partial<Extract<Asker, { kind: "arriving" }>> = {}): Asker => ({
   kind: "arriving",
   parent: { id: undefined, runs: false },
@@ -225,5 +232,56 @@ describe("a job that waits", () => {
       NOW,
     );
     expect(changesNothing(again.changes)).toBeTrue();
+  });
+});
+
+describe("a turn that nobody takes", () => {
+  /** Job 1 has the turn and does not come; job 2 asks, and does not fit beside it. */
+  const asked = (vacantFor: number, given: Partial<Looked> = {}): Looked => ({
+    asker: waitingFor(2, vacantFor),
+    waiting: [job(1), job(2)],
+    ...given,
+  });
+
+  test("is still kept before `TURN_KEPT`: the asker waits, and is told that nothing runs", () => {
+    const { changes, told } = verdictOf(asked(TURN_KEPT - 1));
+    expect(told).toMatchObject({ outcome: "queued", vacant: true, place: { place: 2 } });
+    expect(changes.start).toBeUndefined();
+  });
+
+  test("is lost after `TURN_KEPT`: the asker starts, and takes the turn of its session", () => {
+    const { changes, told } = verdictOf(asked(TURN_KEPT));
+    expect(told).toMatchObject({ outcome: "started", start: { id: 2 } });
+    expect(changes.served).toEqual([served(2, NOW.wall)]);
+  });
+
+  test("is not lost while anything runs, however long the asker has waited", () => {
+    const running = [started(3, { cost: MACHINE.capacity.memory - HEAVY / 2 })];
+    const { changes, told } = verdictOf(asked(HOUR, { running }));
+    expect(told).toMatchObject({ outcome: "queued", vacant: false });
+    expect(changes.start).toBeUndefined();
+  });
+
+  test("is lost once the place that ran has ended: that job runs no more", () => {
+    const { told } = verdictOf(asked(TURN_KEPT, { running: [started(3)], gone: [3] }));
+    expect(told.outcome).toBe("started");
+  });
+
+  test.each<[string, Partial<Waiting>, Machine]>([
+    ["of a job that needs more than may be booked", { cost: 1000 }, MACHINE],
+    ["on a machine out of memory", {}, machineAt(undefined, "critical")],
+  ])("is lost for one %s too, which then starts alone", (_, given, machine) => {
+    const looked = asked(TURN_KEPT, { waiting: [job(1), job(2, given)] });
+    expect(decide(look(looked), machine, NOW).told.outcome).toBe("started");
+  });
+
+  test("is seen from the first ask that finds nothing running, until something runs", () => {
+    const vacant = verdictOf(asked(0)).told;
+    const busy = verdictOf(asked(0, { running: [started(3)] })).told;
+    const before = { wall: NOW.wall - 1, awake: NOW.awake - 1 };
+    expect(vacantSince(undefined, vacant, NOW)).toEqual(NOW);
+    expect(vacantSince(before, vacant, NOW)).toEqual(before);
+    expect(vacantSince(before, busy, NOW)).toBeUndefined();
+    expect(vacantSince(before, { outcome: "inside" }, NOW)).toBeUndefined();
   });
 });

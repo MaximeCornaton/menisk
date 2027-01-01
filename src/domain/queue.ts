@@ -1,6 +1,6 @@
 import { type Capacity, type Hardware, SHARE_BOOKED_WHEN_SHORT } from "./machine.ts";
 import { present } from "./present.ts";
-import { MINUTE } from "./units.ts";
+import { MINUTE, SECOND } from "./units.ts";
 
 /** The variable that names its job to whatever the job starts: the row, a bare number as 0.9.0 reads it. */
 export const JOB_VARIABLE = "MENISK_JOB";
@@ -21,6 +21,12 @@ export function pauseBeforeAsk(place?: number): number {
  * they leave it. Then it is owed that room, so that a large job is not overtaken for ever.
  */
 export const HEAD_PATIENCE = 10 * MINUTE;
+
+/**
+ * How long, in milliseconds the machine is awake, a turn is kept for the job it was given to while nothing runs:
+ * five asks of a job at the slowest (`POLL`). Then it is lost (`decide`).
+ */
+export const TURN_KEPT = 10 * SECOND;
 
 export interface Job {
   /** Grows with the time of arrival. */
@@ -286,8 +292,9 @@ function leavesRoom(
 /**
  * The jobs that may start now: those of the order that fit beside what runs and what starts before them, and leave
  * every owed job ahead of them its room. Each starts itself when it asks, so the place of those before it is kept: a
- * job starts without waiting for them, and never in their place. The only place where the rules are applied is
- * `refusal`: a screen and a line to an agent read its answer through `standings`, and weigh nothing again.
+ * job starts without waiting for them, and never in their place, but for a turn that nobody takes (`decide`). Beside
+ * nothing the first of the order always starts. The only place where the rules are applied is `refusal`: a screen and
+ * a line to an agent read its answer through `standings`, and weigh nothing again.
  */
 export function serve<J extends WaitingJob>(
   waiting: readonly J[],

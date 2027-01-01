@@ -1,6 +1,6 @@
 import type { Sensed } from "../adapters/machine.ts";
 import type { Act } from "../domain/acts.ts";
-import { type Reading, spanBetween } from "../domain/awake.ts";
+import { elapsedHere, type Reading, spanBetween } from "../domain/awake.ts";
 import {
   type Asker,
   type Changes,
@@ -8,6 +8,7 @@ import {
   decide,
   type Place,
   type Verdict,
+  vacantSince,
 } from "../domain/decide.ts";
 import type { Limits } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
@@ -34,6 +35,8 @@ interface Asking {
   read: () => Sensed;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
+  /** As the last poll of this job gave it, when it was queued (`vacantSince`). */
+  vacantSince?: Reading | undefined;
 }
 
 export interface Started {
@@ -47,14 +50,15 @@ export interface Started {
 }
 
 /**
- * What a poll finds: a turn, a pass that is not yet confirmed, or why it waits. `queued` waits for its place,
- * `follows` for the result of the same check.
+ * What a poll finds: a turn, a pass that is not yet confirmed, or why it waits. `queued` waits for its place, and says
+ * since when it has seen nothing run, to be handed back at the next poll; `follows` waits for the result of the same
+ * check.
  */
 export type Polled =
   | Started
   | Inside
   | { outcome: "passed"; kept: Remembered }
-  | { outcome: "queued"; reason: string; place: number }
+  | { outcome: "queued"; reason: string; place: number; vacantSince: Reading | undefined }
   | { outcome: "follows"; reason: string };
 
 /** What a poll reads with its look: who asks, and what a kept pass weighs. */
@@ -97,7 +101,11 @@ export function poll(act: Act, asking: Asking): Polled {
 function take(asking: Asking, look: QueueLook): Taken {
   const { store, arrival, key } = asking;
   const own = rowOf(look.state.waiting, arrival.job);
-  if (own) return { asker: { kind: "waiting", id: own.id }, keptWeight: undefined };
+  if (own) {
+    const since = asking.vacantSince;
+    const vacantFor = since ? elapsedHere(since, look.now) : 0;
+    return { asker: { kind: "waiting", id: own.id, vacantFor }, keptWeight: undefined };
+  }
   const content = arrival.fresh ? null : key;
   const passed = content !== null && store.passes.hasPassed(content, look.now.wall);
   const parent = { id: arrival.parent.id, runs: runLives(arrival.parent) };
@@ -145,7 +153,12 @@ function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polle
     case "passed":
       return { outcome: "passed", kept: keptPass(asking, look, taken) };
     case "queued":
-      return { outcome: "queued", reason: asking.describe(told.place), place: told.place.place };
+      return {
+        outcome: "queued",
+        reason: asking.describe(told.place),
+        place: told.place.place,
+        vacantSince: vacantSince(asking.vacantSince, told, look.now),
+      };
     case "follows": {
       const reason = `the same check is already in the queue for this content (pid ${told.pid}), waiting for its result`;
       return { outcome: "follows", reason };
