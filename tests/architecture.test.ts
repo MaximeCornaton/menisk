@@ -384,8 +384,7 @@ describe("architecture", () => {
   // the period of a sampling or of a screen. A file that is not `raw` may only call `within`. None of them ends a job by
   // itself.
   const WAITS: Record<string, { why: string; raw: boolean }> = {
-    "adapters/agents/claude.ts": { why: "the limit of one question to `ps`", raw: false },
-    "adapters/git.ts": { why: "the limit of one question to git", raw: false },
+    "adapters/ask-program.ts": { why: "the limit of one question to a program", raw: false },
     "adapters/posix/start.ts": { why: "the wait for the guard to say it is ready", raw: false },
     "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
     "adapters/stop.ts": { why: "the ladder", raw: true },
@@ -1314,8 +1313,7 @@ describe("architecture", () => {
       .map(({ name }) => name);
     // Every other start is of a program that Menisk chose itself: `ps`, the installer, git, the holder, the guard.
     expect(starts).toEqual([
-      "adapters/agents/claude.ts",
-      "adapters/git.ts",
+      "adapters/ask-program.ts",
       "adapters/installer.ts",
       "adapters/macos/holder.ts",
       "adapters/posix/start.ts",

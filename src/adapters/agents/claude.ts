@@ -3,8 +3,8 @@ import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { isList, isObject, parseJson } from "../../domain/json.ts";
 import { refusalsOf } from "../../domain/person-rules.ts";
+import { askProgram } from "../ask-program.ts";
 import { system } from "../system.ts";
-import { within } from "../within.ts";
 import { type Agent, type AgentRefusals, rulesRead, type SessionFacts } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
@@ -22,21 +22,11 @@ const ASK_PS = 1000;
 
 /** When the system says the process started, as `ps` writes it: "Thu Dec 17 08:22:47 2026". */
 async function startedAccordingToPs(pid: number): Promise<string | undefined> {
-  try {
-    const child = Bun.spawn(["ps", "-o", "lstart=", "-p", String(pid)], {
-      env: { ...process.env, LC_ALL: "C" },
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    const out = await within(ASK_PS, new Response(child.stdout).text());
-    if (out === undefined) {
-      child.kill();
-      return undefined;
-    }
-    return out.replaceAll(/\s+/g, " ").trim() || undefined;
-  } catch {
-    return undefined;
-  }
+  const out = await askProgram(["ps", "-o", "lstart=", "-p", String(pid)], {
+    env: { ...process.env, LC_ALL: "C" },
+    limit: ASK_PS,
+  });
+  return out?.replaceAll(/\s+/g, " ").trim() || undefined;
 }
 
 /**
