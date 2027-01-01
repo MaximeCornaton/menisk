@@ -35,9 +35,40 @@ test("one run is enough to raise an estimate, even a failed one", () => {
   expect(estimate(runs, DESCRIBED).cost).toBe(7);
 });
 
-test("what the caller says wins", () => {
-  expect(estimate(own(passed(6)), { ...DESCRIBED, given: 2 })).toEqual({ cost: 2, from: "given" });
-  expect(estimate(alike(passed(6)), { ...UNKNOWN, given: 2 })).toEqual({ cost: 2, from: "given" });
+const ASKED = { ...DESCRIBED, given: 1 };
+const HELD = { cost: 1, from: "given" } as const;
+
+test("what the caller says holds while no run of the command showed more", () => {
+  expect(estimate(NOTHING, ASKED)).toEqual(HELD);
+  expect(estimate(own(passed(0.4), passed(1)), ASKED)).toEqual(HELD);
+  expect(estimate(own(passed(3)), { ...DESCRIBED, given: 8 })).toEqual({ cost: 8, from: "given" });
+  // Runs of other commands show nothing of this one.
+  expect(estimate(alike(passed(6)), { ...UNKNOWN, given: 1 })).toEqual(HELD);
+  expect(estimate({ own: [], behind: [passed(6)], alike: [] }, ASKED)).toEqual(HELD);
+});
+
+test("a newest run that used more books the highest of the runs, never the rule", () => {
+  const over = { cost: 1.5, from: "measured", overruled: 1 } as const;
+  expect(estimate(own(passed(1.5)), ASKED)).toEqual(over);
+  expect(estimate(own(passed(1.5), passed(1.2)), { ...ASKED, unknown: true })).toEqual(over);
+  expect(estimate(own(passed(5), passed(4)), ASKED).cost).toBe(5);
+});
+
+test("one newer run that needed no more gives the asked cost back, a peak of chance included", () => {
+  expect(estimate(own(passed(8), passed(0.9)), ASKED)).toEqual(HELD);
+});
+
+test("a run that failed early does not give the asked cost back, and a high one takes it away", () => {
+  expect(estimate(own(passed(4), failed(0.1), failed(0.1)), ASKED).cost).toBe(4);
+  expect(estimate(own(passed(0.5), failed(4)), ASKED).cost).toBe(4);
+  // While none showed the need, every run counts for what it used.
+  expect(estimate(own(failed(4), failed(0.1)), ASKED).cost).toBe(4);
+  expect(estimate(own(failed(4), passed(0.5)), ASKED)).toEqual(HELD);
+});
+
+test("a peak that reads the same as the asked cost is not more", () => {
+  expect(estimate(own(passed(1.04)), ASKED)).toEqual(HELD);
+  expect(estimate(own(passed(1.06)), ASKED).cost).toBe(1.06);
 });
 
 const LIGHT_KIND = alike(passed(0.1), passed(0.2), passed(0.1));

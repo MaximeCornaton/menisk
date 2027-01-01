@@ -19,7 +19,7 @@ import { processActs } from "./process-acts.ts";
 import { queueStore } from "./queue-file.ts";
 import { forAgent } from "./terminal/agent-line.ts";
 import { v } from "./terminal/blocks.ts";
-import { waitLine } from "./wait-line.ts";
+import { overruledLine, waitLine } from "./wait-line.ts";
 
 const RUN_OPTIONS = {
   cost: { type: "string" },
@@ -87,6 +87,7 @@ async function runInQueue(
       // The home folder is there before Menisk is, and can be locked though nothing can be written in it.
       placeBeside: system.placeBeside(homedir()),
       describe: waitLine,
+      describeOverruled: overruledLine,
       units,
     });
   } finally {

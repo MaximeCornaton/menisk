@@ -7,7 +7,16 @@ import { historyDoc } from "../../src/cli/history.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
-import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
+import {
+  at,
+  BURNS_TWICE,
+  expectBurntTwice,
+  inAct,
+  jsonAt,
+  jsonObjects,
+  simulatedProcess,
+  storedJobs,
+} from "../support.ts";
 import { atTerminal } from "../terminal.ts";
 import { until } from "../until.ts";
 import { sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
@@ -64,6 +73,12 @@ const refuseHistory = () =>
   );
 
 describe("what a finished job leaves", () => {
+  test("the processor time of its command, from the guard of its container to the history", async () => {
+    await machine.result(machine.menisk("run", ...sh(BURNS_TWICE)));
+    const row = at(table("select used from history_processor"), 0);
+    expectBurntTwice(jsonAt(row, "used"));
+  });
+
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
     const before = Date.now();
     await runMeasured("--cost", "0.2", ...sh(HOLDS));
@@ -80,6 +95,16 @@ describe("what a finished job leaves", () => {
     expect(ended).toBeGreaterThanOrEqual(before);
     expect(ended).toBeLessThanOrEqual(after);
     expect(Object.keys(row)).not.toContain("queued_at");
+  });
+
+  test("a --cost that its last run showed too low is told, and the measure is booked", async () => {
+    await runMeasured("--cost", "0.01", ...sh(HOLDS));
+    const second = await machine.run("--cost", "0.01", ...sh(HOLDS));
+    const rows = table("select estimate, peak from history order by id");
+    const first = jsonAt(at(rows, 0), "peak");
+    expect(at(rows, 1)).toMatchObject({ estimate: first });
+    expect(second.errors).toContain("menisk: the last runs of this command here used up to ");
+    expect(second.errors).toContain(", so that is booked, not the 0.0GB of --cost");
   });
 
   test("how it ended, whatever its exit code or its end", async () => {

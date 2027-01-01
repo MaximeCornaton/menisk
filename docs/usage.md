@@ -290,7 +290,7 @@ Adds the hook to each agent. It is safe to run twice. The install line runs it f
 
 A command starts when the memory it needs is free. Nothing has to be set. When you need to, `menisk run` takes these options:
 
-- **`--cost GB`.** Sets the memory this command needs, in GB. One that needs more than the large jobs may book runs alone among them, once no other large job runs.
+- **`--cost GB`.** Sets the memory this command needs, in GB. It holds until the newest runs of the same command in the same place used more: the highest of its last runs is then booked instead, and `menisk run` says so in one line, until a newer run passes that needs no more than `GB`. One that needs more than the large jobs may book runs alone among them, once no other large job runs.
 - **`--timeout MIN`.** Sets its time limit, in minutes the machine is awake.
 - **`--priority`.** Serves it first inside its lane.
 - **`--allow-refused`.** Runs a command that one of your rules refuses with `unless-allowed`.
@@ -673,7 +673,7 @@ Menisk is young. Here is what it does not do.
 - **Tried on few machines.** Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - **One machine.** The queue is per machine and per user. Where one `~/.menisk` is shared on one machine by processes that do not see each other (two containers, or a sandbox of Linux with its own process numbers and its own `/proc`, and what runs outside it), each side counts and shows its own waiting and running jobs only, and starts them without waiting for those of the other. The finished jobs are shown to all, and two agent sessions that have the same process number there are taken for one in the order of turns and in the refusals. An older Menisk on that folder still takes the jobs it cannot see for ended, and the jobs it queued are still taken for ended by a side that cannot see them.
 - **A job in a job.** It uses the place of its parent, and one left in the background outlives it.
-- **A command that shrank.** One that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. One that since then only fails, or is not told in full, keeps it for as long as it does. `--cost` sets the price at once.
+- **A command that shrank.** One that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. With a `--cost` at its new price, it keeps the old one for one run: once that run has passed and was told in full, the `--cost` holds. One that since then only fails, or is not told in full, keeps the old price for as long as it does, `--cost` or not.
 - **A clock set back.** On macOS, after a restart and a clock set back, Menisk can take other processes for those of an old job, and stop them ([why](internals.md#known-limits)).
 - **Windows.** Only inside WSL2. Menisk sees the memory that Windows gives to WSL2 (half of the memory of the PC, unless you changed it), and nothing of what runs outside. The tests of Menisk are run there on a Windows Server machine, with Ubuntu. No coding agent was tried in it.
 - **Not supported.** WSL 1 and Musl Linux (Alpine).

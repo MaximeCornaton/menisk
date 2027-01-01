@@ -127,6 +127,7 @@ export async function startInSession(
   const roster = new Roster();
   const running: Running = {
     exited: report.then(({ status }) => status),
+    processorTime: () => report.processorTime(),
     said: () => report.said(),
     measure: () => memoryOfMembers(reads, container),
     // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
@@ -161,19 +162,25 @@ export async function startInSession(
   };
 }
 
-/** What the guard said before its end of the socket closed: its status if it reported one, and why a command did not start. */
+/**
+ * What the guard said before its end of the socket closed: its status if it reported one, the processor time of the
+ * command, and why a command did not start.
+ */
 function reportOf(channel: Channel) {
   let said: string | undefined;
+  let processor: number | undefined;
   const done = (async (): Promise<{ status: PassedThrough | undefined }> => {
     for (let line = await channel.next(); line !== undefined; line = await channel.next()) {
       const failed = /^failed (.*)$/.exec(line)?.[1];
       if (failed !== undefined) said = failed;
+      const used = /^processor (\d+)$/.exec(line)?.[1];
+      if (used !== undefined) processor = Number(used);
       const status = /^status (\d+)$/.exec(line)?.[1];
       if (status !== undefined) return { status: PassedThrough.exited(Number(status)) };
     }
     return { status: undefined };
   })();
-  return Object.assign(done, { said: () => said });
+  return Object.assign(done, { said: () => said, processorTime: () => processor });
 }
 
 function messageOf(error: unknown): string {

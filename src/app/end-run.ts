@@ -66,6 +66,7 @@ export function remembered(
     // From the same start as `ran`, so the two are read one against the other.
     peakedAwake: result.peakedAt ? spanBetween(turn.started, result.peakedAt).awake : null,
     estimate: turn.cost,
+    processor: result.processor ?? null,
     strain: result.strain,
     pressureAtStart: turn.pressure,
   };

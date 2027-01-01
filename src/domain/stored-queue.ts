@@ -85,6 +85,8 @@ export interface Remembered extends Finished {
   task: Task;
   /** The coding agent process the job came from. */
   session: number;
+  /** Milliseconds of processor (`Running.processorTime`), a floor; null when not known. */
+  processor: number | null;
   /** What its memory did; null for a command that did not run (`kept`). */
   strain: Strain | null;
   /**

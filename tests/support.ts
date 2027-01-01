@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { expect } from "bun:test";
 import {
   copyFileSync,
   existsSync,
@@ -143,6 +144,25 @@ export const readingAt = (ms: number): Reading => ({
 /** A span whose clocks differ, so that a test sees which one is read. */
 export const awakeSpan = (ms: number): Span => spanOf(ms * 1000, ms);
 
+/** Milliseconds of processor each of the two commands of `BURNS_TWICE` uses at least. */
+const BURNT = 200;
+/**
+ * A script of two commands side by side, each using `BURNT` of processor by its own count, whatever the load of the
+ * machine, and both waited for: neither alone, nor the shell, reaches twice that.
+ */
+export const BURNS_TWICE = (() => {
+  const burn = `${process.execPath} -e 'const used = () => { const u = process.cpuUsage(); return u.user + u.system; }; while (used() < ${BURNT} * 1000) {}'`;
+  return `${burn} & ${burn} & wait`;
+})();
+/**
+ * The figure of a run of `BURNS_TWICE`: at least what both commands used, and under twice that, so that one counted
+ * twice is seen. Waiting adds no processor time, so a loaded machine stays under it.
+ */
+export function expectBurntTwice(figure: unknown): void {
+  expect(figure).toBeGreaterThanOrEqual(2 * BURNT);
+  expect(figure).toBeLessThan(4 * BURNT);
+}
+
 /** A job that lived, as its history is written. */
 export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
   task: taskNamed("run tests here"),
@@ -156,6 +176,7 @@ export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
   strain: null,
   peakedAwake: null,
   pressureAtStart: null,
+  processor: null,
   ...given,
 });
 

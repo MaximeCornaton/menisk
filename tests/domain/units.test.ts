@@ -10,6 +10,7 @@ test("each unit of time and of memory has its size", () => {
     DAY: 86_400_000,
     NANOSECONDS_PER_MILLISECOND: 1_000_000,
     MICROSECONDS_PER_SECOND: 1_000_000n,
+    MICROSECONDS_PER_MILLISECOND: 1_000n,
     BYTES_PER_KB: 1_024,
     BYTES_PER_GB: 1_073_741_824,
   });

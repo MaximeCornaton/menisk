@@ -12,6 +12,7 @@ import {
   HISTORY_LATE,
   isMade,
   LANE_IN_STORE,
+  PROCESSOR,
   readableColumns,
   recentSql,
   removeStale,
@@ -118,7 +119,16 @@ export function historyStore(db: Db): HistoryBook {
     remember(job, now) {
       runEach(db(), HISTORY);
       addLate(db(), HISTORY_LATE);
-      const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
+      const {
+        session,
+        strain,
+        pressureAtStart,
+        processor,
+        waited,
+        ran: lived,
+        task,
+        ...finished
+      } = job;
       const recent = recentWindow(HISTORY_LIFE, now);
       const ran = job.outcome === "kept" ? usualRun(db(), task.text, recent) : lived;
       const { lastInsertRowid } = db()
@@ -141,6 +151,7 @@ export function historyStore(db: Db): HistoryBook {
       SESSION.write(db(), lastInsertRowid, { session });
       if (strain) rememberStrain(db(), lastInsertRowid, strain);
       if (pressureAtStart) START.write(db(), lastInsertRowid, { pressure: pressureAtStart });
+      if (processor !== null) PROCESSOR.write(db(), lastInsertRowid, { used: processor });
       removeStale(db(), "history", recent);
       for (const { prune } of ANNEX_TABLES) db().run(prune);
     },

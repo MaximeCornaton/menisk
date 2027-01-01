@@ -14,3 +14,13 @@ export const placeWords = ({ place, of, lane }: Pick<Place, "place" | "of" | "la
  */
 export const waitLine = ({ station, cost, ...at }: Place): string =>
   forAgent([...placeWords(at), ", needs about ", v.size(cost), ", ", ...waitWords(station)]);
+
+/** Said once, as a job enters with a `--cost` that its runs showed too low: what teaches the agent that wrote it. */
+export const overruledLine = (asked: number, booked: number): string =>
+  forAgent([
+    "the last runs of this command here used up to ",
+    v.size(booked),
+    ", so that is booked, not the ",
+    v.size(asked),
+    " of --cost",
+  ]);

@@ -264,8 +264,11 @@ export const STRAIN = annex<{ above: number; pressure: Pressure | null }>("histo
 /** The pressure of the machine when a run started, to judge what starting past a refused job costs. */
 export const START = annex<{ pressure: Pressure }>("history_start", { pressure: "text not null" });
 
+/** Milliseconds of processor a run used, at least (`Running.processorTime`): a run where it is not known has no row. */
+export const PROCESSOR = annex<{ used: number }>("history_processor", { used: "integer not null" });
+
 /** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
-export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START];
+export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START, PROCESSOR];
 
 export const HISTORY: Statements = [
   ...HISTORY_ROW,

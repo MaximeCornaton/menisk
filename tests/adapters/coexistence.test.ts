@@ -66,6 +66,7 @@ const ended = (task: string) => ({
   strain: null,
   peakedAwake: null,
   pressureAtStart: null,
+  processor: null,
 });
 
 test("the weight of a job lies where an older menisk reads the cost its caller gave, and it has none to give", () => {
@@ -202,6 +203,32 @@ test("a history written before the strain table gets it from the new one at its 
   expect(read.query("select above, pressure from history_strain").all()).toEqual([
     { above: 90_000, pressure: "warning" },
   ]);
+  read.close();
+  old.close();
+  fresh.close();
+});
+
+test("a history written before the processor table gets it from the new one at its first write, and the old one goes on", () => {
+  const before = new Database(path);
+  before.run(`create table history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null) strict`);
+  before.run(
+    "create table history_session (id integer primary key, session integer not null) strict",
+  );
+  before.run(
+    "create table history_strain (id integer primary key, above integer not null, pressure text) strict",
+  );
+  before.run("create table history_start (id integer primary key, pressure text not null) strict");
+  before.close();
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember({ ...ended("new task"), processor: 700 }, Date.now()));
+  const old = new OldMenisk(path);
+  old.finish(old.queue("old task", 1), "old task", 2, true);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toHaveLength(1);
+  const read = new Database(path, { readonly: true });
+  expect(read.query("select used from history_processor").all()).toEqual([{ used: 700 }]);
   read.close();
   old.close();
   fresh.close();

@@ -15,7 +15,7 @@ export interface Clock {
 
 /**
  * A clock from the awake clock of the system, the wall clock and the clock of this process. A reading is made at the
- * first call, never at the load of the module: a hook loads it, and reads it only to limit what it asks git. A failure
+ * first call, never at the load of the module: a hook reads it only once it opens the queue or asks git. A failure
  * of the awake clock is kept for the life of the process: a clock that fails and answers again would mix two states in
  * one process. This is the only code of Menisk that reads a clock (`tests/architecture.test.ts` keeps it so).
  */

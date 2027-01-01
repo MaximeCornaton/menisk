@@ -764,6 +764,18 @@ describe("history", () => {
       kept.close();
     });
 
+    test("keeps the processor time of a run where it is known, and no row, never 0, where it is not", () => {
+      const { file, kept } = onDisk();
+      inAct(kept, () => kept.history.remember(remembered({ processor: 4200 }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ processor: null }), 1001));
+      inAct(kept, () => kept.history.remember(remembered({ processor: 0 }), 1002));
+      expect(rows(file, "select id, used from history_processor order by id")).toEqual([
+        { id: 1, used: 4200 },
+        { id: 3, used: 0 },
+      ]);
+      kept.close();
+    });
+
     test("keeps nothing for a command that did not run", () => {
       const { file, kept } = onDisk();
       inAct(kept, () =>
@@ -791,6 +803,7 @@ describe("history", () => {
       history_session: "insert into history_session (id, session) values (0, 1)",
       history_strain: "insert into history_strain (id, above, pressure) values (0, 1, null)",
       history_start: "insert into history_start (id, pressure) values (0, 'normal')",
+      history_processor: "insert into history_processor (id, used) values (0, 1)",
     };
 
     test("runs the prune of every entry of the list inside a write", () => {
@@ -997,6 +1010,7 @@ describe("a store that only reads", () => {
           strain: null,
           peakedAwake: null,
           pressureAtStart: null,
+          processor: null,
         },
         1000,
       ),

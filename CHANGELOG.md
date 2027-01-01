@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk run --cost` holds until a run shows more. When the newest runs of the same command in the same place used more than the `--cost`, the highest of its last runs is booked instead, and `menisk run` says so in one line; after one newer run that passes and needs no more, the `--cost` holds again. A `--cost` above what was measured always holds. A heavy command announced as light now waits among the large jobs: less memory is in use beside what was booked, and such commands may wait longer.
+- The history now records the processor time of each command that Menisk did not stop, at least: what its processes left running, or nobody waited for, is not counted. Nothing shows it and nothing decides by it yet.
+
 ## v0.19.6
 
 - A `git status` that never answers no longer holds the place of a job, and with it the whole lane: Menisk stops it after 30 seconds and runs the command, keeping no pass. It met one with git's own watcher of files (`core.fsmonitor`), which Menisk no longer uses, whatever the settings of the repository say: the files are read by git itself.
