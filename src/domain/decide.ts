@@ -10,15 +10,13 @@ import { present } from "./present.ts";
 import {
   type Behind,
   isTurnOfSession,
-  type Job,
-  type Lane,
   type Machine,
   placesIn,
   type Refused,
+  type RunningJob,
   type Served,
   type Standing,
   serve,
-  turnId,
   type WaitingJob,
 } from "./queue.ts";
 import { type HeldRefusal, type RefusalKey, type Refusals, refusalChanges } from "./refusal.ts";
@@ -50,7 +48,7 @@ interface Parent {
 export interface Snapshot {
   asker: Asker;
   waiting: readonly (Queued & WaitingJob)[];
-  running: readonly (Queued & Job)[];
+  running: readonly (Queued & RunningJob)[];
   /** The dates of the sessions that wait which are not written yet (`dateSessions`). */
   due: readonly Served[];
   refusals: Refusals;
@@ -58,29 +56,27 @@ export interface Snapshot {
   alive: ReadonlyMap<number, Alive>;
 }
 
-/** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
+/** Where a job stands, a job behind naming the owed one by its place in the queue, which is what a person reads. */
 export type Station = Refused | BehindAt;
 
-/** A job behind, with the place of its head in place of the head's id. */
-type BehindAt = Omit<Behind, "head"> & { place: number };
+/** A job behind, with the place of the owed job in place of its id. */
+type BehindAt = Omit<Behind, "owed"> & { place: number };
 
 /** Where a job that waits stands: what the person or the agent that asked is told. */
 export interface Place {
-  /** From 1, in the order its lane serves. */
+  /** From 1, in the order the queue serves. */
   place: number;
-  /** Jobs waiting in its lane. */
+  /** Jobs waiting. */
   of: number;
-  lane: Lane;
   /** GB it needs. */
   cost: number;
-  /** Where it stands in its lane: refused for its own reason, or behind the job that closes the lane. */
+  /** Where it stands: refused for its own reason, or behind a job it would take the room of. */
   station: Station;
 }
 
 /** A job that starts now: its row is marked. */
 interface Start {
   id: number;
-  lane: Lane;
   cost: number;
   session: number;
 }
@@ -91,7 +87,7 @@ export interface Changes {
   ended: number[];
   refusals: { kept: HeldRefusal[]; ended: RefusalKey[] };
   start: Start | undefined;
-  /** The dates the lanes now count sessions from, one for each session of a lane (`datesToWrite`). */
+  /** The dates sessions are now counted from, one for each session (`datesToWrite`). */
   served: Served[];
   /** The arriving job takes a row, and asks again once it has it. */
   enters: boolean;
@@ -146,7 +142,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
     return { changes: { ...unchanged, enters: told.outcome === "enters" }, told };
   }
 
-  const { starting, standings, heads } = serve(waiting, running, machine);
+  const { starting, standings, head } = serve(waiting, running, machine);
   const mine = present(
     waiting.find((job) => job.id === asker.id),
     "waiting job that asks",
@@ -156,14 +152,14 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   const refusals = refusalChanges({
     held: snapshot.refusals,
     waiting,
-    heads,
+    head,
     started: turn,
     now,
   });
   if (turn) {
-    const { id, lane, cost, session } = turn;
-    const start = { id, lane, cost, session };
-    const taken = isTurnOfSession(turn, waiting) ? { lane, session, at: now.wall } : undefined;
+    const { id, cost, session } = turn;
+    const start = { id, cost, session };
+    const taken = isTurnOfSession(turn, waiting) ? { session, at: now.wall } : undefined;
     return {
       changes: {
         ...unchanged,
@@ -181,7 +177,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
 }
 
 /**
- * The dates a poll writes, one for each session of a lane: those due of every session that waits, not of the asker
+ * The dates a poll writes, one for each session: those due of every session that waits, not of the asker
  * alone, and `taken`, the turn that a start takes, in place of the one its session was due.
  */
 function datesToWrite(
@@ -189,11 +185,11 @@ function datesToWrite(
   waiting: readonly WaitingJob[],
   taken?: Served,
 ): Served[] {
-  const waits = new Set(waiting.map(turnId));
+  const waits = new Set(waiting.map(({ session }) => session));
   const dates = new Map(
-    due.filter((one) => waits.has(turnId(one))).map((one) => [turnId(one), one]),
+    due.filter(({ session }) => waits.has(session)).map((one) => [one.session, one]),
   );
-  if (taken) dates.set(turnId(taken), taken);
+  if (taken) dates.set(taken.session, taken);
   return [...dates.values()];
 }
 
@@ -217,18 +213,18 @@ function arrives(
   return same ? { outcome: "follows", pid: same.pid } : { outcome: "enters" };
 }
 
-/** The place of a job that does not start, with its head named by its place in the lane. */
+/** The place of a job that does not start, with the job it is behind named by its place. */
 function placeOf(
   mine: WaitingJob,
   waiting: readonly WaitingJob[],
   standings: ReadonlyMap<number, Standing>,
 ): Place {
-  const places = new Map(placesIn(waiting, mine.lane).map(({ job, place }) => [job.id, place]));
+  const places = new Map(placesIn(waiting).map(({ job, place }) => [job.id, place]));
   const at = (id: number) => present(places.get(id), "place of a waiting job");
   const standing = present(standings.get(mine.id), "standing of a job that does not start");
   const station: Station =
     standing.kind === "refused"
       ? standing
-      : { kind: "behind", ahead: standing.ahead, place: at(standing.head) };
-  return { place: at(mine.id), of: places.size, lane: mine.lane, cost: mine.cost, station };
+      : { kind: "behind", ahead: standing.ahead, place: at(standing.owed) };
+  return { place: at(mine.id), of: places.size, cost: mine.cost, station };
 }

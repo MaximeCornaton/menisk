@@ -21,7 +21,7 @@ export interface Tool {
    * GB of a heavy line before it is measured; a tool without it has the figure of its class. Measured on 29 Dec 2026 (4
    * cores, Linux, three real projects per language, `make` on one only): for the heaviest of the measured verbs, the
    * clean peak of the middle one of the three by peak, rounded up to a half (`cargo`: 1.75, so 2). Never under the first
-   * half above `SMALL_AT_MOST` of `machine.ts`: the hook lets what fits a small job pass, so it would never be measured.
+   * half above `QUEUE_FROM_AT_MOST` of `machine.ts`: the hook lets what is not worth queuing pass, so it would never be measured.
    */
   cost?: number;
   /** The words that are heavy, by class: verbs, tasks, or an option such as `--test`. */

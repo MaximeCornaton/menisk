@@ -11,7 +11,7 @@ import type { Finished, Outcome } from "./history.ts";
 import type { Strain } from "./memory-watch.ts";
 import type { Choice, Mode } from "./mode.ts";
 import type { ProcessIdentity } from "./processes.ts";
-import type { Lane, Pressure } from "./queue.ts";
+import type { Pressure } from "./queue.ts";
 import type { HeldRefusal, RefusalKey } from "./refusal.ts";
 import type { Window } from "./retention.ts";
 import type { StopState } from "./stop-record.ts";
@@ -148,15 +148,15 @@ export interface Jobs extends JobsReading {
 }
 
 export interface TurnsReading {
-  /** When this lane last served this session, null if it never did. */
-  servedAt(lane: Lane, session: number): number | null;
+  /** When this session was last served, null if it never was. */
+  servedAt(session: number): number | null;
   /** Every refusal that is written down, one that is forgotten included: the domain tells them apart. */
   refusals(): HeldRefusal[];
 }
 
 /** Whose turn it is: who was served, and who was refused and since when. */
 export interface Turns extends TurnsReading {
-  serve(lane: Lane, session: number, at: number): void;
+  serve(session: number, at: number): void;
   keepRefusal(refusal: HeldRefusal): void;
   endRefusal(key: RefusalKey): void;
 }

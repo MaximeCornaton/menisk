@@ -1,10 +1,9 @@
 import { lasted, type Stamp } from "./awake.ts";
-import { HEAD_PATIENCE, type Lane } from "./queue.ts";
+import { HEAD_PATIENCE } from "./queue.ts";
 import { MINUTE } from "./units.ts";
 
-/** What is refused: a command, for one session in one lane, whichever job of it waits. */
+/** What is refused: a command, for one session, whichever job of it waits. */
 export interface RefusalKey {
-  lane: Lane;
   session: number;
   /** Tells two command lines apart and says nothing of either (see `StoredJob`): a refusal may outlive its jobs. */
   commandId: string;
@@ -15,7 +14,7 @@ export interface RefusalKey {
  * and queued again keeps what has passed. Its spans are read through `lasted`: two instants are never ordered.
  */
 interface Refusal {
-  /** When a job of the key was first the head of its lane. */
+  /** When a job of the key was first the head: the first job that is refused. */
   since: Stamp;
   /** When a job of the key was last seen waiting, head or not. */
   seen: Stamp;
@@ -39,8 +38,8 @@ export const RENEWED_EVERY = MINUTE;
  */
 export const FORGOTTEN_AFTER = HEAD_PATIENCE + RENEWED_EVERY;
 
-export function refusalId({ lane, session, commandId }: RefusalKey): string {
-  return JSON.stringify([lane, session, commandId]);
+export function refusalId({ session, commandId }: RefusalKey): string {
+  return JSON.stringify([session, commandId]);
 }
 
 function stands({ seen }: Refusal, now: Stamp): boolean {
@@ -54,7 +53,7 @@ export function refusedFor(refusal: Refusal | undefined, now: Stamp): number | n
 
 /**
  * What one poll writes of a key that has a job waiting, `weight` being the heaviest of them and `standing` its
- * refusal if one stands: a refusal begins by a head of a lane only, and a standing one is renewed by any waiting job,
+ * refusal if one stands: a refusal begins by the head only, and a standing one is renewed by any waiting job,
  * at once when a heavier one waits. Undefined when there is nothing to write.
  */
 function written(
@@ -86,31 +85,31 @@ function heaviestByKey(waiting: readonly Demand[]): Map<string, Demand> {
 export function refusalChanges({
   held,
   waiting,
-  heads,
+  head,
   started,
   now,
 }: {
   held: Refusals;
   waiting: readonly Demand[];
-  /** The first job each lane refuses. */
-  heads: readonly RefusalKey[];
+  /** The first job that is refused. */
+  head: RefusalKey | undefined;
   /** The job this poll starts, one of those that waited. */
   started: Demand | undefined;
   now: Stamp;
 }): { kept: HeldRefusal[]; ended: RefusalKey[] } {
-  const headIds = new Set(heads.map(refusalId));
+  const headId = head && refusalId(head);
   const startedId = started && refusalId(started);
   const kept = new Map<string, HeldRefusal>();
   const ended = new Map<string, RefusalKey>();
-  for (const [id, { lane, session, commandId, cost }] of heaviestByKey(waiting)) {
+  for (const [id, { session, commandId, cost }] of heaviestByKey(waiting)) {
     const before = held.get(id);
     const standing = before && stands(before, now) ? before : undefined;
-    const after = written(standing, { weight: cost, head: headIds.has(id) }, now);
+    const after = written(standing, { weight: cost, head: id === headId }, now);
     const current = after ?? standing;
     if (started && id === startedId && current && started.cost >= current.weight) {
       if (before) ended.set(id, before);
     } else if (after) {
-      kept.set(id, { lane, session, commandId, ...after });
+      kept.set(id, { session, commandId, ...after });
     }
   }
   if (kept.size > 0) {
