@@ -8,7 +8,7 @@ import { askProgram } from "../ask-program.ts";
  */
 const TOP = ["/usr/bin/top", "-l", "1", "-F", "-R", "-stats", "pid,mem"] as const;
 /** Three times what a reading takes on a loaded Mac. */
-const TOP_LIMIT = 6 * SECOND;
+export const TOP_LIMIT = 6 * SECOND;
 /** The line of the names of the columns: the figures of the whole machine are above it, the processes below. */
 const HEADER = /^PID\s+MEM\s*$/;
 /** A pid, its figure and the unit of it; a second sample would add the sign of a change. */
