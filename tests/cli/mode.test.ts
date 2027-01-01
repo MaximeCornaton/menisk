@@ -26,7 +26,7 @@ async function asked(args: string[], { lends = true, person = false } = {}) {
 }
 
 /** The line of a mode, however a figure is set apart from its unit: at a terminal or not. */
-const FULL = /full \(chosen [^)]+ ago\): large jobs may book [\d.]+ ?GB/;
+const FULL = /full \(chosen [^)]+ ago\): jobs may book [\d.]+ ?GB/;
 
 describe("without a terminal, as an agent runs it", () => {
   test.each(["full", "balanced"])("menisk mode %s is refused and sets nothing", async (word) => {
@@ -41,7 +41,7 @@ describe("without a terminal, as an agent runs it", () => {
   test("menisk mode tells the mode", async () => {
     const { output, code } = await asked(["mode"]);
     expect(code).toBe(0);
-    expect(output).toMatch(/^balanced: large jobs may book [\d.]+GB\n$/);
+    expect(output).toMatch(/^balanced: jobs may book [\d.]+GB\n$/);
   });
 
   test("a word that is no mode is refused", async () => {
@@ -58,7 +58,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("at a terminal", () => {
     const set = await asked(["mode", "full"], { person: true });
     expect([set.code, set.output]).toEqual([
       0,
-      expect.stringMatching(/full: large jobs may book [\d.]+ ?GB/),
+      expect.stringMatching(/full: jobs may book [\d.]+ ?GB/),
     ]);
     expect(hasQueue()).toBe(true);
     for (const args of [["mode"], ["status"]]) expect((await asked(args)).output).toMatch(FULL);
@@ -67,7 +67,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("at a terminal", () => {
     expect(jsonAt(json, "mode", "age")).toBeGreaterThanOrEqual(0);
 
     expect((await asked(["mode", "balanced"], { person: true })).code).toBe(0);
-    expect((await asked(["status"])).output).not.toContain("large jobs may book");
+    expect((await asked(["status"])).output).not.toContain("jobs may book");
     expect(jsonAt(parseJson((await asked(["status", "--json"])).output), "mode")).toBeUndefined();
   });
 

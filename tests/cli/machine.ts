@@ -227,13 +227,10 @@ interface ScreenOptions {
   program?: string;
 }
 
-/** What `status --json` tells that the tests read: the jobs of each lane, as the objects they are. */
+/** What `status --json` tells that the tests read: the jobs of the queue, as the objects they are. */
 interface StatusRead {
-  lanes: {
-    lane: unknown;
-    running: Record<string, unknown>[];
-    waiting: Record<string, unknown>[];
-  }[];
+  running: Record<string, unknown>[];
+  waiting: Record<string, unknown>[];
 }
 
 /** What a test machine reaches outside itself, given at construction so that a test can replace each. */
@@ -606,11 +603,8 @@ export class TestMachine {
       );
     const told = parseJson(output);
     return {
-      lanes: jsonObjects(jsonAt(told, "lanes")).map((lane) => ({
-        lane: lane.lane,
-        running: jsonObjects(lane.running),
-        waiting: jsonObjects(lane.waiting),
-      })),
+      running: jsonObjects(jsonAt(told, "running")),
+      waiting: jsonObjects(jsonAt(told, "waiting")),
     };
   }
 

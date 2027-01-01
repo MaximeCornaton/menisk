@@ -66,10 +66,10 @@ function watch(child: ReturnType<TestMachine["startTyped"]>) {
   };
 }
 
-/** A job that holds a place of the large lane until the test ends. */
+/** A job that holds a place of the queue until the test ends. */
 async function aJobRuns() {
   machine.menisk("run", "--cost", "1000", "--", "/bin/sleep", "60");
-  await until(async () => (await machine.status()).lanes.some((lane) => lane.running.length > 0));
+  await until(async () => (await machine.status()).running.length > 0);
 }
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person", () => {
@@ -239,7 +239,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status that prints once", () => {
     const plain = await machine.result(machine.menisk("status"));
     expect(plain.code).toBe(0);
     expect(plain.output.split("\n")[0]).toBe("Idle. Nothing runs and nothing waits.");
-    expect(plain.output).toContain("Large jobs: up to ");
+    expect(plain.output).toContain("Queue: up to ");
     expect(plain.output).not.toContain(ESC);
     const asked = await machine.result(machine.menisk("status", "--live"));
     expect(asked.code).toBe(0);

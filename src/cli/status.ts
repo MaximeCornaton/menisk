@@ -9,8 +9,8 @@ import { hookStates } from "../app/hook-state.ts";
 import { lookForHolder, type WithHolder } from "../app/memory-holder.ts";
 import {
   memoryShares,
-  type QueueStatus,
   type ReadView,
+  type StatusView,
   seenView,
   settledView,
 } from "../app/queue-status.ts";
@@ -24,11 +24,11 @@ import type { QueueReading } from "../domain/stored-queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { hookedLine } from "./hooked-line.ts";
-import { laneBlocks } from "./lane-blocks.ts";
 import { rulesFile } from "./machine-rules.ts";
 import { say } from "./messages.ts";
 import { modeHead } from "./mode.ts";
 import { processActs } from "./process-acts.ts";
+import { queueBlocks } from "./queue-blocks.ts";
 import { queueReader, queueStore } from "./queue-file.ts";
 import { unreadBlocks } from "./refusal-words.ts";
 import { rulesNotice } from "./rules-notice.ts";
@@ -93,7 +93,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
     notice: pages.rules ? terminal.render([pages.rules]) : undefined,
     newerVersion: latest ?? null,
   };
-  const doc = pages.printed(view.status, names, {
+  const doc = pages.printed(view, names, {
     stuck: person ? stuck : undefined,
     holder,
     hooks: hookedLine(hooks, person),
@@ -122,14 +122,14 @@ export async function statusPages(
   return {
     rules,
     printed: (
-      status: QueueStatus,
+      view: Shown,
       names: ReadonlyMap<number, string>,
       {
         stuck,
         holder,
         hooks,
       }: { stuck?: StuckPrograms | undefined; holder?: Holder | undefined; hooks?: Block } = {},
-    ): Doc => [...statusDoc(status, names, holder), ...(hooks ? [hooks] : []), ...notices(stuck)],
+    ): Doc => [...statusDoc(view, names, holder), ...(hooks ? [hooks] : []), ...notices(stuck)],
     live: (data: ScreenData, shown?: Fit): Doc => threadsDoc(data, notices(data.stuck), shown),
   };
 }
@@ -243,16 +243,20 @@ export const liveLines = (
     at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
   );
 
+/** What the printed page reads of a view: the queue, and the machine it is on. */
+type Shown = Pick<StatusView, "hardware" | "status">;
+
 export function statusDoc(
-  { capacity, pressure, mode, lanes }: QueueStatus,
+  { hardware, status }: Shown,
   names: ReadonlyMap<number, string>,
   holder?: Holder,
 ): Doc {
+  const machine = { hardware, ...status };
   return [
-    b.summary([summaryLine(lanes)]),
-    ...modeHead({ capacity, mode }),
-    ...shortageBlocks(pressure, holder),
-    ...lanes.flatMap((lane) => laneBlocks(lane, { capacity, pressure }, names)),
+    b.summary([summaryLine(status)]),
+    ...modeHead(status),
+    ...shortageBlocks(machine, holder),
+    ...queueBlocks(status, machine, names),
     b.signs(),
   ];
 }

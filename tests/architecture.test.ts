@@ -1535,21 +1535,23 @@ test("only the ladder of a stop asks or forces what a look found", () => {
   expect(signals.map(({ name }) => name)).toEqual([STOP_LADDER]);
 });
 
-// One queue and one budget. The column stays for the older menisk that inserts and reads it (`history.ts`).
-// `cli/` is not held to it yet: it still says the words of the two queues it draws.
-test("nothing below `cli/` has a lane, but the column of history that is written empty", () => {
-  const naming = files
-    .filter(({ name }) => !name.startsWith("cli/"))
-    .flatMap(({ name, source }) =>
-      withoutComments(source)
+// One queue and one budget. The store alone still names a lane: the column an older menisk reads and writes, whose
+// schema says why (`queue-schema.ts`). Its other files name that column in their statements, and its one value.
+const STORE_SCHEMA = "adapters/queue/queue-schema.ts";
+const STORE_COLUMN =
+  /(?:\blane: )?\bLANE_IN_STORE\b|\$lane\b|\blane(?= = \?)|(?<=\((?:\w+, )*)lane(?=[,)])/g;
+test("no word lane is written in src or site, but for the column of the store", () => {
+  const naming = [...files, ...site.files.map((file) => ({ ...file, name: `site/${file.name}` }))]
+    .filter(({ name }) => name !== STORE_SCHEMA)
+    .flatMap(({ name, source }) => {
+      const code = withoutComments(source);
+      const left = name.startsWith("adapters/queue/") ? code.replace(STORE_COLUMN, "") : code;
+      return left
         .split("\n")
         .filter((line) => /lane/i.test(line))
-        .map((line) => [name, line.trim()]),
-    );
-  expect(naming).toEqual([
-    ["adapters/queue/history.ts", expect.stringContaining("(at, task, class, lane, outcome,")],
-    ["adapters/queue/queue-schema.ts", expect.stringContaining("lane text not null")],
-  ]);
+        .map((line) => [name, line.trim()]);
+    });
+  expect(naming).toEqual([]);
 });
 
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.

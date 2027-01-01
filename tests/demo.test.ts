@@ -58,9 +58,7 @@ describe("the screen of the simulation", () => {
       4,
     );
     const inOrder = ["lint", "type-check"];
-    expect(view.status.lanes.flatMap(({ running }) => running.map((job) => job.class))).toEqual(
-      inOrder,
-    );
+    expect(view.status.running.map((job) => job.class)).toEqual(inOrder);
     expect(view.running.map((job) => job.class)).toEqual(inOrder);
   });
 });

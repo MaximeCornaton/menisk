@@ -132,7 +132,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)(
       db.close();
       const { output, code } = await atTerminal();
       expect(code).toBe(0);
-      expect(output).toContain("Small jobs");
+      expect(output).toContain("Queue");
       expect(output).not.toContain("is out");
     });
 

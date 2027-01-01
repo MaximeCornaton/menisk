@@ -1,7 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { historyDoc } from "../../src/cli/history.ts";
-import { statusDoc } from "../../src/cli/status.ts";
 import { forAgent } from "../../src/cli/terminal/agent-line.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
@@ -11,9 +10,10 @@ import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { guideAt } from "../../src/domain/project.ts";
+import type { Pressure } from "../../src/domain/queue.ts";
 import { endOf, placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
-import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
+import { BUSY_STATUS, busy, DOCS, job, names, printed } from "./fixtures.ts";
 import { fromSources } from "./machine.ts";
 
 const ESC = String.fromCharCode(27);
@@ -30,16 +30,10 @@ const long = (() => {
   });
   const status = {
     ...busy,
-    lanes: [
-      { lane: "small" as const, running: [], waiting: [] },
-      {
-        lane: "large" as const,
-        running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2, usedComplete: true }],
-        waiting: placed([mine(2, 2), mine(3, 3, true)]),
-      },
-    ],
+    running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2, usedComplete: true }],
+    waiting: placed([mine(2, 2), mine(3, 3, true)]),
   };
-  return statusDoc(
+  return printed(
     status,
     new Map([
       [1, "n".repeat(40)],
@@ -70,7 +64,7 @@ describe("a person line is never wider than the window, but that of a link", () 
   test("what is reserved, its limit and what is used stay on one line at 80 columns", () => {
     const shown = atTerminal(BUSY_STATUS, { columns: 80, plain: true });
     expect(lines(shown)).toContain(
-      "Large jobs  1 of 1 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
+      "Queue  1 of 4 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
     );
   });
 
@@ -205,12 +199,9 @@ describe("a job whose memory is not known", () => {
   test("shows ? and says how many are unknown, never counting them as 0", () => {
     const unknown = {
       ...busy,
-      lanes: busy.lanes.map((lane) => ({
-        ...lane,
-        running: lane.running.map((one) => ({ ...one, used: null, usedComplete: false })),
-      })),
+      running: busy.running.map((one) => ({ ...one, used: null, usedComplete: false })),
     };
-    const shown = piped(statusDoc(unknown, names));
+    const shown = piped(printed(unknown));
     expect(shown).toContain("reserved of 10.0GB, 0.0GB used, 1 unknown");
     expect(shown).toMatch(/running\t[^\t]*\t\?\t/);
   });
@@ -231,17 +222,11 @@ test.each<[string, number | null, boolean, boolean, number, string[]]>([
   (_, used, complete, waits, columns, told) => {
     const status = {
       ...busy,
-      lanes: busy.lanes.map((lane) => ({
-        ...lane,
-        running: lane.running.map((one) => ({ ...one, used, usedComplete: complete })),
-        waiting: waits ? lane.waiting : [],
-      })),
+      running: busy.running.map((one) => ({ ...one, used, usedComplete: complete })),
+      waiting: waits ? busy.waiting : [],
     };
     // A narrow window wraps the legend: its words are read across the lines.
-    const shown = atTerminal(statusDoc(status, names), { columns, plain: true }).replace(
-      /\s+/g,
-      " ",
-    );
+    const shown = atTerminal(printed(status), { columns, plain: true }).replace(/\s+/g, " ");
     expect([WAITS, LEAST, UNTOLD].filter((sign) => shown.includes(sign))).toEqual(told);
   },
 );
@@ -279,7 +264,6 @@ test("a run that had no measure reads no memory in the history, never 0", () => 
   const unmeasured = summarize([
     {
       class: "tests",
-      lane: "large",
       outcome: "stopped",
       waited: { wall: 10, awake: 10 },
       ran: { wall: 100, awake: 100 },
@@ -297,7 +281,6 @@ test("a run that had no measure reads no memory in the history, never 0", () => 
 test("the history keeps the share of the memory held in a window of 80 columns", () => {
   const ran = { wall: 90_000, awake: 90_000 };
   const job = {
-    lane: "large",
     outcome: "passed",
     waited: ran,
     ran,
@@ -315,14 +298,14 @@ test("the history keeps the share of the memory held in a window of 80 columns",
 
 test("a class that only a pass answered held nothing: a dash, not a share of nothing", () => {
   const time = { wall: 100, awake: 100 };
-  const pass = { lane: "large", waited: time, ran: time, peak: null, estimate: 4 } as const;
+  const pass = { waited: time, ran: time, peak: null, estimate: 4 } as const;
   const day = summarize([{ ...pass, class: "check", outcome: "kept" }]);
   expect(piped(historyDoc(day, 1))).toMatch(/^check\t-\t0\t1\t/m);
 });
 
 test("the history points to rules of one's own when what no rule describes leads by far", () => {
   const ran = { wall: 90_000, awake: 90_000 };
-  const job = { lane: "large", outcome: "passed", waited: ran, ran, peak: 3 } as const;
+  const job = { outcome: "passed", waited: ran, ran, peak: 3 } as const;
   const shown = (other: number) => {
     const jobs = [
       { ...job, class: "other", estimate: other },
@@ -334,45 +317,40 @@ test("the history points to rules of one's own when what no rule describes leads
   expect(shown(3)).not.toContain("your-own-rules");
 });
 
-test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
-  const starting = {
-    ...busy,
-    lanes: busy.lanes.map((lane) => ({
-      ...lane,
-      running: lane.running.map((one) => ({ ...one, used: 0 })),
-    })),
-  };
-  expect(piped(statusDoc(starting, names))).toContain("4.0GB reserved of 10.0GB, 0.0GB used");
+test("the queue says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
+  const starting = { ...busy, running: busy.running.map((one) => ({ ...one, used: 0 })) };
+  expect(piped(printed(starting))).toContain("4.0GB reserved of 10.0GB, 0.0GB used");
 });
 
-test("an idle small lane says the count and the memory the machine gives it", () => {
-  const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
-  const lane = (memory: number) =>
-    piped(statusDoc({ ...idle, capacity: capacityOf({ memory, cores: 4 }, "balanced") }, names));
-  expect(lane(4)).toContain("Small jobs: up to 4 at once, 0.8GB together");
-  expect(lane(16)).toContain("Small jobs: up to 4 at once, 3.0GB together");
-});
+const idle = { ...busy, pressure: "normal" as const, running: [], waiting: [] };
+const onMachine = (memory: number, pressure: Pressure) => {
+  const hardware = { memory, cores: 10 };
+  const capacity = capacityOf(hardware, "balanced");
+  return piped(printed({ ...idle, capacity, pressure }, names, hardware));
+};
 
 test.each([
-  ["warning", 10, 1],
-  ["critical", 1, 1],
-] as const)("with %s pressure, a lane says the jobs it takes now", (pressure, small, large) => {
-  const capacity = capacityOf({ memory: 16, cores: 10 }, "balanced");
-  const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
-  const shown = piped(statusDoc({ ...idle, capacity, pressure }, names));
-  expect(shown).toContain(`Small jobs: up to ${small} at once`);
-  expect(shown).toContain(`Large jobs: up to ${large} at once`);
+  [4, "normal", "Queue: up to 10 at once, 3.4GB together"],
+  [16, "normal", "Queue: up to 10 at once, 13.6GB together"],
+  [16, "warning", "Queue: up to 10 at once, 10.0GB together"],
+  [16, "critical", "Queue: one job at a time"],
+] as const)(
+  "an idle queue of %i GB under %s pressure says what it takes now",
+  (memory, pressure, said) => {
+    expect(onMachine(memory, pressure)).toContain(said);
+  },
+);
+
+test("with no room at all, neither a number of places nor a memory to fill is said", () => {
+  const shown = piped(printed({ ...busy, pressure: "critical" }));
+  expect(shown).toContain("Queue: 1 running, 2 waiting, 4.0GB reserved, 3.7GB used");
 });
 
-test("jobs that started before the machine ran short are counted beside what it takes now", () => {
-  const twice = {
-    ...busy,
-    pressure: "warning" as const,
-    lanes: busy.lanes.map((lane) => ({ ...lane, running: [...lane.running, ...lane.running] })),
-  };
-  const shown = piped(statusDoc(twice, names));
-  expect(shown).toContain("Large jobs: 2 running, 1 at once now");
-  expect(shown).not.toContain("2 of 1");
+test("jobs beyond the places of the machine are counted beside them", () => {
+  const over = { ...busy, running: Array.from({ length: 5 }, () => busy.running).flat() };
+  const shown = piped(printed(over));
+  expect(shown).toContain("Queue: 5 running, 4 at once, 2 waiting");
+  expect(shown).not.toContain("5 of 4");
 });
 
 describe("--json is for the commands that have data", () => {
@@ -396,15 +374,12 @@ describe("--json is for the commands that have data", () => {
   });
 });
 
-test("what a job holds at least is marked, in its row and in the total of its lane", () => {
+test("what a job holds at least is marked, in its row and in the total of the queue", () => {
   const partial = {
     ...busy,
-    lanes: busy.lanes.map((lane) => ({
-      ...lane,
-      running: lane.running.map((one) => ({ ...one, usedComplete: false })),
-    })),
+    running: busy.running.map((one) => ({ ...one, usedComplete: false })),
   };
-  const shown = piped(statusDoc(partial, names));
+  const shown = piped(printed(partial));
   expect(shown).toContain("4.0GB reserved of 10.0GB, 3.7GB+ used");
   expect(shown).toMatch(/running\t[^\t]*\t3\.7GB\+\t/);
 });

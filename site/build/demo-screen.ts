@@ -98,7 +98,6 @@ export function recordedScreen(hardware: Hardware, work: Work[]) {
     const view = viewOf(
       { waiting, running, now },
       { hardware, capacity: simulation.capacity, pressure: "normal" },
-      hardware,
       usedBy,
     );
     const seen = {

@@ -102,31 +102,27 @@ describe("the place of a job", () => {
     // whichever it is, with the words that say it (the reasons themselves are tested with the rule).
     const line = new TextDecoder().decode((await reader.read()).value);
     const [, why] =
-      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB, (.+)\n$/.exec(
-        line,
-      ) ?? [];
+      /^menisk: waiting, place 1 of 1, needs about [\d.]+GB, (.+)\n$/.exec(line) ?? [];
     expect(everyClauseShape()).toContain(shapeOf(why ?? ""));
-    const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
-    expect(await large()).toMatchObject({
+    expect(await machine.status()).toMatchObject({
       running: [{ estimate: 1000, folder: expect.stringContaining("repository") }],
       waiting: [{ estimate: 2 }],
     });
     waiter.kill("SIGTERM");
     expect(await waiter.exited).toBe(143);
-    expect((await large())?.waiting).toEqual([]);
+    expect((await machine.status()).waiting).toEqual([]);
   });
 
   test("a wrapper killed outright takes its command with it, and frees the place at once", async () => {
     const holder = machine.menisk("run", "--cost", "1000", ...sh("echo $$ >> $LOG; exec sleep 60"));
     const [command = 0] = await until(() => machine.logged().length === 1 && machine.logged());
-    const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     // The memory of the command is told once its place is recorded.
-    await until(async () => (await large())?.running[0]?.used);
+    await until(async () => (await machine.status()).running[0]?.used);
     holder.kill("SIGKILL");
     await holder.exited;
     await until(() => !alive([Number(command)]).length);
     expect((await machine.run("--cost", "1000", ...sh("true"))).code).toBe(0);
-    expect(await large()).toMatchObject({ running: [], waiting: [] });
+    expect(await machine.status()).toMatchObject({ running: [], waiting: [] });
   });
 
   test("a command at its time limit is stopped with what it started, and the next job starts", async () => {
@@ -158,15 +154,14 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", ()
     );
     const wrapper = await wrapperOf(holder);
     const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
-    const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
-    await until(async () => (await large())?.running[0]?.used);
+    await until(async () => (await machine.status()).running[0]?.used);
     expect(machine.containers()).toEqual([]);
     process.kill(wrapper, "SIGKILL");
     await holder.exited;
-    expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });
+    expect(await machine.status()).toMatchObject({ running: [{ estimate: 1000 }] });
     process.kill(Number(orphan), "SIGKILL");
     expect((await machine.run("--cost", "1000", ...sh("true"))).code).toBe(0);
-    expect(await large()).toMatchObject({ running: [], waiting: [] });
+    expect(await machine.status()).toMatchObject({ running: [], waiting: [] });
   });
 });
 
@@ -185,16 +180,14 @@ describe("a job inside a job", () => {
     );
     expect({ code, errors }).toEqual({ code: 6, errors: "" });
     expect(machine.logged()).toEqual(["in"]);
-    const { lanes } = await machine.status();
-    expect(lanes.flatMap((lane) => [...lane.running, ...lane.waiting])).toEqual([]);
+    expect(await machine.status()).toEqual({ running: [], waiting: [] });
   });
 
   test("does not free the place of its parent", async () => {
     const script = `"$1" run -- true; echo after >> $LOG; sleep 60`;
     machine.menisk("run", "--cost", "1000", ...sh(script, MAIN));
     await until(() => machine.logged().length === 1);
-    const { lanes } = await machine.status();
-    expect(lanes.map((lane) => lane.running.length)).toEqual([0, 1]);
+    expect((await machine.status()).running).toHaveLength(1);
   });
 
   test("keeps the refusals and the time limit", async () => {
@@ -223,7 +216,7 @@ describe("a job inside a job", () => {
     await until(() => machine.logged().length === 1);
     const late = machine.start(inside(...sh("true")), { env: { MENISK_JOB: "999" } });
     const told = new TextDecoder().decode((await late.stderr.getReader().read()).value);
-    expect(told).toContain("waiting, place 1 of 1 in the large jobs");
+    expect(told).toContain("waiting, place 1 of 1,");
   });
 });
 

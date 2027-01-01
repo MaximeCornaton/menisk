@@ -27,19 +27,16 @@ describe("the threads of the live screen", () => {
     const mode = { name: "full", since: 0, age: 3 * MINUTE } as const;
     const view = { ...screen.view, status: { ...screen.view.status, mode } };
     const text = piped(threadsDoc({ ...screen, view }));
-    expect(text).toContain("full (chosen 3m00s ago): large jobs may book 10.0GB");
-    expect(piped(threadsDoc(screen))).not.toContain("large jobs may book");
+    expect(text).toContain("full (chosen 3m00s ago): jobs may book 13.6GB");
+    expect(piped(threadsDoc(screen))).not.toContain("jobs may book");
   });
 
-  test("marks what a job holds at least, under its thread and in the bar of its lane", () => {
+  test("marks what a job holds at least, under its thread and in the bar", () => {
     const partial = {
       ...screen.view,
       status: {
         ...screen.view.status,
-        lanes: screen.view.status.lanes.map((lane) => ({
-          ...lane,
-          running: lane.running.map((one) => ({ ...one, usedComplete: false })),
-        })),
+        running: screen.view.status.running.map((one) => ({ ...one, usedComplete: false })),
       },
       running: screen.view.running.map((one) => ({ ...one, usedComplete: false })),
     };
@@ -58,15 +55,13 @@ describe("the threads of the live screen", () => {
 
   describe("a job no rule describes", () => {
     const LONG = `cargo test ${"--a-long-option ".repeat(9)}end`;
-    /** The screen of one session where these commands wait, and `running` fills the large lane. */
+    /** The screen of one session where these commands wait, and `running` stands for what runs. */
     const unruled = (waited: readonly string[], running?: string): ScreenData => {
-      const lanes = screen.view.status.lanes.map((lane) => ({
-        ...lane,
-        running:
-          lane.lane === "large" && running !== undefined
-            ? lane.running.map((one) => ({ ...one, class: "other", line: running }))
-            : lane.running,
-      }));
+      const { status } = screen.view;
+      const ran =
+        running === undefined
+          ? status.running
+          : status.running.map((one) => ({ ...one, class: "other", line: running }));
       const waiting = waited.map((line, index) => ({
         ...at(mobile.waiting, 0),
         pid: 50 + index,
@@ -74,7 +69,7 @@ describe("the threads of the live screen", () => {
         line,
         place: index + 1,
       }));
-      const view = { ...screen.view, status: { ...screen.view.status, lanes } };
+      const view = { ...screen.view, status: { ...status, running: ran } };
       return { view, sessions: [{ ...mobile, waiting }] };
     };
     const at120 = (data: ScreenData) => atTerminal(threadsDoc(data), { columns: 120, plain: true });
@@ -165,7 +160,7 @@ describe("the threads of the live screen", () => {
 
   test("says what waits with its place, and for the first that does not fit what it waits for", () => {
     const text = shown([mobile]);
-    expect(text).toContain("type-check 1st, this lane lacks 3.0 GB for this job");
+    expect(text).toContain("type-check 1st, the queue lacks 2.9 GB for this job");
     expect(text).toContain("tests x2 3rd, 4th");
   });
 
@@ -230,17 +225,17 @@ describe("the threads of the live screen", () => {
     expect(shown([{ ...mobile, waiting }])).toContain("type-check x5 2nd, 5th to 7th, 9th");
   });
 
-  test("a head stands alone on its line, with its reason, and the jobs behind it are grouped after it", () => {
+  test("a job that holds others stands alone on its line, with its reason, and the jobs behind it are grouped after it", () => {
     const job = at(mobile.waiting, 0);
     const waiting = [1, 2, 3, 4].map((place) => ({ ...job, pid: 70 + place, place }));
     const head: Refused = { kind: "refused", reason: { why: "memory", gb: 2 } };
-    const view = { ...screen.view, heads: new Map([[at(waiting, 1).pid, head]]) };
+    const view = { ...screen.view, reasons: new Map([[at(waiting, 1).pid, head]]) };
     const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
       columns: 120,
       plain: true,
     });
     expect(text).toContain("type-check 1st");
-    expect(text).toContain("type-check 2nd, this lane lacks 2.0 GB for this job");
+    expect(text).toContain("type-check 2nd, the queue lacks 2.0 GB for this job");
     expect(text).toContain("type-check x2 3rd, 4th");
   });
 
@@ -252,17 +247,17 @@ describe("the threads of the live screen", () => {
       reason: { why: "memory", gb: 2 },
       passable: 7 * MINUTE,
     };
-    const view = { ...screen.view, heads: new Map([[job.pid, head]]) };
+    const view = { ...screen.view, reasons: new Map([[job.pid, head]]) };
     const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
       columns: 160,
       plain: true,
     });
     expect(text).toContain("for this job");
-    expect(text).toContain("smaller jobs may pass it for 7m 00s");
+    expect(text).toContain("any job that fits may pass it for 7m 00s");
   });
 
   describe("the time to be passed, among the three lines of `next`", () => {
-    /** One waiting job of each class, in order, of which one holds its lane and may still be passed. */
+    /** One waiting job of each class, in order, of which one holds the others and may still be passed. */
     const nextWith = (classes: readonly string[], holding: number) => {
       const job = at(mobile.waiting, 0);
       const waiting = classes.map((name, index) => ({
@@ -276,7 +271,7 @@ describe("the threads of the live screen", () => {
         reason: { why: "memory", gb: 2 },
         passable: 7 * MINUTE,
       };
-      const view = { ...screen.view, heads: new Map([[at(waiting, holding).pid, head]]) };
+      const view = { ...screen.view, reasons: new Map([[at(waiting, holding).pid, head]]) };
       return atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
         columns: 160,
         plain: true,
@@ -285,13 +280,13 @@ describe("the threads of the live screen", () => {
 
     test("takes one of them", () => {
       const text = nextWith(["type-check", "lint", "build"], 0);
-      expect(text).toContain("smaller jobs may pass it for 7m 00s");
+      expect(text).toContain("any job that fits may pass it for 7m 00s");
       expect(text).toContain("lint 2nd");
       expect(text).not.toContain("build 3rd");
       expect(text).toContain("+1 more");
     });
 
-    test("is left out when one line is left: the reason the lane waits shows", () => {
+    test("is left out when one line is left: the reason it waits shows", () => {
       const text = nextWith(["type-check", "lint", "build", "tests"], 2);
       expect(text).toMatch(/build 3rd, .*for this job/);
       expect(text).not.toContain("may pass it");
@@ -331,48 +326,53 @@ describe("the threads of the live screen", () => {
   });
 
   test("the headline never says nothing runs above a row that does", () => {
-    const idle = [{ lane: "small" as const, running: [], waiting: [] }];
+    const idle = { ...screen.view.status, running: [], waiting: [] };
     expect(summaryLine(idle)).toBe("Idle. Nothing runs and nothing waits.");
     expect(summaryLine(idle, 1)).toBe("Nothing holds a place; 1 still runs, its place freed.");
     expect(summaryLine(idle, 2)).toBe("Nothing holds a place; 2 still run, their places freed.");
-    const busy = [{ lane: "small" as const, running: [at(shop.running, 0)], waiting: [] }];
+    const busy = { ...idle, running: [at(shop.running, 0)] };
     expect(summaryLine(busy, 1)).toBe("1 running, 0 waiting; 1 still runs, its place freed.");
+  });
+
+  test("a job that is passed for as long as it may be says who may pass it still", () => {
+    const job = at(mobile.waiting, 0);
+    const refused: Refused = { kind: "refused", reason: { why: "memory", gb: 2 }, passable: 0 };
+    const view = { ...screen.view, reasons: new Map([[job.pid, refused]]) };
+    const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting: [job] }] }), {
+      columns: 160,
+      plain: true,
+    });
+    expect(text).toContain("only jobs that leave it its room pass it");
+    expect(text).not.toContain("may pass it for");
   });
 
   test("the key lists what is reserved, the share serve counts, and what is in use, as a second fact", () => {
     const text = shown([shop]);
     expect(text).toContain("reserved   in use");
     expect(text).toMatch(/type-check\s+4\.0 GB\s+4\.5 GB/);
-    // 10 GB for large jobs, less 4 + 2 + 3 reserved: 1 GB, whatever the jobs use.
-    expect(text).toMatch(/free\s+1\.0 GB\n/);
-    expect(text).toMatch(/small\s+0\.5 GB\s+0\.3 GB\s+of 3\.0 GB/);
+    // 13.6 GB that may be booked, less 4 + 2 + 6 + 0.5 reserved, whatever the jobs use.
+    expect(text).toMatch(/free\s+1\.1 GB\n/);
     expect(text).not.toContain("~");
   });
 
-  test("lists the running large jobs up to the limit, then counts the rest", () => {
+  test("lists the running jobs up to the limit, then counts the rest", () => {
     const text = atTerminal(threadsDoc({ ...screen, sessions: [] }, [], { sessions: 0, jobs: 1 }), {
       columns: 100,
       plain: true,
     });
     expect(text).toContain("type-check");
     expect(text).not.toContain("tests ");
-    expect(text).toContain("+2 more");
+    expect(text).toContain("+3 more");
   });
 
   test("the fixture is a state the queue can be in", () => {
     const { status } = screen.view;
-    const large = status.lanes.find((lane) => lane.lane === "large");
-    expect(large?.running.length).toBeLessThanOrEqual(status.capacity.large.jobs);
-    const expected = (large?.running ?? []).reduce((sum, one) => sum + one.estimate, 0);
-    expect(expected).toBeLessThanOrEqual(status.capacity.large.memory);
-    for (const lane of status.lanes) {
-      const places = screen.sessions.flatMap((one) =>
-        one.waiting.filter((job) => job.lane === lane.lane).map((job) => job.place),
-      );
-      expect(new Set(places).size).toBe(places.length);
-      expect(places.length).toBe(lane.waiting.length);
-    }
-    const waiting = status.lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
-    expect(shown(screen.sessions)).toContain(`${waiting} waiting`);
+    expect(status.running.length).toBeLessThanOrEqual(status.capacity.jobs);
+    const expected = status.running.reduce((sum, one) => sum + one.estimate, 0);
+    expect(expected).toBeLessThanOrEqual(status.room);
+    const places = screen.sessions.flatMap((one) => one.waiting.map((job) => job.place));
+    expect(new Set(places).size).toBe(places.length);
+    expect(places.length).toBe(status.waiting.length);
+    expect(shown(screen.sessions)).toContain(`${status.waiting.length} waiting`);
   });
 });
