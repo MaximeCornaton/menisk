@@ -184,6 +184,8 @@ describe("why a job waits", () => {
   });
 });
 
+const TEN_MINUTES = 10 * 60_000;
+
 /**
  * The rules of the queue written again here and not imported, so that a change to `serve` is judged by
  * something that does not change with it: what starts, which jobs are refused and why, which are held behind
@@ -194,7 +196,6 @@ function reference(
   running: RunningJob[],
   { hardware, capacity: { memory, jobs }, pressure }: Machine,
 ) {
-  const TEN_MINUTES = 10 * 60_000;
   const together = (list: { cost: number }[]) => list.reduce((sum, one) => sum + one.cost, 0);
   const room =
     pressure === "normal"
@@ -310,7 +311,8 @@ describe("serve on random queues and machines", () => {
       expect(ids(starting)).toEqual(expected.starting);
       expect(standings).toEqual(expected.standings);
       const held = inOrder(waiting).filter(({ id }) => expected.standings.has(id));
-      expect(ids(dated)).toEqual(ids(held.filter((one, at) => at === 0 || one.priority)));
+      const isOwed = (one: WaitingJob) => one.priority || (one.refusedFor ?? 0) >= TEN_MINUTES;
+      expect(ids(dated)).toEqual(ids(held.filter((one, at) => at === 0 || isOwed(one))));
       behind += [...standings.values()].filter((one) => one.kind === "behind").length;
     }
     expect(behind).toBeGreaterThan(1000);

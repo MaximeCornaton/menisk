@@ -167,7 +167,7 @@ export type Big = "itself" | "another";
 export type WaitReason =
   /** The machine is out of memory: a job starts only when no other runs. */
   | { why: "out of memory" }
-  /** The machine is short of memory: no more than `room` GB is booked at once. */
+  /** The machine is short of memory: no more than `room` GB may be booked at once. */
   | { why: "short of memory"; room: number }
   /**
    * A job needs more memory than the queue may book, and a job of that size runs alone: `itself` when it is this
@@ -250,7 +250,7 @@ interface Service<J extends Job> {
   standings: Map<number, Standing>;
   /**
    * The jobs whose refusal runs from the first time they are here, in order: the first that does not start, and every
-   * priority job that does not, since each is owed its room from then on.
+   * one that is owed its room, as a priority job is from then on.
    */
   dated: J[];
 }
@@ -323,8 +323,9 @@ export function serve<J extends WaitingJob>(
           }
         : behind,
     );
-    if (job.priority || dated.length === 0) dated.push(job);
-    if (patienceLeft <= 0) owed.push({ job, since: -patienceLeft, behind });
+    const isOwed = patienceLeft <= 0;
+    if (isOwed || dated.length === 0) dated.push(job);
+    if (isOwed) owed.push({ job, since: -patienceLeft, behind });
   }
   return { starting, standings, dated };
 }

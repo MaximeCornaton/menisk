@@ -208,7 +208,7 @@ full: jobs may book 16.0 GB
 
 `menisk mode` alone tells the mode. `menisk mode full` and `menisk mode balanced` set it, at a terminal. Without one they are refused, which is how agents usually run a command; an agent that is given a terminal can set it. It holds for every agent of the machine until you change it, and `menisk status` says so while it is `full`. It applies to the next starts, of the commands already waiting too: nothing that runs is stopped.
 
-`full` starts more commands at once, so that they may wait less for one another. When the Mac is short of memory it brings nothing, as no more than five eighths of it is then booked, whatever the mode. It may even cost a little: more commands at once can bring the Mac there sooner. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
+`full` starts more commands at once, so that they may wait less for one another. When the Mac is short of memory it brings nothing, as no more than five eighths of it may then be booked, whatever the mode. It may even cost a little: more commands at once can bring the Mac there sooner. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
 
 ### `menisk explain`
 

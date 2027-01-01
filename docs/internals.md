@@ -93,8 +93,8 @@ system tells and that choice. `full` counts only where the system lends memory r
 change applies to the next starts: what runs is neither stopped nor booked anew, even above the new figure.
 
 The system has the last word, after the mode, through one figure, `roomOf` in `src/domain/queue.ts`: the memory that
-may be booked now. Short of memory, no more than five eighths of the memory of the machine is booked at
-once. Out of memory, a job starts only when none runs. A job always starts when nothing runs, nothing that runs is stopped, and the number
+may be booked now. Short of memory, no more than five eighths of the memory of the machine may be
+booked at once. Out of memory, a job starts only when none runs. A job always starts when nothing runs, nothing that runs is stopped, and the number
 of places stays.
 
 ## Who starts, and who passes
@@ -129,7 +129,7 @@ each), when small and large jobs still waited apart, the mean wait of the small 
 
 One queue, one budget and one number of places. Nothing declares what kind of job one is: its weight is all that
 tells it apart. `serve` takes the waiting jobs in their order and starts each one that fits beside what runs and
-what it starts before it. One that does not fit is passed by those behind it that do, for `HEAD_PATIENCE` (ten
+what it starts before it. The first that does not fit is passed by those behind it that do, for `HEAD_PATIENCE` (ten
 minutes the machine is awake). Then it is owed its room, so that a large job is not overtaken for ever. A priority
 job that does not fit is owed its room at once.
 
@@ -148,7 +148,7 @@ once a minute, and at once when a heavier one waits.
 
 It ends in two ways only: a job of the command line that weighs at least as much starts, or none was seen waiting
 for `FORGOTTEN_AFTER`, the ten minutes and the minute between two writes, the machine awake. A
-lighter job of the command line, another job of the session and a priority job end nothing. The poll that finds
+lighter job of the command line and a job of another command line, a priority one too, end nothing. The poll that finds
 a refusal writes it before it starts its own job, so no job passes one that is not written.
 
 The bound: an owed job starts at the latest when all that ran as it became owed has ended, the pressure being the
@@ -194,7 +194,7 @@ judges again under the write lock, so only one starts. A wrong loss costs an ord
 
 ### Why a job waits
 
-Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the jobs whose refusal runs (`dated`): the first that does not start, and every priority job that does not. A job that does not fit is `refused`, with its own `WaitReason` and, for the first one, the time during which it may still be passed (`passable`, computed by `serve` alone). A job that fits and would take the room of an owed one is `behind`, with the id of that job and its reason as `ahead`. The screen shows the reasons of the jobs that are refused; the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the owed job into its place).
+Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the jobs whose refusal runs (`dated`): the first that does not start, and every one that is owed its room. A job that does not fit is `refused`, with its own `WaitReason` and, for the first one, the time during which it may still be passed (`passable`, computed by `serve` alone). A job that fits and would take the room of an owed one is `behind`, with the id of that job and its reason as `ahead`. The screen shows the reasons of the jobs that are refused; the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the owed job into its place).
 
 A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs in the order they are served and is read by `decide` and by `viewOf`, so the place the line names is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (how long a job that fits may pass it); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`toldBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
 

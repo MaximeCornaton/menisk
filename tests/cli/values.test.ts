@@ -56,7 +56,7 @@ describe("the line an agent reads while its command waits", () => {
     const say = (reason: WaitReason) =>
       waitLine({ ...place, station: { kind: "refused", reason } });
     expect(say({ why: "short of memory", room: 10 })).toBe(
-      "waiting, place 1 of 3, needs about 4.0GB, the machine is short of memory: at most 10.0GB is booked",
+      "waiting, place 1 of 3, needs about 4.0GB, memory is short: at most 10.0GB may be booked",
     );
     expect(say({ why: "out of memory" })).toContain(
       ", the machine is out of memory: a job starts only when none runs",

@@ -41,7 +41,7 @@ describe("the words of a refusal", () => {
     const banner = (pressure: Pressure) => piped(shortageBlocks(machineUnder(pressure)));
     expect(banner("warning")).toBe(sentence(PRESSURE));
     expect(banner("critical")).toBe(sentence({ why: "out of memory" }));
-    expect(banner("warning")).toBe("The machine is short of memory: at most 10.0GB is booked.");
+    expect(banner("warning")).toBe("Memory is short: at most 10.0GB may be booked.");
     expect(shortageBlocks(machineUnder("normal"))).toEqual([]);
   });
 
