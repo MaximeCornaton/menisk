@@ -85,7 +85,8 @@ system tells and that choice. `full` counts only where the system lends memory r
 change applies to the next starts: what runs is neither stopped nor booked anew, even above the new figure.
 
 The system has the last word, after the mode, through one figure, `roomOf` in `src/domain/queue.ts`: the memory that
-may be booked now. Short of memory, no more than 50% of the memory of the machine is booked at once. Out of memory,
+may be booked now. Short of memory, no more than 63% of the memory of the machine is booked at once
+(five eighths). Out of memory,
 a job starts only when none runs. A job always starts when nothing runs, nothing that runs is stopped, and the number
 of places stays.
 
@@ -169,13 +170,19 @@ Every date is before now. One that is not is of this very millisecond, or was wr
 back, and all that came since would pass before it for as long: such dates come back just before now, in their own
 order, every waiting session in the same act, and a turn taken in that act is after them. That order is what keeps a
 session just served from going again before one that waited already (`tests/app/turns.test.ts` looks for such a turn
-on a calendar that steps). An older menisk reads the jobs, not these dates: see
+on a calendar that steps). An older menisk reads the jobs, and of these dates those of its large jobs: see
 [Two versions on one file](#two-versions-on-one-file).
 
 A job that starts before an older one of
 its session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its
 place. `tests/domain/queue.test.ts` simulates a machine that never catches up, at each level of pressure: every job
 starts after a bounded number of turns. Priority jobs are the exception, they pass as long as they come.
+
+A turn that nobody takes is lost. Beside nothing the first of the order always starts, so a job told to wait while
+nothing runs is waiting for another that was given its turn and has not come: one that is stopped (Ctrl-Z) or stuck,
+or of an older menisk that orders otherwise. Once the asker has seen that for `TURN_KEPT` (10 seconds the machine is
+awake), it starts itself. What it has seen is kept by its own wait (`vacantSince`) and written nowhere, and the act
+judges again under the write lock, so only one starts. A wrong loss costs an order, never a place nor memory.
 
 ### Why a job waits
 
@@ -862,11 +869,13 @@ it knows. Any writer's open adds such a column when it is missing, in the exclus
 with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
 statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions. The row of the mode is a table of its own, made by the first choice: a queue that has none, or a word this menisk does not know, is `balanced`, and an older menisk books what `balanced` gives.
 
-Two tables of before the queue was one, `served` and `refusal`, were keyed by the side of the queue a job waited
-in. They are kept as they are, no longer made nor touched: an older menisk that still waits reads them, and
-without `served` its command dies with exit 1 and never runs. Their successors are `turn` (a session and its date)
-and `hold` (a refusal). The column `lane` of `history` stays too, `not null` because an older
-`menisk history` fails without it and an older program then records no run: the one insert writes it empty.
+The dates and the refusals are in the tables of before the queue was one, `served` and `refusal`, whose `lane`
+column named the side of the queue a job waited in. This menisk reads and writes the rows of one value,
+`LANE_IN_STORE` (`large`): what an older menisk reads there are the turns of its large jobs, the only ones that can
+wait for each other, so both versions order by the same dates. Apart, each could put the other first and both would
+wait for ever. The rows `small` are an older menisk's and are left as they are. Both tables stay: without `served` the
+command of an older menisk that still waits dies with exit 1 and never runs. The column `lane` of `history` takes the
+same value, `not null` because an older `menisk history` fails without it and an older program then records no run.
 
 ## Time
 
@@ -1463,10 +1472,10 @@ that cannot be told, never "nothing changed". So the command always runs.
 
 ### Versions that share the queue
 
-- While a menisk 0.19.6 or older shares the queue, it still counts a side for small jobs and one for large, and
-  does not read `turn` nor `hold`. A newer one books every row against its one budget. So the two can book more than
-  that budget together, and an older one may start a job past one that a newer one protects. It lasts as long as the
-  processes that were waiting at the update.
+- While an older menisk, one from before the queue was one, shares it, that one still counts a side for small jobs
+  and one for large. A newer one books every row against its one budget. So the two can book more than that budget
+  together, and an older one may start a job past one that a newer one protects. It lasts as long as the processes
+  that were waiting at the update.
 - A row written by an older menisk with no `--cost` has no weight, and each program weighs it by its own rule, so
   two versions can disagree on it while both run.
 - While a v0.2.0 or v0.3.0 `menisk` shares the queue, its sweep frees at once the place of a container job whose two
