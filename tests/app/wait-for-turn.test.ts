@@ -1149,11 +1149,11 @@ describe("a job that waits while nothing runs", () => {
    * what else happens at each of them.
    */
   async function behindOneThatNeverAsks(
-    pausing: (ask: number, store: StoredQueue, time: TestClock) => void = () => {},
+    pausing: (ask: number, store: LostOnce, time: TestClock) => void = () => {},
   ) {
     // A job asks twice a second at place 2, and reads the clock at each look.
     const time = testClock(readingAt(0), 20 * (TURN_KEPT / POLL_PER_PLACE));
-    const store = openQueue(":memory:", simulatedProcess());
+    const store = lostOnce(new NoAnswer("the queue is busy"));
     inAct(store, () => store.jobs.add(job({ defaultCost: LARGE, session: 2 })));
     const real = timing.within;
     let asks = 0;
@@ -1189,6 +1189,18 @@ describe("a job that waits while nothing runs", () => {
       if (ask === 0) time.sleep(HOUR);
     });
     expect(ran).toBeGreaterThanOrEqual(TURN_KEPT);
+  });
+
+  test("counts anew after an ask without an answer, which saw nothing of the queue", async () => {
+    const LOST_AT = 10;
+    let lost = 0;
+    const { turn, ran } = await behindOneThatNeverAsks((ask, store, time) => {
+      if (ask !== LOST_AT) return;
+      store.lose();
+      lost = awakeOf(time.now());
+    });
+    expect(turn.outcome).toBe("started");
+    expect(ran).toBeGreaterThanOrEqual(lost - awakeOf(readingAt(0)) + TURN_KEPT);
   });
 
   test("counts anew once something has run", async () => {

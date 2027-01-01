@@ -164,7 +164,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
     return { changes: { ...unchanged, enters: told.outcome === "enters" }, told };
   }
 
-  const { starting, standings, head } = serve(waiting, running, machine);
+  const { starting, standings, dated } = serve(waiting, running, machine);
   const mine = present(
     waiting.find((job) => job.id === asker.id),
     "waiting job that asks",
@@ -172,11 +172,11 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   const vacant = running.length === 0;
   const turn =
     vacant && asker.vacantFor >= TURN_KEPT ? mine : starting.find((job) => job.id === asker.id);
-  // Before this job starts, in the same act: no job passes a head whose patience is not written down.
+  // Before this job starts, in the same act: no job passes one whose refusal runs and is not written down.
   const refusals = refusalChanges({
     held: snapshot.refusals,
     waiting,
-    head,
+    dated,
     started: turn,
     now,
   });

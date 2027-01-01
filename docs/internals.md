@@ -142,8 +142,9 @@ would be overtaken by what leaves room to the first.
 That patience belongs to what is refused, not to the job. `refusal` keeps one `Refusal`
 (`domain/refusal.ts`) for each session and command line (named by a hash of its task, since the row may outlive
 the job and an older menisk writes its lines with their secrets): since when, when a job of it was last seen
-waiting, and the heaviest weight that waited under it. Only the first refused job of the queue begins one. Any
-waiting job of that command line keeps it, written at most once a minute, and at once when a heavier one waits.
+waiting, and the heaviest weight that waited under it. The first job of the queue that does not start begins one,
+and so does every priority job that does not start. Any waiting job of that command line keeps it, written at most
+once a minute, and at once when a heavier one waits.
 
 It ends in two ways only: a job of the command line that weighs at least as much starts, or none was seen waiting
 for `FORGOTTEN_AFTER`, the ten minutes and the minute between two writes, the machine awake. A
@@ -182,7 +183,7 @@ on a calendar that steps). An older menisk reads the jobs, and of these dates th
 
 A job that starts before an older one of
 its session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its
-place. `tests/domain/queue.test.ts` simulates a machine that never catches up, at each level of pressure: every job
+place. `tests/domain/fairness.test.ts` simulates a machine that never catches up, at each level of pressure: every job
 starts after a bounded number of turns. Priority jobs are the exception, they pass as long as they come.
 
 A turn that nobody takes is lost. Beside nothing the first of the order always starts, so a job told to wait while
@@ -193,7 +194,7 @@ judges again under the write lock, so only one starts. A wrong loss costs an ord
 
 ### Why a job waits
 
-Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the first job it refuses (`head`), whose patience runs. A job that does not fit is `refused`, with its own `WaitReason` and, for the first one, the time during which it may still be passed (`passable`, computed by `serve` alone). A job that fits and would take the room of an owed one is `behind`, with the id of that job and its reason as `ahead`. The screen shows the reasons of the jobs that are refused; the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the owed job into its place).
+Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the jobs whose refusal runs (`dated`): the first that does not start, and every priority job that does not. A job that does not fit is `refused`, with its own `WaitReason` and, for the first one, the time during which it may still be passed (`passable`, computed by `serve` alone). A job that fits and would take the room of an owed one is `behind`, with the id of that job and its reason as `ahead`. The screen shows the reasons of the jobs that are refused; the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the owed job into its place).
 
 A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs in the order they are served and is read by `decide` and by `viewOf`, so the place the line names is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (how long a job that fits may pass it); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`toldBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
 
@@ -1563,7 +1564,10 @@ On macOS, with the clock set back, a job left in the queue from before a restart
 
 ### Other limits
 
-- A priority job that asks for a check already in the queue waits for that run, at the place it has.
+- A priority job that asks for a check already in the queue waits for that run, at the place it has. If the one that
+  waits there is stopped (Ctrl-Z), all that wait for its result wait with it.
+- A job that is stopped (Ctrl-Z) as it waits first keeps its room counted while anything runs: what does not fit beside
+  it waits until nothing runs, then `TURN_KEPT` more.
 - The hook does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). It is there
   for habit, not against a wish to go around it: memory pressure still holds the queue back.
 - The `run` table keeps 10 to 13 runs of every command ever run, and never forgets a command: it grows slowly (2,916

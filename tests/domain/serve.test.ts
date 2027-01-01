@@ -122,9 +122,9 @@ describe("why a job waits", () => {
 
   test("a job that fits starts past the refused one, and only the first refused says how long it is passed", () => {
     const waiting = [job(2, 12), job(3, 4), job(4, 8), job(5, 5)];
-    const { starting, standings, head } = serve(waiting, [runs(1, 10)], machine());
+    const { starting, standings, dated } = serve(waiting, [runs(1, 10)], machine());
     expect(ids(starting)).toEqual([3, 5]);
-    expect(head?.id).toBe(2);
+    expect(ids(dated)).toEqual([2]);
     expect(standings).toEqual(
       new Map<number, Standing>([
         [2, passed({ why: "memory", gb: 2 })],
@@ -306,10 +306,11 @@ describe("serve on random queues and machines", () => {
       const judged = anyMachine();
       const { running, waiting } = queueOn(judged);
       const expected = reference(waiting, running, judged);
-      const { starting, standings, head } = serve(waiting, running, judged);
+      const { starting, standings, dated } = serve(waiting, running, judged);
       expect(ids(starting)).toEqual(expected.starting);
       expect(standings).toEqual(expected.standings);
-      expect(head?.id).toBe([...expected.standings.keys()][0]);
+      const held = inOrder(waiting).filter(({ id }) => expected.standings.has(id));
+      expect(ids(dated)).toEqual(ids(held.filter((one, at) => at === 0 || one.priority)));
       behind += [...standings.values()].filter((one) => one.kind === "behind").length;
     }
     expect(behind).toBeGreaterThan(1000);

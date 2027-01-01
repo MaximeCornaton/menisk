@@ -98,13 +98,13 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    const { starting: started, head } = serve(jobsThat(agents, "waiting"), runningJobs(agents), {
+    const { starting: started, dated } = serve(jobsThat(agents, "waiting"), runningJobs(agents), {
       hardware,
       capacity,
       pressure: "normal",
     });
-    // The demo keeps what the program writes in its queue: since when the head is refused.
-    if (head) head.refusedFor ??= 0;
+    // The demo keeps what the program writes in its queue: since when a job is refused.
+    for (const job of dated) job.refusedFor ??= 0;
     for (const agent of agents) {
       if (started.includes(agent.job)) Object.assign(agent, { state: "running", since: 0 });
     }

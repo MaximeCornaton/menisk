@@ -534,7 +534,7 @@ const STAMP = { wall: ORIGIN.wall, awake: ORIGIN.awake };
 test("0.19.6 and the new one read the same dates and refusals of its large jobs, and its small ones are left as they are", () => {
   const older = new Menisk0196(path);
   for (const lane of ["small", "large"] as const) {
-    older.serve(lane, 100, lane === "small" ? 5 : 10);
+    older.serve(lane, 100, lane === "small" ? 15 : 10);
     older.refuse(lane, 100, 10);
   }
   const fresh = openQueue(path, simulatedProcess());
@@ -551,7 +551,7 @@ test("0.19.6 and the new one read the same dates and refusals of its large jobs,
     fresh.turns.keepRefusal({ ...HELD, session: 200, since: STAMP, seen: STAMP });
   });
   expect([older.servedAt("large", 100), older.servedAt("large", 200)]).toEqual([20, 30]);
-  expect(older.servedAt("small", 100)).toBe(5);
+  expect(older.servedAt("small", 100)).toBe(15);
   expect(older.kept()).toEqual([
     [
       { lane: "large", session: 100 },

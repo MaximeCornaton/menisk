@@ -115,6 +115,21 @@ describe("an owed job keeps its room", () => {
     expect(starts(queue, machineAt(), later)).toEqual([]);
   });
 
+  test("nor the second of two priority jobs that do not fit, however many small ones come one after the other", () => {
+    const [first, second] = [arrival(4, THIRD), arrival(5, BUDGET - LITTLE * 1.5)];
+    const queue = queueOf(
+      runs,
+      [first, second].map((job) => ({ ...job, priority: true })),
+    );
+    expect(starts(queue, machineAt(), 1)).toEqual([]);
+    queue.arrive(arrival(8, LITTLE), 2);
+    expect(starts(queue, machineAt(), 2)).toEqual([8]);
+    // Each alone leaves the second its room, and the two together do not.
+    queue.arrive(arrival(9, LITTLE), 3);
+    expect(passOf(queue, machineAt(), 3).standings.get(9)).toMatchObject({ owed: 5 });
+    expect(starts(queue, machineAt(), 3)).toEqual([]);
+  });
+
   test("when the pressure changes while passers run, it starts once they and the older ones have ended", () => {
     const short = machineAt(SIXTEEN, "warning");
     const head = arrival(2, roomOf(short));
@@ -158,9 +173,8 @@ const PRESSURES: Pressure[] = ["normal", "normal", "warning", "critical"];
 const SESSIONS = 5;
 const TURNS = 200;
 
-/** Whether a refused job is owed its room: a priority job is from the time it is the head. */
-const isOwed = (job: WaitingJob, head: WaitingJob | undefined) =>
-  job.priority ? job === head : (job.refusedFor ?? 0) >= HEAD_PATIENCE;
+/** Whether a job that does not start is owed its room: a priority job is at once. */
+const isOwed = (job: WaitingJob) => job.priority || (job.refusedFor ?? 0) >= HEAD_PATIENCE;
 
 /** One random queue, with arrivals, cancels, priorities and several sessions, played turn by turn. */
 function play(seed: number, changing: boolean, tally: Tally): void {
@@ -196,9 +210,9 @@ function play(seed: number, changing: boolean, tally: Tally): void {
     }
     const ran = new Set(queue.running.map((job) => job.id));
     for (;;) {
-      const { waiting, starting, head } = passOf(queue, machine, turn);
+      const { waiting, starting } = passOf(queue, machine, turn);
       for (const job of waiting) {
-        if (starting.includes(job) || followed.has(job.id) || !isOwed(job, head)) continue;
+        if (starting.includes(job) || followed.has(job.id) || !isOwed(job)) continue;
         followed.set(job.id, { awaited: new Set(ran), overtaken: false });
         tally.owed++;
       }

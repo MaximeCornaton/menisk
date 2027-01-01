@@ -248,8 +248,11 @@ interface Service<J extends Job> {
   starting: J[];
   /** Every waiting job that does not start. */
   standings: Map<number, Standing>;
-  /** The first job that is refused: the patience for it runs from the first time it is the one. */
-  head: J | undefined;
+  /**
+   * The jobs whose refusal runs from the first time they are here, in order: the first that does not start, and every
+   * priority job that does not, since each is owed its room from then on.
+   */
+  dated: J[];
 }
 
 /** Milliseconds during which a refused job may still be passed: a priority job never is. */
@@ -295,7 +298,7 @@ export function serve<J extends WaitingJob>(
   const starting: J[] = [];
   const standings = new Map<number, Standing>();
   const owed: Owed[] = [];
-  let head: J | undefined;
+  const dated: J[] = [];
   for (const job of inOrder(waiting)) {
     const reason = refusal(job, taken, machine);
     const wronged = reason ? undefined : owed.find((one) => !leavesRoom(one, job, taken, machine));
@@ -313,11 +316,15 @@ export function serve<J extends WaitingJob>(
     standings.set(
       job.id,
       reason
-        ? { kind: "refused", reason, ...(head ? {} : { passable: Math.max(0, patienceLeft) }) }
+        ? {
+            kind: "refused",
+            reason,
+            ...(dated.length > 0 ? {} : { passable: Math.max(0, patienceLeft) }),
+          }
         : behind,
     );
-    head ??= job;
+    if (job.priority || dated.length === 0) dated.push(job);
     if (patienceLeft <= 0) owed.push({ job, since: -patienceLeft, behind });
   }
-  return { starting, standings, head };
+  return { starting, standings, dated };
 }

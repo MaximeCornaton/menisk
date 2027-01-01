@@ -207,8 +207,8 @@ export function viewOf(
 ): StatusView {
   const { waiting, running, now } = state;
   const { hardware, capacity, pressure, mode } = machine;
-  const { head, standings } = serve(waiting, running, machine);
-  const said = new Set(head ? [head.id] : []);
+  const { dated, standings } = serve(waiting, running, machine);
+  const said = new Set(dated.slice(0, 1).map(({ id }) => id));
   for (const standing of standings.values()) {
     if (standing.kind === "behind") said.add(standing.owed);
   }

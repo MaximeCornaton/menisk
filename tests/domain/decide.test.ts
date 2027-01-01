@@ -8,7 +8,7 @@ import {
 } from "../../src/domain/decide.ts";
 import type { Alive } from "../../src/domain/end-of-place.ts";
 import { type Machine, type Served, TURN_KEPT } from "../../src/domain/queue.ts";
-import { refusalId } from "../../src/domain/refusal.ts";
+import { type HeldRefusal, refusalId } from "../../src/domain/refusal.ts";
 import { HOUR } from "../../src/domain/units.ts";
 import { machineAt } from "./machines.ts";
 
@@ -57,6 +57,8 @@ interface Looked {
   read?: Record<number, Partial<Alive>>;
   /** The sessions whose date is not written yet. */
   undated?: number[];
+  /** The refusals that are written down. */
+  refused?: HeldRefusal[];
 }
 
 const served = (session: number, at: number): Served => ({ session, at });
@@ -68,6 +70,7 @@ function look({
   gone = [],
   read = {},
   undated = [],
+  refused = [],
 }: Looked): Snapshot {
   const alive = new Map(
     [...waiting, ...running].map(({ id }) => [
@@ -76,7 +79,8 @@ function look({
     ]),
   );
   const due = undated.map((session) => served(session, ARRIVED));
-  return { asker, waiting, running, due, refusals: new Map(), alive };
+  const refusals = new Map(refused.map((one) => [refusalId(one), one]));
+  return { asker, waiting, running, due, refusals, alive };
 }
 
 const verdictOf = (looked: Looked) => decide(look(looked), MACHINE, NOW);
@@ -223,14 +227,7 @@ describe("a job that waits", () => {
     expect(first.told).toMatchObject({ outcome: "queued", place: { place: 1, of: 1 } });
     expect(first.changes.refusals.kept).toHaveLength(1);
     expect(first.changes.served).toEqual([served(2, ARRIVED)]);
-    const again = decide(
-      {
-        ...look(queue),
-        refusals: new Map(first.changes.refusals.kept.map((one) => [refusalId(one), one])),
-      },
-      MACHINE,
-      NOW,
-    );
+    const again = verdictOf({ ...queue, refused: first.changes.refusals.kept });
     expect(changesNothing(again.changes)).toBeTrue();
   });
 });
@@ -253,6 +250,14 @@ describe("a turn that nobody takes", () => {
     const { changes, told } = verdictOf(asked(TURN_KEPT));
     expect(told).toMatchObject({ outcome: "started", start: { id: 2 } });
     expect(changes.served).toEqual([served(2, NOW.wall)]);
+  });
+
+  test("is lost to one that was refused, whose refusal ends as it starts", () => {
+    const { session, commandId, cost: weight } = job(2);
+    const mine = { session, commandId, since: NOW, seen: NOW, weight };
+    const { changes } = verdictOf(asked(TURN_KEPT, { refused: [mine] }));
+    expect(changes.start).toMatchObject({ id: 2 });
+    expect(changes.refusals.ended).toEqual([mine]);
   });
 
   test("is not lost while anything runs, however long the asker has waited", () => {
