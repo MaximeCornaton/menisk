@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
+import { TOP_LIMIT } from "../../src/adapters/macos/top.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { openQueue } from "../../src/adapters/queue/queue-store.ts";
@@ -392,8 +393,6 @@ test("a screen never waits for the tool, and asks it again a minute after its an
 });
 
 test("the figures of a reading outlive one that gives no answer, until the next answers", async () => {
-  /** What a reading takes on a loaded Mac, and one that is given up. */
-  const [TAKES, GIVEN_UP] = [4 * SECOND, 6 * SECOND];
   let at = 0;
   const { look } = watchOthers({ now: () => ({ wall: at, awake: at, local: at }) });
   const { asked, answer } = tool();
@@ -406,9 +405,9 @@ test("the figures of a reading outlive one that gives no answer, until the next 
   };
   look();
   await answer(HELD_BY_ANOTHER);
-  expect(without(OTHERS_EVERY + GIVEN_UP)).toEqual([]);
+  expect(without(OTHERS_EVERY + TOP_LIMIT)).toEqual([]);
   await answer(new Map());
-  expect(without(OTHERS_EVERY + TAKES)).toEqual([]);
+  expect(without(OTHERS_EVERY + TOP_LIMIT)).toEqual([]);
   expect(asked).toHaveLength(3);
   await answer(HELD_BY_ANOTHER);
   const answeredAt = at;
