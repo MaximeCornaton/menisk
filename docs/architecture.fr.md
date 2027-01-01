@@ -45,7 +45,7 @@ Nommer une commande n’est pas lire une ligne de texte. Menisk regarde derrièr
 
 Il n’y a pas de démon. Chaque `menisk run` lit un fichier partagé et décide avec la même fonction pure que les autres, il n’y a donc aucun serveur à démarrer, à voir tomber ou à tenir à jour : voir [Qui démarre, et qui passe](internals.md#who-starts-and-who-passes).
 
-Les petits et les gros travaux attendent dans deux voies, et un gros travail qui ne tient pas n’est pas doublé pour toujours. Les sessions passent à tour de rôle, un agent très actif n’affame donc pas les autres : voir [Les tours entre sessions](internals.md#turns-between-sessions).
+Tous les travaux attendent dans une seule file, avec un seul budget de mémoire. Un travail qui ne tient pas n’est pas doublé pour toujours : sa place lui est gardée. Les sessions passent à tour de rôle, un agent très actif n’affame donc pas les autres : voir [Les tours entre sessions](internals.md#turns-between-sessions).
 
 L’estimation vient de ce que la même commande a demandé avant, et des commandes du même genre tant qu’elle n’a pas de passé à elle : voir [Comment la mémoire est attendue](internals.md#how-memory-is-expected). La place vient de la machine elle-même et, sur un Mac, du [mode](usage.fr.md#menisk-mode) : voir [Ce qu’une machine peut porter](internals.md#what-a-machine-takes).
 
@@ -99,7 +99,7 @@ Menisk copie un fichier de réglages avant de le changer, et ne réécrit que le
 
 Le crochet tourne avant chaque commande du shell de chaque agent, c’est donc la partie qui doit être la plus prudente.
 
-Il n’a pas de liste de commandes lourdes à lui. Il interroge les règles et l’historique de la file, la commande que la file traiterait comme grosse est donc celle qui est refusée, et un refus porte ce qu’il faut à l’agent pour la taper de nouveau : voir [Ce que fait le crochet](internals.md#what-the-hook-does).
+Il n’a pas de liste de commandes lourdes à lui. Il interroge les règles et l’historique de la file, la commande que la file prendrait est donc celle qui est refusée, et un refus porte ce qu’il faut à l’agent pour la taper de nouveau : voir [Ce que fait le crochet](internals.md#what-the-hook-does).
 
 Il est fait pour s’effacer. Ce qu’il ne peut pas lire, ou pas décider à temps, passe : voir [Dans le doute, la commande passe](internals.md#in-doubt-the-command-passes).
 
@@ -165,4 +165,4 @@ Un commutateur mène d’une doc à l’autre, et un lien sous le texte mène à
 
 Pour changer une page, changez son Markdown, puis regardez-la dans `site/dist`, où `bun run site:build` écrit toutes les pages. Un changement en anglais est suivi d’un changement en français, et la construction vous dit quand ils diffèrent.
 
-<!-- From docs/architecture.md, 614035269383 -->
+<!-- From docs/architecture.md, d58409253822 -->
