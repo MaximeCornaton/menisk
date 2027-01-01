@@ -24,15 +24,13 @@ A cost its caller gives (`--cost`) holds until a run shows more: the newest run 
 it, are what it is held to (all of them while none did). One of them above it books the highest of the remembered
 runs, never what the rule says, and `menisk run` says it once. Above is by the figures both are written with
 (`readsHigher`). A run that failed early proves nothing, so it does not give the cost back; a high one takes it away.
-Before, the cost won over every measure: on 31 Dec 2026 a type-check of 4.5 GB, always asked at 0.5, ran with the small
-jobs and the Mac swapped. Replayed on the two days of that history, the rule about halves the time above 16 GB, whether
-arrivals are as recorded or each session waits for its command. The price is waiting: the total delay is about the
-same when sessions wait, and up to 2.4 times as long when commands arrive as recorded, the large jobs then being
-more than their lane can take.
+Before, the cost won over every measure: on 31 Dec 2026 a type-check of 4.5 GB, always asked at 0.5, ran as a light
+command and the Mac swapped. Replayed on two days of that history with the one queue, the rule about halves the time in
+which the jobs use more than one and a half times the memory of the machine (2.4% to 1.3%), for a tenth more waiting.
 
 A job is weighed once, as
 it enters: that cost, else what its runs and its rule say. The weight is written on
-its row (`given_cost`, which an older menisk takes over its own estimate): every process reads the same lane,
+its row (`given_cost`, which an older menisk takes over its own estimate): every process books the same figure,
 and no past is read again while it waits. Taking one pass of a
 light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
 stopped on request is not counted.
@@ -58,7 +56,7 @@ itself; the runs of its own still decide once they are trusted.
 
 No other class reads its kind: the cost of its
 rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
-would book the light ones large. `menisk explain` says "measured on commands like it", and only
+would book the light ones as if they were the heaviest. `menisk explain` says "measured on commands like it", and only
 when no run of the line itself has the figure. The hook uses the same
 estimate (`estimate` is the one function, with `Past`, what `RunsReading.past` and `readRuns` give).
 
@@ -74,28 +72,17 @@ chose the rule, and weighs it then (`weigh`); only a row of an older menisk, wei
 ## What a machine takes
 
 What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
-and its physical cores, and of one choice, the mode. In `balanced` large jobs use five eighths of the memory; in
-`full`, all that the small lane leaves (13 GB of 16). Nothing else changes with the mode, so who reads no queue
-asks `limitsOf`, whose type holds no memory of the large lane. There are as
-many at once as fill the cores about once, a job keeping
-about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts; measured on a type-check held to three threads, not since they are free), and two at least from two cores on. Replayed on 24 hours of
-work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
-to 382 s, and more than five changes nothing: what they weigh together holds them.
+and its physical cores, and of one choice, the mode. It gives one memory budget and one number of places, for every
+job alike. In `balanced` the jobs may book 85% of the memory, 13.6 GB on a 16 GB Mac, and the rest is for the
+system, the editors and the agents; in `full`, all of it. As many jobs run at once as the machine has cores, and two
+at least, however little they weigh. Nothing else changes with the mode, so who reads no queue asks `limitsOf`,
+whose type holds no memory.
 
-Small jobs
-share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
-share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
-never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share
-itself. So any job measured at `LIGHT` or less is small wherever the lane can hold it (a test of one file and
-biome are not queued behind large work); on a machine whose lane is narrower than the lightest command, that
-command is large, as the machine can hold no more. A job small only by this floor may start beside a large one
-under warning pressure, as any small job does.
-
-A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB,
-beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
-on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
-of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
-`tests/domain/machine.test.ts` those of real Macs.
+Not every command is worth a place. `worthQueuing` says which: one that needs more than `queueFrom`, three
+thirty-seconds of the memory, never under the lightest command (`LIGHT`) and never over 1.5 GB
+(`QUEUE_FROM_AT_MOST`). The hook and `explain` ask it; admission never reads it, so a lighter job that is queued is
+booked, ordered and refused like any other. `menisk status` shows the limits, `tests/domain/machine.test.ts` those
+of real Macs.
 
 The mode is one row of `queue.db` (`mode`), set at a terminal (`menisk mode`): without one it is refused,
 which is how agents usually run a command, though an agent that is given a terminal can set it. It is read in the
@@ -105,8 +92,11 @@ system tells and that choice. `full` counts only where the system lends memory r
 (`System.lendsMemory`: macOS); elsewhere, and for a word this menisk does not know, the mode is `balanced`. A
 change applies to the next starts: what runs is neither stopped nor booked anew, even above the new figure.
 
-The system has the last word, after the mode. Short of memory, large jobs run one at a time. Out of memory, a job
-starts only when none runs.
+The system has the last word, after the mode, through one figure, `roomOf` in `src/domain/queue.ts`: the memory that
+may be booked now. Short of memory, no more than 63% of the memory of the machine is booked at once
+(five eighths). Out of memory,
+a job starts only when none runs. A job always starts when nothing runs, nothing that runs is stopped, and the number
+of places stays.
 
 ## Who starts, and who passes
 
@@ -115,10 +105,10 @@ starts only when none runs.
 No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
 `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
 in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 milliseconds times its
-place in its lane, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits
+place in the queue, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits
 for the result of the same check, the files changed, it waits beside the queue) asks again after 2 seconds. So a
-place that is given back is taken sooner, from place 8 on nothing is gained, and the two lanes together look at most
-824 times a minute more, about 0.06 core. It is a small gain.
+place that is given back is taken sooner, from place 8 on nothing is gained, and the queue looks at most
+412 times a minute more. It is a small gain.
 
 A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
 `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
@@ -132,47 +122,54 @@ connection makes the schema.
 The answer is the
 list of all the jobs that may start now, and each process starts its own: the one asking does not wait for those
 before it to ask, since their place is already counted. Naming only the next one started about one job a second,
-whatever the room. Replayed on two windows of 24 hours of work (19 Dec 2026, about 5200 commands each), the mean
-wait of small jobs falls by about 40% (8.4 to 4.7 s, 10.1 to 6.1 s); large jobs wait the same and the memory
-used at once does not change.
+whatever the room. Replayed on two windows of 24 hours of work (19 Dec 2026, before v0.5.0, about 5200 commands
+each), when small and large jobs still waited apart, the mean wait of the small ones fell by about 40% (8.4 to
+4.7 s, 10.1 to 6.1 s); the large ones waited the same and the memory used at once did not change.
 
-### Two lanes, and patience
+### One queue, and patience
 
-Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
-memory it needs. The jobs of a lane are counted and weighed together, and one that needs more than its lane
-may use runs alone in it. A lane starts, in its order, the jobs that fit together. One that does not fit is
-passed by those behind it that do, for `HEAD_PATIENCE` (ten minutes the machine is awake). Then the lane is
-closed behind it until it starts, so a large job is not overtaken for ever. A priority job that does not fit
-closes its lane at once.
+One queue, one budget and one number of places. Nothing declares what kind of job one is: its weight is all that
+tells it apart. `serve` takes the waiting jobs in their order and starts each one that fits beside what runs and
+what it starts before it. One that does not fit is passed by those behind it that do, for `HEAD_PATIENCE` (ten
+minutes the machine is awake). Then it is owed its room, so that a large job is not overtaken for ever. A priority
+job that does not fit is owed its room at once.
+
+One rule says who may still start: a job starts if it fits now, and if each owed job ahead of it would still fit
+beside all that started since that one is owed, plus this job. Both tests are `refusal`, and nothing more is stored:
+each running job carries `ran`, the time since it started, and what started since a job is owed is what has run for
+no longer than that. All the owed jobs ahead count, not only the first: with the first alone, a second large one
+would be overtaken by what leaves room to the first.
 
 That patience belongs to what is refused, not to the job. `refusal` keeps one `Refusal`
-(`domain/refusal.ts`) for each lane, session and command line (named by a hash of its task, since the row may outlive
+(`domain/refusal.ts`) for each session and command line (named by a hash of its task, since the row may outlive
 the job and an older menisk writes its lines with their secrets): since when, when a job of it was last seen
-waiting, and the heaviest weight that waited under it. Only the first refused job of a lane begins one. Any
+waiting, and the heaviest weight that waited under it. Only the first refused job of the queue begins one. Any
 waiting job of that command line keeps it, written at most once a minute, and at once when a heavier one waits.
 
 It ends in two ways only: a job of the command line that weighs at least as much starts, or none was seen waiting
-for `FORGOTTEN_AFTER`, the ten minutes and the minute between two writes, the machine awake (so the row an older
-menisk leaves when it starts the job is forgotten). A
+for `FORGOTTEN_AFTER`, the ten minutes and the minute between two writes, the machine awake. A
 lighter job of the command line, another job of the session and a priority job end nothing. The poll that finds
 a refusal writes it before it starts its own job, so no job passes one that is not written.
 
-The bound, for each refused job that is the first of its lane before a job: ten minutes, then the time what runs
-takes to leave. The ten minutes are not given back while the same command line comes back within ten minutes.
-The row is not kept, and the lane is open again while the job is away: a job cancelled more often than its lane
-takes to empty may never start, as in v0.8.0, and neither may one whose command line changes each time. The turn
-of its session is kept: see [Turns between sessions](#turns-between-sessions).
+The bound: an owed job starts at the latest when all that ran as it became owed has ended, the pressure being the
+same. Until then it also waits, as any job does, for those before it in the order of turns and for an older owed
+job: they owe it nothing. If the machine runs short of memory while jobs that passed it still run, it waits for
+them too. The ten minutes are not given back while the same command line comes back within ten minutes. The row is
+not kept, and nothing is held back for the job while it is away: a job cancelled more often than its patience
+lasts may never start, as in v0.8.0, and neither may one whose command line changes each time. The turn of its
+session is kept: see [Turns between sessions](#turns-between-sessions).
 
 A new command line starts ten new minutes. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved.
 
 ### Turns between sessions
 
-Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one
+Priority jobs first, then sessions in turns, the one served longest ago first. A session is one
 process of a coding agent, or the parent of `menisk run` when there is none: what it starts shares its turns. One
 never served counts as served when its first job there arrived, so new sessions do not pass before an old one for
 ever. That date, the last service or else the first arrival, has one home, `dateSessions`: `queueState` gives it to
 every waiting job as it reads the queue, so a decision and a screen order by the same dates, and carries those not
-written yet for the poll to write.
+written yet for the poll to write. A session has one date, whatever the weight of what it runs: one that just ran a
+light job goes behind others for its next heavy one.
 
 So it is written as soon as a job of the session waits: a job that is cancelled
 loses its row, and without it a session not yet served would arrive anew each time, behind every other. It then
@@ -181,25 +178,31 @@ Every date is before now. One that is not is of this very millisecond, or was wr
 back, and all that came since would pass before it for as long: such dates come back just before now, in their own
 order, every waiting session in the same act, and a turn taken in that act is after them. That order is what keeps a
 session just served from going again before one that waited already (`tests/app/turns.test.ts` looks for such a turn
-on a calendar that steps). An older menisk reads these dates as any other.
+on a calendar that steps). An older menisk reads the jobs, and of these dates those of its large jobs: see
+[Two versions on one file](#two-versions-on-one-file).
 
 A job that starts before an older one of
 its session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its
-place. When one place is left for both lanes, the priority job has it, then the oldest. `tests/domain/queue.test.ts`
-simulates a machine that never catches up, at each level of pressure: every job starts after a bounded number of
-turns. Priority jobs are the exception, they pass as long as they come.
+place. `tests/domain/queue.test.ts` simulates a machine that never catches up, at each level of pressure: every job
+starts after a bounded number of turns. Priority jobs are the exception, they pass as long as they come.
+
+A turn that nobody takes is lost. Beside nothing the first of the order always starts, so a job told to wait while
+nothing runs is waiting for another that was given its turn and has not come: one that is stopped (Ctrl-Z) or stuck,
+or of an older menisk that orders otherwise. Once the asker has seen that for `TURN_KEPT` (10 seconds the machine is
+awake), it starts itself. What it has seen is kept by its own wait (`vacantSince`) and written nowhere, and the act
+judges again under the write lock, so only one starts. A wrong loss costs an order, never a place nor memory.
 
 ### Why a job waits
 
-Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the first job each lane refuses (`heads`), whose patience runs. A job the lane refuses is `refused`, with its own `WaitReason` and, for the first one while it may still be passed, the time left (`passable`, computed by `serve` alone). A job after the one that closes the lane is `behind`, with the id of that job and its reason as `ahead`, recorded where the lane closes. The screen shows the reasons of the first refused job of each lane and of the job that closes it (`QueueView.heads`); the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the closing job into its place in the lane).
+Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the first job it refuses (`head`), whose patience runs. A job that does not fit is `refused`, with its own `WaitReason` and, for the first one, the time during which it may still be passed (`passable`, computed by `serve` alone). A job that fits and would take the room of an owed one is `behind`, with the id of that job and its reason as `ahead`. The screen shows the reasons of the jobs that are refused; the wait line an agent reads takes the standing of its own job (`Place.station`, where `decide` turns the id of the owed job into its place).
 
-A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs of a lane in the order it serves them and is read by `decide` and by `viewOf`, so the place the line names for a head is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (smaller jobs may pass it for up to ten minutes); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
+A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs in the order they are served and is read by `decide` and by `viewOf`, so the place the line names is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the live screen), `waitWords` (the wait line) and `shortageBlocks` (the banner of a shortage, with who holds the memory under it): a refused job says its own reason, a job behind says `behind place N, which cannot start yet` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so `waitWords` adds to the station what stays true for the whole wait (how long a job that fits may pass it); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords`, `waitWords`, `passingStep` and `shortageBlocks` only.
 
-What the lane refuses whatever the pressure is said first (`bookingRefusal`), and the pressure only of a job that would fit, but for it, beside what runs and what starts before it: a job that does not fit says why it does not. It does not follow that the job would start under normal pressure, since another could then start before it and take the room. Which jobs are refused does not depend on which is said first, the lane's own reason or the pressure: each refuses alone. The banner of the machine says the pressure whatever any job says.
+What the queue refuses whatever the pressure is said first (`bookingRefusal`), and the pressure only of a job that would fit, but for it, beside what runs and what starts before it: a job that does not fit says why it does not. It does not follow that the job would start under normal pressure, since another could then start before it and take the room. Which jobs are refused does not depend on which is said first: each reason refuses alone. The banner of the machine says the pressure whatever any job says.
 
-The reasons are: out of memory, short of memory, alone (a job larger than its lane, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the lane takes, and a lane short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules written again in the test, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
+The reasons are: out of memory, short of memory (with the room in force), alone (a job larger than the budget, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the machine takes, and a queue short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules written again in the test, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
 
-A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that cannot start, and for one its lane now waits for, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that cannot start, with `smaller jobs may pass it for up to 10m00s` for the first; a job behind one the lane waits for is told its place (`behind place 2, which cannot start yet`), and what that job waits for.
+A line that groups jobs shows every place it covers (`3rd, 4th`). For a job that cannot start, the line says what it waits for: a place, memory, a job larger than the budget (it waits for the queue to be empty, or for the job that needs it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that cannot start; a job behind an owed one is told its place (`behind place 2, which cannot start yet`), and what that job waits for.
 
 ## The live screen and the plain output
 
@@ -248,7 +251,7 @@ The queue uses the default rollback journal, not WAL, so that reading holds a sh
 
 No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once one is made; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again.
 
-One reading is one transaction and one clock: the jobs, the steps (`HistoryReading.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane.
+One reading is one transaction and one clock: the jobs, the steps (`HistoryReading.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the queue, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and out of the queue.
 
 Three labels, which cannot overlap, say why nobody watches it (`Stranded` in `domain/end-of-place.ts`, keyed by job id): left behind (a command at its limit, no stop asked), abandoned (processes held that nobody watches, which the steps of the sweep end) and cannot be read (holdings unread: no clock, never due). `judged` in `app/end-places.ts` is the one place that applies the sweep predicates; the sweep (`sweep`) and the screen (`placesSeen`, which reads who is held in the same transaction) both call it, so they cannot differ. The printed `status` sweeps first and shows the sweep's result.
 
@@ -277,13 +280,13 @@ The cheap figure is `System.ownMemoryOf`: the physical footprint on macOS, as Me
 
 ### Layout and what is shown
 
-`cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. Neighbours share a step when they are told alike: by their class, or by their line when no rule describes them, which is cut to the window before it is measured. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. For a person, `thread.ts` draws a `thread` side by side from 100 columns and stacked below, and `bar.ts` draws a `bar`, its arithmetic in cells apart and pure. `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the lanes, for everybody: the threads are only for `--live`.
+`cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. Neighbours share a step when they are told alike: by their class, or by their line when no rule describes them, which is cut to the window before it is measured. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. For a person, `thread.ts` draws a `thread` side by side from 100 columns and stacked below, and `bar.ts` draws a `bar`, its arithmetic in cells apart and pure. `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the queue in one table, for everybody: the threads are only for `--live`.
 
 The headline counts what holds a place and then says what still runs without one (`Nothing holds a place; 1 still runs, its place freed.`), so it never says nothing runs above a row that does.
 
-The bar is counted as the queue counts it: the share each running large job holds, what is free, a gap, then the share of the small jobs. `in use` is a second fact that never decides what is free. When the window is short, the key lists the first jobs and says `+N more`.
+The bar is counted as the queue counts it: the share each running job holds, then what is free. `in use` is a second fact that never decides what is free. When the window is short, the key lists the first jobs and says `+N more`.
 
-Steps of the same class and outcome that follow each other are one line, with their count and their total time, and passed or failed is never said by colour alone. At most three lines stand in each part, the line that says for how long a job may be passed among them, `+N more` for what waits beyond. A command that its `menisk run` left behind (left behind), a job whose processes nobody watches any more (abandoned) and one whose members could not be read (cannot be read, asked again and never given up) show as such. One whose place was freed is still shown, with its place freed, and counts for nothing in the bar, the lanes and the reasons. Sessions that run or wait come first, then the others, the most recent first. If the terminal goes away (a closed window), the screen ends. `menisk --help` says that `--live` is for a person, not an agent.
+Steps of the same class and outcome that follow each other are one line, with their count and their total time, and passed or failed is never said by colour alone. At most three lines stand in each part, the line that says for how long a job may be passed among them, `+N more` for what waits beyond. A command that its `menisk run` left behind (left behind), a job whose processes nobody watches any more (abandoned) and one whose members could not be read (cannot be read, asked again and never given up) show as such. One whose place was freed is still shown, with its place freed, and counts for nothing in the bar, the queue and the reasons. Sessions that run or wait come first, then the others, the most recent first. If the terminal goes away (a closed window), the screen ends. `menisk --help` says that `--live` is for a person, not an agent.
 
 The swatch of a line of the key is the glyph of its part in the bar, so the link reads without colour.
 
@@ -665,7 +668,7 @@ run is never named, or where the home folder cannot be locked (no `HOME` folder 
   stopped needs no such act, since its process ends and the sweep frees the row. A file put back while its run
   already runs may hold the row it waited with: the end of the run takes it by the same rule (`settleRun`), or keeps
   it with its stop when something is left, and the sweeps free it if the run dies first. While the run lives nothing
-  sweeps it, so it holds back its lane at most until the command ends.
+  sweeps it, so it holds back the queue at most until the command ends.
 - Every run is launched by one code (`follow` and `begin` in `src/app/start-command.ts`), beside the queue as
   in it.
 - A disk with no room left still lets the queue be read. A waiting job writes only when something changes, so it
@@ -819,10 +822,10 @@ A file of Menisk that cannot be used is the narrower `Unusable`, which [waits](#
 ### History
 
 What a job lived is kept in `history` (`src/domain/history.ts`), apart from `run`: one row for each job that ended
-(passed, failed, time limit, runaway, stopped) with its class, lane, wait, run time, peak (none when it ended before its
+(passed, failed, time limit, runaway, stopped) with its class, wait, run time, peak (none when it ended before its
 first measure) and estimate, and one for each command not run because a pass answered it, with the time that command
 usually takes (the median of its last 10 passes of the week) and how long it waited for the run it followed. `menisk
-history` reads it: for all commands, by lane and by class, how long jobs ran and waited (the median, the 90th percentile
+history` reads it: for all commands and by class, how long jobs ran and waited (the median, the 90th percentile
 of the waits, and the time added up, which the tables leave to `--json`), the largest peak, the runs seen above the
 estimate among the measured ones (`measured`: a run that teaches its peak and had it read; `ranAway` counts those left
 out for running away), and the machine time passes saved, which is not the time of the person: a pass may have waited
@@ -848,8 +851,8 @@ older version on the same file keeps its own rule, which deletes every older row
 The session of each row (the process of
 the agent) is in `history_session`, a table of its own, so that the waits
 and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
-in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
-passes a refused job in their lane, so without it nobody can tell how often passing could act. `peaked_awake` says
+in `history_start`, another of these tables: under warning pressure less is booked at once, so without it
+nobody can tell what that costs. `peaked_awake` says
 when its memory came near its peak: awake milliseconds from the start of the command to a look that saw it within a
 tenth of the peak, empty when no look saw any memory, when the awake clock could not be read, and on a row an older version wrote. The highest look itself
 would say little: on a level stretch one page more moves it from one end to the other. Nothing shows it or decides by it yet: it is
@@ -886,6 +889,14 @@ names (`run.shape`). It never adds a constraint, and never changes a statement t
 it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
 with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
 statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions. The row of the mode is a table of its own, made by the first choice: a queue that has none, or a word this menisk does not know, is `balanced`, and an older menisk books what `balanced` gives.
+
+The dates and the refusals are in the tables of before the queue was one, `served` and `refusal`, whose `lane`
+column named the side of the queue a job waited in. This menisk reads and writes the rows of one value,
+`LANE_IN_STORE` (`large`): what an older menisk reads there are the turns of its large jobs, the only ones that can
+wait for each other, so both versions order by the same dates. Apart, each could put the other first and both would
+wait for ever. The rows `small` are an older menisk's and are left as they are. Both tables stay: without `served` the
+command of an older menisk that still waits dies with exit 1 and never runs. The column `lane` of `history` takes the
+same value, `not null` because an older `menisk history` fails without it and an older program then records no run.
 
 ## Time
 
@@ -933,8 +944,8 @@ A rule is tried from every place of a line, so no try of a general rule reads on
 
 oxlint keeps the price of eslint, though it reads the text of 6,000 files in 0.2 GB: when it reads their types too it needs 1.7 GB
 and more, and neither its words nor the files around it say it for sure (a flag, a configuration, a script, a workspace, a package
-manager that installs nothing in the folder). A command that the hook lets through is never measured, so a wrong "small" is never
-corrected; a wrong "large" is, by its first measures.
+manager that installs nothing in the folder). A command that the hook lets through is never measured, so a price too low for the queue is
+never corrected; one too high is, by its first measures.
 
 ### The tools of the table
 
@@ -1030,9 +1041,9 @@ the person speaks of it. What is left is refused, or told to be queued. `explain
 of a silent command as the reason, except for a command it hears inside a job: nothing is told there, whatever the rest
 says.
 
-- It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that the queue would run as a large job, or
-  refuse. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
-  stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
+- It refuses a command it hears (`hears`), which stays where it is started, is not behind the `caller` already, and that is worth queuing (`worthQueuing`) or
+  would be refused. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Lighter
+  commands stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large. It says nothing of a command that a deny or ask rule of the person may speak of
   ([the rules of a person](#the-rules-of-a-person)).
 - The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it
@@ -1481,11 +1492,12 @@ that cannot be told, never "nothing changed". So the command always runs.
 
 ### Versions that share the queue
 
-- Programs that share the queue read the lane of a job from the weight on its row. A row written by an older one
-  with no `--cost` has none, and each program weighs it by its own rule, so two versions can disagree on its lane
-  while both run.
-- A job of 0.7.0 that still waits counts three places for large jobs where a newer one counts five, so a steady
-  flow of newer jobs may start before it for as long as it comes.
+- While an older menisk, one from before the queue was one, shares it, that one still counts a side for small jobs
+  and one for large. A newer one books every row against its one budget. So the two can book more than that budget
+  together, and an older one may start a job past one that a newer one protects. It lasts as long as the processes
+  that were waiting at the update.
+- A row written by an older menisk with no `--cost` has no weight, and each program weighs it by its own rule, so
+  two versions can disagree on it while both run.
 - While a v0.2.0 or v0.3.0 `menisk` shares the queue, its sweep frees at once the place of a container job whose two
   watchers died while members live (it only knows the command it recorded). The place is lost to the count until
   the processes end; memory pressure still holds new jobs back.
@@ -1604,7 +1616,7 @@ It shows what the program prints. What is fixed, the beginning of an install and
 the program's own code by `site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the
 build and the server of the site load it (`bunfig.toml`), as they load the frame. What moves, the queue window and the
 wait line of "How it
-works", the page draws with the program's own pure modules (`cli/lane-blocks.ts`, `cli/wait-line.ts`, the values and the
+works", the page draws with the program's own pure modules (`cli/queue-blocks.ts`, `cli/wait-line.ts`, the values and the
 agent's line of `cli/terminal/`): besides them it imports `src/domain` only, and `tests/architecture.test.ts` refuses a module of
 `cli/` that would bring the outside world to a browser.
 

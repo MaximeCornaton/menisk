@@ -180,7 +180,7 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
 // the drawing alone, never the outside world.
 test("what the pages of the site take of cli/ is pure", () => {
   const doors = [...new Set(takenByPages())];
-  expect(doors).toContain("cli/lane-blocks.ts");
+  expect(doors).toContain("cli/queue-blocks.ts");
   const run = (taken: Import) => !isTypeOnly(taken);
   const reachedByPages = doors.flatMap((door) => [...reached(door, run)]);
   const impure = [...new Set(reachedByPages)].filter(
@@ -1535,26 +1535,23 @@ test("only the ladder of a stop asks or forces what a look found", () => {
   expect(signals.map(({ name }) => name)).toEqual([STOP_LADDER]);
 });
 
-// One queue and one budget. The column stays for the older menisk that reads the same rows (`LANE_IN_STORE`).
-// `cli/` is not held to it yet: it still says the words of the two queues it draws.
-test("nothing below `cli/` knows a lane, but the queue adapter, which writes one constant in the column", () => {
-  const lines = files
-    .filter(({ name }) => !name.startsWith("cli/"))
-    .flatMap(({ name, source }) =>
-      withoutComments(source)
+// One queue and one budget. The store alone still names a lane: the column an older menisk reads and writes, whose
+// schema says why (`queue-schema.ts`). Its other files name that column in their statements, and its one value.
+const STORE_SCHEMA = "adapters/queue/queue-schema.ts";
+const STORE_COLUMN =
+  /(?:\blane: )?\bLANE_IN_STORE\b|\$lane\b|\blane(?= = \?)|(?<=\((?:\w+, )*)lane(?=[,)])/g;
+test("no word lane is written in src or site, but for the column of the store", () => {
+  const naming = [...files, ...site.files.map((file) => ({ ...file, name: `site/${file.name}` }))]
+    .filter(({ name }) => name !== STORE_SCHEMA)
+    .flatMap(({ name, source }) => {
+      const code = withoutComments(source);
+      const left = name.startsWith("adapters/queue/") ? code.replace(STORE_COLUMN, "") : code;
+      return left
         .split("\n")
-        .map((line) => ({ name, line })),
-    );
-  const naming = new Set(lines.filter(({ line }) => /lane/i.test(line)).map(({ name }) => name));
-  expect([...naming]).toEqual([
-    "adapters/queue/history.ts",
-    "adapters/queue/queue-schema.ts",
-    "adapters/queue/turns.ts",
-  ]);
-  const values = lines.filter(
-    ({ name, line }) => naming.has(name) && /["'](small|large)["']/.test(line),
-  );
-  expect(values.map(({ line }) => line)).toEqual(['export const LANE_IN_STORE = "large";']);
+        .filter((line) => /lane/i.test(line))
+        .map((line) => [name, line.trim()]);
+    });
+  expect(naming).toEqual([]);
 });
 
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.

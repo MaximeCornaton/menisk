@@ -11,7 +11,6 @@ const calendar = (ms: number): Span => ({ wall: ms, awake: null });
 
 const row = (given: Partial<Finished> = {}): Finished => ({
   class: "tests",
-  lane: "small",
   outcome: "passed",
   waited: awake(100),
   ran: awake(1000),

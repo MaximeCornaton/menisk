@@ -25,11 +25,11 @@ import { COMMAND_MAX } from "../src/cli/terminal/pipe.ts";
 import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../src/domain/estimate.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
-import { capacityOf, SHARE_OF_LARGE_JOBS } from "../src/domain/machine.ts";
+import { capacityOf, SHARE_BOOKED, SHARE_BOOKED_WHEN_SHORT } from "../src/domain/machine.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { PASS_LIFE } from "../src/domain/pass-life.ts";
 import { GUIDE_PARTS } from "../src/domain/project.ts";
-import { HEAD_PATIENCE, LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
+import { HEAD_PATIENCE, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
 import { HEAVY_CLASSES, TOOLS, type Tool } from "../src/domain/tools.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
 import { LAUNCHERS } from "../src/domain/wrappers.ts";
@@ -205,14 +205,13 @@ const permissionSections = LANGUAGE_CODES.map((language) => {
 
 /** The machine the guide gives as an example. */
 const EXAMPLE_MAC = { memory: 16, cores: 10 };
-const EIGHTHS = 8;
 
 /** The sentences of the pages that hold a figure of the program, each written from its constant, per language. A
     translation is checked against its first language by the digits alone, and a figure written in words has none. */
 function figuresSaid(language: Language): Record<string, string[]> {
-  const { count, figure } = wordsIn(language);
-  const eighths = count(SHARE_OF_LARGE_JOBS * EIGHTHS);
-  const large = figure(capacityOf(EXAMPLE_MAC, "balanced").large.memory);
+  const { count, figure, percent } = wordsIn(language);
+  const share = percent(SHARE_BOOKED.balanced);
+  const booked = figure(capacityOf(EXAMPLE_MAC, "balanced").memory);
   const patience = count(HEAD_PATIENCE / MINUTE);
   const notice = figure(NOTICE_TIMEOUT / SECOND);
   const kept = daysIn(language)(PASS_LIFE);
@@ -220,7 +219,7 @@ function figuresSaid(language: Language): Record<string, string[]> {
   const said: Record<Language, Record<string, string[]>> = {
     en: {
       "docs/usage.md": [
-        `book ${eighths} eighths of the memory, ${large} GB on a ${EXAMPLE_MAC.memory} GB Mac`,
+        `book ${share} of the memory, ${booked} GB on a ${EXAMPLE_MAC.memory} GB Mac`,
         `those that fit start for up to ${patience} minutes`,
         `queued again within ${patience} minutes`,
         `a check whose pass is kept for ${kept}`,
@@ -229,7 +228,8 @@ function figuresSaid(language: Language): Record<string, string[]> {
         `about ${usual} ms for most commands and ${direct} ms`,
       ],
       [INTERNALS]: [
-        `large jobs use ${eighths} eighths of the memory`,
+        `the jobs may book ${share} of the memory, ${booked} GB on a ${EXAMPLE_MAC.memory} GB Mac`,
+        `no more than ${percent(SHARE_BOOKED_WHEN_SHORT)} of the memory of the machine is booked at once`,
         `(${patience} minutes the machine is awake)`,
         `comes back within ${patience} minutes`,
         `about ${usual} ms for most lines, ${direct} ms`,
@@ -237,7 +237,7 @@ function figuresSaid(language: Language): Record<string, string[]> {
     },
     fr: {
       "docs/usage.fr.md": [
-        `réservent ${eighths} huitièmes de la mémoire, ${large} GB sur un Mac de ${EXAMPLE_MAC.memory} GB`,
+        `réservent ${share} de la mémoire, ${booked} GB sur un Mac de ${EXAMPLE_MAC.memory} GB`,
         `démarrent pendant ${patience} minutes au plus`,
         `en moins de ${patience} minutes`,
         `dont la réussite est gardée ${kept}`,
@@ -253,8 +253,10 @@ function figuresSaid(language: Language): Record<string, string[]> {
 describe("docs", () => {
   test.each(LANGUAGE_CODES)("the pages in %s give the figures of the program", (language) => {
     for (const [file, sentences] of Object.entries(figuresSaid(language))) {
-      const written = read(file).replaceAll(/\s+/g, " ");
-      for (const sentence of sentences) expect(written, file).toContain(sentence);
+      // A figure holds spaces that do not break: both sides are read with plain ones.
+      const plain = (text: string) => text.replaceAll(/\s+/g, " ");
+      const written = plain(read(file));
+      for (const sentence of sentences) expect(written, file).toContain(plain(sentence));
     }
   });
 
@@ -537,13 +539,12 @@ describe("docs", () => {
         `(every|toutes les)\\s(${POLL / SECOND}|${wordsIn(language).count(POLL / SECOND)})\\s(s\\b|second)`,
         "i",
       );
-    /** What the two lanes look more in a minute, at most, than if every waiting job paused for `POLL`. */
+    /** What the queue looks more in a minute, at most, than if every waiting job paused for `POLL`. */
     const MORE_LOOKS = Math.floor(
-      LANES.length *
-        Array.from({ length: Math.ceil(POLL / POLL_PER_PLACE) }, (_, at) => at + 1).reduce(
-          (sum, place) => sum + MINUTE / pauseBeforeAsk(place) - MINUTE / POLL,
-          0,
-        ),
+      Array.from({ length: Math.ceil(POLL / POLL_PER_PLACE) }, (_, at) => at + 1).reduce(
+        (sum, place) => sum + MINUTE / pauseBeforeAsk(place) - MINUTE / POLL,
+        0,
+      ),
     );
 
     test("no page says that every waiting job asks after the same time", () => {

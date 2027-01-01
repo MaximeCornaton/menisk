@@ -4,8 +4,19 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- `menisk run --cost` holds until a run shows more. When the newest runs of the same command in the same place used more than the `--cost`, the highest of its last runs is booked instead, and `menisk run` says so in one line; after one newer run that passes and needs no more, the `--cost` holds again. A `--cost` above what was measured always holds. A heavy command announced as light now waits among the large jobs: less memory is in use beside what was booked, and such commands may wait longer.
+- There is one queue. Small and large jobs no longer have a lane each: every job takes its turn in the same order and books its memory from the same budget. A small job still starts while a large one waits, if it fits, but it no longer has room set apart: when the queue is full, or a large job is owed its room, it waits too.
+- In `balanced`, the jobs may book 85% of the memory of the machine, and in `full` all of it. As many may run at once as the machine has cores, and never fewer than two.
+- A job that does not fit is passed by those behind it that do. After ten minutes it is owed its room: from then on only jobs that leave it that room pass it. A priority job that does not fit is owed its room at once.
+- While the system says memory is short, no more than five eighths of the memory of the machine is booked at once, where large jobs ran one at a time. When it is out, a job starts only when none runs.
+- A session has one turn date, not one for small jobs and one for large ones: a session that has just run a light command goes behind the others for its next heavy one too.
+- `menisk status` shows one section, `Queue`, and a wait line says a place in the queue, as `waiting, place 1 of 3`. `menisk history` no longer has a table by lane, and `menisk explain` no longer names one.
+- For scripts: `status --json` no longer has `lanes` or a job's `lane`. It has `running`, `waiting` and `room`, the memory in GB that may be booked now, and `capacity` is `memory`, `jobs`, `queueFrom` and `workers`. `history --json` no longer has `lanes`: `total` and `classes` stay.
+- `menisk run --cost` holds until a run shows more. When the newest runs of the same command in the same place used more than the `--cost`, the highest of its last runs is booked instead, and `menisk run` says so in one line; after one newer run that passes and needs no more, the `--cost` holds again. A `--cost` above what was measured always holds. A heavy command announced as light so books what it uses, and may wait longer.
 - The history now records the processor time of each command that Menisk did not stop, at least: what its processes left running, or nobody waited for, is not counted. Nothing shows it and nothing decides by it yet.
+
+Fixed:
+
+- A waiting job that was stopped (Ctrl-Z) or stuck while it was first held every other one for ever. A turn that nobody takes for ten seconds while nothing runs is now lost, and the next job that asks starts.
 
 ## v0.19.6
 

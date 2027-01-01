@@ -27,7 +27,7 @@ const waiting = () => machine.rows("select id from job where started_at is null"
 
 test("what is written and shown of a refused job holds no secret, and two secrets stay two command lines", async () => {
   machine.start([MAIN, "run", "--", "sleep", "600"]);
-  await until(async () => (await machine.status()).lanes.some((lane) => lane.running.length > 0));
+  await until(async () => (await machine.status()).running.length > 0);
   const first = job("0001");
   await until(() => refused().length === 1);
   const second = job("0002");

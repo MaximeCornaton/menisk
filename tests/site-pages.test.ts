@@ -5,7 +5,7 @@ import { LONGEST_FRAME } from "../site/kit/dom.ts";
 import { keep } from "../site/kit/kept.ts";
 import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { MORE } from "../site/shown.ts";
-import { COLUMNS } from "../src/cli/lane-blocks.ts";
+import { COLUMNS } from "../src/cli/queue-blocks.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
@@ -143,12 +143,12 @@ describe("the home page", () => {
     expect(waiting.map((row) => row.children[0]?.textContent)).toEqual(
       waiting.map((_, at) => `waiting ${at + 1}`),
     );
-    // The heading of the lane and the line a waiting agent reads are the program's own.
+    // The heading of the queue and the line a waiting agent reads are the program's own.
     const textOf = (place: string) => places.get(place)?.children.map((one) => one.textContent);
-    expect(textOf(".over")?.join()).toContain("Large jobs");
+    expect(textOf(".over")?.join()).toContain("Queue");
     expect(textOf(".over")?.join()).toContain(`${waiting.length} waiting, `);
     expect(textOf(".agents")?.join()).toContain(
-      `menisk: waiting, place 1 of ${waiting.length} in the large jobs, ${MORE}`,
+      `menisk: waiting, place 1 of ${waiting.length}, ${MORE}`,
     );
   });
 
@@ -173,7 +173,7 @@ describe("the home page", () => {
     }
     // Some agent thought by itself meanwhile: the queue lost its row, not the room for it.
     expect(fewest).toBeLessThan(agents().length);
-    const longest = `menisk: waiting, place ${agents().length} of ${agents().length} in the large jobs, ${MORE}`;
+    const longest = `menisk: waiting, place ${agents().length} of ${agents().length}, ${MORE}`;
     const call = expect.stringContaining("menisk run -- npx tsc --noEmit");
     expect(atOpen).toEqual(agents().map(() => [call, longest]));
     expect(roomsOf()).toEqual(atOpen);

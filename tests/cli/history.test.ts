@@ -79,12 +79,12 @@ describe("what a finished job leaves", () => {
     expectBurntTwice(jsonAt(row, "used"));
   });
 
-  test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
+  test("the whole row of a job: class, wait, run time, peak, estimate, end", async () => {
     const before = Date.now();
     await runMeasured("--cost", "0.2", ...sh(HOLDS));
     const after = Date.now();
     const row = at(table("select * from history"), 0);
-    expect(row).toMatchObject({ class: "plain", lane: "small", outcome: "passed", estimate: 0.2 });
+    expect(row).toMatchObject({ class: "plain", outcome: "passed", estimate: 0.2 });
     expect(jsonAt(row, "ran")).toBeGreaterThanOrEqual(RAN_AT_LEAST);
     expect(jsonAt(row, "peak")).toBeGreaterThan(0.05);
     // Its wait and its run are two parts of the one call, and it ended within it.
@@ -108,14 +108,14 @@ describe("what a finished job leaves", () => {
   });
 
   test("how it ended, whatever its exit code or its end", async () => {
-    // 0.1 GB is a small job on any machine.
+    // 0.1 GB is very little on any machine.
     await machine.run("--cost", "0.1", ...sh("exit 0"));
     await machine.run("--cost", "0.1", ...sh("exit 3"));
     await machine.run("--cost", "0.1", "--timeout", "0.01", ...sh("sleep 60"));
-    expect(table("select outcome, lane, estimate from history order by id")).toMatchObject([
-      { outcome: "passed", lane: "small", estimate: 0.1 },
-      { outcome: "failed", lane: "small" },
-      { outcome: "time limit", lane: "small" },
+    expect(table("select outcome, estimate from history order by id")).toMatchObject([
+      { outcome: "passed", estimate: 0.1 },
+      { outcome: "failed" },
+      { outcome: "time limit" },
     ]);
     // A job that ended before its first measure has shown no peak: never a peak of 0.
     expect(table("select count(*) as n from history where peak = 0")).toEqual([{ n: 0 }]);
@@ -123,10 +123,10 @@ describe("what a finished job leaves", () => {
 
   test("how long it waited behind another, which is not how long it ran", async () => {
     const holder = machine.menisk("run", "--cost", "1000", ...sh(UNTIL_ENDED));
-    await until(async () => (await machine.status()).lanes[1]?.running.length === 1);
+    await until(async () => (await machine.status()).running.length === 1);
     const before = Date.now();
     const behind = machine.run("--cost", "1000", ...sh("sleep 0.5"));
-    await until(async () => (await machine.status()).lanes[1]?.waiting.length === 1);
+    await until(async () => (await machine.status()).waiting.length === 1);
     await Bun.sleep(HELD_BEHIND);
     const released = Date.now();
     machine.endJob();
@@ -186,8 +186,7 @@ describe("a history that cannot be written, as on a full disk", () => {
     const { code, errors } = await runMeasured(...sh(`${HOLDS}; exit 4`));
     expect(code).toBe(4);
     expect(errors).toContain("not recorded this job in its history");
-    const { lanes } = await machine.status();
-    expect(lanes.flatMap((lane) => [...lane.running, ...lane.waiting])).toEqual([]);
+    expect(await machine.status()).toEqual({ running: [], waiting: [] });
     expect(table("select passed from run where passed = 0")).toEqual([{ passed: 0 }]);
   });
 });
@@ -268,16 +267,15 @@ describe("a figure of history is a share or a time of what it was taken from", (
 });
 
 describe("the legend of history", () => {
-  const lane = (outcome: "passed" | "kept") => ({
+  const finished = (outcome: "passed" | "kept") => ({
     class: "type-check",
-    lane: "large" as const,
     outcome,
     waited: { wall: 0, awake: 0 },
     ran: { wall: 90_000, awake: 90_000 },
     peak: outcome === "kept" ? null : 3,
     estimate: 4,
   });
-  const doc = historyDoc(summarize([lane("passed"), lane("kept")]), 1);
+  const doc = historyDoc(summarize([finished("passed"), finished("kept")]), 1);
   /** The columns that no sentence is about: the names of the rows, and the plain count of runs. */
   const UNSAID = ["CLASS", "RUNS"];
 
@@ -301,9 +299,9 @@ describe("the legend of history", () => {
     [4, 72],
   ])("parts no mark from what it follows, with %i runs above, at %i columns", (over, columns) => {
     const runs = [
-      ...Array(over).fill({ ...lane("passed"), peak: 5 }),
-      ...Array(4 - over).fill(lane("passed")),
-      ...Array(3).fill({ ...lane("passed"), peak: null }),
+      ...Array(over).fill({ ...finished("passed"), peak: 5 }),
+      ...Array(4 - over).fill(finished("passed")),
+      ...Array(3).fill({ ...finished("passed"), peak: null }),
     ];
     const text = atTerminal(historyDoc(summarize(runs), 1), { columns, plain: true });
     expect(text.replace(/\s+/g, " ")).toContain(`${over} of 4 measured runs`);
@@ -335,7 +333,7 @@ describe("menisk history", () => {
       /^Memory: (no run counted, 1 left out$|0 of 1 measured run seen above)/m,
     );
     expect(output).toContain(
-      "lane\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved",
+      "class\theld\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved",
     );
     expect(output).toMatch(/^plain\t(100%|-)\t1\t/m);
   });

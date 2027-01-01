@@ -25,7 +25,7 @@ import { UsageError } from "./usage-error.ts";
 export const EXPLAIN_HELP: HelpEntry = {
   name: "explain",
   about:
-    "What the queue knows of a command: its class, the memory it needs, its lane. One argument is read as a shell line. Runs nothing.",
+    "What the queue knows of a command: its class and the memory it needs. One argument is read as a shell line. Runs nothing.",
   options: "-- <command...>",
 };
 
@@ -138,7 +138,7 @@ const SILENCES: Record<Silence, (line: string, caller: string) => Inline> = {
     "no rule describes it, and it has not been measured large",
     ...onlyQueued(line, caller),
   ],
-  small: (line, caller) => ["it needs little enough to run at once", ...onlyQueued(line, caller)],
+  light: (line, caller) => ["it needs little enough to run at once", ...onlyQueued(line, caller)],
   inside: () => ["it runs inside a job of Menisk, in the place of that job."],
 };
 
@@ -149,7 +149,7 @@ interface Verdict {
 }
 
 /** The answer first: what the agent is told of the command, as the hook tells it. */
-function verdict(line: string, { advice, lane }: Explanation, caller: string): Verdict {
+function verdict(line: string, { advice }: Explanation, caller: string): Verdict {
   switch (advice.kind) {
     case "refused":
       return {
@@ -172,7 +172,7 @@ function verdict(line: string, { advice, lane }: Explanation, caller: string): V
         said: [
           "Your agent is told to queue ",
           v.command(line),
-          `: it goes to the ${lane} jobs and needs about `,
+          ": it is queued and needs about ",
           v.size(advice.cost),
           ".",
         ],
@@ -218,7 +218,7 @@ function folderText({ repository, folder }: Location): string {
  * the person wrote may have been compared with in vain.
  */
 function knownFacts(explanation: Explanation, ownRules: boolean): Fact[] {
-  const { rule, location, estimate, lane, keepsPass } = explanation;
+  const { rule, location, estimate, keepsPass } = explanation;
   const folder = { label: "folder", text: [folderText(location)] };
   if (knowsNothing(explanation)) return ownRules ? [folder] : [];
   return [
@@ -226,7 +226,6 @@ function knownFacts(explanation: Explanation, ownRules: boolean): Fact[] {
     { label: "why", text: [rule.why] },
     folder,
     { label: "memory", text: ["about ", v.size(estimate.cost), SOURCES[estimate.from]] },
-    { label: "lane", text: [`${lane} jobs`] },
     { label: "limit", text: [v.minutes(rule.timeout)] },
     { label: "pass", text: [keepsPass ? "kept, not run again on the same content" : "not kept"] },
     ...(rule.refused ? [{ label: "refusal", text: [REFUSALS[rule.refused]] }] : []),

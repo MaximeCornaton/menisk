@@ -23,8 +23,7 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const run = (...args: string[]) => machine.menisk("run", ...args);
-const running = async () =>
-  (await machine.status()).lanes.flatMap((lane) => lane.running.map(() => lane.lane));
+const running = async () => (await machine.status()).running;
 /** Its place is freed by the next sweep after the last of it ended, which a status makes. */
 const freed = () => until(async () => (await running()).length === 0);
 /** Where the jobs that run keep their processes: written before a contained command starts, removed when its job ends. */
@@ -86,7 +85,7 @@ describe("a command in a container", () => {
     process.kill(holder.pid, "SIGKILL");
     await holder.exited;
     // The child is alone in a session nobody leads now: only the row of the stop still names it.
-    expect(await running()).toEqual(["large"]);
+    expect(await running()).toHaveLength(1);
     // Each status is a sweep: the KILL is due a grace after the TERM the wrapper gave.
     await freed();
     expect(alive([child])).toEqual([]);
@@ -168,7 +167,7 @@ describe("a command in a container", () => {
     // waits for it, and the sweep that frees the place stops what is left, the whole of it.
     const next = run("--cost", "1000", "--", "true");
     await Bun.sleep(5_000);
-    expect(await running()).toEqual(["large"]);
+    expect(await running()).toHaveLength(1);
     expect(alive(pids)).toEqual(pids);
     expect((await machine.result(next)).code).toBe(0);
     await until(() => alive(pids).length === 0);
@@ -282,7 +281,7 @@ describe("a command in a container", () => {
     process.kill(guard, "SIGKILL");
     process.kill(present(command, "pid of the command"), "SIGKILL");
     writeFileSync(`${machine.log}.go`, "");
-    // Its row holds the whole lane: a job that took it for another's would wait behind it.
+    // Its row holds the whole queue: a job that took it for another's would wait behind it.
     await until(() => machine.logged().includes("nested"));
     // And it ran inside that place, which is still the only one.
     expect(places()).toEqual(held);

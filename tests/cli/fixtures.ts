@@ -12,7 +12,7 @@ import { tokensDoc } from "../../src/cli/tokens.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { laneOf, type Machine } from "../../src/domain/queue.ts";
+import { type Machine, roomOf } from "../../src/domain/queue.ts";
 import type { Rule } from "../../src/domain/rule.ts";
 import type { FinishedStep } from "../../src/domain/stored-queue.ts";
 import { MINUTE } from "../../src/domain/units.ts";
@@ -34,35 +34,42 @@ export const job = (pid: number, session: number, line: string, folder: string) 
   estimate: 4,
 });
 
-export const busy: QueueStatus = {
-  capacity: capacityOf({ memory: 16, cores: 4 }, "balanced"),
+export const names = new Map([[48213, "payment refactor"]]);
+
+const BUSY_HARDWARE = { memory: 16, cores: 4 };
+const BUSY_MACHINE: Machine = {
+  hardware: BUSY_HARDWARE,
+  capacity: capacityOf(BUSY_HARDWARE, "balanced"),
   pressure: "warning",
-  lanes: [
-    { lane: "small", running: [], waiting: [] },
+};
+
+export const busy: QueueStatus = {
+  capacity: BUSY_MACHINE.capacity,
+  pressure: BUSY_MACHINE.pressure,
+  room: roomOf(BUSY_MACHINE),
+  running: [
     {
-      lane: "large",
-      running: [
-        {
-          ...job(100, 48213, "bunx tsc --noEmit -p tsconfig.build.json", "/Users/ana/DEV/shop"),
-          startedAt: 0,
-          ran: 725_000,
-          used: 3.7,
-          usedComplete: true,
-        },
-      ],
-      waiting: placed([
-        job(
-          101,
-          51907,
-          "bun test tests/checkout/refund-flow.test.ts tests/checkout",
-          "/Users/ana/DEV/api",
-        ),
-        { ...job(102, 77, "pnpm build", "/Users/ana/OTHER/shop"), priority: true },
-      ]),
+      ...job(100, 48213, "bunx tsc --noEmit -p tsconfig.build.json", "/Users/ana/DEV/shop"),
+      startedAt: 0,
+      ran: 725_000,
+      used: 3.7,
+      usedComplete: true,
     },
   ],
+  waiting: placed([
+    job(
+      101,
+      51907,
+      "bun test tests/checkout/refund-flow.test.ts tests/checkout",
+      "/Users/ana/DEV/api",
+    ),
+    { ...job(102, 77, "pnpm build", "/Users/ana/OTHER/shop"), priority: true },
+  ]),
 };
-export const names = new Map([[48213, "payment refactor"]]);
+
+/** The printed page of `status`, on the machine of `busy` unless another is given. */
+export const printed = (status: QueueStatus, named = names, hardware = BUSY_HARDWARE) =>
+  statusDoc({ hardware, status }, named);
 
 const rule: Rule = {
   class: "type-check",
@@ -73,14 +80,8 @@ const rule: Rule = {
   cached: true,
 };
 
-const finished = (
-  lane: "small" | "large",
-  klass: string,
-  outcome: "passed" | "kept",
-  ran: number,
-) => ({
+const finished = (klass: string, outcome: "passed" | "kept", ran: number) => ({
   class: klass,
-  lane,
   outcome,
   waited: awakeSpan(3_000),
   ran: awakeSpan(ran),
@@ -125,7 +126,11 @@ const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: nu
 
 /** The machine of the screen, and what it may take: the capacity is the one the program computes for it. */
 const HARDWARE = { memory: 16, cores: 10 };
-const MACHINE: Machine = { capacity: capacityOf(HARDWARE, "balanced"), pressure: "normal" };
+const MACHINE: Machine = {
+  hardware: HARDWARE,
+  capacity: capacityOf(HARDWARE, "balanced"),
+  pressure: "normal",
+};
 
 let nextId = 0;
 const stored = (pid: number, session: number, klass: string, cost: number, folder: string) => ({
@@ -146,12 +151,12 @@ const stored = (pid: number, session: number, klass: string, cost: number, folde
   queuedAt: NOW.wall,
   queuedAwake: NOW.awake,
   cost,
-  lane: laneOf(cost, MACHINE.capacity),
 });
 const runs = (klass: string, session: number, pid: number, cost: number, ran: number) => ({
   ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
   startedAt: NOW.wall - ran,
   startedAwake: NOW.awake - ran,
+  ran,
   command: null,
   container: null,
 });
@@ -169,14 +174,14 @@ const waits = (klass: string, session: number, pid: number, cost: number, waited
 
 /**
  * One reading of a busy machine, with invented sessions, made by the same functions that read a real one: what
- * the live screen draws. The three large jobs that run hold 9 of the 10 GB of their lane, so the first job that waits
- * says what the lane lacks for it.
+ * the live screen draws. The jobs that run hold 12.5 of the 13.6 GB that may be booked, so the first job that waits
+ * says what the queue lacks for it.
  */
 const reading = (() => {
   const running = [
     runs("type-check", 10, 1, 4, 26_000),
     runs("tests", 10, 2, 2, 1_000),
-    runs("build", 20, 3, 3, 58_000),
+    runs("build", 20, 3, 6, 58_000),
     runs("lint", 10, 8, 0.5, 9_000),
   ];
   const waiting = [
@@ -191,16 +196,14 @@ const reading = (() => {
     [3, 2.5],
     [8, 0.3],
   ]);
-  const view = viewOf({ waiting, running, now: NOW }, MACHINE, HARDWARE, (job) => {
+  const view = viewOf({ waiting, running, now: NOW }, MACHINE, (job) => {
     const used = held.get(job.pid) ?? null;
     return { used, usedComplete: used !== null };
   });
   return {
     ...view,
     now: NOW,
-    running: view.status.lanes.flatMap(({ lane, running }) =>
-      running.map((job) => ({ ...job, lane, counted: true, stranded: null })),
-    ),
+    running: view.status.running.map((job) => ({ ...job, counted: true, stranded: null })),
     finished: new Map<number, FinishedStep[]>([
       [
         10,
@@ -231,25 +234,18 @@ export const screen: ScreenData = {
 };
 
 /** The status of a busy machine, which tests read apart from the others. */
-export const BUSY_STATUS = statusDoc(busy, names);
+export const BUSY_STATUS = printed(busy);
 
 /** Every Doc the commands build, from fixed data: what they say, whoever shows it. */
 export const DOCS: Record<string, Doc> = {
   "status, busy": BUSY_STATUS,
-  "status, idle": statusDoc(
-    {
-      ...busy,
-      pressure: "normal",
-      lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })),
-    },
-    names,
-  ),
+  "status, idle": printed({ ...busy, pressure: "normal", running: [], waiting: [] }),
   "status, live": threadsDoc(screen),
   history: historyDoc(
     summarize([
-      finished("large", "type-check", "passed", 90_000),
-      finished("small", "lint", "passed", 4_000),
-      finished("small", "lint", "kept", 4_000),
+      finished("type-check", "passed", 90_000),
+      finished("lint", "passed", 4_000),
+      finished("lint", "kept", 4_000),
     ]),
     1,
   ),
@@ -259,7 +255,7 @@ export const DOCS: Record<string, Doc> = {
       rule,
       location: { repository: "/work/app/.git", folder: "" },
       estimate: { cost: 4, from: "default" },
-      lane: "large",
+      limits: capacityOf(HARDWARE, "balanced"),
       keepsPass: true,
       advice: { kind: "queue", cost: 4 },
     },
