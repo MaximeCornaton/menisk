@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { HOUR, SECOND } from "../../src/domain/units.ts";
-import { QueueModel, sequence } from "../queue-model.ts";
+import { QueueModel } from "../queue-model.ts";
 import { HEAVY, MACHINE, newJob, ORIGIN } from "../support.ts";
+import { sequence } from "../turns-book.ts";
 
 const SEEDS = 20;
 const SESSIONS = 5;

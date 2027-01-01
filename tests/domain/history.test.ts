@@ -22,7 +22,6 @@ const calendar = (ms: number): Span => ({ wall: ms, awake: null });
 
 const job = (given: Partial<Finished> = {}): Finished => ({
   class: "tests",
-  lane: "small",
   outcome: "passed",
   waited: awake(0),
   ran: awake(1000),
@@ -68,16 +67,10 @@ test("a percentile is a value that was seen, and 0 when nothing was", () => {
 });
 
 describe("a day", () => {
-  test("says how long each lane waited, in the median and for 9 in 10", () => {
+  test("says how long the runs waited, in the median and for 9 in 10", () => {
     const waits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 9000];
-    const day = summarize([
-      ...waits.map((waited) => job({ waited: awake(waited) })),
-      job({ lane: "large", waited: awake(60_000) }),
-    ]);
-    const [small, large] = day.lanes;
-    expect(small?.waited).toEqual({ total: 9000, median: 0, ninetieth: 0 });
-    expect(large?.waited).toEqual({ total: 60_000, median: 60_000, ninetieth: 60_000 });
-    expect(day.total.waited).toEqual({ total: 69_000, median: 0, ninetieth: 9000 });
+    const day = summarize(waits.map((waited) => job({ waited: awake(waited) })));
+    expect(day.total.waited).toEqual({ total: 9000, median: 0, ninetieth: 0 });
   });
 
   test("a pass that saved a run is counted apart, never as a run nor as a wait", () => {
@@ -201,14 +194,13 @@ describe("the memory a run held", () => {
     expect(memoryHeld(job({ ...hour, ran: calendar(2 * HOUR) }))).toBe(8);
   });
 
-  test("adds up by lane, by class and for all", () => {
+  test("adds up by class and for all", () => {
     const day = summarize([
       job(hour),
-      job({ ...hour, lane: "large", class: "check" }),
+      job({ ...hour, class: "check" }),
       job({ ...hour, outcome: "kept" }),
     ]);
     expect(day.total.held).toBe(8);
-    expect(day.lanes.map((lane) => lane.held)).toEqual([4, 4]);
     expect(day.classes.map((one) => one.held)).toEqual([4, 4]);
   });
 });

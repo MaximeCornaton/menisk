@@ -14,8 +14,9 @@ import {
   serve,
 } from "../../src/domain/queue.ts";
 import { MINUTE } from "../../src/domain/units.ts";
-import { NO_PAST, QueueModel, sequence } from "../queue-model.ts";
+import { NO_PAST, QueueModel } from "../queue-model.ts";
 import { at } from "../support.ts";
+import { sequence } from "../turns-book.ts";
 
 // Jobs of released versions of menisk and of this one wait on one queue.db. Each process starts its own job only, and
 // only when its own reading of the queue says so: two readings that disagree on who goes first can wait for ever.
