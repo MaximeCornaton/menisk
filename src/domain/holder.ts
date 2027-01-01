@@ -27,7 +27,7 @@ export interface Holder {
   system: boolean;
 }
 
-/** Where macOS keeps what runs for the system. Its apps, which a person opens, are in `/System/Applications/`. */
+/** Where nearly all that macOS runs for itself is. Most of its apps, which a person opens, are elsewhere. */
 const FOLDERS_OF_MACOS = ["/System/Library/", "/usr/libexec/", "/usr/sbin/", "/sbin/"] as const;
 
 const runsForMacos = ({ others, path }: Resident): boolean =>

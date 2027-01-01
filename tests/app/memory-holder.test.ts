@@ -17,7 +17,7 @@ import type { OthersMemory } from "../../src/domain/holder.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import type { StoredQueue } from "../../src/domain/stored-queue.ts";
 import type { System } from "../../src/domain/system.ts";
-import { BYTES_PER_GB } from "../../src/domain/units.ts";
+import { BYTES_PER_GB, MINUTE, SECOND } from "../../src/domain/units.ts";
 import { sessionOf } from "../cli/machine.ts";
 import {
   endRuns,
@@ -391,21 +391,30 @@ test("a screen never waits for the tool, and asks it again a minute after its an
   expect(asked).toHaveLength(2);
 });
 
-test("the figures of a reading outlive one that gives no answer, and not a second one", async () => {
+test("the figures of a reading outlive one that gives no answer, until the next answers", async () => {
+  /** What a reading takes on a loaded Mac, and one that is given up. */
+  const [TAKES, GIVEN_UP] = [4 * SECOND, 6 * SECOND];
   let at = 0;
   const { look } = watchOthers({ now: () => ({ wall: at, awake: at, local: at }) });
   const { asked, answer } = tool();
   spyOn(system, "pressure").mockReturnValue("warning");
+  /** Looks every second for `span`, and gives the looks that had no figure. */
+  const without = (span: number) => {
+    const empty: number[] = [];
+    for (const end = at + span; at < end; at += SECOND) if (look().size === 0) empty.push(at);
+    return empty;
+  };
   look();
   await answer(HELD_BY_ANOTHER);
-  at = OTHERS_EVERY;
-  look();
+  expect(without(OTHERS_EVERY + GIVEN_UP)).toEqual([]);
   await answer(new Map());
-  expect(look()).toEqual(HELD_BY_ANOTHER);
-  at = OTHERS_KEPT;
-  expect(look().size).toBe(0);
-  // The one that was due is asked all the same.
+  expect(without(OTHERS_EVERY + TAKES)).toEqual([]);
   expect(asked).toHaveLength(3);
+  await answer(HELD_BY_ANOTHER);
+  const answeredAt = at;
+  // No other reading answers: the figures end, and do not stay for the rest of the day.
+  expect(without(OTHERS_KEPT + SECOND)).toEqual([answeredAt + OTHERS_KEPT]);
+  expect(OTHERS_KEPT).toBeLessThanOrEqual(3 * MINUTE);
 });
 
 test("a screen that closes ends the reading in flight", () => {

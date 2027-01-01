@@ -23,8 +23,8 @@ export async function othersUnderPressure(): Promise<OthersMemory> {
 
 /** The least time between two readings of a screen: each takes about a second of processor. */
 export const OTHERS_EVERY = 60 * SECOND;
-/** How long the figures of a reading serve: past one reading that gave no answer, and not past a second. */
-export const OTHERS_KEPT = 2 * OTHERS_EVERY;
+/** How long the figures of a reading serve: past one that gives no answer, and the time the next takes to answer. */
+export const OTHERS_KEPT = 3 * OTHERS_EVERY;
 
 /**
  * `othersUnderPressure` for a screen that looks again and again, and never waits: a look gives the figures of the last
