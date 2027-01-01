@@ -253,8 +253,10 @@ function figuresSaid(language: Language): Record<string, string[]> {
 describe("docs", () => {
   test.each(LANGUAGE_CODES)("the pages in %s give the figures of the program", (language) => {
     for (const [file, sentences] of Object.entries(figuresSaid(language))) {
-      const written = read(file).replaceAll(/\s+/g, " ");
-      for (const sentence of sentences) expect(written, file).toContain(sentence);
+      // A figure holds spaces that do not break: both sides are read with plain ones.
+      const plain = (text: string) => text.replaceAll(/\s+/g, " ");
+      const written = plain(read(file));
+      for (const sentence of sentences) expect(written, file).toContain(plain(sentence));
     }
   });
 

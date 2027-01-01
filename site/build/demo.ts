@@ -26,7 +26,7 @@ const COLUMNS = 100;
 const WORK: Work[] = [
   ["shop", ["jest"], 1],
   ["mobile", ["tsc", "vitest"], 6],
-  ["docs", ["eslint"], 21],
+  ["docs", ["build"], 21],
   ["blog", ["tsc"], 30],
 ];
 /** The story ends here, in seconds of the agents: a command done, some running, one waiting. */
