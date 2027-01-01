@@ -51,7 +51,7 @@ export async function endRun(
 
 export function remembered(
   job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
-  turn: Pick<Started, "lane" | "cost" | "started" | "pressure">,
+  turn: Pick<Started, "cost" | "started" | "pressure">,
   result: Supervised,
   ended: Reading,
 ): Remembered {
@@ -59,7 +59,6 @@ export function remembered(
     task: job.task,
     session: job.session,
     class: job.class,
-    lane: turn.lane,
     outcome: outcomeOf(result),
     waited: spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, turn.started),
     ran: spanBetween(turn.started, ended),

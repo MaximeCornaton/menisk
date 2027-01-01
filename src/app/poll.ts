@@ -12,7 +12,7 @@ import {
 import type { Limits } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
 import { rowOf } from "../domain/processes.ts";
-import { laneOf, type Pressure } from "../domain/queue.ts";
+import type { Pressure } from "../domain/queue.ts";
 import type { Remembered, StoredQueue } from "../domain/stored-queue.ts";
 import type { Arrival } from "./arrival.ts";
 import type { Inside } from "./beside.ts";
@@ -40,7 +40,6 @@ export interface Started {
   outcome: "started";
   id: number;
   limits: Limits;
-  lane: Place["lane"];
   cost: number;
   started: Reading;
   /** The pressure of the machine that let it start. */
@@ -119,7 +118,7 @@ function apply(store: PollStore, changes: Changes, now: Reading): void {
   for (const one of changes.refusals.kept) store.turns.keepRefusal(one);
   const { start, served } = changes;
   if (start) store.jobs.start(start.id, start.cost, now);
-  for (const { lane, session, at } of served) store.turns.serve(lane, session, at);
+  for (const { session, at } of served) store.turns.serve(session, at);
 }
 
 /** Asked at the one time the weight ends up in the books, with what only its owner knows. */
@@ -138,13 +137,13 @@ function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polle
   const { told } = verdict;
   switch (told.outcome) {
     case "started": {
-      const { id, lane, cost } = told.start;
-      return { outcome: "started", id, limits, lane, cost, started: look.now, pressure };
+      const { id, cost } = told.start;
+      return { outcome: "started", id, limits, cost, started: look.now, pressure };
     }
     case "inside":
       return { outcome: "inside", limits };
     case "passed":
-      return { outcome: "passed", kept: keptPass(asking, look, taken, limits) };
+      return { outcome: "passed", kept: keptPass(asking, look, taken) };
     case "queued":
       return { outcome: "queued", reason: asking.describe(told.place), place: told.place.place };
     case "follows": {
@@ -161,7 +160,6 @@ function keptPass(
   { arrival: { job } }: Asking,
   look: QueueLook,
   { keptWeight }: Taken,
-  limits: Limits,
 ): Remembered {
   const weight = present(keptWeight, "weight of a passed job");
   const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, look.now);
@@ -169,7 +167,6 @@ function keptPass(
     task: job.task,
     session: job.session,
     class: job.class,
-    lane: laneOf(weight, limits),
     outcome: "kept",
     waited,
     ran: null,

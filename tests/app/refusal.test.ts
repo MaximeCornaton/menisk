@@ -13,7 +13,6 @@ import {
   endRuns,
   HEAVY,
   inAct,
-  MACHINE,
   newJob,
   readingAt,
   runOfItsOwn,
@@ -28,6 +27,8 @@ const LIGHT = 2;
 /** Minutes a started job runs. */
 const RUNS_FOR = 3;
 const PATIENCE = HEAD_PATIENCE / MINUTE;
+/** Less than `HEAVY`, and still more than a busy queue has room for. */
+const LOWER = 10;
 /** Minutes by which the heavy job has started: its patience, then what runs leaving, and the minutes it was away. */
 const BOUND = PATIENCE + RUNS_FOR + 5;
 
@@ -119,14 +120,14 @@ class World {
     return this.refusals(task)[0];
   }
 
-  /** The written refusals of a command line, one for each session and lane that asked for it. */
+  /** The written refusals of a command line, one for each session that asked for it. */
   refusals(task: string) {
     return inAct(this.store, () => this.store.turns.refusals()).filter(
       (one) => one.commandId === commandIdOf(taskNamed(task).text),
     );
   }
 
-  /** A large lane of which two jobs hold 4 GB, so that a heavy job is refused and a light one fits. */
+  /** A queue of which two jobs hold 4 GB, so that a heavy job is refused and a light one fits. */
   static async busy(): Promise<World> {
     const world = new World();
     for (const n of [1, 2])
@@ -253,7 +254,7 @@ describe("a heavy job behind a stream of light ones starts", () => {
 // The date of a session served before the calendar was set back is ahead of it, as an older menisk wrote it: left so,
 // every session that came since would pass before it for as long as the calendar was set back.
 test("a session served before the calendar was set two hours back is not behind every one since", async () => {
-  inAct(world.store, () => world.store.turns.serve("large", 1, world.now().wall));
+  inAct(world.store, () => world.store.turns.serve(1, world.now().wall));
   const also = (minute: number) => {
     if (minute === 5) world.set = -2 * 60 * MINUTE;
   };
@@ -303,7 +304,7 @@ test("a lighter job of the command line ends nothing when it starts, the heavy o
 });
 
 test("a heavier job of the command line raises what was refused at once, a lighter one never lowers it", async () => {
-  const job = world.arrive({ task: "heavy", cost: 7 });
+  const job = world.arrive({ task: "heavy", cost: LOWER });
   await world.poll(job);
   await world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
   expect(world.refusal("heavy")).toMatchObject({
@@ -312,7 +313,7 @@ test("a heavier job of the command line raises what was refused at once, a light
   });
   world.cancel(job);
   for (const row of inAct(world.store, () => world.store.jobs.waiting())) world.cancel(row);
-  world.arrive({ task: "heavy", cost: 7 });
+  world.arrive({ task: "heavy", cost: LOWER });
   world.at += RENEWED_EVERY;
   await world.askAll();
   expect(world.refusal("heavy")).toMatchObject({ weight: HEAVY });
@@ -358,20 +359,6 @@ test("a session does not spend the patience of another one that asks for the sam
   await world.poll(world.arrive({ task: "heavy", cost: HEAVY, session: 2 }));
   expect(world.refusals("heavy")).toHaveLength(2);
   expect(world.refusals("heavy").find(({ session }) => session === 2)).toMatchObject({
-    since: { wall: world.now().wall },
-  });
-});
-
-test("a command line does not spend in one lane the patience it has in the other", async () => {
-  const SMALL = MACHINE.capacity.small.each;
-  while (await world.poll(world.arrive({ task: "small", cost: SMALL, session: 200 })));
-  const inLarge = world.arrive({ task: "heavy", cost: HEAVY, session: 1 });
-  await world.poll(inLarge);
-  world.cancel(inLarge);
-  world.at += RENEWED_EVERY;
-  for (const row of inAct(world.store, () => world.store.jobs.waiting())) world.cancel(row);
-  await world.poll(world.arrive({ task: "heavy", cost: SMALL, session: 1 }));
-  expect(world.refusals("heavy").find(({ lane }) => lane === "small")).toMatchObject({
     since: { wall: world.now().wall },
   });
 });

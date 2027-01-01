@@ -58,7 +58,7 @@ export function historyReading(db: Db): HistoryReading {
       const [waitedAwake = UNREAD, ranAwake = UNREAD] = readableColumns(db(), HISTORY_LATE);
       return db()
         .query<TimedRow, [number, number]>(
-          `select class, lane, outcome, waited, ${waitedAwake} as waitedAwake, ran, ${ranAwake} as ranAwake,
+          `select class, outcome, waited, ${waitedAwake} as waitedAwake, ran, ${ranAwake} as ranAwake,
              peak, estimate from history where ${recentSql("at", "?1", "?2")}`,
         )
         .all(since, until)
@@ -120,12 +120,14 @@ export function historyStore(db: Db): HistoryBook {
       const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
       const recent = recentWindow(HISTORY_LIFE, now);
       const ran = job.outcome === "kept" ? usualRun(db(), task.text, recent) : lived;
+      // `lane` says nothing any more: the column is `not null` and an older menisk inserts and reads it, so it
+      // stays, and every row of this one writes it empty. Here only.
       const { lastInsertRowid } = db()
         .query(
           `insert into history
              (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, peaked_awake, estimate)
            values
-             ($now, $task, $class, $lane, $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $peakedAwake, $estimate)`,
+             ($now, $task, $class, '', $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $peakedAwake, $estimate)`,
         )
         .run({
           ...finished,

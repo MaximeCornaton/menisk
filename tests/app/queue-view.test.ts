@@ -4,7 +4,7 @@ import { queueJudge } from "../../src/app/line-judge.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import type { NormalLine } from "../../src/domain/command-line.ts";
 import type { Past } from "../../src/domain/estimate.ts";
-import { capacityOf, type Limits } from "../../src/domain/machine.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
 import type { Rule } from "../../src/domain/rule.ts";
 import { FAKE_DIGEST } from "../support.ts";
 
@@ -16,8 +16,7 @@ const viewOf = (
   folder: string,
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
-  limits: Limits = MACHINE,
-) => queueJudge(rules, { pastOf, limits, digest: FAKE_DIGEST }).viewed({ line, folder });
+) => queueJudge(rules, { pastOf, limits: MACHINE, digest: FAKE_DIGEST }).viewed({ line, folder });
 
 test("a command outside of a repository is explained with the whole path as its folder", async () => {
   const { location } = await viewOf(
@@ -29,24 +28,6 @@ test("a command outside of a repository is explained with the whole path as its 
   expect(location).toEqual({ repository: undefined, folder: tmpdir() });
 });
 
-test.each([
-  [0.5, "small"],
-  [0.4, "large"],
-] as const)("where a small job needs at most %d GB, a job of 0.5 GB is %s", async (each, lane) => {
-  const capacity = {
-    ...MACHINE,
-    small: { memory: 3, jobs: 2, each },
-  };
-  const explained = await viewOf(
-    lineOf(["bun", "test", "a.test.ts"]),
-    "/",
-    [],
-    () => NOTHING,
-    capacity,
-  );
-  expect([explained.estimate.cost, explained.lane]).toEqual([0.5, lane]);
-});
-
 const LIGHT = {
   own: [],
   behind: [],
@@ -54,14 +35,14 @@ const LIGHT = {
 };
 const SAYS_BIG = { class: "big", why: "w", match: /^big/, cost: 4, timeout: 30, cached: false };
 
-test("a command no rule describes takes the memory of commands like it, and its lane", async () => {
+test("a command no rule describes takes the memory of commands like it", async () => {
   const explained = await viewOf(lineOf(["tool", "a.txt"]), "/", [], () => LIGHT);
-  expect([explained.estimate, explained.lane]).toEqual([{ cost: 0.1, from: "alike" }, "small"]);
+  expect(explained.estimate).toEqual({ cost: 0.1, from: "alike" });
 });
 
 test("a command a rule describes keeps the price of its rule", async () => {
   const explained = await viewOf(lineOf(["big", "a.txt"]), "/", [SAYS_BIG], () => LIGHT);
-  expect([explained.estimate, explained.lane]).toEqual([{ cost: 4, from: "default" }, "large"]);
+  expect(explained.estimate).toEqual({ cost: 4, from: "default" });
 });
 
 test.each([
@@ -74,7 +55,7 @@ test.each([
     behind: light,
     alike: [],
   }));
-  expect([explained.estimate, explained.lane]).toEqual([{ cost: 9, from: "default" }, "large"]);
+  expect(explained.estimate).toEqual({ cost: 9, from: "default" });
 });
 
 // The hidden line names a command and decides nothing of it.

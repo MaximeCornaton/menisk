@@ -53,7 +53,6 @@ const job = {
   queuedAwake: ORIGIN.awake + 100,
 } satisfies Parameters<typeof remembered>[0];
 const turn = {
-  lane: "large",
   cost: 2,
   started: { wall: ORIGIN.wall + 4000, awake: ORIGIN.awake + 400, local: ORIGIN.local },
   pressure: "warning",
@@ -64,7 +63,7 @@ const endedAfter = (wall: number, awake: number | null) => ({
   local: ORIGIN.local,
 });
 
-test("the row of a job that ended: its lane, its waits and its estimate come from its turn, each as both clocks tell it", () => {
+test("the row of a job that ended: its waits and its estimate come from its turn, each as both clocks tell it", () => {
   const result = {
     end: "exited",
     status: PassedThrough.exited(0),
@@ -75,7 +74,6 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     task: job.task,
     session: 5,
     class: "tests",
-    lane: "large",
     outcome: "passed",
     waited: spanOf(3000, 300),
     ran: spanOf(5000, 500),

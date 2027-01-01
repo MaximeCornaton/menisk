@@ -142,16 +142,15 @@ const CREATE: Statements = [
   `insert into sqlite_sequence (name, seq)
     select 'job', cast(unixepoch('subsec') * 1000 as integer)
     where not exists (select 1 from sqlite_sequence where name = 'job')`,
-  `create table if not exists served (
-    lane text not null, session integer not null, at integer not null, primary key (lane, session)
-  ) strict`,
-  // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
-  // starts leaves its row, which is then forgotten.
-  `create table if not exists refusal (
-    lane text not null, session integer not null, command_id text not null,
+  // The date each session is counted from, and what is refused and since when (`domain/refusal.ts`). An older menisk
+  // knows neither table: a job it starts takes no turn here, and leaves its refusal, which is then forgotten. It
+  // keeps its own, `served` and `refusal`, which are never dropped: a command of it that waits dies without them.
+  "create table if not exists turn (session integer primary key, at integer not null) strict",
+  `create table if not exists hold (
+    session integer not null, command_id text not null,
     since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
     weight real not null,
-    primary key (lane, session, command_id)
+    primary key (session, command_id)
   ) strict`,
   `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,

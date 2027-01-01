@@ -1,6 +1,5 @@
 import { clock } from "../adapters/clock.ts";
 import type { Reading } from "../domain/awake.ts";
-import type { Limits } from "../domain/machine.ts";
 import type { Choice } from "../domain/mode.ts";
 import type { StopState } from "../domain/stop-record.ts";
 import type { JobsReading, QueueReading, StoredJob } from "../domain/stored-queue.ts";
@@ -24,9 +23,9 @@ export type LookReads = StateReads & { jobs: Pick<JobsReading, "stops"> } & Pick
  * The one look at the queue, inside an act: what a poll, a sweep and a view judge from. The clock is read with the
  * queue, so that a job another process queues meanwhile is not after "now".
  */
-export function lookAtQueue(store: LookReads, limits: Limits): QueueLook {
+export function lookAtQueue(store: LookReads): QueueLook {
   const now = clock.now();
-  const state = queueState(store, limits, now);
+  const state = queueState(store, now);
   return { now, state, stops: store.jobs.stops(), choice: store.mode.chosenMode() };
 }
 

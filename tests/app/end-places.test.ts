@@ -900,7 +900,6 @@ describe("a run whose stop left something", () => {
           task: taskNamed("task"),
           session: 1,
           class: "other",
-          lane: "small",
           outcome: "stopped",
           waited: spanOf(0),
           ran: spanOf(MINUTE),

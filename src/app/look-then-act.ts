@@ -1,7 +1,6 @@
 import { type ModedMachine, machineOf, type Sensed } from "../adapters/machine.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Alive } from "../domain/end-of-place.ts";
-import { limitsOf } from "../domain/machine.ts";
 import type { StoredQueue } from "../domain/stored-queue.ts";
 import {
   aliveOf,
@@ -55,10 +54,9 @@ export function lookThenAct<T, V, R>(
   question: Question<T, V, R>,
   sweeping?: Sweeping,
 ): R {
-  const limits = limitsOf(read().hardware);
   const first = blocking(act, (attempt) =>
     store.readAct(attempt, () => {
-      const look = lookAtQueue(store, limits);
+      const look = lookAtQueue(store);
       return { look, taken: question.take(look) };
     }),
   );
@@ -77,7 +75,7 @@ export function lookThenAct<T, V, R>(
   return blocking(act, (attempt) =>
     store.writeAct(attempt, () =>
       question.act(() => {
-        const look = lookAtQueue(store, limitsOf(sensed.hardware));
+        const look = lookAtQueue(store);
         const found = followed(jobsOf(look.state), look.stops);
         return judge({ look, taken: question.take(look) }, found, swept.held);
       }),

@@ -6,8 +6,8 @@ import { blocking } from "./while-busy.ts";
 
 /** What the mode gives. */
 export interface ModeStatus {
-  /** GB the large jobs may book together. */
-  large: number;
+  /** GB the jobs may book together. */
+  memory: number;
   /** `full` when it is the mode, absent in balanced. */
   mode?: AgedFull | undefined;
 }
@@ -23,12 +23,12 @@ export function modeStatus(
     reading.readAct(attempt, () => reading.mode.chosenMode()),
   );
   const { capacity, mode } = budgetOf(facts, choice);
-  return { large: capacity.large.memory, mode: mode && aged(mode, now) };
+  return { memory: capacity.memory, mode: mode && aged(mode, now) };
 }
 
 /**
  * Keeps the choice in the queue, which it makes if there is none, so that no choice is lost, and gives the GB the
- * large jobs may book under it. The mode already in force keeps the date of its choice. A mode the system does not
+ * jobs may book under it. The mode already in force keeps the date of its choice. A mode the system does not
  * offer is not written. It applies to the next starts, of the jobs that wait too: nothing running is touched.
  */
 export function chooseMode(
@@ -40,5 +40,5 @@ export function chooseMode(
 ): number | "not offered" {
   if (!offers(mode, facts.lendsMemory)) return "not offered";
   blocking(act, (attempt) => store.writeAct(attempt, () => store.mode.chooseMode(mode, now)));
-  return budgetOf(facts, { mode, chosenAt: now }).capacity.large.memory;
+  return budgetOf(facts, { mode, chosenAt: now }).capacity.memory;
 }

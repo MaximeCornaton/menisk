@@ -26,7 +26,6 @@ import {
   REMEMBERED_RUNS,
 } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
-import type { Lane } from "../../src/domain/queue.ts";
 import type { Window } from "../../src/domain/retention.ts";
 import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { DAY, HOUR } from "../../src/domain/units.ts";
@@ -190,20 +189,18 @@ describe("jobs", () => {
     expect(inAct(store, () => storedJobs(store))).toEqual([]);
   });
 
-  test("a session is served lane by lane, and stays so when its job has left", () => {
+  test("a session keeps the date it was served at when its job has left", () => {
     const first = inAct(store, () => store.jobs.add(job()));
     inAct(store, () => store.jobs.start(first, 4, readingAt(20)));
-    inAct(store, () => store.turns.serve("large", 100, 20));
+    inAct(store, () => store.turns.serve(100, 20));
     inAct(store, () => store.jobs.remove(first));
-    const servedAt = (lane: Lane, session: number) =>
-      inAct(store, () => store.turns.servedAt(lane, session));
-    expect(servedAt("large", 100)).toBe(20);
-    expect(servedAt("small", 100)).toBeNull();
-    expect(servedAt("large", 200)).toBeNull();
+    const servedAt = (session: number) => inAct(store, () => store.turns.servedAt(session));
+    expect(servedAt(100)).toBe(20);
+    expect(servedAt(200)).toBeNull();
   });
 
-  test("a refusal is kept with both clocks, by lane, session and command line, until it is ended", () => {
-    const key = { lane: "large", session: 100, commandId: "build" } as const;
+  test("a refusal is kept with both clocks, by session and command line, until it is ended", () => {
+    const key = { session: 100, commandId: "build" };
     const at = (ms: number) => ({ wall: readingAt(ms).wall, awake: readingAt(ms).awake });
     const refusals = () => inAct(store, () => store.turns.refusals());
     expect(refusals()).toEqual([]);
@@ -211,7 +208,7 @@ describe("jobs", () => {
     const renewed = { ...key, since: at(20), seen: at(30), weight: 9.5 };
     inAct(store, () => store.turns.keepRefusal(renewed));
     expect(refusals()).toEqual([renewed]);
-    for (const other of [{ lane: "small" }, { session: 200 }, { commandId: "test" }] as const) {
+    for (const other of [{ session: 200 }, { commandId: "test" }]) {
       inAct(store, () => store.turns.endRefusal({ ...key, ...other }));
     }
     expect(refusals()).toEqual([renewed]);
@@ -433,7 +430,8 @@ describe("the runs of commands of one kind", () => {
       db.close();
       return names;
     };
-    const first = columns((db) => db.run(SCHEMA_V1));
+    // `served` is the one table this version no longer makes. It is never dropped: an older menisk waits on it.
+    const first = columns((db) => db.run(SCHEMA_V1)).filter(({ table }) => table !== "served");
     const firstTables = new Set(first.map(({ table }) => table));
     const now = columns((db) => runEach(db, QUEUE_SCHEMA.create));
     expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);
@@ -540,7 +538,6 @@ describe("history", () => {
     expect(inAct(store, () => store.history.finishedIn(EVER))).toEqual([
       {
         class: "tests",
-        lane: "small",
         outcome: "failed",
         waited: awakeSpan(5),
         ran: awakeSpan(100),
@@ -993,7 +990,6 @@ describe("a store that only reads", () => {
           task: taskNamed("run tests here"),
           session: 100,
           class: "tests",
-          lane: "small",
           outcome: "passed",
           waited: awakeSpan(1),
           ran: awakeSpan(9),

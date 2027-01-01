@@ -33,7 +33,7 @@ export class QueueModel {
 
   /** A waiting job asks once: whether it starts. */
   poll(id: number, machine: Machine, now: Stamp): boolean {
-    const state = queueState(this.reads, machine.capacity, now);
+    const state = queueState(this.reads, now);
     const alive = new Map([...this.waiting, ...this.running].map((job) => [job.id, LIVES]));
     const { changes } = decide({ ...state, asker: { kind: "waiting", id }, alive }, machine, now);
     this.turns.keep(changes);

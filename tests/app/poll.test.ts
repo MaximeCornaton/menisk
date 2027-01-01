@@ -7,6 +7,7 @@ import type { Sensed } from "../../src/adapters/machine.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { openQueue } from "../../src/adapters/queue/queue-store.ts";
+import * as endPlaces from "../../src/app/end-places.ts";
 import { type Polled, poll } from "../../src/app/poll.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
@@ -155,14 +156,12 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   const first = queued({ defaultCost: HEAVY, session: 1 });
   const second = queued({ defaultCost: HEAVY, session: 2 });
   const [one, other] = [aProcess(), aProcess()];
-  // Both look before either acts. A poll reads the machine before its look, then between its look and its act: the
-  // whole poll of the first is made there, inside the poll of the second.
+  // Both look before either acts. A poll reads the machine between its look and its act: the whole poll of the
+  // first is made there, inside the poll of the second.
   const firstPolls = await readyPoll(one, first);
   const between: Polled[] = [];
-  let reads = 0;
   const later = await pollOf(other, second, {}, () => {
-    reads += 1;
-    if (reads === 2) between.push(firstPolls());
+    between.push(firstPolls());
     return SENSED;
   });
   expect([one.writes, other.writes]).toEqual([1, 1]);
@@ -228,13 +227,19 @@ test("a poll judges by the machine as it is once the sweep is done", async () =>
   queued({ defaultCost: LIGHT }, true);
   const waiting = queued({ defaultCost: LIGHT });
   const store = aProcess();
-  let readings = 0;
-  // The first reading sizes the look; the one that judges comes after the sweep.
+  const order: string[] = [];
+  const { sweep } = endPlaces;
+  const sweeping = spyOn(endPlaces, "sweep").mockImplementation((...given) => {
+    order.push("sweep");
+    return sweep(...given);
+  });
   const read = (): Sensed => {
-    readings += 1;
-    return readings === 1 ? SENSED : { ...SENSED, pressure: "critical" };
+    order.push("reading");
+    return { ...SENSED, pressure: "critical" };
   };
   expect(await pollOf(store, waiting, {}, read)).toMatchObject({ outcome: "queued" });
+  sweeping.mockRestore();
+  expect(order).toEqual(["sweep", "reading"]);
 });
 
 test("a place freed between the look and the act is taken by that act", async () => {
@@ -340,7 +345,7 @@ function choose(mode: Mode): void {
 /** Beside a heavy job, one that only the memory of `full` holds on the 16 GB of these tests. */
 const beside = () => {
   queued({ defaultCost: HEAVY }, true);
-  return queued({ defaultCost: 3 });
+  return queued({ defaultCost: 4 });
 };
 
 test.each([
@@ -352,13 +357,13 @@ test.each([
     const waiting = beside();
     choose(before);
     let readings = 0;
-    // The machine is read a second time between the first look and the act.
+    // The machine is read once, between the first look and the act.
     const read = () => {
-      if (++readings === 2) choose(after);
+      if (++readings === 1) choose(after);
       return SENSED;
     };
     expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome });
-    expect(readings).toBe(2);
+    expect(readings).toBe(1);
   },
 );
 
@@ -390,7 +395,7 @@ test("a system that kills starts nothing on the memory of a stored full", async 
   expect(await pollOf(aProcess(), waiting, {}, read)).toMatchObject({ outcome: "queued" });
 });
 
-test("short of memory, full starts no second large job", async () => {
+test("short of memory, full starts nothing beside a heavy job that leaves no room", async () => {
   const waiting = beside();
   choose("full");
   const read = () => ({ ...SENSED, pressure: "warning" }) as const;

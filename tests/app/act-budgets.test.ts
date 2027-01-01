@@ -38,7 +38,6 @@ const ended: Remembered = {
   task: TASK,
   session: 1,
   class: "tests",
-  lane: "small",
   outcome: "passed",
   waited: spanOf(1, 1),
   ran: spanOf(1, 1),

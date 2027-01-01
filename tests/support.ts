@@ -148,7 +148,6 @@ export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
   task: taskNamed("run tests here"),
   session: 100,
   class: "tests",
-  lane: "small",
   outcome: "passed",
   waited: awakeSpan(5),
   ran: awakeSpan(100),
@@ -510,8 +509,8 @@ export function inUsageAct<T>(store: UsageStore, work: () => T): T {
 export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
 
 /**
- * Jobs of one lane as `viewOf` hands them over: the places of a fixture, from 1, in the order given. It assumes a
- * fixture of one lane, already in the order the lane serves it; `placesIn` is the rule, tested on its own.
+ * Waiting jobs as `viewOf` hands them over: the places of a fixture, from 1, in the order given. It assumes a
+ * fixture already in the order the queue serves it; `placesIn` is the rule, tested on its own.
  */
 export const placed = <J extends object>(jobs: readonly J[]): (J & { place: number })[] =>
   jobs.map((job, at) => ({ ...job, place: at + 1 }));
@@ -556,10 +555,10 @@ export const SENSED: Sensed = {
   pressure: "normal",
   lendsMemory: true,
 };
-/** A large lane of 10 GB. */
+/** 16 GB of which the jobs may book 13.6. */
 export const MACHINE: Machine = machineOf(SENSED, undefined);
 /** Two of these never run together on `MACHINE`. */
-export const HEAVY = 9.5;
+export const HEAVY = 11;
 
 /** A process on the queue that counts its write acts, and can be made to lag behind another before one. */
 export type CountingStore = StoredQueue & {
