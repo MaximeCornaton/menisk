@@ -51,9 +51,9 @@ export function watchOthers({ now }: Pick<Clock, "now"> = clock) {
 
 /**
  * The one door to "who holds the memory". Under pressure only, else no other process is measured, the processes are
- * listed, with `others` for those this user may not read, and then `read` reads the queue: a job that starts meanwhile is known as ours, and one that ends is dropped
- * at the exact reading. Nobody is named where the processes or the memory of a job cannot be told, and what a row read
- * here is known to hold is never called an outsider.
+ * listed, with `others` for those this user may not read, and then `read` reads the queue: a job that starts meanwhile
+ * is known as ours, and one that ends is dropped at the exact reading. Nobody is named where the processes or the
+ * memory of a job cannot be told, and what a row read here is known to hold is never called an outsider.
  */
 export function lookForHolder<V extends ReadView>(
   read: () => V,

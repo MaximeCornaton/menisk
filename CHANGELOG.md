@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.20.1
 
 - On a Mac, when memory is short, `menisk status` can now name a process of macOS or of another user that holds it, such as `fseventsd`, which was left out before. Of a process of macOS it says that only an administrator can stop it, and `status --json` has `system` in `holder`. `status` then takes about two seconds more.
 

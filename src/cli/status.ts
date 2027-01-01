@@ -143,8 +143,8 @@ export async function statusPages(
 
 /**
  * What the write store of `status` finds: the upgrade of the queue, the version to tell of, and the view with its sweep
- * when the queue is printed, which is when `others` is given (the screen gives none and makes no view). The store is closed at the end, before
- * the screen opens its reader: a file has one connection in this process.
+ * when the queue is printed, which is when `others` is given (the screen gives none and makes no view). The store is
+ * closed at the end, before the screen opens its reader: a file has one connection in this process.
  */
 async function readQueue(
   acts: Acts<RecordedName>,
