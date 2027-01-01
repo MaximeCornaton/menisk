@@ -294,14 +294,16 @@ test("a program of a person is not one of macOS, whoever runs it", () => {
     "/opt/homebrew/bin/node",
     "/usr/local/sbin/daemon",
     "/Users/someone/sbin/x",
+    // An app of macOS that another person has open.
+    "/System/Applications/Mail.app/Contents/MacOS/Mail",
   ]) {
     expect(ofMacos([another(1, path, 5)])).toMatchObject({ system: false });
   }
 });
 
-test("a process of macOS that this user runs is one he can stop", () => {
+test("a process of macOS that this user runs is one this user can stop", () => {
   expect(
-    ofMacos([resident(1, "/System/Applications/Mail.app/Contents/MacOS/Mail", 5)]),
+    ofMacos([resident(1, "/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock", 5)]),
   ).toMatchObject({ system: false });
 });
 

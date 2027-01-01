@@ -27,8 +27,8 @@ export interface Holder {
   system: boolean;
 }
 
-/** Where macOS keeps its own programs, sealed: a program of the person is never there. */
-const FOLDERS_OF_MACOS = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"] as const;
+/** Where macOS keeps what runs for the system. Its apps, which a person opens, are in `/System/Applications/`. */
+const FOLDERS_OF_MACOS = ["/System/Library/", "/usr/libexec/", "/usr/sbin/", "/sbin/"] as const;
 
 const runsForMacos = ({ others, path }: Resident): boolean =>
   others && FOLDERS_OF_MACOS.some((folder) => path.startsWith(folder));

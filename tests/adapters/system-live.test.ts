@@ -168,3 +168,10 @@ test.skipIf(process.platform !== "darwin")(
     expect(Math.abs(told - own.bytes) / own.bytes).toBeLessThan(NEAR);
   },
 );
+
+test.skipIf(process.platform !== "darwin")(
+  "a reading of top that is no longer wanted tells of nothing",
+  async () => {
+    expect((await system.othersMemory(AbortSignal.abort())).size).toBe(0);
+  },
+);

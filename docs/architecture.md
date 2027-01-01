@@ -73,7 +73,7 @@ The program runs on macOS and on Linux, and the rules are the same on both.
 
 What Menisk asks of a system is one port, `System` in `src/domain/system.ts`: the processes and their memory, the machine and its pressure, and a few acts such as keeping the machine awake. `src/adapters/system.ts` is the one place that picks an implementation, `src/adapters/macos` or `src/adapters/linux`.
 
-The processes and the memory are read from the system itself, with no tool such as `ps` in between, but for one case: on a Mac, the memory of a process that belongs to another user is asked of `top` (see [Who holds the memory](internals.md#who-holds-the-memory)). An answer that is missing is an error, never an empty one, because "I could not tell" and "nothing runs" lead to opposite decisions.
+The queue reads the processes and the memory from the system itself, with no tool in between. Only `menisk status` asks a tool, for what it shows: `ps`, to name the sessions, and on a Mac `top`, for the memory of a process that belongs to another user (see [Who holds the memory](internals.md#who-holds-the-memory)). An answer that is missing is an error, never an empty one, because "I could not tell" and "nothing runs" lead to opposite decisions.
 
 The two systems do not tell the same things, and Menisk says so rather than guess: see [Two systems](internals.md#two-systems). What can still escape the count is listed in [Known limits](internals.md#known-limits).
 

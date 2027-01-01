@@ -7,6 +7,7 @@ import { system } from "../../src/adapters/system.ts";
 import {
   lookForHolder,
   OTHERS_EVERY,
+  OTHERS_KEPT,
   othersUnderPressure,
   watchOthers,
 } from "../../src/app/memory-holder.ts";
@@ -346,6 +347,13 @@ test("a process this user may not read is named by what the system's tool tells 
   expect(holder()).toEqual(ORPHAN);
 });
 
+test("a process this user may read is named as its own, whatever the system's tool tells of it", () => {
+  spyOn(system, "pathOf").mockReturnValue("/usr/libexec/agent");
+  listing({ [OUTSIDER]: told(19.5) });
+  others = new Map([[OUTSIDER, 30 * BYTES_PER_GB]]);
+  expect(holder()).toMatchObject({ used: 19.5, system: false });
+});
+
 test("under no pressure, and where the pressure is not told, the system's tool is not asked", async () => {
   const { asked } = tool();
   const pressure = spyOn(system, "pressure").mockReturnValue("normal");
@@ -381,6 +389,23 @@ test("a screen never waits for the tool, and asks it again a minute after its an
   // The last answer serves until the next one is in.
   expect(look()).toEqual(HELD_BY_ANOTHER);
   expect(asked).toHaveLength(2);
+});
+
+test("the figures of a reading outlive one that gives no answer, and not a second one", async () => {
+  let at = 0;
+  const { look } = watchOthers({ now: () => ({ wall: at, awake: at, local: at }) });
+  const { asked, answer } = tool();
+  spyOn(system, "pressure").mockReturnValue("warning");
+  look();
+  await answer(HELD_BY_ANOTHER);
+  at = OTHERS_EVERY;
+  look();
+  await answer(new Map());
+  expect(look()).toEqual(HELD_BY_ANOTHER);
+  at = OTHERS_KEPT;
+  expect(look().size).toBe(0);
+  // The one that was due is asked all the same.
+  expect(asked).toHaveLength(3);
 });
 
 test("a screen that closes ends the reading in flight", () => {

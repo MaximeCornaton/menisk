@@ -23,27 +23,31 @@ export async function othersUnderPressure(): Promise<OthersMemory> {
 
 /** The least time between two readings of a screen: each takes about a second of processor. */
 export const OTHERS_EVERY = 60 * SECOND;
+/** How long the figures of a reading serve: past one reading that gave no answer, and not past a second. */
+export const OTHERS_KEPT = 2 * OTHERS_EVERY;
 
 /**
  * `othersUnderPressure` for a screen that looks again and again, and never waits: a look gives the figures of the last
- * reading, and starts the next one when it is due. One reading is in flight at most, and `close` ends it.
+ * reading that answered, as long as they serve, and starts the next one when it is due. One reading is in flight at
+ * most, and `close` ends it.
  */
 export function watchOthers({ now }: Pick<Clock, "now"> = clock) {
-  let last = NONE;
+  let last: { figures: OthersMemory; at: Reading } | undefined;
   let asking = false;
-  let answeredAt: Reading | undefined;
+  let endedAt: Reading | undefined;
   const closed = new AbortController();
-  const due = () => !asking && (!answeredAt || elapsedHere(answeredAt, now()) >= OTHERS_EVERY);
+  const due = () => !asking && (!endedAt || elapsedHere(endedAt, now()) >= OTHERS_EVERY);
   const ask = async () => {
     asking = true;
-    last = await othersMemory(closed.signal);
-    answeredAt = now();
+    const figures = await othersMemory(closed.signal);
+    endedAt = now();
+    if (figures.size > 0) last = { figures, at: endedAt };
     asking = false;
   };
   return {
     look(): OthersMemory {
       if (due() && answered(underPressure)) void ask();
-      return last;
+      return last && elapsedHere(last.at, now()) < OTHERS_KEPT ? last.figures : NONE;
     },
     close: () => closed.abort(),
   };
