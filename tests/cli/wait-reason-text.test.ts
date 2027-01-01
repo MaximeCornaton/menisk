@@ -49,7 +49,13 @@ describe("the words of a refusal", () => {
     "more than all the queue's jobs together. Menisk does not stop it: only whoever started it should.";
   const whoHolds = (name: string | null, processes: number) =>
     piped(
-      shortageBlocks(machineUnder("warning"), { name, pid: 41230, processes, used: 19.5 }),
+      shortageBlocks(machineUnder("warning"), {
+        name,
+        pid: 41230,
+        processes,
+        used: 19.5,
+        system: false,
+      }),
     ).split("\n")[1];
 
   test("under the banner of a shortage, the program outside the queue that holds more than its jobs", () => {
@@ -62,8 +68,15 @@ describe("the words of a refusal", () => {
     expect(whoHolds(null, 10)).toBe(
       `Outside the queue, a program with no name to show holds 19.5GB in 10 processes (largest: pid 41230), ${WITHOUT_IT}`,
     );
-    const holder = { name: "node", pid: 41230, processes: 1, used: 19.5 };
+    const holder = { name: "node", pid: 41230, processes: 1, used: 19.5, system: false };
     expect(shortageBlocks(machineUnder("normal"), holder)).toEqual([]);
+  });
+
+  test("of a process of macOS it says so, and that a restart of the Mac is what frees it", () => {
+    const fseventsd = { name: "fseventsd", pid: 349, processes: 1, used: 22, system: true };
+    expect(piped(shortageBlocks(machineUnder("warning"), fseventsd)).split("\n")[1]).toBe(
+      'Outside the queue, "fseventsd", a process of macOS, holds 22.0GB in 1 process (pid 349), more than all the queue\'s jobs together. Menisk does not stop it, and only an administrator can: a restart of the Mac starts it afresh.',
+    );
   });
 
   test("the line of an agent says the clause of a head, the same words as the banner", () => {

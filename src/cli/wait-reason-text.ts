@@ -111,15 +111,20 @@ function sentenceOf(reason: WaitReason): Inline {
 }
 
 /** The one sentence on who holds the memory, for a person and an agent alike: it gives no order to stop anything. */
-function holderWords({ name, pid, processes, used }: Holder): Inline {
+function holderWords({ name, pid, processes, used, system }: Holder): Inline {
   const where =
     processes === 1 ? `1 process (pid ${pid})` : `${processes} processes (largest: pid ${pid})`;
   const who = name === null ? "a program with no name to show" : `"${name}"`;
+  const [what, remedy] = system
+    ? [
+        ", a process of macOS,",
+        ", and only an administrator can: a restart of the Mac starts it afresh.",
+      ]
+    : ["", ": only whoever started it should."];
   return [
-    `Outside the queue, ${who} holds `,
+    `Outside the queue, ${who}${what} holds `,
     v.size(used),
-    ` in ${where}`,
-    ", more than all the queue's jobs together. Menisk does not stop it: only whoever started it should.",
+    ` in ${where}, more than all the queue's jobs together. Menisk does not stop it${remedy}`,
   ];
 }
 

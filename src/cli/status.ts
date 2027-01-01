@@ -6,7 +6,12 @@ import { NoAnswer } from "../adapters/no-answer.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import { terminalModes } from "../adapters/terminal-modes.ts";
 import { hookStates } from "../app/hook-state.ts";
-import { lookForHolder, type WithHolder } from "../app/memory-holder.ts";
+import {
+  lookForHolder,
+  othersUnderPressure,
+  type WithHolder,
+  watchOthers,
+} from "../app/memory-holder.ts";
 import {
   memoryShares,
   type ReadView,
@@ -19,7 +24,7 @@ import { groupBySession } from "../app/session-view.ts";
 import { type StuckPrograms, stuckPrograms, watchStuckPrograms } from "../app/stuck-programs.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
-import type { Holder } from "../domain/holder.ts";
+import type { Holder, OthersMemory } from "../domain/holder.ts";
 import type { QueueReading } from "../domain/stored-queue.ts";
 import { answer } from "./answer.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -68,10 +73,12 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.
   const acts = await processActs("status");
   const { person } = terminal;
+  // The screen sweeps nothing and makes no view here: it only looks, every second.
+  const screen = values.live && terminal.interactive;
   const { latest, view } = await readQueue(acts, {
     person,
-    // The screen sweeps nothing: it only looks, every second.
-    sweep: !(values.live && terminal.interactive),
+    // Asked before the queue file is opened: it takes seconds, and no act waits with it.
+    others: screen ? undefined : await othersUnderPressure(),
   });
   // Read once: the screen looks every second, and these files change when a person changes them.
   const pages = await (person
@@ -136,12 +143,12 @@ export async function statusPages(
 
 /**
  * What the write store of `status` finds: the upgrade of the queue, the version to tell of, and the view with its sweep
- * when the queue is printed (the screen makes none, so `view` is undefined). The store is closed at the end, before
+ * when the queue is printed, which is when `others` is given (the screen gives none and makes no view). The store is closed at the end, before
  * the screen opens its reader: a file has one connection in this process.
  */
 async function readQueue(
   acts: Acts<RecordedName>,
-  { person, sweep }: { person: boolean; sweep: boolean },
+  { person, others }: { person: boolean; others: OthersMemory | undefined },
 ): Promise<{ latest: string | undefined; view: WithHolder<ReadView> | undefined }> {
   const store = queueStore({ create: false });
   try {
@@ -150,7 +157,7 @@ async function readQueue(
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
       const notice = readNotice(store, act, person);
       const latest = await newerThanThis(store, act, notice);
-      return { latest, view: sweep ? lookForHolder(() => settledView(store, act)) : undefined };
+      return { latest, view: others && lookForHolder(() => settledView(store, act), others) };
     });
   } finally {
     store.close();
@@ -167,8 +174,9 @@ async function lookAt(
   reader: QueueReading,
   acts: Acts<RecordedName>,
   stuck: () => StuckPrograms | undefined,
+  others: () => OthersMemory,
 ): Promise<ScreenData> {
-  const view = lookForHolder(() => acts.run("live", (act) => seenView(reader, act)));
+  const view = lookForHolder(() => acts.run("live", (act) => seenView(reader, act)), others());
   const sessions = groupBySession(view, await openSessions());
   return { view, sessions, stuck: stuck() };
 }
@@ -179,17 +187,18 @@ async function live(
   acts: Acts<RecordedName>,
 ): Promise<RunEnding> {
   const reader = queueReader("none");
+  const others = watchOthers();
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     const { look: stuck } = watchStuckPrograms();
-    let data = await lookAt(reader, acts, stuck);
+    let data = await lookAt(reader, acts, stuck, others.look);
     let failed = 0;
     const doc = (shown?: Fit) => pages.live(data, shown);
     return await showLive(
       {
         async look() {
           try {
-            data = await lookAt(reader, acts, stuck);
+            data = await lookAt(reader, acts, stuck, others.look);
             failed = 0;
           } catch (error) {
             if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
@@ -226,6 +235,7 @@ async function live(
       { every: EVERY, modes: terminalModes, suspend: suspendThisProcess },
     );
   } finally {
+    others.close();
     reader.close();
   }
 }

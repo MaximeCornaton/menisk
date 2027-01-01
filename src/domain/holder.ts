@@ -7,7 +7,12 @@ export interface Resident {
   path: string;
   /** What it was listed with. */
   gb: number;
+  /** Whether this user may not read it: its figure is then the one of the system's own tool (see `OthersMemory`). */
+  others: boolean;
 }
+
+/** Bytes by pid, as the system's own tool tells them of the processes that this user may not read. */
+export type OthersMemory = ReadonlyMap<number, number>;
 
 /** The program outside the queue that holds more than all the jobs of the queue. */
 export interface Holder {
@@ -18,7 +23,15 @@ export interface Holder {
   processes: number;
   /** GB its processes hold together. */
   used: number;
+  /** Whether it is a program of macOS that runs for the system: only an administrator can stop it. */
+  system: boolean;
 }
+
+/** Where macOS keeps its own programs, sealed: a program of the person is never there. */
+const FOLDERS_OF_MACOS = ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"] as const;
+
+const runsForMacos = ({ others, path }: Resident): boolean =>
+  others && FOLDERS_OF_MACOS.some((folder) => path.startsWith(folder));
 
 /**
  * A name is a text from outside that a person and an agent read: nothing of it can end a line, hide a word or go on.
@@ -54,6 +67,7 @@ function told(processes: readonly Resident[], used: number): Holder | undefined 
       pid: largest.pid,
       processes: processes.length,
       used,
+      system: processes.every(runsForMacos),
     }
   );
 }
@@ -61,7 +75,8 @@ function told(processes: readonly Resident[], used: number): Holder | undefined 
 /**
  * The program that holds most outside the queue's `family`, if it holds more than the `jobsGb` of all the running
  * jobs. What a process counts for is the smaller of the figure it was listed with and of what `memoryOfThese`, the
- * measure of the jobs, tells: so the listed sum of a program bounds what is kept of it. Programs are read by falling bound,
+ * measure of the jobs, tells, and the listed one where that measure may not read it (`others`): so the listed sum of
+ * a program bounds what is kept of it. Programs are read by falling bound,
  * until none left can pass the best one read, or the jobs, and a program is left as soon as what is read of it, with
  * the bound of the rest, cannot pass them either: what is named is the largest, always. A process that needs
  * nothing any more, one that ended included, is not counted.
@@ -85,7 +100,8 @@ export function holderOf(
     let reachable = bound;
     for (const one of listed) {
       if (reachable <= toPass) break;
-      const gb = Math.min(one.gb, memoryOfThese([one.pid]).gb);
+      const exact = memoryOfThese([one.pid]);
+      const gb = one.others && !exact.complete ? one.gb : Math.min(one.gb, exact.gb);
       reachable -= one.gb - gb;
       if (gb > 0) read.push({ ...one, gb });
     }

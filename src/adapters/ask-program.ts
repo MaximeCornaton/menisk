@@ -5,20 +5,29 @@ interface Question {
   env: Record<string, string | undefined>;
   /** Milliseconds of awake time the program has to answer. */
   limit: number;
+  /** Aborted when the answer is no longer wanted: the program is killed, so that it does not hold this process. */
+  unwanted?: AbortSignal | undefined;
 }
 
 /**
  * What a program that Menisk chose prints when it is asked something. Undefined when it gives no answer: it cannot be
  * started, someone stopped it, it fails, its answer was not whole within the limit, or it said nothing, since every
- * question asked this way has an answer. One that outlasts the limit is killed.
+ * question asked this way has an answer. One that outlasts the limit, or whose answer is unwanted, is killed.
  */
 export async function askProgram(
   command: readonly string[],
-  { env, limit }: Question,
+  { env, limit, unwanted }: Question,
 ): Promise<string | undefined> {
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
-    child = Bun.spawn([...command], { env, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    child = Bun.spawn([...command], {
+      env,
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+      killSignal: "SIGKILL",
+      ...(unwanted && { signal: unwanted }),
+    });
   } catch {
     return undefined;
   }

@@ -230,6 +230,8 @@ export function linuxAt(
     },
     memoryOf,
     ownMemoryOf: (pid) => memoryInStatus(pid, parseAnonymous),
+    // The status of another user's process is a file that any user reads: `ownMemoryOf` already tells of it.
+    othersMemory: async () => new Map(),
     // A crash asks no program above here, so none is known to stay on its way out.
     leaving: () => [],
     appOf: () => undefined,
