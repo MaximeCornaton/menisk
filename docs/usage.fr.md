@@ -194,6 +194,8 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 Quand la machine manque de mémoire, `status` dit aussi qui la tient quand ce n’est pas la file : le programme hors de la file qui tient plus que toutes les commandes en cours réunies, sous la forme `Outside the queue, "node" holds 19.5GB in 3 processes (largest: pid 41230), more than all the queue's jobs together. Menisk does not stop it: only whoever started it should.` Un programme, ce sont tous les processus hors de la file qui exécutent le même fichier, ou un fichier de la même `.app` la plus englobante. Un processus dont le fichier ne peut pas être lu (sous Linux, celui d’un autre utilisateur) compte seul. Rien d’autre n’en est dit, ni dossier, ni âge, ni argument, ni ligne de commande, et `status --json` donne les mêmes faits dans `holder`. Personne n’est nommé sans manque de mémoire, quand aucun programme n’en tient autant, ou quand la mémoire d’une commande ne peut pas être dite. La mémoire que des processus partagent peut être comptée pour chacun, et ce que le système ne dit pas est laissé de côté : le chiffre peut donc être au-dessus ou au-dessous de la vérité. Un nom de fichier qui est un numéro de version, ou qui n’a aucune lettre, n’est pas montré : le programme est alors `a program with no name to show`, avec ses processus et leur mémoire. Sous WSL2, ce que tient Windows n’est pas vu.
 
+Quand c’est un processus de macOS, `status` le dit : `... Menisk does not stop it, and only an administrator can: a restart of the Mac starts it afresh.` Un cas connu est `fseventsd`, le service des événements de fichiers, qui peut cesser de rendre sa mémoire. Redémarrer le Mac la libère. Sinon, vous pouvez redémarrer ce seul service avec `sudo killall fseventsd` (macOS le relance), mais quittez d’abord Docker Desktop, les serveurs de développement, les observateurs de tests et les agents de code : Docker Desktop peut planter, et les programmes qui surveillent des fichiers peuvent ne plus voir les changements, sans erreur, jusqu’à leur réouverture. N’utilisez pas `kill -9`.
+
 ### `menisk mode`
 
 La mémoire que les commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
@@ -705,4 +707,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, a74753fafad6 -->
+<!-- From docs/usage.md, 2300b804c1e4 -->

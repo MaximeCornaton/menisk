@@ -1,7 +1,7 @@
 import { getPriority, setPriority } from "node:os";
 import type { Container, Running } from "../domain/container.ts";
 import { Exit, PassedThrough } from "../domain/exits.ts";
-import type { Resident } from "../domain/holder.ts";
+import type { OthersMemory, Resident } from "../domain/holder.ts";
 import { type JobMemory, memoryOfProcesses, together } from "../domain/memory.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
@@ -49,11 +49,22 @@ export function processes(): Process[] {
   });
 }
 
-/** Every process that is told to hold memory, by its cheap figure. Throws `NoAnswer` when they are not listed. */
-export function residents(): Resident[] {
+/** The memory of the processes that this user may not read (see `System.othersMemory`). */
+export const othersMemory = (unwanted?: AbortSignal): Promise<OthersMemory> =>
+  system.othersMemory(unwanted);
+
+/**
+ * Every process that is told to hold memory, by its cheap figure, and one that this user may not read by its figure
+ * in `others`. Throws `NoAnswer` when they are not listed.
+ */
+export function residents(others: OthersMemory): Resident[] {
   return system.pids().flatMap((pid) => {
-    const { gb } = memoryOfProcesses([pid], system.ownMemoryOf);
-    return gb > 0 ? [{ pid, path: system.pathOf(pid), gb }] : [];
+    const own = system.ownMemoryOf(pid);
+    const bytes = own.kind === "untold" ? others.get(pid) : undefined;
+    const { gb } = memoryOfProcesses([pid], () =>
+      bytes === undefined ? own : { kind: "told", bytes },
+    );
+    return gb > 0 ? [{ pid, path: system.pathOf(pid), gb, others: bytes !== undefined }] : [];
   });
 }
 

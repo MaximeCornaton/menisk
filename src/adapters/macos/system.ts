@@ -11,6 +11,7 @@ import { placeBeside } from "./place-beside.ts";
 import { appOf } from "./responsible.ts";
 import { placeOf } from "./session.ts";
 import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
+import { topMemory } from "./top.ts";
 
 const pids = () => Array.from(allPids());
 const born = (pid: number) => startOf(pid)?.toString();
@@ -35,6 +36,7 @@ export const macos: System = {
   cwdOf: folderOf,
   memoryOf,
   ownMemoryOf: memoryOf,
+  othersMemory: (unwanted) => topMemory({ unwanted }),
   leaving: () => pids().filter(isLeaving),
   appOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),

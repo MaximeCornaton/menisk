@@ -142,6 +142,39 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(screen.exit()).toBe(0);
   });
 
+  test("the live screen says it of a process of macOS once the system's tool has answered", async () => {
+    const screen = watch(
+      machine.onScreen(["status", "--live"], {
+        columns: 200,
+        env: {
+          BUN_OPTIONS: `--preload=${HOLDS_MUCH}`,
+          TOLD_PRESSURE: "warning",
+          TOLD_HOLDER: "macos",
+        },
+      }),
+    );
+    await until(() => screen.text().includes('"fseventsd", a process of macOS, holds '));
+    screen.type("q");
+    await screen.ended();
+    expect(screen.exit()).toBe(0);
+  });
+
+  test("leaving the screen does not wait for a reading of the system's tool", async () => {
+    const screen = watch(
+      machine.onScreen(["status", "--live"], {
+        env: {
+          BUN_OPTIONS: `--preload=${HOLDS_MUCH}`,
+          TOLD_PRESSURE: "warning",
+          TOLD_HOLDER: "hung",
+        },
+      }),
+    );
+    await until(() => screen.text().includes("q to leave"));
+    screen.type("q");
+    await screen.ended();
+    expect(screen.exit()).toBe(0);
+  });
+
   test("says under the threads what a person must know, on the screen and in the picture left", async () => {
     writeFileSync(join(machine.home, ".menisk", "rules.json"), JSON.stringify({ rules: [] }));
     // The answer about a newer version is kept in a queue that is there.

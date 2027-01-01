@@ -153,3 +153,25 @@ test.skipIf(!(onMac && process.env.CI))(
     }
   },
 );
+
+/** How far the figure of `top` may be from the footprint read a moment after it: a process lives between the two. */
+const NEAR = 0.25;
+// A macOS that changes what `top` prints is seen here, and nowhere else.
+test.skipIf(process.platform !== "darwin")(
+  "top tells the memory of the first process and of this one, near its footprint",
+  async () => {
+    const others = await system.othersMemory();
+    const own = system.memoryOf(process.pid);
+    if (own.kind !== "told") throw new Error("this process has no footprint");
+    expect(others.get(1)).toBeGreaterThan(0);
+    const told = others.get(process.pid) ?? 0;
+    expect(Math.abs(told - own.bytes) / own.bytes).toBeLessThan(NEAR);
+  },
+);
+
+test.skipIf(process.platform !== "darwin")(
+  "a reading of top that is no longer wanted tells of nothing",
+  async () => {
+    expect((await system.othersMemory(AbortSignal.abort())).size).toBe(0);
+  },
+);

@@ -1,4 +1,5 @@
 import type { Containers } from "./container.ts";
+import type { OthersMemory } from "./holder.ts";
 import type { Hardware } from "./machine.ts";
 import type { ProcessMemory } from "./memory.ts";
 import type { PlaceBeside } from "./place-beside.ts";
@@ -29,6 +30,12 @@ export interface System {
   memoryOf(pid: number): ProcessMemory;
   /** A figure cheap enough to ask of every process: `memoryOf`, else its own pages alone. It bounds what `holderOf` keeps. */
   ownMemoryOf(pid: number): ProcessMemory;
+  /**
+   * What the system's own tool tells of the processes that this user may not read: the one reader of their memory.
+   * Empty when it does not answer, and where `ownMemoryOf` already tells of them; it throws for nothing. It takes
+   * seconds: `unwanted` is aborted by who no longer wants the answer, which ends the reading.
+   */
+  othersMemory(unwanted?: AbortSignal): Promise<OthersMemory>;
   /**
    * The programs of this user on their way out, which run nothing any more and still have their memory: most for an
    * instant, and on macOS for ever one that crashed under a reporter that never answers (see `leaveCrashHandler`).
