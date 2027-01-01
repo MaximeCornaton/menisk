@@ -21,6 +21,7 @@ import {
   taskFor,
   taskNamed,
 } from "../support.ts";
+import { Menisk0196 } from "./queue-store-0196.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -57,7 +58,6 @@ const ended = (task: string) => ({
   task: taskNamed(task),
   session: 100,
   class: "tests",
-  lane: "small" as const,
   outcome: "passed" as const,
   waited: spanOf(5_000, 5),
   ran: spanOf(100_000, 100),
@@ -496,5 +496,64 @@ test("a history of an older menisk has no awake time: it is read as unknown, and
     { waited: spanOf(7, null), ran: spanOf(9, null) },
     { waited: spanOf(5_000, 5), ran: spanOf(100_000, 100) },
   ]);
+  fresh.close();
+});
+
+/** What the new one writes of a wait: the date of a session and a refusal. */
+const HELD = { session: 100, commandId: "build", weight: 9 };
+const STAMP = { wall: ORIGIN.wall, awake: ORIGIN.awake };
+
+test("0.19.6 and the new one each keep their own dates and refusals, and neither drops or touches the other's", () => {
+  const older = new Menisk0196(path);
+  older.serve(100, 10);
+  older.refuse(100, 10);
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => {
+    fresh.turns.serve(200, 20);
+    fresh.turns.keepRefusal({ ...HELD, since: STAMP, seen: STAMP });
+    fresh.turns.endRefusal(HELD);
+  });
+  expect(older.kept()).toEqual([
+    [{ lane: "large", session: 100 }],
+    [{ lane: "large", session: 100 }],
+  ]);
+  expect(inAct(fresh, () => [fresh.turns.servedAt(100), fresh.turns.servedAt(200)])).toEqual([
+    null,
+    20,
+  ]);
+  older.close();
+  fresh.close();
+});
+
+test("the tables of one queue are read as empty where no writer has made them, by a reader already open too once one has", () => {
+  new Menisk0196(path).close();
+  const reader = openReading(path, simulatedProcess(), "none");
+  const read = () =>
+    inReadAct(reader, () => [reader.turns.servedAt(100), reader.turns.refusals().length]);
+  expect(read()).toEqual([null, 0]);
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => {
+    fresh.turns.serve(100, 20);
+    fresh.turns.keepRefusal({ ...HELD, since: STAMP, seen: STAMP });
+  });
+  expect(read()).toEqual([20, 1]);
+  fresh.close();
+  reader.close();
+});
+
+test("a row of history of the new one has an empty lane, which 0.19.6 reads, and the row of 0.19.6 is read back", () => {
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember(ended("new task"), 2));
+  const older = new Menisk0196(path);
+  older.remember(3);
+  expect(older.history()).toEqual([
+    { class: "tests", lane: "", outcome: "passed", waited: 5_000 },
+    { class: "c", lane: "small", outcome: "passed", waited: 7 },
+  ]);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER)).map((row) => row.class)).toEqual([
+    "tests",
+    "c",
+  ]);
+  older.close();
   fresh.close();
 });

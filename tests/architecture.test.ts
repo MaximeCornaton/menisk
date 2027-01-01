@@ -1535,6 +1535,23 @@ test("only the ladder of a stop asks or forces what a look found", () => {
   expect(signals.map(({ name }) => name)).toEqual([STOP_LADDER]);
 });
 
+// One queue and one budget. The column stays for the older menisk that inserts and reads it (`history.ts`).
+// `cli/` is not held to it yet: it still says the words of the two queues it draws.
+test("nothing below `cli/` has a lane, but the column of history that is written empty", () => {
+  const naming = files
+    .filter(({ name }) => !name.startsWith("cli/"))
+    .flatMap(({ name, source }) =>
+      withoutComments(source)
+        .split("\n")
+        .filter((line) => /lane/i.test(line))
+        .map((line) => [name, line.trim()]),
+    );
+  expect(naming).toEqual([
+    ["adapters/queue/history.ts", expect.stringContaining("(at, task, class, lane, outcome,")],
+    ["adapters/queue/queue-schema.ts", expect.stringContaining("lane text not null")],
+  ]);
+});
+
 // A mode applies to the next starts: what runs is never stopped or booked anew for it.
 describe("the mode of a queue", () => {
   test("is unknown to what stops a process", () => {
