@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { codeBlocks } from "../site/kit/build/markdown.ts";
 import { MORE } from "../site/shown.ts";
 import { parseRules } from "../src/adapters/rules-format.ts";
-import type { QueueStatus } from "../src/app/queue-status.ts";
+import type { QueueStatus, StatusView } from "../src/app/queue-status.ts";
 import type { TokenReport } from "../src/app/token-report.ts";
 import { explainReport } from "../src/cli/explain.ts";
 import { HISTORY_DEFAULTS, historyDoc } from "../src/cli/history.ts";
@@ -22,7 +22,6 @@ import { programVersion, versionNumber } from "../src/cli/version.ts";
 import { NO_PAST } from "../src/domain/estimate.ts";
 import { type Finished, summarize } from "../src/domain/history.ts";
 import { capacityOf } from "../src/domain/machine.ts";
-import type { Lane } from "../src/domain/queue.ts";
 import { MINUTE, SECOND } from "../src/domain/units.ts";
 import { job, screen } from "./cli/fixtures.ts";
 import { FAKE_DIGEST, placed, spanOf } from "./support.ts";
@@ -50,16 +49,13 @@ const RULES_FILE = join(HOME, ".menisk", "rules.json");
 const drawn = (doc: Doc): string[] =>
   atTerminal(doc, { columns: SAMPLE_COLUMNS, plain: true, home: HOME }).split("\n");
 
-const capacity = capacityOf({ memory: 16, cores: 10 }, "balanced");
+const hardware = { memory: 16, cores: 10 };
+const capacity = capacityOf(hardware, "balanced");
 const machine = (
-  large: Pick<QueueStatus["lanes"][number], "running" | "waiting">,
-): QueueStatus => ({
-  capacity,
-  pressure: "normal",
-  lanes: [
-    { lane: "small", running: [], waiting: [] },
-    { lane: "large", ...large },
-  ],
+  jobs: Pick<QueueStatus, "running" | "waiting">,
+): Pick<StatusView, "hardware" | "status"> => ({
+  hardware,
+  status: { capacity, pressure: "normal", room: capacity.memory, ...jobs },
 });
 const idle = machine({ running: [], waiting: [] });
 
@@ -79,7 +75,7 @@ const busy = machine({
     {
       ...job(101, 70112, "pnpm build", projectAt("web")),
       waited: 30 * MINUTE + 8 * SECOND,
-      estimate: 7,
+      estimate: 11,
     },
   ]),
 });
@@ -106,10 +102,9 @@ const explain = async (command: string[], file: string) =>
 const explanation = await explain(["pnpm", "type-check"], RULES_FILE);
 const pages = await statusPages(undefined, RULES_FILE);
 
-const runs = (count: number, lane: Lane, klass: string, ran: number, size: number): Finished[] =>
+const runs = (count: number, klass: string, ran: number, size: number): Finished[] =>
   Array.from({ length: count }, () => ({
     class: klass,
-    lane,
     outcome: "passed",
     waited: spanOf(0),
     ran: spanOf(ran),
@@ -117,8 +112,8 @@ const runs = (count: number, lane: Lane, klass: string, ran: number, size: numbe
     estimate: size,
   }));
 const day = summarize([
-  ...runs(8, "small", "lint", 12 * SECOND, 0.4),
-  ...runs(10, "large", "type-check", 90 * SECOND, 4),
+  ...runs(8, "lint", 12 * SECOND, 0.4),
+  ...runs(10, "type-check", 90 * SECOND, 4),
 ]);
 
 const spent = {
@@ -241,7 +236,7 @@ const GUIDE: Expected = [
   ...PERMISSIONS,
   ["menisk run -- pnpm type-check", typed],
   ["menisk status", printed(drawn(pages.printed(busy, names, hooked)))],
-  ["menisk mode full", printed(drawn(chosenDoc("full", 13)))],
+  ["menisk mode full", printed(drawn(chosenDoc("full", capacityOf(hardware, "full").memory)))],
   ["menisk explain -- pnpm type-check", printed(explanation)],
   ["menisk history", printed(drawn(historyDoc(day, HISTORY_DEFAULTS.days)))],
   ["menisk tokens", printed(drawn(tokensDoc(consumed, TOKENS_DEFAULTS)))],

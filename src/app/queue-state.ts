@@ -1,7 +1,6 @@
-import type { Stamp } from "../domain/awake.ts";
-import { type Asked, basisOf, estimate, type Past } from "../domain/estimate.ts";
-import type { Limits } from "../domain/machine.ts";
-import { dateSessions, type Lane, laneOf, type Served, type WaitingJob } from "../domain/queue.ts";
+import { lasted, type Stamp } from "../domain/awake.ts";
+import { type Asked, basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
+import { dateSessions, type RunningJob, type Served, type WaitingJob } from "../domain/queue.ts";
 import { type Refusals, refusalId, refusedFor } from "../domain/refusal.ts";
 import type {
   JobsReading,
@@ -15,7 +14,8 @@ import { isWrapped } from "../domain/task.ts";
 export interface QueueJobs {
   /** Each with the memory it is expected to need, in GB. */
   waiting: (StoredJob & WaitingJob)[];
-  running: (StoredRunningJob & { lane: Lane })[];
+  /** Each with the time since it started. */
+  running: (StoredRunningJob & RunningJob)[];
 }
 
 /** The jobs, with what a poll may write of them. */
@@ -39,9 +39,9 @@ export function weigh(
   past: Past,
   job: Pick<StoredJob, "class" | "defaultCost">,
   asked: Asked,
-): number {
+): Estimate {
   const rule = { class: job.class, cost: job.defaultCost };
-  return estimate(past, basisOf(rule, asked)).cost;
+  return estimate(past, basisOf(rule, asked));
 }
 
 /**
@@ -55,26 +55,27 @@ function pastOfOlder(store: StateReads, task: string): Past {
 
 /**
  * What a waiting job weighs: the weight it entered with. Only a row of an older menisk has none, and is weighed on what
- * that one reads, so that a job does not leave the lane it waits in.
+ * that one reads, so that both book the same for it.
  */
 function weightOf(store: StateReads, job: StoredJob): number {
   if (job.weight !== null) return job.weight;
-  return weigh(pastOfOlder(store, job.task), job, { given: null, ofWrapper: false });
+  return weigh(pastOfOlder(store, job.task), job, { given: null, ofWrapper: false }).cost;
 }
 
 /** The state of the queue at `now`. */
-export function queueState(store: StateReads, limits: Limits, now: Stamp): QueueState {
+export function queueState(store: StateReads, now: Stamp): QueueState {
   const refusals: Refusals = new Map(store.turns.refusals().map((one) => [refusalId(one), one]));
-  const weighed = store.jobs.waiting().map((job) => {
-    const cost = weightOf(store, job);
-    const lane = laneOf(cost, limits);
-    const { session, commandId } = job;
-    const refusal = refusals.get(refusalId({ lane, session, commandId }));
-    return { ...job, cost, lane, refusedFor: refusedFor(refusal, now) };
-  });
+  const weighed = store.jobs.waiting().map((job) => ({
+    ...job,
+    cost: weightOf(store, job),
+    refusedFor: refusedFor(refusals.get(refusalId(job)), now),
+  }));
   return {
-    ...dateSessions(weighed, ({ lane, session }) => store.turns.servedAt(lane, session), now.wall),
-    running: store.jobs.running().map((job) => ({ ...job, lane: laneOf(job.cost, limits) })),
+    ...dateSessions(weighed, (session) => store.turns.servedAt(session), now.wall),
+    running: store.jobs.running().map((job) => ({
+      ...job,
+      ran: lasted({ wall: job.startedAt, awake: job.startedAwake }, now),
+    })),
     refusals,
   };
 }

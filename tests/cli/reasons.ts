@@ -9,7 +9,7 @@ type ReasonKind = Exclude<WaitReason["why"], "alone"> | `alone ${Big}`;
 /** One reason of every kind: a kind of reason added to the queue is a type error here until it is listed. */
 const EVERY_REASON: Record<ReasonKind, WaitReason> = {
   "out of memory": { why: "out of memory" },
-  "short of memory": { why: "short of memory" },
+  "short of memory": { why: "short of memory", room: 10 },
   "alone itself": { why: "alone", big: "itself" },
   "alone another": { why: "alone", big: "another" },
   "at once": { why: "at once", jobs: 3 },

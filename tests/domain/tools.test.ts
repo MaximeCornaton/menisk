@@ -5,8 +5,7 @@ import { ruleFor } from "../../src/domain/classify.ts";
 import { NormalLine } from "../../src/domain/command-line.ts";
 import { basisOf, estimate, NO_PAST } from "../../src/domain/estimate.ts";
 import { hears } from "../../src/domain/heard.ts";
-import { limitsOf } from "../../src/domain/machine.ts";
-import { laneOf } from "../../src/domain/queue.ts";
+import { limitsOf, worthQueuing } from "../../src/domain/machine.ts";
 import type { Rule, Where } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 import { plainOf } from "../../src/domain/task.ts";
@@ -465,17 +464,17 @@ test.each([
   expect(estimate({ ...NO_PAST, own }, basis)).toEqual({ cost: figure + 1, from: "measured" });
 });
 
-test("a first figure is of the large jobs on every machine: the hook lets a small one pass unmeasured", () => {
-  const small = new Set<string>();
+test("a first figure is worth queuing on every machine: the hook lets a lighter one pass unmeasured", () => {
+  const light = new Set<string>();
   for (let memory = 1; memory <= 512; memory += 0.125) {
     for (const cores of [1, 2, 4, 8, 32]) {
       for (const { programs, cost } of TOOLS) {
-        if (cost !== undefined && laneOf(cost, limitsOf({ memory, cores })) === "small")
-          small.add(`${programs[0]} ${cost}`);
+        if (cost !== undefined && !worthQueuing(cost, limitsOf({ memory, cores })))
+          light.add(`${programs[0]} ${cost}`);
       }
     }
   }
-  expect([...small]).toEqual([]);
+  expect([...light]).toEqual([]);
 });
 
 describe("the table", () => {

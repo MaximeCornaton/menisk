@@ -1,5 +1,4 @@
-import type { Capacity } from "../src/domain/machine.ts";
-import { laneOf, type WaitingJob } from "../src/domain/queue.ts";
+import type { WaitingJob } from "../src/domain/queue.ts";
 import type { Command } from "./draw/cube.ts";
 
 export interface Job extends WaitingJob {
@@ -7,19 +6,11 @@ export interface Job extends WaitingJob {
 }
 
 /** A command that asks for its turn. `id` grows with the time of arrival. */
-export function jobOf(
-  command: Command,
-  cost: number,
-  id: number,
-  capacity: Capacity,
-  session = id,
-): Job {
-  const lane = laneOf(cost, capacity);
+export function jobOf(command: Command, cost: number, id: number, session = id): Job {
   return {
     id,
     command,
     cost,
-    lane,
     session,
     priority: false,
     // The demo serves in the order of arrival.

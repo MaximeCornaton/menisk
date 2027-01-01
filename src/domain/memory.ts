@@ -20,9 +20,16 @@ export interface JobMemory {
 /** The decimals a figure in GB is shown with. */
 export const GB_DECIMALS = 1;
 
+const SHOWN_STEPS = 10 ** GB_DECIMALS;
+
+/** The figure a person reads for `gb`: the one rounding, of what is shown and of what is compared. */
+export const asRead = (gb: number): number => Math.round(gb * SHOWN_STEPS) / SHOWN_STEPS;
+
+/** Whether `gb` reads higher than `than`: two figures that are shown alike do not contradict each other. */
+export const readsHigher = (gb: number, than: number): boolean => asRead(gb) > asRead(than);
+
 /** Whether a figure tells anything: a minimum that would read 0 does not, and is never "takes nothing". */
-export const tells = ({ gb, complete }: JobMemory): boolean =>
-  complete || Math.round(gb * 10 ** GB_DECIMALS) > 0;
+export const tells = ({ gb, complete }: JobMemory): boolean => complete || readsHigher(gb, 0);
 
 /** The one sum of GB. */
 export const gbOf = (those: readonly { gb: number }[]): number =>

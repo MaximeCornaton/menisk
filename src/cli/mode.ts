@@ -12,27 +12,29 @@ import { UsageError } from "./usage-error.ts";
 export const MODE_HELP: HelpEntry = {
   name: "mode",
   about:
-    "How much memory the large jobs may book together. full starts more at once; it is set at a terminal.",
+    "How much memory the jobs may book together. full starts more at once; it is set at a terminal.",
   options: MODES.join("  "),
 };
 
 /** The one sentence of a mode, with its age when it is told later than it was set. */
-function modeLine(name: Mode, large: number, age?: number): Inline {
+function modeLine(name: Mode, memory: number, age?: number): Inline {
   const since = age === undefined ? [] : [" (chosen ", v.duration(age), " ago)"];
-  return [name, ...since, ": large jobs may book ", v.size(large)];
+  return [name, ...since, ": jobs may book ", v.size(memory)];
 }
 
 /** What `menisk mode` answers when it tells the mode. */
-const toldDoc = ({ large, mode }: ModeStatus): Block[] => [
-  b.summary(modeLine(mode?.name ?? "balanced", large, mode?.age)),
+const toldDoc = ({ memory, mode }: ModeStatus): Block[] => [
+  b.summary(modeLine(mode?.name ?? "balanced", memory, mode?.age)),
 ];
 
 /** What it answers when it has set one. */
-export const chosenDoc = (mode: Mode, large: number): Block[] => [b.summary(modeLine(mode, large))];
+export const chosenDoc = (mode: Mode, memory: number): Block[] => [
+  b.summary(modeLine(mode, memory)),
+];
 
 /** What the head of a status says of the mode: nothing in balanced. */
 export const modeHead = ({ capacity, mode }: Pick<QueueStatus, "capacity" | "mode">): Block[] =>
-  mode ? [b.note(modeLine(mode.name, capacity.large.memory, mode.age))] : [];
+  mode ? [b.note(modeLine(mode.name, capacity.memory, mode.age))] : [];
 
 /** The mode named on the command line, undefined when none is: the mode is then only told. */
 function asked([word, ...more]: string[]): Mode | undefined {

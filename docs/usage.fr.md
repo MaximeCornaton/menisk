@@ -22,9 +22,7 @@ menisk <version>
 $ menisk status
 Idle. Nothing runs and nothing waits.
 
-Small jobs  up to 10 at once, 3.0 GB together
-
-Large jobs  up to 5 at once, 10.0 GB together
+Queue  up to 10 at once, 13.6 GB together
 
 Hooked: Claude Code.
 
@@ -103,7 +101,7 @@ Les installations de paquets JavaScript sont aussi mises en file. `tsc`, `vitest
 - **Les questions qu’il connaît passent.** `make -n`, `pytest --co`, `go help build` ou `turbo run build --dry` ne lancent rien de votre dépôt.
 - **Ce qu’il sait ne jamais finir passe.** Une commande qui surveille, comme `webpack serve`, `vite build --watch`, `gradle test -t` ou `npm run test:watch`, garderait une place jusqu’à sa limite : le crochet la laisse. Tous les serveurs ne sont pas vus : `turbo run lint dev` et `cmake --build build --target run` sont mis en file.
 - **Les fichiers de test nommés passent.** Une exécution de `pytest`, `unittest`, `node --test`, `vitest` ou `jest` qui nomme des fichiers de test et rien d’autre est légère. Une option que Menisk ne connaît pas est comptée sans valeur, un fichier donné à l’une d’elles est donc compté comme nommé.
-- **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies. Les 2 Go de `pytest`, `mypy`, `swift` et `dotnet` ne sont pas une mesure : c’est le moins qui dépasse une petite commande.
+- **Une exécution filtrée coûte comme une autre.** `pytest -k a` n’apprend que de ses propres exécutions, et d’aucune autre ligne de ces outils. En attendant, son premier chiffre vient de mesures de projets publics sous Linux, quand son outil a été mesuré, ou est sinon souvent de 4 Go, et les vôtres le remplacent après trois exécutions réussies. Les 2 Go de `pytest`, `mypy`, `swift` et `dotnet` ne sont pas une mesure : c’est le moins qui vaille une place dans la file.
 
 Il ne connaît pas `docker`, dont la mémoire est hors des processus que Menisk mesure, ni `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` ou `uv sync`. Pour ceux-là, [une règle à vous](#un-programme-que-menisk-ne-connaît-pas) suffit. `menisk explain -- <command>` dit si votre agent est prié de mettre une ligne en file, et pourquoi.
 
@@ -174,18 +172,16 @@ $ menisk run -- pnpm type-check
 
 ### `menisk status`
 
-Ce qui tourne et ce qui attend, dans l’ordre de la file, imprimé une fois. Les petites et les grosses commandes ont chacune leur voie. `--live` ouvre un écran vivant.
+Ce qui tourne et ce qui attend, dans l’ordre de la file, imprimé une fois. Il n’y a qu’une file pour toutes les commandes, légères ou lourdes. `--live` ouvre un écran vivant.
 
 ```console
 $ menisk status
 1 running, 1 waiting.
 
-Small jobs  up to 10 at once, 3.0 GB together
-
-Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
-  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND
-  running     4m 42s   3.7 GB  api      api migration  pnpm type-check
-  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build
+Queue  1 of 10 running, 1 waiting, 4.0 GB reserved of 13.6 GB, 3.7 GB used
+  STATE         TIME    MEMORY  PROJECT  SESSION        COMMAND
+  running     4m 42s    3.7 GB  api      api migration  pnpm type-check
+  waiting 1  30m 08s  ~11.0 GB  web      pid 70112      pnpm build
 
 ~ is the memory a waiting job is expected to need.
 
@@ -200,19 +196,19 @@ Quand la machine manque de mémoire, `status` dit aussi qui la tient quand ce n�
 
 ### `menisk mode`
 
-La mémoire que les grosses commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
+La mémoire que les commandes peuvent réserver ensemble. Il y a deux modes, sur un Mac :
 
-- **`balanced`.** Celui dans lequel Menisk démarre : les grosses commandes réservent cinq huitièmes de la mémoire, 10 GB sur un Mac de 16 GB.
-- **`full`.** Les grosses commandes réservent tout ce que les petites laissent, 13 GB sur un Mac de 16 GB.
+- **`balanced`.** Celui dans lequel Menisk démarre : les commandes réservent 85 % de la mémoire, 13,6 GB sur un Mac de 16 GB.
+- **`full`.** Les commandes réservent toute la mémoire, 16 GB sur un Mac de 16 GB.
 
 ```console
 $ menisk mode full
-full: large jobs may book 13.0 GB
+full: jobs may book 16.0 GB
 ```
 
 `menisk mode` seul dit le mode. `menisk mode full` et `menisk mode balanced` le choisissent, à un terminal. Sans terminal elles sont refusées, et c’est ainsi que les agents lancent d’ordinaire une commande ; un agent à qui l’on donne un terminal peut le choisir. Il vaut pour tous les agents de la machine jusqu’à ce que vous le changiez, et `menisk status` le dit tant qu’il est `full`. Il s’applique aux prochains démarrages, aussi pour les commandes qui attendent déjà : rien de ce qui tourne n’est arrêté.
 
-`full` démarre plus de commandes à la fois, si bien qu’elles attendent parfois moins les unes derrière les autres. Quand le Mac manque de mémoire, ce mode n’apporte rien, car les grosses commandes tournent alors une par une, quel que soit le mode. Il peut même coûter un peu : plus de commandes à la fois peuvent mener le Mac à ce manque plus tôt. Il laisse moins de mémoire à votre éditeur, à votre navigateur et à vos agents. Sous Linux et dans WSL2, qui tuent un processus quand la mémoire vient à manquer, il n’y a pas de `full`.
+`full` démarre plus de commandes à la fois, si bien qu’elles attendent parfois moins les unes derrière les autres. Quand le Mac manque de mémoire, ce mode n’apporte rien, car pas plus de cinq huitièmes de la mémoire ne peuvent alors être réservés, quel que soit le mode. Il peut même coûter un peu : plus de commandes à la fois peuvent mener le Mac à ce manque plus tôt. Il laisse moins de mémoire à votre éditeur, à votre navigateur et à vos agents. Sous Linux et dans WSL2, qui tuent un processus quand la mémoire vient à manquer, il n’y a pas de `full`.
 
 ### `menisk explain`
 
@@ -222,13 +218,12 @@ Un argument seul est lu comme une ligne de shell, comme celle de votre agent : `
 
 ```console
 $ menisk explain -- pnpm type-check
-Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it needs about 4.0 GB.
 
   class       type-check
   why         a type-check loads a whole program in memory
   folder      the top of the repository
   memory      about 4.0 GB, from its rule: not measured enough yet
-  lane        large jobs
   limit       30 min
   pass        not kept
   rules read  of this machine, of you and of ~/web
@@ -247,11 +242,6 @@ Last 24 hours: 18 commands ran.
   Work    16m 36s of run time, added up over the commands
   Wait    0s added up, half waited 0s or less, 9 in 10 waited 0s or less
   Memory  0 of 18 measured runs seen above the estimate (0%), the largest at 4.0 GB
-
-By lane
-  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%      -
-  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%      -
 
 By class
 …
@@ -290,9 +280,9 @@ Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. La lign
 
 Une commande démarre quand la mémoire dont elle a besoin est libre. Aucun réglage n’est nécessaire. Quand il le faut, `menisk run` accepte ces options :
 
-- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Celle qui demande plus que ce que les grosses commandes peuvent réserver tourne seule parmi elles, quand aucune autre grosse commande ne tourne.
+- **`--cost GB`.** Fixe la mémoire dont cette commande a besoin, en Go. Cette valeur vaut tant que les dernières exécutions de la même commande, au même endroit, n’ont pas pris plus. Sinon, c’est la plus haute de ses dernières exécutions qui est réservée, et `menisk run` le dit en une ligne, jusqu’à ce qu’une exécution plus récente réussisse sans dépasser `GB`. Celle qui demande plus que ce qui peut être réservé tourne seule, quand aucune autre commande ne tourne.
 - **`--timeout MIN`.** Fixe sa limite de temps, en minutes d’éveil de la machine.
-- **`--priority`.** La sert en premier dans sa voie.
+- **`--priority`.** La sert en premier.
 - **`--allow-refused`.** Lance une commande qu’une de vos règles refuse avec `unless-allowed`.
 - **`--fresh`.** Relance une vérification, même si elle a déjà réussi sur les mêmes fichiers.
 
@@ -319,9 +309,11 @@ Une exécution dont le système n’a pas dit toute la mémoire ne compte pas co
 
 ### Quand une commande doit attendre
 
-Chaque voie est servie dans l’ordre de la file. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Une commande prioritaire qui ne tient pas n’est jamais dépassée.
+La file est servie dans son ordre. La première commande qui ne tient pas laisse passer celles qui tiennent, pendant dix minutes au plus. Ensuite sa place lui est due : seules les commandes qui la lui laissent passent devant. La place d’une commande prioritaire qui ne tient pas lui est due tout de suite.
 
-Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. [Qui démarre, et qui passe devant](internals.md#who-starts-and-who-passes) dit ce que signifient les lignes d’attente.
+Une session a un seul tour, quel que soit le poids de ce qu’elle lance : celle qui vient de lancer une commande légère passe aussi après les autres pour la lourde suivante.
+
+Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que la file ne met à se vider, ou si sa ligne de commande change à chaque fois. [Qui démarre, et qui passe devant](internals.md#who-starts-and-who-passes) dit ce que signifient les lignes d’attente.
 
 ### L’écran vivant
 
@@ -331,22 +323,22 @@ Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en 
 $ menisk status --live
 4 running, 4 waiting.  16.0 GB, 10 cores
 
-  ██████████████████▓▓▓▓▓▓▓▓▓██████████████░░░░░▒▒░░░░░░░░░░░░
+  ██████████████████▓▓▓▓▓▓▓▓▓██████████████████████████▓▓░░░░░
 
                  reserved   in use
   █ type-check     4.0 GB   4.5 GB
   ▓ tests          2.0 GB   1.8 GB
-  █ build          3.0 GB   2.5 GB
-  ░ free           1.0 GB
-  ▒ small          0.5 GB   0.3 GB   of 3.0 GB
+  █ build          6.0 GB   2.5 GB
+  ▓ lint           0.5 GB   0.3 GB
+  ░ free           1.1 GB
 
          done               now                next
 shop     ✓ tests x2 41s     ● type-check 26s   ○ deploy 2nd
          ✗ bun test 1s      ● lint 9s
          ✓ tests 14s        ● tests 1s
 
-mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
-                                                 smaller jobs may pass it for 10m 00s
+mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, the queue lacks 2.9 GB for this job
+                                                 any job that fits may pass it for 10m 00s
                                                ○ tests x2 3rd, 4th
 
 blog     ✓ check 3m 41s                        ! waits for you 4m 00s
@@ -356,7 +348,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 `q` ou Ctrl-C pour quitter. La dernière image reste dans votre terminal, écrite une fois, et le code de sortie est 0. Ctrl-Z arrête l’écran et `fg` le reprend. L’écran ne fait que lire : il n’arrête rien, ne libère aucune place et n’écrit rien dans la file.
 
-- **La barre.** La mémoire que les grosses commandes peuvent prendre. La légende en dessous donne, pour chaque part, `reserved` (sa part) et `in use` (ce que ses processus tiennent maintenant).
+- **La barre.** La mémoire que les commandes peuvent réserver. La légende en dessous donne, pour chaque part, `reserved` (sa part) et `in use` (ce que ses processus tiennent maintenant).
 - **done.** Les commandes que Menisk a lancées pour la session, nommées par leur classe. Réussie s’écrit `✓` et ratée `✗` (`ok` et `x` sans Unicode).
 - **next.** L’ordre de la file, priorité comprise, qui n’est pas toujours l’ordre de démarrage. La première commande qui ne peut pas démarrer dit ce qu’elle attend.
 - **Laissée derrière.** Une commande dont le `menisk run` est parti, ou que plus personne ne surveille, apparaît comme telle, à arrêter.
@@ -374,18 +366,17 @@ Dans un tube, `status` est du texte simple :
 ```console
 $ menisk status | cat
 1 running, 1 waiting.
-Small jobs: up to 10 at once, 3.0GB together
-Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
+Queue: 1 of 10 running, 1 waiting, 4.0GB reserved of 13.6GB, 3.7GB used
 state	time	memory	project	session	command
 running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
-waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+waiting#1	30m08s	~11.0GB	~/DEV/web	70112	pnpm build
 Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
 Une commande plus large que 200 cellules (une lettre large ou un emoji en prend deux) y est coupée en son milieu, de sorte que son début et sa fin disent encore laquelle c’est. Seul `status --json` la rend entière.
 
-Une voie dit ce que ses commandes en cours ont réservé à côté de ce qu’elles utilisent maintenant. Un chiffre suivi de `+` (`1.2GB+`) est un minimum, parce que le système ne dit pas la mémoire de chaque processus de la commande ; quand il en dit trop peu, il affiche `?`. `status --json` le donne à part, dans `usedComplete`.
+La ligne de la file dit ce que ses commandes en cours ont réservé, sur ce qui peut l’être à cet instant, à côté de ce qu’elles utilisent. Un chiffre suivi de `+` (`1.2GB+`) est un minimum, parce que le système ne dit pas la mémoire de chaque processus de la commande ; quand il en dit trop peu, il affiche `?`. `status --json` le donne à part, dans `usedComplete`.
 
 </details>
 
@@ -620,7 +611,7 @@ Ce qu’il ne fait pas :
 
 - La file ne compte pas une commande qui tourne à côté d’elle, même réparée : des travaux peuvent démarrer par-dessus. Sa réussite, sa mémoire et son historique ne sont pas gardés.
 - Les travaux déjà lancés continuent. Une file supprimée puis recréée ne les compte pas non plus.
-- À côté de la file il n’y a ni ordre, ni priorité, ni voie des petites commandes, donc une attente n’a d’autre borne que les limites de temps des commandes d’avant.
+- À côté de la file il n’y a ni ordre ni priorité, donc une attente n’a d’autre borne que les limites de temps des commandes d’avant.
 - Des commandes qui ont besoin l’une de l’autre (`menisk run -- a | menisk run -- b`) y restent bloquées jusqu’à la limite de la première.
 - Une commande qui cache son parent (`env -i`, `sudo`, un bac à sable) à un `menisk run` lancé en son sein attend son propre parent.
 
@@ -629,6 +620,8 @@ Ce qu’il ne fait pas :
 ## Quand il aide, et quand il n’aide pas
 
 Menisk vaut la peine quand les commandes de vos agents demandent ensemble plus de mémoire que la machine n’en a. Quand il y a de la place pour toutes, il n’accélère rien, et les grosses commandes reviennent plus tard.
+
+Les mesures qui suivent datent d’une version où les petites commandes avaient une place à part. Elles n’ont pas été refaites avec une seule file.
 
 Mesuré en décembre 2026 sur des machines Linux de GitHub à 4 fils de processeur. Cinq agents travaillaient en même temps, chacun dans sa propre copie d’un projet public (excalidraw, outline ou mantine), et demandaient une vérification des types, les tests d’un paquet, un build, le lint d’un fichier et un fichier de test. Le même travail a été fait avec 13,6 Go pour les commandes, tout sauf ce que la machine gardait pour elle, et avec 8 Go seulement : ce manque a été choisi, pour voir ce qui se passe alors. Médianes de 10 tours, avec Menisk une fois chaque commande mesurée 3 fois :
 
@@ -658,7 +651,7 @@ Les mêmes cinq agents ont ensuite été mesurés sur un Mac de GitHub à 3 cœu
 | Déplacé sur le disque, faute de mémoire (swap)        | 2,8 Go             | 0           | 0         |
 
 - **Par rapport au travail sans file, Menisk a fini plus tôt dans les 12 tours.** Sans file, 189 des 300 commandes ont fini à temps. Rien ne montre qu’une petite commande revienne plus tôt : elle l’a fait dans 5 tours, est revenue plus tard dans 1, et 6 n’ont pas donné de différence nette.
-- **Face à 2 à la fois, Menisk a fini plus tard, d’environ 5 % (la médiane des tours).** Quand un écart de moins de 5 % ne compte pas, il a fini plus tôt dans 3 tours, en même temps dans 3 et plus tard dans 6, et une grosse commande est revenue plus tard dans 8. Ce que Menisk apporte, c’est qu’une petite commande n’attend pas derrière les grosses, dans les 12 tours.
+- **Face à 2 à la fois, Menisk a fini plus tard, d’environ 5 % (la médiane des tours).** Quand un écart de moins de 5 % ne compte pas, il a fini plus tôt dans 3 tours, en même temps dans 3 et plus tard dans 6, et une grosse commande est revenue plus tard dans 8. Ce que Menisk apportait alors, c’est qu’une petite commande n’attendait pas derrière les grosses, dans les 12 tours.
 - **Pas mesuré.** Un ordinateur où un éditeur et un navigateur sont ouverts, un Mac qui n’est pas une machine virtuelle ou qui a plus de 7 Go, et deux ou trois agents sur un Mac. Deux agents n’ont été mesurés qu’avec une version plus ancienne : le travail a pris 263 s contre 259 sans file, pour la même mémoire.
 
 Le code est public, pour [la mesure sur Linux](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), pour [celle sur un Mac](https://github.com/MaximeCornaton/menisk/tree/7b6e267/bench), pour celle des [premières fois](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) et pour celle de [deux agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
@@ -673,7 +666,7 @@ Menisk est jeune. Voici ce qu’il ne fait pas.
 - **Essayé sur peu de machines.** Chaque version est construite et lancée une fois sur macOS arm64, macOS Intel, Linux x64 et Linux arm64, mais les chiffres de mémoire ont été réglés sur un seul Mac.
 - **Une machine.** La file est par machine et par utilisateur. Quand un même `~/.menisk` est partagé, sur une machine, par des processus qui ne se voient pas (deux conteneurs, ou un bac à sable de Linux qui a ses propres numéros de processus et son propre `/proc`, et ce qui tourne en dehors), chaque côté ne compte et ne montre que ses propres travaux en attente ou en cours, et les lance sans attendre ceux de l’autre. Les travaux terminés sont montrés à tous, et deux sessions d’agent qui y ont le même numéro de processus n’en font qu’une pour l’ordre de passage et pour les refus. Un Menisk plus ancien sur ce dossier prend toujours pour terminés les travaux qu’il ne voit pas, et ceux qu’il a mis en file sont toujours pris pour terminés par un côté qui ne les voit pas.
 - **Un travail dans un travail.** Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.
-- **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.
+- **Une commande allégée.** Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas 10 exécutions plus récentes, dont 3 ont réussi avec toute leur mémoire connue. Avec un `--cost` à son nouveau prix, elle ne garde l’ancien que pour une exécution : dès que celle-ci a réussi avec toute sa mémoire connue, le `--cost` vaut. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, garde l’ancien prix aussi longtemps que cela dure, avec ou sans `--cost`.
 - **Une horloge reculée.** Sur macOS, après un redémarrage et une horloge reculée, Menisk peut prendre d’autres processus pour ceux d’un ancien travail, et les arrêter ([pourquoi](internals.md#known-limits)).
 - **Windows.** Seulement dans WSL2. Menisk voit la mémoire que Windows donne à WSL2 (la moitié de celle du PC, sauf si vous l’avez changée) et rien de ce qui tourne en dehors. Les tests de Menisk y sont lancés sur une machine Windows Server, avec Ubuntu. Aucun agent de code n’y a été essayé.
 - **Non pris en charge.** WSL 1 et Linux Musl (Alpine).
@@ -712,4 +705,4 @@ Les réponses courtes.
 - **Puis-je envoyer du code ?** Le code venant de l’extérieur n’est pas accepté pour l’instant (voir [CONTRIBUTING.md](../CONTRIBUTING.md)).
 - **Où en lire plus ?** La façon dont Menisk est construit est dans [l’architecture](architecture.fr.md). La version courte de cette page est dans le [README](../README.md).
 
-<!-- From docs/usage.md, 9858a9d1c1e0 -->
+<!-- From docs/usage.md, a74753fafad6 -->

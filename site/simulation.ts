@@ -1,6 +1,6 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
 import type { Used } from "../src/domain/memory.ts";
-import { serve } from "../src/domain/queue.ts";
+import { type RunningJob, serve } from "../src/domain/queue.ts";
 import { SECOND } from "../src/domain/units.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
 
@@ -18,10 +18,10 @@ export const USUAL: Hardware = { memory: 16, cores: 10 };
 export type Work = [folder: string, commands: Command[], arrives?: number];
 
 const AGENTS: Work[] = [
-  ["shop", ["build", "eslint", "jest"]],
-  ["mobile", ["tsc", "vitest"]],
-  ["blog", ["jest", "build", "tsc"]],
-  ["docs", ["eslint", "vitest"]],
+  ["shop", ["tsc", "build", "jest"]],
+  ["mobile", ["eslint", "build"]],
+  ["blog", ["vitest", "tsc", "build"]],
+  ["docs", ["tsc", "build", "eslint"]],
 ];
 
 export interface Agent {
@@ -51,6 +51,15 @@ export const usedBy = ({ cost }: { cost: number }): Used => ({ used: cost, usedC
 export const jobsThat = (agents: readonly Agent[], state: Agent["state"]): Job[] =>
   agents.filter((agent) => agent.state === state).map(({ job }) => job);
 
+/** Milliseconds since the job of a running agent started, in its own seconds. */
+export const ranFor = ({ since }: Agent): number => since * SECOND;
+
+/** The jobs that run, as the queue looks at them: with the time each has run. */
+export const runningJobs = (agents: readonly Agent[]): (Job & RunningJob)[] =>
+  agents
+    .filter((agent) => agent.state === "running")
+    .map((agent) => ({ ...agent.job, ran: ranFor(agent) }));
+
 /** Lets a frame of `elapsed` milliseconds pass for the agents, who live `speed` times faster than the reader. */
 export const advanceByFrame = (simulation: Simulation, elapsed: number, speed: number): void =>
   simulation.advance((elapsed / SECOND) * speed);
@@ -63,7 +72,7 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
   const capacity = capacityOf(hardware, "balanced");
   let arrived = 0;
   const ask = (session: number, command: Command) =>
-    jobOf(command, MEMORY[command], arrived++, capacity, session);
+    jobOf(command, MEMORY[command], arrived++, session);
   const agents = work.map(([folder, commands, arrives = 0], session): Agent => {
     const [first = "build"] = commands;
     const start = { folder, since: 0, rest: arrives, waited: 0 };
@@ -89,16 +98,13 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    const { starting: started, heads } = serve(
-      jobsThat(agents, "waiting"),
-      jobsThat(agents, "running"),
-      {
-        capacity,
-        pressure: "normal",
-      },
-    );
-    // The demo keeps what the program writes in its queue: since when a head is refused.
-    for (const head of heads) head.refusedFor ??= 0;
+    const { starting: started, dated } = serve(jobsThat(agents, "waiting"), runningJobs(agents), {
+      hardware,
+      capacity,
+      pressure: "normal",
+    });
+    // The demo keeps what the program writes in its queue: since when a job is refused.
+    for (const job of dated) job.refusedFor ??= 0;
     for (const agent of agents) {
       if (started.includes(agent.job)) Object.assign(agent, { state: "running", since: 0 });
     }

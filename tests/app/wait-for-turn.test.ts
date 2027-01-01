@@ -27,9 +27,10 @@ import {
   POLL,
   POLL_PER_PLACE,
   type Pressure,
+  TURN_KEPT,
 } from "../../src/domain/queue.ts";
 import type { StoredQueue } from "../../src/domain/stored-queue.ts";
-import { MINUTE, SECOND } from "../../src/domain/units.ts";
+import { HOUR, MINUTE, SECOND } from "../../src/domain/units.ts";
 import {
   awakeOf,
   boundedStop,
@@ -48,6 +49,7 @@ import {
   simulatedProcess,
   spanOf,
   storedJobs,
+  type TestClock,
   taskNamed,
   testActs,
   testClock,
@@ -144,6 +146,7 @@ const waitingOn = (store: StoredQueue, given: Partial<Waiting> = {}): Waiting =>
   stopped: new Promise(() => {}),
   say: () => {},
   describe: words,
+  describeOverruled: (asked, booked) => `${asked} overruled by ${booked}`,
   placeBeside: NO_PLACE_BESIDE,
   acts,
   ...given,
@@ -158,7 +161,7 @@ async function wait(
   return waitForTurn(await arrival(), waiting);
 }
 
-/** A queue that can be lost, with a job that fills its lane, and another that waits behind it. */
+/** A queue that can be lost, with a job that fills its memory, and another that waits behind it. */
 async function waitingBehind(take: "taken" | "held") {
   const store = lostOnce();
   const { stopped, stop } = boundedStop();
@@ -224,7 +227,7 @@ test("a queue file moved aside, a new one, then the first one back: the job goes
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
   const aside = `${path}.aside`;
-  /** A queue made at `path`, where a job fills its lane. */
+  /** A queue made at `path`, where a job fills its memory. */
   const filled = () => {
     const other = openQueue(path, simulatedProcess());
     const holder = inAct(other, () => {
@@ -311,7 +314,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
     }),
   );
   await until(() => said.length === 1);
-  expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
+  expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1, cost: 1000 });
   const [first] = inAct(other, () => other.jobs.waiting());
   if (lost === "its row") {
     inAct(other, () => {
@@ -364,7 +367,7 @@ describe("the pause of a waiting job before it asks again", () => {
     }
   }
 
-  /** A queue where a job of these files fills the large lane, and `ahead` others wait for it. */
+  /** A queue where a job of these files fills the memory, and `ahead` others wait for it. */
   function filled<S extends StoredQueue>(store: S, ahead = 0, key: string | null = null): S {
     inAct(store, () => {
       const holder = store.jobs.add({ ...job({ defaultCost: 1000 }), content: key });
@@ -380,17 +383,17 @@ describe("the pause of a waiting job before it asks again", () => {
     [2, 2 * POLL_PER_PLACE],
     [8, POLL],
     [100, POLL],
-  ])("at place %i of its lane it is %i ms", async (place, pause) => {
+  ])("at place %i of the queue it is %i ms", async (place, pause) => {
     const store = filled(openQueue(":memory:", simulatedProcess()), place - 1);
-    // One more behind, so that its place is not the length of its lane: each session is served in its turn, the one
+    // One more behind, so that its place is not the length of the queue: each session is served in its turn, the one
     // that asks before the last.
     const behind = 1 + place;
     inAct(store, () => {
       store.jobs.add(job({ defaultCost: 1000, session: behind }));
       for (let session = 2; session < behind; session++)
-        store.turns.serve("large", session, Date.now() - 3 * MINUTE);
-      store.turns.serve("large", job().session, Date.now() - 2 * MINUTE);
-      store.turns.serve("large", behind, Date.now() - MINUTE);
+        store.turns.serve(session, Date.now() - 3 * MINUTE);
+      store.turns.serve(job().session, Date.now() - 2 * MINUTE);
+      store.turns.serve(behind, Date.now() - MINUTE);
     });
     const { said, pauses } = await pausesOf(store);
     expect(parseJson(said[0] ?? "")).toMatchObject({ place, of: place + 1 });
@@ -425,8 +428,8 @@ describe("a job that arrives behind others that have not asked yet", () => {
   function placesOnScreen(store: StoredQueue): Map<number, number> {
     const here = machine("normal");
     const now = clock.now();
-    const state = inAct(store, () => ({ ...queueState(store, here.capacity, now), now }));
-    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => ({
+    const state = inAct(store, () => ({ ...queueState(store, now), now }));
+    const view = viewOf(state, here, () => ({
       used: null,
       usedComplete: false,
     }));
@@ -453,7 +456,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
         store.turns.keepRefusal(
           refusedSince(
             HEAD_PATIENCE,
-            { lane: "large", session: spent, commandId: commandIdOf(taskNamed("task").text) },
+            { session: spent, commandId: commandIdOf(taskNamed("task").text) },
             cost,
           ),
         );
@@ -483,29 +486,32 @@ describe("a job that arrives behind others that have not asked yet", () => {
 
   test("starts at once when all of them fit together", async () => {
     const { turn, started } = await arriveBehind([4], 3);
-    expect(turn).toMatchObject({ outcome: "started", lane: "large", cost: 3 });
+    expect(turn).toMatchObject({ outcome: "started", cost: 3 });
     expect(started).toEqual([3]);
   });
 
   test("waits when their places are all there is, though nothing runs", async () => {
-    const { turn, started, said } = await arriveBehind([4, 4], 3);
+    const { turn, started, said } = await arriveBehind([6, 6], 3);
     expect(turn).toEqual({ outcome: "stopped" });
     expect(started).toEqual([]);
-    // The same figure serve weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
+    // The same figure serve weighs it by: 6 + 6 + 3 against the 13.6 GB of the queue.
     expect(said).toMatchObject([
       {
         place: 3,
         of: 3,
-        lane: "large",
         cost: 3,
-        station: { kind: "refused", reason: { why: "memory", gb: 1 }, passable: HEAD_PATIENCE },
+        station: {
+          kind: "refused",
+          reason: { why: "memory", gb: expect.closeTo(1.4) },
+          passable: HEAD_PATIENCE,
+        },
       },
     ]);
   });
 
-  test("waits behind the head of its lane, which it names by its place, and says the reason of that head, not as its own", async () => {
-    // 4 GB starts (place 1), 11 GB needs more than the lane of 10 GB holds and waits for it to be empty (place 2, the head), and it is third.
-    const { turn, said } = await arriveBehind([4, 11], 3, { spent: 3 });
+  test("waits behind the head, which it names by its place, and says the reason of that head, not as its own", async () => {
+    // 4 GB starts (place 1), 15 GB needs more than may be booked and waits for the queue to be empty (place 2, the head), and it is third.
+    const { turn, said } = await arriveBehind([4, 15], 3, { spent: 3 });
     expect(turn).toEqual({ outcome: "stopped" });
     expect(said).toMatchObject([
       {
@@ -517,22 +523,8 @@ describe("a job that arrives behind others that have not asked yet", () => {
   });
 
   test("names the head by its place, however many jobs stand between the head and this one", async () => {
-    // 4 GB starts (1), 11 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
-    const { turn, said } = await arriveBehind([4, 11, 2], 3, { spent: 3 });
-    expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([
-      {
-        place: 4,
-        of: 4,
-        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
-      },
-    ]);
-  });
-
-  test("counts its place and names the head by place within its own lane, whatever waits in the other", async () => {
-    // A 0.2 GB job waits in the small lane (session 2). In the large lane 4 GB starts (1), 11 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
-    const HEAD = { spent: 4 };
-    const { turn, said } = await arriveBehind([0.2, 4, 11, 2], 3, HEAD);
+    // 4 GB starts (1), 15 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
+    const { turn, said } = await arriveBehind([4, 15, 2], 3, { spent: 3 });
     expect(turn).toEqual({ outcome: "stopped" });
     expect(said).toMatchObject([
       {
@@ -545,7 +537,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
 
   test("the line an agent reads and the live screen agree on every place, the head's included", async () => {
     const HEAD_SESSION = 4;
-    const { said, screen } = await arriveBehind([0.2, 4, 11, 2], 3, { spent: HEAD_SESSION });
+    const { said, screen } = await arriveBehind([0.2, 4, 15, 2], 3, { spent: HEAD_SESSION });
     expect(screen.get(1)).toBeDefined();
     expect(screen.get(HEAD_SESSION)).toBeDefined();
     expect(said).toMatchObject([
@@ -554,7 +546,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
   });
 
   test("waits when the machine is short of memory", async () => {
-    const { turn, said } = await arriveBehind([4], 3, { pressure: "warning" });
+    const { turn, said } = await arriveBehind([8], 3, { pressure: "warning" });
     expect(turn).toEqual({ outcome: "stopped" });
     expect(said).toMatchObject([
       { place: 2, of: 2, station: { kind: "refused", reason: { why: "short of memory" } } },
@@ -573,7 +565,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
 describe("the patience of a head", () => {
   const HEAD_SESSION = 9;
 
-  /** A large lane of 10 GB of which a running job holds 4, so that 11 GB is refused and 3 GB fits. */
+  /** A queue of 13.6 GB of which a running job holds 4, so that 11 GB is refused and 3 GB fits. */
   function held(): StoredQueue {
     const store = openQueue(":memory:", simulatedProcess());
     inAct(store, () =>
@@ -640,7 +632,7 @@ describe("the patience of a head", () => {
   test("stays with the command line when the job is cancelled and queued again", async () => {
     const store = held();
     const commandId = commandIdOf(taskNamed("task").text);
-    const key = { lane: "large", session: HEAD_SESSION, commandId } as const;
+    const key = { session: HEAD_SESSION, commandId };
     inAct(store, () => store.turns.keepRefusal(refusedSince(HEAD_PATIENCE, key, 11)));
     await ask(store, 11, HEAD_SESSION);
     inAct(store, () => {
@@ -648,7 +640,7 @@ describe("the patience of a head", () => {
     });
     const again = await ask(store, 11, HEAD_SESSION);
     expect(again.said).toMatchObject([{ station: { kind: "refused" } }]);
-    expect(again.said).not.toMatchObject([{ station: { passable: expect.any(Number) } }]);
+    expect(again.said).toMatchObject([{ station: { passable: 0 } }]);
     store.close();
   });
 });
@@ -657,17 +649,17 @@ test("a job that starts before an older one of its session leaves it the turn", 
   const store = openQueue(":memory:", simulatedProcess());
   inAct(store, () => {
     store.jobs.add(job({ defaultCost: 0.1 }));
-    store.turns.serve("small", 1, 5);
+    store.turns.serve(1, 5);
   });
   const ask = async () =>
     waitForTurn(await arrival({ defaultCost: 0.1 }), waitingOn(store), () => SENSED);
   expect(await ask()).toMatchObject({ outcome: "started" });
-  expect(inAct(store, () => store.turns.servedAt("small", 1))).toBe(5);
+  expect(inAct(store, () => store.turns.servedAt(1))).toBe(5);
   inAct(store, () => {
     for (const { id } of store.jobs.waiting()) store.jobs.remove(id);
   });
   expect(await ask()).toMatchObject({ outcome: "started" });
-  expect(inAct(store, () => store.turns.servedAt("small", 1))).toBeGreaterThan(5);
+  expect(inAct(store, () => store.turns.servedAt(1))).toBeGreaterThan(5);
   store.close();
 });
 
@@ -682,11 +674,11 @@ test("a bug is not waited out", async () => {
   expect(wait(failsOnce(new Error("bug")), [])).rejects.toThrow("bug");
 });
 
-test("a started turn says its lane, its estimate and when it started", async () => {
+test("a started turn says its estimate and when it started", async () => {
   const store = openQueue(":memory:", simulatedProcess());
   const before = clock.now();
   const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }), waitingOn(store));
-  expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
+  expect(turn).toMatchObject({ outcome: "started", cost: 0.1 });
   expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
   expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(awakeOf(before));
   store.close();
@@ -711,7 +703,6 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
         task: taskNamed("task"),
         session: 1,
         class: "other",
-        lane: "large",
         outcome: "passed",
         waited: spanOf(0),
         ran: spanOf(40_000_000, 40_000),
@@ -720,6 +711,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
         strain: null,
         peakedAwake: null,
         pressureAtStart: null,
+        processor: null,
       },
       Date.now(),
     ),
@@ -734,7 +726,6 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   const [, kept] = inAct(store, () => store.history.finishedIn(EVER));
   expect(kept).toMatchObject({
     outcome: "kept",
-    lane: "large",
     ran: spanOf(40_000_000, 40_000),
     peak: null,
     estimate: 3,
@@ -904,7 +895,7 @@ describe("a pass answers for the files as they are when it answers", () => {
 
   test("a follower whose leader passes while the files changed runs, and keeps no pass", async () => {
     const store = openQueue(":memory:", simulatedProcess());
-    inAct(store, () => store.jobs.add(job({ content: "A", defaultCost: 1000 })));
+    inAct(store, () => store.jobs.add(job({ content: "A", defaultCost: 1 })));
     let files = A;
     const said: string[] = [];
     const turn = waitForTurn(
@@ -1041,6 +1032,8 @@ describe("the weight of a job", () => {
   const MEASURED = 2;
   const PASSES = 3;
   const BELOW_BY = 0.25;
+  /** Milliseconds in which a wait polls several times. */
+  const POLLS_LATER = 1_500;
 
   /** A store whose "task" passed enough times at `MEASURED` GB, and a job that runs and leaves no room. */
   function busy(): StoredQueue {
@@ -1066,7 +1059,7 @@ describe("the weight of a job", () => {
     );
     const waiting = waitingOn(store, { stopped: stop.promise, say: (text) => lines.push(text) });
     const turn = waitForTurn(arrived, waiting, () => SENSED);
-    await until(() => lines.some((line) => line.includes('"lane"')));
+    await until(() => lines.some((line) => line.includes('"place"')));
     return {
       lines,
       weights: () => inAct(store, () => store.jobs.waiting().map((one) => one.weight)),
@@ -1084,21 +1077,148 @@ describe("the weight of a job", () => {
     inAct(store, () =>
       store.runs.saveRun(taskNamed("task"), { peak: MEASURED * 4, showsNeed: true }),
     );
-    expect(
-      inAct(store, () => queueState(store, MACHINE.capacity, clock.now())).waiting,
-    ).toMatchObject([{ cost: MEASURED }]);
+    expect(inAct(store, () => queueState(store, clock.now())).waiting).toMatchObject([
+      { cost: MEASURED },
+    ]);
     await entered.stop();
     store.close();
   });
 
-  test("is the cost its caller gives, above or below what its runs measured", async () => {
-    // Both are large jobs, so both wait behind the one that runs.
-    for (const givenCost of [MEASURED - BELOW_BY, MEASURED * 2]) {
-      const store = busy();
-      const entered = await enter(store, givenCost);
-      expect(entered.weights()).toEqual([givenCost]);
-      await entered.stop();
+  const saidOverruled = (lines: string[]) => lines.filter((line) => line.includes("overruled"));
+
+  test("is the cost its caller gives, above what its runs measured", async () => {
+    const store = busy();
+    const entered = await enter(store, MEASURED * 2);
+    expect(entered.weights()).toEqual([MEASURED * 2]);
+    expect(saidOverruled(entered.lines)).toEqual([]);
+    await entered.stop();
+    store.close();
+  });
+
+  test("is what its runs measured when they showed more than its caller gives, said once", async () => {
+    const store = busy();
+    const entered = await enter(store, MEASURED - BELOW_BY);
+    expect(entered.weights()).toEqual([MEASURED]);
+    await until(() => entered.lines.length > 1);
+    // A few polls of the same wait say it no more.
+    await Bun.sleep(POLLS_LATER);
+    expect(saidOverruled(entered.lines)).toEqual([
+      `${MEASURED - BELOW_BY} overruled by ${MEASURED}`,
+    ]);
+    await entered.stop();
+    store.close();
+  });
+
+  test("is what its runs measured in the row of a pass, not what its caller gives", async () => {
+    const store = busy();
+    inAct(store, () => store.passes.savePass("content", Date.now()));
+    const arrived = await arrival(
+      {},
+      reads(content("content")),
+      false,
+      undefined,
+      MEASURED - BELOW_BY,
+    );
+    const turn = await waitForTurn(arrived, waitingOn(store), () => SENSED);
+    expect(turn).toMatchObject({ outcome: "passed" });
+    expect(inAct(store, () => store.history.finishedIn(EVER))).toMatchObject([
+      { outcome: "kept", estimate: MEASURED },
+    ]);
+    store.close();
+  });
+
+  test("is the cost its caller gives again after one newer run that needed no more", async () => {
+    const store = busy();
+    const given = MEASURED - BELOW_BY;
+    inAct(store, () => store.runs.saveRun(taskNamed("task"), { peak: given, showsNeed: true }));
+    const entered = await enter(store, given);
+    expect(entered.weights()).toEqual([given]);
+    expect(saidOverruled(entered.lines)).toEqual([]);
+    await entered.stop();
+    store.close();
+  });
+});
+
+// Beside nothing the first of the order always starts: a job told to wait then waits for one that does not come.
+describe("a job that waits while nothing runs", () => {
+  /** Neither of two fits beside the other. */
+  const LARGE = 9;
+
+  /**
+   * A job waits behind one that holds the turn and never asks, on a clock that its own pauses move: `pausing` says
+   * what else happens at each of them.
+   */
+  async function behindOneThatNeverAsks(
+    pausing: (ask: number, store: LostOnce, time: TestClock) => void = () => {},
+  ) {
+    // A job asks twice a second at place 2, and reads the clock at each look.
+    const time = testClock(readingAt(0), 20 * (TURN_KEPT / POLL_PER_PLACE));
+    const store = lostOnce(new NoAnswer("the queue is busy"));
+    inAct(store, () => store.jobs.add(job({ defaultCost: LARGE, session: 2 })));
+    const real = timing.within;
+    let asks = 0;
+    const spies = [
+      spyOn(clock, "now").mockImplementation(() => time.now()),
+      spyOn(timing, "within").mockImplementation((milliseconds, end) => {
+        if (milliseconds === 0) return real(0, end);
+        time.run(milliseconds);
+        pausing(asks++, store, time);
+        return real(0, end);
+      }),
+    ];
+    const from = time.now();
+    try {
+      const turn = await waitForTurn(await arrival({ defaultCost: LARGE }), waitingOn(store));
+      const ran = awakeOf(time.now()) - awakeOf(from);
+      return { turn, ran };
+    } finally {
+      for (const spy of spies) spy.mockRestore();
       store.close();
     }
+  }
+
+  test("starts once it has seen that for `TURN_KEPT`, and not before", async () => {
+    const { turn, ran } = await behindOneThatNeverAsks();
+    expect(turn).toMatchObject({ outcome: "started", cost: LARGE });
+    expect(ran).toBeGreaterThanOrEqual(TURN_KEPT);
+    expect(ran).toBeLessThan(TURN_KEPT + POLL);
+  });
+
+  test("counts the time the machine is awake: a sleep is no time in which a turn was not taken", async () => {
+    const { ran } = await behindOneThatNeverAsks((ask, _, time) => {
+      if (ask === 0) time.sleep(HOUR);
+    });
+    expect(ran).toBeGreaterThanOrEqual(TURN_KEPT);
+  });
+
+  test("counts anew after an ask without an answer, which saw nothing of the queue", async () => {
+    const LOST_AT = 10;
+    let lost = 0;
+    const { turn, ran } = await behindOneThatNeverAsks((ask, store, time) => {
+      if (ask !== LOST_AT) return;
+      store.lose();
+      lost = awakeOf(time.now());
+    });
+    expect(turn.outcome).toBe("started");
+    expect(ran).toBeGreaterThanOrEqual(lost - awakeOf(readingAt(0)) + TURN_KEPT);
+  });
+
+  test("counts anew once something has run", async () => {
+    const BUSY_AT = 10;
+    const FREE_AT = 12;
+    let holder = 0;
+    let freed = 0;
+    const { turn, ran } = await behindOneThatNeverAsks((ask, store, time) => {
+      if (ask === BUSY_AT) {
+        holder = inAct(store, () => store.jobs.add(job({ defaultCost: 1, session: 3 })));
+        inAct(store, () => store.jobs.start(holder, 1, time.now()));
+      }
+      if (ask === FREE_AT) {
+        inAct(store, () => store.jobs.remove(holder));
+        freed = awakeOf(time.now());
+      }
+    });
+    expect(turn.outcome).toBe("started");
+    expect(ran).toBeGreaterThanOrEqual(freed - awakeOf(readingAt(0)) + TURN_KEPT);
   });
 });

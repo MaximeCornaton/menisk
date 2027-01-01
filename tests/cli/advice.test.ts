@@ -23,12 +23,12 @@ const rule = (match: string, more: object = {}) => ({
   cached: false,
   ...more,
 });
-/** GB the heaviest small job of this machine needs, and how far above it a job is just a large one. */
-const LARGEST_SMALL = readLimits().small.each;
-const JUST_ABOVE = LARGEST_SMALL + 0.1;
+/** GB of the heaviest job of this machine that is not worth queuing, and one just above it. */
+const LARGEST_UNQUEUED = readLimits().queueFrom;
+const JUST_ABOVE = LARGEST_UNQUEUED + 0.1;
 const RULES = [
   rule("^npm publish", { refused: "unless-allowed" }),
-  rule("^npm run edge", { cost: LARGEST_SMALL }),
+  rule("^npm run edge", { cost: LARGEST_UNQUEUED }),
   rule("^npm run past", { cost: JUST_ABOVE }),
   rule("^npm ls", { cost: 0.2 }),
   rule("^npm "),
@@ -65,7 +65,7 @@ type Row = [string, string, Environment, string | undefined, string];
 
 test.each<Row>([
   ["queue", "npm test", OUTSIDE, "needs 4.0GB: put", "Your agent is told to queue npm test:"],
-  // The two sides of the small lane: a command of the program that judged a size itself would move this edge.
+  // The two sides of the size the hook leaves alone: a command of the program that judged a size itself would move this edge.
   ["just large", "npm run past", OUTSIDE, ": put", "Your agent is told to queue npm run past:"],
   [
     "the largest small",

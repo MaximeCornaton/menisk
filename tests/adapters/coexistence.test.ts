@@ -21,6 +21,7 @@ import {
   taskFor,
   taskNamed,
 } from "../support.ts";
+import { Menisk0196 } from "./queue-store-0196.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -57,7 +58,6 @@ const ended = (task: string) => ({
   task: taskNamed(task),
   session: 100,
   class: "tests",
-  lane: "small" as const,
   outcome: "passed" as const,
   waited: spanOf(5_000, 5),
   ran: spanOf(100_000, 100),
@@ -66,6 +66,7 @@ const ended = (task: string) => ({
   strain: null,
   peakedAwake: null,
   pressureAtStart: null,
+  processor: null,
 });
 
 test("the weight of a job lies where an older menisk reads the cost its caller gave, and it has none to give", () => {
@@ -202,6 +203,32 @@ test("a history written before the strain table gets it from the new one at its 
   expect(read.query("select above, pressure from history_strain").all()).toEqual([
     { above: 90_000, pressure: "warning" },
   ]);
+  read.close();
+  old.close();
+  fresh.close();
+});
+
+test("a history written before the processor table gets it from the new one at its first write, and the old one goes on", () => {
+  const before = new Database(path);
+  before.run(`create table history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null) strict`);
+  before.run(
+    "create table history_session (id integer primary key, session integer not null) strict",
+  );
+  before.run(
+    "create table history_strain (id integer primary key, above integer not null, pressure text) strict",
+  );
+  before.run("create table history_start (id integer primary key, pressure text not null) strict");
+  before.close();
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember({ ...ended("new task"), processor: 700 }, Date.now()));
+  const old = new OldMenisk(path);
+  old.finish(old.queue("old task", 1), "old task", 2, true);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER))).toHaveLength(1);
+  const read = new Database(path, { readonly: true });
+  expect(read.query("select used from history_processor").all()).toEqual([{ used: 700 }]);
   read.close();
   old.close();
   fresh.close();
@@ -496,5 +523,74 @@ test("a history of an older menisk has no awake time: it is read as unknown, and
     { waited: spanOf(7, null), ran: spanOf(9, null) },
     { waited: spanOf(5_000, 5), ran: spanOf(100_000, 100) },
   ]);
+  fresh.close();
+});
+
+/** What the new one writes of a wait: the date of a session and a refusal. */
+const HELD = { session: 100, commandId: "build", weight: 9 };
+const STAMP = { wall: ORIGIN.wall, awake: ORIGIN.awake };
+
+// A session dated apart by each would be before the other for each: both would wait for ever.
+test("0.19.6 and the new one read the same dates and refusals of its large jobs, and its small ones are left as they are", () => {
+  const older = new Menisk0196(path);
+  for (const lane of ["small", "large"] as const) {
+    older.serve(lane, 100, lane === "small" ? 15 : 10);
+    older.refuse(lane, 100, 10);
+  }
+  const fresh = openQueue(path, simulatedProcess());
+  const read = () =>
+    inAct(fresh, () => [
+      fresh.turns.servedAt(100),
+      fresh.turns.refusals().map((one) => one.weight),
+    ]);
+  expect(read()).toEqual([10, [9]]);
+  inAct(fresh, () => {
+    fresh.turns.serve(100, 20);
+    fresh.turns.endRefusal(HELD);
+    fresh.turns.serve(200, 30);
+    fresh.turns.keepRefusal({ ...HELD, session: 200, since: STAMP, seen: STAMP });
+  });
+  expect([older.servedAt("large", 100), older.servedAt("large", 200)]).toEqual([20, 30]);
+  expect(older.servedAt("small", 100)).toBe(15);
+  expect(older.kept()).toEqual([
+    [
+      { lane: "large", session: 100 },
+      { lane: "large", session: 200 },
+      { lane: "small", session: 100 },
+    ],
+    [
+      { lane: "large", session: 200 },
+      { lane: "small", session: 100 },
+    ],
+  ]);
+  older.close();
+  fresh.close();
+});
+
+test("a file that no older menisk wrote has the dates and refusals that its read-only views read", () => {
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.turns.serve(100, 20));
+  const reader = openReading(path, simulatedProcess(), "none");
+  expect(
+    inReadAct(reader, () => [reader.turns.servedAt(100), reader.turns.refusals().length]),
+  ).toEqual([20, 0]);
+  fresh.close();
+  reader.close();
+});
+
+test("a row of history of the new one is of the large lane for 0.19.6, and the row of 0.19.6 is read back", () => {
+  const fresh = openQueue(path, simulatedProcess());
+  inAct(fresh, () => fresh.history.remember(ended("new task"), 2));
+  const older = new Menisk0196(path);
+  older.remember(3);
+  expect(older.history()).toEqual([
+    { class: "tests", lane: "large", outcome: "passed", waited: 5_000 },
+    { class: "c", lane: "small", outcome: "passed", waited: 7 },
+  ]);
+  expect(inAct(fresh, () => fresh.history.finishedIn(EVER)).map((row) => row.class)).toEqual([
+    "tests",
+    "c",
+  ]);
+  older.close();
   fresh.close();
 });

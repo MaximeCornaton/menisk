@@ -890,6 +890,7 @@ describe("a run whose stop left something", () => {
           end: "too long",
           peak: 1.5,
           peakedAt: undefined,
+          processor: undefined,
           complete: true,
           strain: NO_STRAIN,
           left,
@@ -900,7 +901,6 @@ describe("a run whose stop left something", () => {
           task: taskNamed("task"),
           session: 1,
           class: "other",
-          lane: "small",
           outcome: "stopped",
           waited: spanOf(0),
           ran: spanOf(MINUTE),
@@ -909,6 +909,7 @@ describe("a run whose stop left something", () => {
           strain: NO_STRAIN,
           peakedAwake: null,
           pressureAtStart: "normal",
+          processor: null,
         },
       },
     );

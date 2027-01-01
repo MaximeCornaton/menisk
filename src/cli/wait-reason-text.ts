@@ -1,56 +1,55 @@
 import type { Station } from "../domain/decide.ts";
 import type { Holder } from "../domain/holder.ts";
-import type { Big, Pressure, Refused, WaitReason } from "../domain/queue.ts";
+import type { Big, Machine, Refused, WaitReason } from "../domain/queue.ts";
 import { HEAD_PATIENCE, pressureReason } from "../domain/queue.ts";
 import { type Block, b, type Inline, type Step, v } from "./terminal/blocks.ts";
 
-/** What a job behind says before the refusal of the head it waits for, given the place of that head in the lane. */
+/** What a job behind says before the refusal of the job it waits behind, given the place of that job. */
 const behindWords = (place: number) => `behind place ${place}, which cannot start yet: `;
 
-/** The clause of a lane that lacks memory, for the job it is said of: `who` is "this job" to a head, "that job" to a job behind. */
+/** The clause of a queue that lacks memory, for the job it is said of: "this job" when refused, "that job" to a job behind. */
 const lacksFor = (gb: number, who: string): Inline => [
-  "this lane lacks ",
+  "the queue lacks ",
   v.size(gb),
   ` for ${who}`,
 ];
 
-/** What the head itself is told of that wait: one text for each case of `big`. */
-const ALONE_OF_HEAD: Record<Big, string> = {
-  itself: "this job needs more than its lane holds: it waits for the lane to be empty",
-  another: "a job in this lane needs more than it holds: this one waits for it to end",
+/** What the refused job itself is told of that wait: one text for each case of `big`. */
+const ALONE_OF_ITSELF: Record<Big, string> = {
+  itself: "this job needs more than the queue may book: it waits for the queue to be empty",
+  another: "a job needs more than the queue may book: this one waits for it to end",
 };
 
 /** What a job behind is told of it: one text for each case of `big`. */
 const ALONE_OF_BEHIND: Record<Big, string> = {
-  itself: "that job needs more than the lane holds and waits for it to be empty",
-  another: "that job waits for a job larger than the lane to end",
+  itself: "that job needs more than the queue may book and waits for it to be empty",
+  another: "that job waits for a job larger than the queue may book to end",
 };
 
 /**
- * The words of a refusal for the job it stops, as the head of its lane: the banner of the machine, the line of a
- * job on the screen and the line an agent reads while its command waits all take them from here, so they never
- * differ. The banner of a machine short of memory and of one out of it are the words `menisk status` always had.
+ * The words of a refusal for the job it stops: the banner of the machine, the line of a job on the screen and the
+ * line an agent reads while its command waits all take them from here, so they never differ.
  */
 function clauseOf(reason: WaitReason): Inline {
   switch (reason.why) {
     case "out of memory":
       return ["the machine is out of memory: a job starts only when none runs"];
     case "short of memory":
-      return ["the machine is short of memory: large jobs run one at a time"];
+      return ["memory is short: at most ", v.size(reason.room), " may be booked"];
     case "alone":
-      return [ALONE_OF_HEAD[reason.big]];
+      return [ALONE_OF_ITSELF[reason.big]];
     case "at once":
-      return [`${reason.jobs} jobs already run at once in this lane`];
+      return [`${reason.jobs} jobs already run at once`];
     case "memory":
       return lacksFor(reason.gb, "this job");
   }
 }
 
 /**
- * The refusal of a head told of the head and not of the job behind it. Every reason is decided here, with no
+ * The refusal of a job told to the job behind it. Every reason is decided here, with no
  * default: a reason whose words speak of "this job" is a type error until its words for a job behind are chosen.
  */
-function headOfBehind(reason: WaitReason): Inline {
+function toldBehind(reason: WaitReason): Inline {
   switch (reason.why) {
     case "out of memory":
     case "short of memory":
@@ -64,22 +63,28 @@ function headOfBehind(reason: WaitReason): Inline {
 }
 
 /**
- * What a waiting job stands on: its own refusal when it is refused, and when the lane is closed to it, the place
- * of the job that closes it and that job's refusal, told of that job and not of this one.
+ * What a waiting job stands on: its own refusal when it is refused, and when it would take the room of one ahead of
+ * it, the place of that job and its refusal, told of that job and not of this one.
  */
 export function stationWords(station: Station): Inline {
   if (station.kind === "refused") return clauseOf(station.reason);
-  return [behindWords(station.place), ...headOfBehind(station.ahead)];
+  return [behindWords(station.place), ...toldBehind(station.ahead)];
 }
+
+/** What is true of a refused job until it has been passed for as long as it may be. */
+const MAY_BE_PASSED = "any job that fits may pass it";
+/** What is true of a refused job once it has been passed for as long as it may be. */
+const ROOM_KEPT = "only jobs that leave it its room pass it";
 
 /**
  * That jobs behind may start before a refused one, said once to the agent that waits: true for its whole wait,
- * whenever it reads it. Nothing for a job that is not passed.
+ * whenever it reads it. Nothing for a job behind or one that is not the first refused.
  */
 function passingRule(station: Station): Inline {
-  return station.kind === "refused" && station.passable !== undefined
-    ? [", smaller jobs may pass it for up to ", v.duration(HEAD_PATIENCE)]
-    : [];
+  if (station.kind !== "refused" || station.passable === undefined) return [];
+  return station.passable === 0
+    ? [`, ${ROOM_KEPT}`]
+    : [`, ${MAY_BE_PASSED}; after `, v.duration(HEAD_PATIENCE), ` at most, ${ROOM_KEPT}`];
 }
 
 /** What the wait line says of where a job stands: its station, and whether it may be passed. */
@@ -87,17 +92,12 @@ export function waitWords(station: Station): Inline {
   return [...stationWords(station), ...passingRule(station)];
 }
 
-/** How long they still may, on a line of its own under a head, for a screen that shows the present. */
+/** Who may still pass a refused job, on a line of its own under it, for a screen that shows the present. */
 export function passingStep({ passable }: Refused): Step[] {
-  return passable === undefined
-    ? []
-    : [
-        {
-          mark: "more",
-          name: v.text("smaller jobs may pass it"),
-          facts: ["for ", v.duration(passable)],
-        },
-      ];
+  if (passable === undefined) return [];
+  const [name, facts]: [string, Inline] =
+    passable === 0 ? [ROOM_KEPT, []] : [MAY_BE_PASSED, ["for ", v.duration(passable)]];
+  return [{ mark: "more", name: v.text(name), facts }];
 }
 
 /** The clause of a pressure as a sentence of its own. */
@@ -127,8 +127,8 @@ function holderWords({ name, pid, processes, used }: Holder): Inline {
  * What a machine under pressure tells before anything else, nothing when it is normal: the shortage, then who holds
  * the memory when someone does.
  */
-export function shortageBlocks(pressure: Pressure, holder?: Holder): Block[] {
-  const reason = pressureReason(pressure);
+export function shortageBlocks(machine: Machine, holder?: Holder): Block[] {
+  const reason = pressureReason(machine);
   if (!reason) return [];
   return [b.warning(sentenceOf(reason)), ...(holder ? [b.warning(holderWords(holder))] : [])];
 }

@@ -58,8 +58,8 @@ test("no duration is ever negative, whatever another process wrote or the clock 
   queue(ahead);
   const running = queue(ahead);
   inAct(store, () => store.jobs.start(running, 1, ahead));
-  const lanes = seen(store).status.lanes;
-  const jobs = lanes.flatMap((lane) => [...lane.running, ...lane.waiting]);
+  const { status } = seen(store);
+  const jobs = [...status.running, ...status.waiting];
   expect(jobs.length).toBeGreaterThan(0);
   for (const job of jobs) {
     expect(job.waited).toBeGreaterThanOrEqual(0);
@@ -88,7 +88,7 @@ test("a command that outlived its limit and its run is shown as left behind, and
   const id = left(OVER_ITS_LIMIT_AGO);
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", true]]);
-  expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
+  expect(view.status.running).toHaveLength(1);
   expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
@@ -98,7 +98,7 @@ test("a command that lives on after its stop is over is shown, not counted, with
   inAct(store, () => store.jobs.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["abandoned", false]]);
-  expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
+  expect(view.status.running).toEqual([]);
   expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
@@ -178,15 +178,10 @@ function queuedAndStarted(into: StoredQueue): Reading {
   return now;
 }
 
-/** The one running job and the one waiting job of a view, wherever their lane is, and the instant they are told at. */
+/** The one running job and the one waiting job of a view, and the instant they are told at. */
 function shownOf(reader: QueueReading) {
   const { now, status } = seen(reader);
-  const { lanes } = status;
-  return {
-    now,
-    running: lanes.flatMap((lane) => lane.running)[0],
-    waiting: lanes.flatMap((lane) => lane.waiting)[0],
-  };
+  return { now, running: status.running[0], waiting: status.waiting[0] };
 }
 
 test("what a job waited and ran is the awake time: the sleep of the machine is not in it", () => {
@@ -251,34 +246,24 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     usedComplete,
   });
   const status: Parameters<typeof memoryShares>[0] = {
-    capacity: {
-      large: { memory: 10, jobs: 3 },
-      small: { memory: 3, jobs: 4, each: 1 },
-      workers: 1,
-    },
+    capacity: { memory: 10, jobs: 5, queueFrom: 1.5, workers: 1 },
     pressure: "normal",
-    lanes: [
-      { lane: "small", running: [job(0.5, 0.2), job(0.5, null)], waiting: [] },
-      { lane: "large", running: [job(4, 9), job(2, 0.1)], waiting: [] },
-    ],
+    room: 8,
+    running: [job(4, 9), job(2, 0.1)],
+    waiting: [],
   };
   const shares = memoryShares(status);
-  expect(shares.free).toBe(4);
+  expect(shares.free).toBe(2);
   expect(shares.jobs.map((one) => [one.expected, one.used])).toEqual([
     [4, 9],
     [2, 0.1],
   ]);
-  expect(shares.small).toEqual({ expected: 1, used: null, usedComplete: false, limit: 3 });
-  // Every small job has a figure, one of them a minimum: their sum is one too.
-  const atLeast = memoryShares({
-    ...status,
-    lanes: [{ lane: "small", running: [job(0.5, 0.2), job(0.5, 0.3, false)], waiting: [] }],
-  });
-  expect(atLeast.small).toEqual({ expected: 1, used: 0.5, usedComplete: false, limit: 3 });
+  // Jobs that already book more than the room in force leave none, never less than none.
+  expect(memoryShares({ ...status, room: 5 }).free).toBe(0);
 });
 
-test("a status says who holds a lane, and begins no patience", async () => {
-  // Two jobs that each need more than any lane: the second is refused.
+test("a status says why the head waits, and begins no patience", async () => {
+  // Two jobs that each need more than may be booked: the second is refused.
   const running = queue(readingAgo(0));
   inAct(store, () => store.jobs.start(running, 1000, clock.now()));
   inAct(store, () =>
@@ -286,14 +271,13 @@ test("a status says who holds a lane, and begins no patience", async () => {
   );
   const acts = testActs();
   const view = await acts.run("status", (act) => settledView(store, act));
-  expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
+  expect([...view.reasons.values()]).toMatchObject([{ kind: "refused" }]);
   expect(inAct(store, () => store.turns.refusals())).toEqual([]);
 });
 
 test("the pressure a status shows is the one it judged with", async () => {
-  // The first reading gives the capacity of the look, the second judges: none is made for the screen.
+  // The first reading judges: none is made for the screen.
   const reading = spyOn(machine, "readSensed")
-    .mockReturnValueOnce(SENSED)
     .mockReturnValueOnce({ ...SENSED, pressure: "warning" })
     .mockReturnValue({ ...SENSED, pressure: "critical" });
   const view = await testActs().run("status", (act) => settledView(store, act));
@@ -308,7 +292,7 @@ test("the view of the live screen says full, with the memory it gives, when the 
   try {
     inAct(store, () => store.mode.chooseMode("full", clock.now().wall));
     const { capacity, mode } = seen(store).status;
-    expect([capacity.large.memory, mode?.name]).toEqual([13, "full"]);
+    expect([capacity.memory, mode?.name]).toEqual([16, "full"]);
   } finally {
     for (const one of [sensed, hardware, now]) one.mockRestore();
   }

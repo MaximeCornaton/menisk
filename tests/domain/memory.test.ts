@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import { size } from "../../src/cli/terminal/values.ts";
-import { memoryOfProcesses, type ProcessMemory, tells, together } from "../../src/domain/memory.ts";
+import {
+  memoryOfProcesses,
+  type ProcessMemory,
+  readsHigher,
+  tells,
+  together,
+} from "../../src/domain/memory.ts";
 import { BYTES_PER_GB } from "../../src/domain/units.ts";
 
 const told = (gb: number): ProcessMemory => ({ kind: "told", bytes: gb * BYTES_PER_GB });
@@ -28,4 +34,13 @@ test("a minimum tells nothing exactly when it would read 0", () => {
     expect(tells({ gb, complete: false })).toBe(size(gb, "pipe") !== "0.0GB");
     expect(tells({ gb, complete: true })).toBe(true);
   }
+});
+
+test("two figures that are shown alike are read alike, halves of a step included", () => {
+  // Hundredths up to 5 GB, each beside the next: every x.x5 is there.
+  const hundredths = Array.from({ length: 500 }, (_, index) => index / 100);
+  const wrong = hundredths.filter(
+    (gb) => readsHigher(gb + 0.01, gb) !== (size(gb + 0.01, "pipe") !== size(gb, "pipe")),
+  );
+  expect(wrong).toEqual([]);
 });

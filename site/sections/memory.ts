@@ -84,28 +84,27 @@ function run(
 ): (elapsed: number) => void {
   const { memory: text, gigabytes } = words;
   const simulation = simulate(hardware, WORK, 1);
-  const { large, small } = simulation.capacity;
-  const system = hardware.memory - large.memory - small.memory;
+  const { memory: booked } = simulation.capacity;
+  const system = hardware.memory - booked;
   simulation.advance(1);
 
   const jobs = make("div.jobs");
-  const bar = make("div.memory-bar", jobs, make("i.small-share"), make("i.system-share"));
+  const bar = make("div.memory-bar", jobs, make("i.system-share"));
   bar.style.setProperty("--cells", String(hardware.memory));
   const now = make("p.now");
   const shares = make(
     "dl",
-    share(gigabytes(large.memory), text.large),
-    share(gigabytes(small.memory), text.small),
+    share(gigabytes(booked), text.commands),
     share(gigabytes(system), text.system),
   );
-  box.style.setProperty("--shares", `${large.memory}fr ${small.memory}fr ${system}fr`);
+  box.style.setProperty("--shares", `${booked}fr ${system}fr`);
   box.replaceChildren(now, bar, shares);
 
   const parts = new Map<number, HTMLElement>();
   const paint = (widens: boolean) => {
     const running = jobsThat(simulation.agents, "running").sort((a, b) => a.id - b.id);
     const waiting = jobsThat(simulation.agents, "waiting").length;
-    const started = fill(jobs, parts, running, large.memory);
+    const started = fill(jobs, parts, running, booked);
     if (widens) widen(life, started);
     const said = `${text.run(running.length)}, ${text.wait(waiting)}.`;
     writeText(now, said);

@@ -25,7 +25,7 @@ describe("a program that is stuck", () => {
   test("is not told to an agent, which is given no application to quit", async () => {
     const { output, code } = await piped();
     expect(code).toBe(0);
-    expect(output).toContain("Small jobs");
+    expect(output).toContain("Queue");
     expect(output).not.toMatch(/Editor|has ended/);
   });
 

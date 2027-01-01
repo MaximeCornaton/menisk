@@ -30,6 +30,11 @@ export interface Running {
    * went without a report, which is not an end.
    */
   exited: Promise<PassedThrough | undefined>;
+  /**
+   * Milliseconds of processor the command and the descendants it waited for used, told once `exited` gave its
+   * status: a floor, since what nobody waited for is not in it. Undefined where nobody can tell, which is never 0.
+   */
+  processorTime(): number | undefined;
   /** What all of it needs now. Throws `NoAnswer` when the system does not tell which processes those are. */
   measure(): JobMemory;
   /**

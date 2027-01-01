@@ -11,6 +11,8 @@ import {
   HISTORY,
   HISTORY_LATE,
   isMade,
+  LANE_IN_STORE,
+  PROCESSOR,
   readableColumns,
   recentSql,
   removeStale,
@@ -58,7 +60,7 @@ export function historyReading(db: Db): HistoryReading {
       const [waitedAwake = UNREAD, ranAwake = UNREAD] = readableColumns(db(), HISTORY_LATE);
       return db()
         .query<TimedRow, [number, number]>(
-          `select class, lane, outcome, waited, ${waitedAwake} as waitedAwake, ran, ${ranAwake} as ranAwake,
+          `select class, outcome, waited, ${waitedAwake} as waitedAwake, ran, ${ranAwake} as ranAwake,
              peak, estimate from history where ${recentSql("at", "?1", "?2")}`,
         )
         .all(since, until)
@@ -117,7 +119,16 @@ export function historyStore(db: Db): HistoryBook {
     remember(job, now) {
       runEach(db(), HISTORY);
       addLate(db(), HISTORY_LATE);
-      const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
+      const {
+        session,
+        strain,
+        pressureAtStart,
+        processor,
+        waited,
+        ran: lived,
+        task,
+        ...finished
+      } = job;
       const recent = recentWindow(HISTORY_LIFE, now);
       const ran = job.outcome === "kept" ? usualRun(db(), task.text, recent) : lived;
       const { lastInsertRowid } = db()
@@ -129,6 +140,7 @@ export function historyStore(db: Db): HistoryBook {
         )
         .run({
           ...finished,
+          lane: LANE_IN_STORE,
           task: task.text,
           now,
           waited: waited.wall,
@@ -139,6 +151,7 @@ export function historyStore(db: Db): HistoryBook {
       SESSION.write(db(), lastInsertRowid, { session });
       if (strain) rememberStrain(db(), lastInsertRowid, strain);
       if (pressureAtStart) START.write(db(), lastInsertRowid, { pressure: pressureAtStart });
+      if (processor !== null) PROCESSOR.write(db(), lastInsertRowid, { used: processor });
       removeStale(db(), "history", recent);
       for (const { prune } of ANNEX_TABLES) db().run(prune);
     },

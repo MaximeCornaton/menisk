@@ -209,6 +209,7 @@ const HANGS = `while [ -e "$0" ]; do /bin/sleep 1; done`;
 test.each([
   ["that answers nothing", "exit 0", undefined],
   ["that someone stops", "kill -9 $$", undefined],
+  ["that someone stops after a part of its answer", "echo part; kill -9 $$", undefined],
   ["that never answers", HANGS, SECOND],
   ["that never answers, with a child that keeps its pipe", `(${HANGS}); exit 0`, SECOND],
   [

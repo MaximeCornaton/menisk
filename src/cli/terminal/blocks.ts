@@ -37,7 +37,7 @@ export type Value =
   /** `name` is what the agent calls it, when Menisk can know. */
   | { t: "session"; pid: number; name: string | undefined }
   | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
-  /** The places of waiting jobs in their lane, in the order given: 2 and 5 read 2nd, 5th; 2 to 4 read 2nd to 4th. */
+  /** The places of waiting jobs in the queue, in the order given: 2 and 5 read 2nd, 5th; 2 to 4 read 2nd to 4th. */
   | { t: "places"; n: readonly number[] }
   /** No value: a dash. */
   | { t: "none" }
@@ -79,8 +79,8 @@ export interface BarKey {
 /** One part of a bar: `gb` of the memory, drawn as `look`, and its line in the key (none for a part left unnamed). */
 interface BarPart {
   gb: number;
-  /** `job` is one that runs, `free` is what nothing uses, `small` is the share of the small jobs that runs. */
-  look: "job" | "free" | "small";
+  /** `job` is one that runs, `free` is what nothing uses. */
+  look: "job" | "free";
   key?: BarKey;
 }
 

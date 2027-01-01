@@ -28,9 +28,9 @@ const MOST_LINES = 3;
  * The answer, in the same words wherever it is given: what admission counts, then what still runs without a
  * place (`uncounted`, shown by the live screen only), so that it never says nothing runs above a row that does.
  */
-export function summaryLine(lanes: StatusView["status"]["lanes"], uncounted = 0): string {
-  const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
-  const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
+export function summaryLine(queue: StatusView["status"], uncounted = 0): string {
+  const running = queue.running.length;
+  const waiting = queue.waiting.length;
   const still =
     uncounted === 0
       ? ""
@@ -105,26 +105,26 @@ function nowSteps(running: SessionView["running"]): Step[] {
 }
 
 /**
- * What waits, in the order of the queue, with its place in its lane: a line that groups jobs says every place it
- * covers. A job that holds a lane says what it waits for, and stands alone on its line: a reason belongs to one place.
+ * What waits, in the order of the queue, with its place in it: a line that groups jobs says every place it covers.
+ * A job that holds others says what it waits for, and stands alone on its line: a reason belongs to one place.
  * The time it may still be passed goes under it when `MOST_LINES` leave the room: the reason never makes way for it.
  */
-function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Refused>): Step[] {
-  const runs = runsOf(waiting, (a, c) => alike(a, c) && !heads.has(a.pid) && !heads.has(c.pid));
+function nextSteps(waiting: SessionView["waiting"], reasons: ReadonlyMap<number, Refused>): Step[] {
+  const runs = runsOf(waiting, (a, c) => alike(a, c) && !reasons.has(a.pid) && !reasons.has(c.pid));
   const shown: Step[] = [];
   let more = 0;
   for (const run of runs) {
     const [first] = run;
-    const head = heads.get(first.pid);
+    const refused = reasons.get(first.pid);
     const step: Step = {
       mark: "waiting",
       name: nameOf(first, run.length),
       facts: [
         v.places(run.map((job) => job.place)),
-        ...(head ? [", ", ...stationWords(head)] : []),
+        ...(refused ? [", ", ...stationWords(refused)] : []),
       ],
     };
-    const lines = [step, ...(head ? passingStep(head) : [])];
+    const lines = [step, ...(refused ? passingStep(refused) : [])];
     // Full once, full for every run behind: what shows is the start of the queue.
     const room = MOST_LINES - shown.length;
     if (room > 0) shown.push(...lines.slice(0, room));
@@ -133,7 +133,7 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, R
   return more > 0 ? [...shown, { mark: "more", name: v.text(`+${more} more`), facts: [] }] : shown;
 }
 
-function threadOf(session: SessionView, heads: ReadonlyMap<number, Refused>, now: number): Block {
+function threadOf(session: SessionView, reasons: ReadonlyMap<number, Refused>, now: number): Block {
   const you: Step[] =
     session.state?.is === "waits"
       ? [
@@ -147,7 +147,7 @@ function threadOf(session: SessionView, heads: ReadonlyMap<number, Refused>, now
   return b.thread(v.session(session.pid, session.name), {
     done: doneSteps(session.recent),
     now: nowSteps(session.running),
-    next: [...you, ...nextSteps(session.waiting, heads)],
+    next: [...you, ...nextSteps(session.waiting, reasons)],
   });
 }
 
@@ -159,9 +159,9 @@ const usedKey = (one: Used) => {
 
 /**
  * The bar of the memory that jobs may take, and its key: for each part, what is reserved (the shares `serve`
- * counts) and what the processes use now, a second fact. `keys` is how many running large jobs the key lists.
+ * counts) and what the processes use now, a second fact. `keys` is how many running jobs the key lists.
  */
-function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
+function memoryBar({ jobs, free }: MemoryShares, keys: number): Block {
   return b.bar(
     [
       ...jobs.map((job, at) => ({
@@ -178,17 +178,6 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
           : {}),
       })),
       { gb: free, look: "free" as const, key: { name: v.text("free"), reserved: v.size(free) } },
-      {
-        gb: small.expected,
-        look: "small" as const,
-        key: {
-          name: v.text("small"),
-          reserved: v.size(small.expected),
-          ...usedKey(small),
-          of: v.size(small.limit),
-        },
-      },
-      { gb: Math.max(0, small.limit - small.expected), look: "free" as const },
     ],
     Math.max(0, jobs.length - keys),
   );
@@ -201,7 +190,7 @@ export interface ScreenData {
   stuck?: StuckPrograms | undefined;
 }
 
-/** How much of a screen is shown: the first sessions and the first key lines of running large jobs; the rest is counted. */
+/** How much of a screen is shown: the first sessions and the first key lines of running jobs; the rest is counted. */
 export interface Fit {
   sessions: number;
   jobs: number;
@@ -213,18 +202,18 @@ export function threadsDoc(
   extra: readonly Block[] = [],
   shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
-  const { status, hardware, heads, now, holder } = view;
+  const { status, hardware, reasons, now, holder } = view;
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
-    b.section(summaryLine(status.lanes, view.running.filter((job) => !job.counted).length), [
+    b.section(summaryLine(status, view.running.filter((job) => !job.counted).length), [
       v.size(hardware.memory),
       `, ${hardware.cores} cores`,
     ]),
     ...modeHead(status),
-    ...shortageBlocks(status.pressure, holder),
+    ...shortageBlocks({ hardware, ...status }, holder),
     memoryBar(shares, shown.jobs),
-    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, heads, now.wall)),
+    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now.wall)),
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
       : []),

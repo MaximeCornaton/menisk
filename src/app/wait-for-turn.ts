@@ -2,6 +2,7 @@ import { clock } from "../adapters/clock.ts";
 import { readSensed, type Sensed } from "../adapters/machine.ts";
 import { isForGood, NoAnswer } from "../adapters/no-answer.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
+import type { Reading } from "../domain/awake.ts";
 import type { Place } from "../domain/decide.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
@@ -26,6 +27,8 @@ export interface Waiting {
   say: (text: string) => void;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
+  /** The words for an asked cost that a run showed too low, and what is booked for it, in GB. */
+  describeOverruled: (asked: number, booked: number) => string;
   /** Where a job waits when the queue cannot be used. */
   placeBeside: PlaceBeside;
 }
@@ -59,11 +62,13 @@ export async function waitForTurn(
   waiting: Waiting,
   read: () => Sensed = readSensed,
 ): Promise<Turn> {
-  const { store, acts, stopped, say, describe } = waiting;
+  const { store, acts, stopped, say, describe, describeOverruled } = waiting;
   const pauses = pausesUntil(stopped);
   /** Whether the queue was told to keep a row for this job. */
   let hasRow = false;
   let said: Step["outcome"] | undefined;
+  /** What this job has seen of a turn nobody takes (`vacantSince`): kept by this wait, and written nowhere. */
+  let vacantSince: Reading | undefined;
   // The files this job is about: the one home of its key, for its row, its pass and its turn.
   let content = arrival.content;
   for (;;) {
@@ -72,8 +77,11 @@ export async function waitForTurn(
       () =>
         orUnanswered(async () => {
           const key = content?.key ?? null;
-          const asking = { store, arrival, key, read, describe };
+          const asking = { store, arrival, key, read, describe, vacantSince };
           const arrived = acts.run("runPoll", (act) => poll(act, asking));
+          const { booked } = arrived;
+          if (booked?.overruled !== undefined)
+            say(describeOverruled(booked.overruled, booked.cost));
           return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
         }),
       {
@@ -92,6 +100,7 @@ export async function waitForTurn(
     if (asked.outcome === "inside") return { ...asked, content };
     if (asked.outcome === "stopped") return asked;
     const step = asked.answer;
+    vacantSince = step.outcome === "queued" ? step.vacantSince : undefined;
     if (step.outcome === "confirmed") return { outcome: "passed", content: step.content };
     if (step.outcome === "started" || step.outcome === "inside") return { ...step, content };
     if (step.outcome === "again") {

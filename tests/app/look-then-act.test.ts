@@ -193,8 +193,10 @@ async function pollOf(run: ProcessIdentity) {
 }
 
 const view = () => testActs().run("status", (act) => settledView(store, act));
-const shown = async () =>
-  (await view()).status.lanes.flatMap((lane) => [...lane.running, ...lane.waiting]);
+const shown = async () => {
+  const { running, waiting } = (await view()).status;
+  return [...running, ...waiting];
+};
 const ids = () => inAct(store, () => storedJobs(store)).map(({ id }) => id);
 
 test.each([
@@ -329,6 +331,7 @@ test.each([
         end: "too long" as const,
         peak: 1,
         peakedAt: undefined,
+        processor: undefined,
         complete: true,
         strain: NO_STRAIN,
         left: { asked: now, killDue: now, found: [command] },

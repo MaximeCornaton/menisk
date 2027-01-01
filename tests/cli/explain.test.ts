@@ -103,14 +103,13 @@ test("a command no rule describes learns its memory from the same program on oth
   }
   const output = await explained("d.txt");
   expect(output).toContain("measured on commands like it");
-  expect(output).toContain("lane: small jobs");
 });
 
 test("of a command it knows nothing of, explain says the one sentence that answers", async () => {
   const told = await machine.result(machine.menisk("explain", "--", "ls"));
   // The caller is `menisk` or its whole path, as the machine that runs this has it in its PATH or not.
   expect(told.output).toMatch(/Only .*\bmenisk"? run -- ls would queue it\./);
-  expect(told.output).not.toMatch(/class:|memory:|lane:|limit:|folder:|rules read/);
+  expect(told.output).not.toMatch(/class:|memory:|limit:|folder:|rules read/);
 });
 
 test("with a rule of the person that did not match, explain also says the folder it was compared with", async () => {
@@ -128,14 +127,14 @@ test("with a rule of the person that did not match, explain also says the folder
   try {
     const told = await ruled.result(ruled.menisk("explain", "--", "mix", "compile"));
     expect(told.output).toContain("folder: the top of the repository");
-    expect(told.output).not.toMatch(/class:|memory:|lane:|limit:/);
+    expect(told.output).not.toMatch(/class:|memory:|limit:/);
   } finally {
     await ruled.stop();
   }
 });
 
 test.each([
-  ["npm test", "Your agent is told to queue npm test: it goes to the large jobs"],
+  ["npm test", "Your agent is told to queue npm test: it needs about"],
   ["docker build .", "Your agent is not told to queue docker build .: its hook does not look"],
   ["npm frobnicate", "Your agent is not told to queue npm frobnicate: no rule describes it"],
   ["bun test a.test.ts", "Your agent is not told to queue bun test a.test.ts: it needs little"],

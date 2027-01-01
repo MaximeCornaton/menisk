@@ -1,4 +1,4 @@
-/** The machine, git or the database did not tell. Asked again, it may, unless the answer is `RefusedFact`. */
+/** The machine or the database did not tell. Asked again, it may, unless the answer is `RefusedFact`. */
 export class NoAnswer extends Error {}
 
 /** Another process holds the database. The one answer that a write which must be done waits for. */

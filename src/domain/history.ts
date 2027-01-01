@@ -2,7 +2,6 @@ import { duration, isMeasured, type Span } from "./awake.ts";
 import { describesNothing } from "./default-rules.ts";
 import type { End } from "./end.ts";
 import { succeeded } from "./exit-codes.ts";
-import { LANES, type Lane } from "./queue.ts";
 import { DAY, HOUR } from "./units.ts";
 
 /** Milliseconds a finished job is read: enough to compare the days of a week. */
@@ -32,8 +31,6 @@ export const teaches = (result: End) => TEACHES[outcomeOf(result)];
 
 export interface Finished {
   class: string;
-  /** The lane the command would have taken. */
-  lane: Lane;
   outcome: Outcome;
   /**
    * From its arrival to its start, or to the answer of the pass (which may wait for another run). `duration` tells
@@ -78,7 +75,7 @@ export function outcomeOf(result: End): Outcome {
   return ENDED_AS[result.end];
 }
 
-/** The facts of one lane or one class. */
+/** The facts of one class, or of all. */
 export interface Digest {
   /** Rows with a time that counts the sleep of the machine (`countsSleep`): they are in the counts and the times. */
   older: number;
@@ -109,7 +106,6 @@ export interface Digest {
 
 export interface Day {
   total: Digest;
-  lanes: ({ lane: Lane } & Digest)[];
   classes: ({ class: string } & Digest)[];
 }
 
@@ -126,11 +122,7 @@ export function summarize(finished: readonly Finished[]): Day {
   const classes = [...new Set(finished.map((job) => job.class))]
     .map((name) => ({ class: name, ...digest(finished.filter((job) => job.class === name)) }))
     .sort((a, b) => b.held - a.held || a.class.localeCompare(b.class));
-  const lanes = LANES.map((lane) => ({
-    lane,
-    ...digest(finished.filter((job) => job.lane === lane)),
-  }));
-  return { total: digest(finished), lanes, classes };
+  return { total: digest(finished), classes };
 }
 
 function digest(finished: readonly Finished[]): Digest {

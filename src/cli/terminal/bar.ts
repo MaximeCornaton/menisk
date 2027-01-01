@@ -22,10 +22,9 @@ type Bar = Extract<Block, { kind: "bar" }>;
 const BAR_MAX = 60;
 /** The colour of each job in a bar, in turn: they tell parts apart, and the glyphs do it without colour. */
 const JOB_COLOURS = [35, 34, 95, 94] as const;
-const SMALL_COLOUR = 36;
 const GLYPHS = {
-  unicode: { jobs: ["█", "▓"], small: "▒", free: "░" },
-  ascii: { jobs: ["#", "="], small: "%", free: "." },
+  unicode: { jobs: ["█", "▓"], free: "░" },
+  ascii: { jobs: ["#", "="], free: "." },
 } as const;
 /** The heads of the two number columns of the key of a bar, and the space between its columns. */
 const KEY_HEADS = { reserved: "reserved", used: "in use" } as const;
@@ -84,8 +83,6 @@ export function barDrawing(bar: Bar, pen: Pen): { lines: string[]; drawn: Bar } 
   let jobs = 0;
   const lookOf = (look: Bar["parts"][number]["look"]) => {
     if (look === "free") return { glyph: glyphs.free, paint: pen.dim, tone: pen.dim };
-    if (look === "small")
-      return { glyph: glyphs.small, paint: pen.tint(SMALL_COLOUR), tone: plain };
     const job = jobs++;
     return {
       glyph: glyphs.jobs[job % glyphs.jobs.length] ?? glyphs.jobs[0],

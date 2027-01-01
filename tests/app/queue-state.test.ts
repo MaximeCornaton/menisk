@@ -4,13 +4,11 @@ import { openQueue } from "../../src/adapters/queue/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
-import { capacityOf } from "../../src/domain/machine.ts";
 import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { HOUR } from "../../src/domain/units.ts";
 import { at, inAct, newJob, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
-const CAPACITY = capacityOf({ memory: 16, cores: 10 }, "balanced");
 const LIGHT = 0.1;
 const RULE_COST = 4;
 
@@ -50,26 +48,26 @@ const unweighed = ({ jobs, turns, runs }: StoredQueue): StateReads => ({
 
 const NOW = { wall: 2 * HOUR, awake: 160_000 };
 const waitingOf = (store: StoredQueue, reads: StateReads = store) =>
-  at(inAct(store, () => queueState(reads, CAPACITY, NOW)).waiting, 0);
+  at(inAct(store, () => queueState(reads, NOW)).waiting, 0);
 
 test("a waiting job weighs what it entered with, whatever the runs say since", () => {
   const store = taught();
   inAct(store, () => store.jobs.add(jobOf({ weight: 9 })));
-  expect(waitingOf(store)).toMatchObject({ cost: 9, lane: "large" });
+  expect(waitingOf(store)).toMatchObject({ cost: 9 });
   store.close();
 });
 
 test("a row with no weight, of a command no rule describes, follows the runs of commands like it", () => {
   const store = taught();
   inAct(store, () => store.jobs.add(jobOf({})));
-  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });
+  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT });
   store.close();
 });
 
 test("a row with no weight, of a command a rule describes, keeps the cost of its rule", () => {
   const store = taught();
   inAct(store, () => store.jobs.add(jobOf({ class: "tool" })));
-  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST });
   store.close();
 });
 
@@ -86,7 +84,7 @@ describe("a row with no weight, behind a wrapper: what this version keeps of the
         store.runs.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, showsNeed: true });
       store.jobs.add(jobOf({ class: klass, task: WRAPPED }));
     });
-    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST });
     store.close();
   });
 
@@ -97,7 +95,7 @@ describe("a row with no weight, behind a wrapper: what this version keeps of the
         store.runs.saveRun(WRAPPED, { peak: LIGHT, showsNeed: true });
       store.jobs.add(jobOf({ class: "tool", task: WRAPPED }));
     });
-    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });
+    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT });
     store.close();
   });
 });
@@ -114,7 +112,6 @@ test("a head has been refused for the time the machine was awake, not for what t
   const began = { wall: HOUR, awake: 100_000 };
   inAct(store, () =>
     store.turns.keepRefusal({
-      lane: "large",
       session: 1,
       commandId,
       since: began,
@@ -126,21 +123,22 @@ test("a head has been refused for the time the machine was awake, not for what t
   store.close();
 });
 
-test("each job has the date of its session in its lane, and those not written yet are carried beside", () => {
+test("each job has the date of its session, and those not written yet are carried beside", () => {
   const store = openQueue(":memory:", simulatedProcess());
   inAct(store, () => {
     store.jobs.add(jobOf({ session: 1, queuedAt: 10 }));
     store.jobs.add(jobOf({ session: 2, queuedAt: 20 }));
     store.jobs.add(jobOf({ session: 2, queuedAt: 30, weight: LIGHT }));
-    // The one of the small lane was written before the clock was set back.
-    store.turns.serve("large", 2, 5);
-    store.turns.serve("small", 2, NOW.wall + HOUR);
+    // That of the third session was written before the clock was set back.
+    store.turns.serve(2, 5);
+    store.jobs.add(jobOf({ session: 3, queuedAt: 40 }));
+    store.turns.serve(3, NOW.wall + HOUR);
   });
-  const { waiting, due } = inAct(store, () => queueState(store, CAPACITY, NOW));
-  expect(waiting.map(({ servedAt }) => servedAt)).toEqual([10, 5, NOW.wall - 1]);
+  const { waiting, due } = inAct(store, () => queueState(store, NOW));
+  expect(waiting.map(({ servedAt }) => servedAt)).toEqual([10, 5, 5, NOW.wall - 1]);
   expect(due).toEqual([
-    { lane: "large", session: 1, at: 10 },
-    { lane: "small", session: 2, at: NOW.wall - 1 },
+    { session: 1, at: 10 },
+    { session: 3, at: NOW.wall - 1 },
   ]);
   store.close();
 });

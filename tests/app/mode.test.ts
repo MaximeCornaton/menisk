@@ -22,7 +22,7 @@ afterEach(() => {
   rmSync(folder, { recursive: true });
 });
 
-/** 16 GB: the large jobs book 10 in balanced and 13 in full. */
+/** 16 GB: the jobs book 13.6 in balanced and 16 in full. */
 const LENDS = SENSED;
 const KILLS = { ...SENSED, lendsMemory: false };
 
@@ -32,14 +32,14 @@ const choose = (mode: Mode, now = 0, facts = LENDS) =>
   testActs().run("mode", (act) => chooseMode(store, act, facts, mode, now));
 
 test("balanced until a mode is chosen, then the last choice, with its age", () => {
-  expect(told()).toEqual({ large: 10, mode: undefined });
-  expect(choose("full", 1_000)).toBe(13);
+  expect(told()).toEqual({ memory: 13.6, mode: undefined });
+  expect(choose("full", 1_000)).toBe(16);
   expect(told(LENDS, 5_000)).toEqual({
-    large: 13,
+    memory: 16,
     mode: { name: "full", since: 1_000, age: 4_000 },
   });
-  expect(choose("balanced", 8_000)).toBe(10);
-  expect(told()).toEqual({ large: 10, mode: undefined });
+  expect(choose("balanced", 8_000)).toBe(13.6);
+  expect(told()).toEqual({ memory: 13.6, mode: undefined });
   choose("full", 9_000);
   expect(told(LENDS, 9_000).mode?.since).toBe(9_000);
 });
@@ -52,7 +52,7 @@ test("the mode already in force keeps the date it was chosen at", () => {
 
 test("a system that kills never gets the full budget, even with full stored", () => {
   choose("full");
-  expect(told(KILLS)).toEqual({ large: 10, mode: undefined });
+  expect(told(KILLS)).toEqual({ memory: 13.6, mode: undefined });
 });
 
 test("a system that kills is not given full to keep", () => {
@@ -65,5 +65,5 @@ test("a word this menisk does not know reads as balanced", () => {
   const other = new Database(path);
   other.run("update mode set mode = 'turbo'");
   other.close();
-  expect(told()).toEqual({ large: 10, mode: undefined });
+  expect(told()).toEqual({ memory: 13.6, mode: undefined });
 });

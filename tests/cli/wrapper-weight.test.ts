@@ -9,7 +9,7 @@ import { MAIN, TestMachine } from "./machine.ts";
 
 /** GB of the rule that speaks of the wrapper: a large job. */
 const OF_WRAPPER = 4;
-/** GB of the job that holds the large lane: more than any machine has, so that what comes after it waits. */
+/** GB of the job that holds the queue: more than any machine has, so that what comes after it waits. */
 const WHOLE_LANE = 1000;
 const RULES = [
   { class: "forced", why: "w", match: "^nice bun check\\.js", cost: OF_WRAPPER, timeout: 5 },
@@ -45,14 +45,14 @@ test.each([
   async ({ peak, weight }) => {
     await taughtBehind(peak);
     machine.start([MAIN, "run", "--", "sleep", "600"]);
-    await until(async () => (await machine.status()).lanes.some((lane) => lane.running.length > 0));
+    await until(async () => (await machine.status()).running.length > 0);
     machine.start([MAIN, "run", "--", "nice", ...PLAIN]);
     const stored = await until(
       () => machine.rows<{ weight: number }>("select given_cost as weight from job")[1],
     );
     expect(stored.weight).toBe(weight);
-    // Another process reads the queue: the job waits in the large jobs, at the weight it entered with.
-    const large = (await machine.status()).lanes.find(({ lane }) => lane === "large");
-    expect(large?.waiting.map(({ estimate }) => estimate)).toEqual([weight]);
+    // Another process reads the queue: the job waits, at the weight it entered with.
+    const { waiting } = await machine.status();
+    expect(waiting.map(({ estimate }) => estimate)).toEqual([weight]);
   },
 );

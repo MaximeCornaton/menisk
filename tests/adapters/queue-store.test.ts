@@ -26,7 +26,6 @@ import {
   REMEMBERED_RUNS,
 } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
-import type { Lane } from "../../src/domain/queue.ts";
 import type { Window } from "../../src/domain/retention.ts";
 import type { NewJob, StoredQueue } from "../../src/domain/stored-queue.ts";
 import { DAY, HOUR } from "../../src/domain/units.ts";
@@ -190,20 +189,18 @@ describe("jobs", () => {
     expect(inAct(store, () => storedJobs(store))).toEqual([]);
   });
 
-  test("a session is served lane by lane, and stays so when its job has left", () => {
+  test("a session keeps the date it was served at when its job has left", () => {
     const first = inAct(store, () => store.jobs.add(job()));
     inAct(store, () => store.jobs.start(first, 4, readingAt(20)));
-    inAct(store, () => store.turns.serve("large", 100, 20));
+    inAct(store, () => store.turns.serve(100, 20));
     inAct(store, () => store.jobs.remove(first));
-    const servedAt = (lane: Lane, session: number) =>
-      inAct(store, () => store.turns.servedAt(lane, session));
-    expect(servedAt("large", 100)).toBe(20);
-    expect(servedAt("small", 100)).toBeNull();
-    expect(servedAt("large", 200)).toBeNull();
+    const servedAt = (session: number) => inAct(store, () => store.turns.servedAt(session));
+    expect(servedAt(100)).toBe(20);
+    expect(servedAt(200)).toBeNull();
   });
 
-  test("a refusal is kept with both clocks, by lane, session and command line, until it is ended", () => {
-    const key = { lane: "large", session: 100, commandId: "build" } as const;
+  test("a refusal is kept with both clocks, by session and command line, until it is ended", () => {
+    const key = { session: 100, commandId: "build" };
     const at = (ms: number) => ({ wall: readingAt(ms).wall, awake: readingAt(ms).awake });
     const refusals = () => inAct(store, () => store.turns.refusals());
     expect(refusals()).toEqual([]);
@@ -211,7 +208,7 @@ describe("jobs", () => {
     const renewed = { ...key, since: at(20), seen: at(30), weight: 9.5 };
     inAct(store, () => store.turns.keepRefusal(renewed));
     expect(refusals()).toEqual([renewed]);
-    for (const other of [{ lane: "small" }, { session: 200 }, { commandId: "test" }] as const) {
+    for (const other of [{ session: 200 }, { commandId: "test" }]) {
       inAct(store, () => store.turns.endRefusal({ ...key, ...other }));
     }
     expect(refusals()).toEqual([renewed]);
@@ -540,7 +537,6 @@ describe("history", () => {
     expect(inAct(store, () => store.history.finishedIn(EVER))).toEqual([
       {
         class: "tests",
-        lane: "small",
         outcome: "failed",
         waited: awakeSpan(5),
         ran: awakeSpan(100),
@@ -768,6 +764,18 @@ describe("history", () => {
       kept.close();
     });
 
+    test("keeps the processor time of a run where it is known, and no row, never 0, where it is not", () => {
+      const { file, kept } = onDisk();
+      inAct(kept, () => kept.history.remember(remembered({ processor: 4200 }), 1000));
+      inAct(kept, () => kept.history.remember(remembered({ processor: null }), 1001));
+      inAct(kept, () => kept.history.remember(remembered({ processor: 0 }), 1002));
+      expect(rows(file, "select id, used from history_processor order by id")).toEqual([
+        { id: 1, used: 4200 },
+        { id: 3, used: 0 },
+      ]);
+      kept.close();
+    });
+
     test("keeps nothing for a command that did not run", () => {
       const { file, kept } = onDisk();
       inAct(kept, () =>
@@ -795,6 +803,7 @@ describe("history", () => {
       history_session: "insert into history_session (id, session) values (0, 1)",
       history_strain: "insert into history_strain (id, above, pressure) values (0, 1, null)",
       history_start: "insert into history_start (id, pressure) values (0, 'normal')",
+      history_processor: "insert into history_processor (id, used) values (0, 1)",
     };
 
     test("runs the prune of every entry of the list inside a write", () => {
@@ -993,7 +1002,6 @@ describe("a store that only reads", () => {
           task: taskNamed("run tests here"),
           session: 100,
           class: "tests",
-          lane: "small",
           outcome: "passed",
           waited: awakeSpan(1),
           ran: awakeSpan(9),
@@ -1002,6 +1010,7 @@ describe("a store that only reads", () => {
           strain: null,
           peakedAwake: null,
           pressureAtStart: null,
+          processor: null,
         },
         1000,
       ),

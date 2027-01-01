@@ -9,8 +9,8 @@ import {
 import { NormalLine } from "../../src/domain/command-line.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import type { Estimate } from "../../src/domain/estimate.ts";
+import { limitsOf } from "../../src/domain/machine.ts";
 import type { Refusal } from "../../src/domain/person-rules.ts";
-import type { Lane } from "../../src/domain/queue.ts";
 import type { Rule } from "../../src/domain/rule.ts";
 
 const RULE: Rule = { class: "a", why: "b", match: /c/, cost: 4, timeout: 30, cached: false };
@@ -20,12 +20,14 @@ const MEASURED: Estimate = { cost: 4, from: "measured" };
 const ALIKE: Estimate = { cost: 4, from: "alike" };
 const THEIRS: Refusal = { pattern: "npm test", source: "settings.json" };
 const CALLER = "/tools/heavy.sh";
+const LIMITS = limitsOf({ memory: 16, cores: 10 });
+/** An estimate that is not worth queuing. */
+const LITTLE: Estimate = { cost: LIMITS.queueFrom, from: "measured" };
 
 interface Case {
   command?: string;
   rule?: Rule;
   estimate?: Estimate;
-  lane?: Lane;
   ruled?: boolean;
   inside?: boolean;
 }
@@ -51,7 +53,7 @@ async function advised({ command = "npm test", ruled, inside = false, ...known }
     },
     judged: () => {
       asked.push("judged");
-      return { rule: RULE, estimate: DEFAULT, lane: "large", ...known };
+      return { rule: RULE, estimate: DEFAULT, limits: LIMITS, ...known };
     },
   });
   return { advice: read(advice), asked };
@@ -67,9 +69,9 @@ const INSIDE: Asked[] = ["inside"];
 const BOTH: Asked[] = ["inside", "judged"];
 
 test.each<[string, Case, Read, Asked[]]>([
-  ["a large job", {}, QUEUE, BOTH],
-  ["one measured small", { estimate: MEASURED, lane: "small" }, silent("small"), BOTH],
-  ["a small one that is refused", { rule: REFUSED, lane: "small" }, NO, BOTH],
+  ["a job worth queuing", {}, QUEUE, BOTH],
+  ["one measured light", { estimate: LITTLE }, silent("light"), BOTH],
+  ["a light one that is refused", { rule: REFUSED, estimate: LITTLE }, NO, BOTH],
   ["one through a shell", { command: "sh -c x", rule: REFUSED }, silent("unread"), NONE],
   [
     "one of a program the hook does not know",
@@ -84,21 +86,21 @@ test.each<[string, Case, Read, Asked[]]>([
     BOTH,
   ],
   [
-    "one no rule describes, measured large",
+    "one no rule describes, measured heavy",
     { command: "npm x", rule: ANY_COMMAND, estimate: MEASURED },
     QUEUE,
     BOTH,
   ],
   [
-    "one no rule describes, large like its kind",
+    "one no rule describes, heavy like its kind",
     { command: "npm x", rule: ANY_COMMAND, estimate: ALIKE },
     QUEUE,
     BOTH,
   ],
   [
-    "one no rule describes, small like its kind",
-    { command: "npm x", rule: ANY_COMMAND, estimate: { ...ALIKE, cost: 0.1 }, lane: "small" },
-    silent("small"),
+    "one no rule describes, light like its kind",
+    { command: "npm x", rule: ANY_COMMAND, estimate: { ...ALIKE, cost: 0.1 } },
+    silent("light"),
     BOTH,
   ],
   [
@@ -107,8 +109,8 @@ test.each<[string, Case, Read, Asked[]]>([
     silent("behind"),
     NONE,
   ],
-  ["a large one a rule of the person may speak of", { ruled: true }, LEFT, BOTH],
-  ["a small one a rule of the person may speak of", { ruled: true, lane: "small" }, LEFT, BOTH],
+  ["a heavy one a rule of the person may speak of", { ruled: true }, LEFT, BOTH],
+  ["a light one a rule of the person may speak of", { ruled: true, estimate: LITTLE }, LEFT, BOTH],
   ["a refused one a rule of the person may speak of", { ruled: true, rule: REFUSED }, NO, BOTH],
   [
     "one the hook does not look at, that a rule of the person may speak of",
@@ -116,8 +118,8 @@ test.each<[string, Case, Read, Asked[]]>([
     LEFT,
     NONE,
   ],
-  ["a large one inside a job", { inside: true }, silent("inside"), INSIDE],
-  ["a small one inside a job", { inside: true, lane: "small" }, silent("inside"), INSIDE],
+  ["a heavy one inside a job", { inside: true }, silent("inside"), INSIDE],
+  ["a light one inside a job", { inside: true, estimate: LITTLE }, silent("inside"), INSIDE],
   [
     "one never measured, inside a job",
     { inside: true, command: "npm x", rule: ANY_COMMAND },

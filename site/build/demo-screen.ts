@@ -13,7 +13,7 @@ import type { Hardware } from "../../src/domain/machine.ts";
 import type { FinishedStep } from "../../src/domain/stored-queue.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { type Command, TYPED } from "../draw/cube.ts";
-import { type Agent, simulate, usedBy, type Work } from "../simulation.ts";
+import { type Agent, ranFor, simulate, usedBy, type Work } from "../simulation.ts";
 
 /** The time of the first reading: any one, and always the same. */
 const EPOCH = 1_800_000_000_000;
@@ -87,6 +87,7 @@ export function recordedScreen(hardware: Hardware, work: Work[]) {
         ...stored(agent, at(agent.since + agent.waited)),
         startedAt: started.wall,
         startedAwake: started.awake,
+        ran: ranFor(agent),
       };
     });
     const waiting = thatAre("waiting").map((agent) => ({
@@ -96,18 +97,13 @@ export function recordedScreen(hardware: Hardware, work: Work[]) {
     }));
     const view = viewOf(
       { waiting, running, now },
-      { capacity: simulation.capacity, pressure: "normal" },
-      hardware,
+      { hardware, capacity: simulation.capacity, pressure: "normal" },
       usedBy,
-    );
-    const inLanes = view.status.lanes.flatMap(({ lane, running }) =>
-      running.map((job) => ({ ...job, lane, counted: true, stranded: null })),
     );
     const seen = {
       ...view,
       now,
-      // What lives is one list for all the lanes.
-      running: running.flatMap(({ pid }) => inLanes.filter((job) => job.pid === pid)),
+      running: view.status.running.map((job) => ({ ...job, counted: true, stranded: null })),
       finished,
     };
     const open = new Map<number, SessionFacts>(

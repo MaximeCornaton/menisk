@@ -6,8 +6,8 @@ import type { NormalLine } from "./command-line.ts";
 import { describesNothing } from "./default-rules.ts";
 import type { Estimate } from "./estimate.ts";
 import { hears } from "./heard.ts";
+import { type Limits, worthQueuing } from "./machine.ts";
 import type { Refusal } from "./person-rules.ts";
-import type { Lane } from "./queue.ts";
 import { isBehind } from "./queued-form.ts";
 import { isRefused, type Rule } from "./rule.ts";
 
@@ -15,7 +15,7 @@ import { isRefused, type Rule } from "./rule.ts";
  * Why an agent is not told of a command, a rule of the person apart: it is already behind the caller, the hook does not
  * look at such a line, nothing says it needs much, it needs little enough to run at once, or it runs inside a job.
  */
-export type Silence = "behind" | "unread" | "unmeasured" | "small" | "inside";
+export type Silence = "behind" | "unread" | "unmeasured" | "light" | "inside";
 
 /** A deny or ask rule of the person that may speak of a command is said before any other reason. */
 export type Untold =
@@ -35,7 +35,7 @@ export type Advice =
 interface Judged {
   rule: Rule;
   estimate: Estimate;
-  lane: Lane;
+  limits: Pick<Limits, "queueFrom">;
 }
 
 interface Command {
@@ -104,10 +104,9 @@ const untold = (why: () => Untold): Advice => ({ kind: "untold", why });
 export const knowsNothing = ({ rule, estimate }: Pick<Judged, "rule" | "estimate">): boolean =>
   describesNothing(rule) && estimate.from === "default";
 
-/** Why a command needs no place in the queue: undefined when it is large. */
+/** Why a command needs no place in the queue: undefined when it is worth queuing. */
 function silenceOfSize(judged: Judged): Silence | undefined {
   // Only its own runs or its kind say what a command no rule describes needs.
   if (knowsNothing(judged)) return "unmeasured";
-  const { lane } = judged;
-  return lane === "large" ? undefined : "small";
+  return worthQueuing(judged.estimate.cost, judged.limits) ? undefined : "light";
 }

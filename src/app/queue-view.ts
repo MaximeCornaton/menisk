@@ -2,7 +2,6 @@ import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import { basisOf, type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Limits } from "../domain/machine.ts";
-import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
 import { type JudgedCommand, namedCommand } from "./known-command.ts";
@@ -13,7 +12,8 @@ export interface CommandForecast {
   /** The folder a rule with `folder` is tested against. */
   location: Location;
   estimate: Estimate;
-  lane: Lane;
+  /** What the machine takes, for what is worth queuing on it. */
+  limits: Pick<Limits, "queueFrom">;
   keepsPass: boolean;
 }
 
@@ -36,7 +36,7 @@ export function queueView(
     rule,
     location,
     estimate: expected,
-    lane: laneOf(expected.cost, limits),
+    limits,
     keepsPass: checks !== undefined,
   };
 }

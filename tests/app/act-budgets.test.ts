@@ -38,7 +38,6 @@ const ended: Remembered = {
   task: TASK,
   session: 1,
   class: "tests",
-  lane: "small",
   outcome: "passed",
   waited: spanOf(1, 1),
   ran: spanOf(1, 1),
@@ -47,12 +46,14 @@ const ended: Remembered = {
   strain: null,
   peakedAwake: null,
   pressureAtStart: null,
+  processor: null,
 };
 const result = {
   end: "exited",
   status: PassedThrough.exited(0),
   peak: 1,
   peakedAt: undefined,
+  processor: undefined,
   complete: true,
   strain: NO_STRAIN,
   left: undefined,

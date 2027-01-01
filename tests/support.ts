@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { expect } from "bun:test";
 import {
   copyFileSync,
   existsSync,
@@ -143,12 +144,30 @@ export const readingAt = (ms: number): Reading => ({
 /** A span whose clocks differ, so that a test sees which one is read. */
 export const awakeSpan = (ms: number): Span => spanOf(ms * 1000, ms);
 
+/** Milliseconds of processor each of the two commands of `BURNS_TWICE` uses at least. */
+const BURNT = 200;
+/**
+ * A script of two commands side by side, each using `BURNT` of processor by its own count, whatever the load of the
+ * machine, and both waited for: neither alone, nor the shell, reaches twice that.
+ */
+export const BURNS_TWICE = (() => {
+  const burn = `${process.execPath} -e 'const used = () => { const u = process.cpuUsage(); return u.user + u.system; }; while (used() < ${BURNT} * 1000) {}'`;
+  return `${burn} & ${burn} & wait`;
+})();
+/**
+ * The figure of a run of `BURNS_TWICE`: at least what both commands used, and under twice that, so that one counted
+ * twice is seen. Waiting adds no processor time, so a loaded machine stays under it.
+ */
+export function expectBurntTwice(figure: unknown): void {
+  expect(figure).toBeGreaterThanOrEqual(2 * BURNT);
+  expect(figure).toBeLessThan(4 * BURNT);
+}
+
 /** A job that lived, as its history is written. */
 export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
   task: taskNamed("run tests here"),
   session: 100,
   class: "tests",
-  lane: "small",
   outcome: "passed",
   waited: awakeSpan(5),
   ran: awakeSpan(100),
@@ -157,6 +176,7 @@ export const remembered = (given: Partial<Remembered> = {}): Remembered => ({
   strain: null,
   peakedAwake: null,
   pressureAtStart: null,
+  processor: null,
   ...given,
 });
 
@@ -194,7 +214,7 @@ export interface TestClock extends Clock {
   lose(): void;
 }
 
-export function testClock(from: Reading = readingAt(0)): TestClock {
+export function testClock(from: Reading = readingAt(0), mostReads = READ_LIMIT): TestClock {
   let reading: Reading = { ...from };
   let unread: string | undefined;
   let reads = 0;
@@ -204,8 +224,8 @@ export function testClock(from: Reading = readingAt(0)): TestClock {
     },
     now() {
       reads += 1;
-      if (reads > READ_LIMIT)
-        throw new Error(`the test clock was read more than ${READ_LIMIT} times`);
+      if (reads > mostReads)
+        throw new Error(`the test clock was read more than ${mostReads} times`);
       return { ...reading, awake: unread === undefined ? reading.awake : null };
     },
     run(ms) {
@@ -510,8 +530,8 @@ export function inUsageAct<T>(store: UsageStore, work: () => T): T {
 export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
 
 /**
- * Jobs of one lane as `viewOf` hands them over: the places of a fixture, from 1, in the order given. It assumes a
- * fixture of one lane, already in the order the lane serves it; `placesIn` is the rule, tested on its own.
+ * Waiting jobs as `viewOf` hands them over: the places of a fixture, from 1, in the order given. It assumes a
+ * fixture already in the order the queue serves it; `placesIn` is the rule, tested on its own.
  */
 export const placed = <J extends object>(jobs: readonly J[]): (J & { place: number })[] =>
   jobs.map((job, at) => ({ ...job, place: at + 1 }));
@@ -556,10 +576,10 @@ export const SENSED: Sensed = {
   pressure: "normal",
   lendsMemory: true,
 };
-/** A large lane of 10 GB. */
+/** 16 GB of which the jobs may book 13.6. */
 export const MACHINE: Machine = machineOf(SENSED, undefined);
 /** Two of these never run together on `MACHINE`. */
-export const HEAVY = 9.5;
+export const HEAVY = 11;
 
 /** A process on the queue that counts its write acts, and can be made to lag behind another before one. */
 export type CountingStore = StoredQueue & {

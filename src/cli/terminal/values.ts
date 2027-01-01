@@ -3,7 +3,7 @@
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
 
-import { GB_DECIMALS } from "../../domain/memory.ts";
+import { asRead, GB_DECIMALS } from "../../domain/memory.ts";
 import { SECOND } from "../../domain/units.ts";
 import type { Block, Doc, Inline, Kind, SizeMark, Step, Value } from "./blocks.ts";
 
@@ -62,7 +62,7 @@ const wholeOrTenths = (n: number) =>
 /** 4 reads 4.0 GB, ~4.0 GB when the job has not been measured yet, and 4.0 GB+ when it is that at least. */
 export function size(gb: number, mode: Mode, mark?: SizeMark): string {
   if (!known(gb)) return UNKNOWN;
-  const figure = atLeastZero(gb).toFixed(GB_DECIMALS);
+  const figure = asRead(atLeastZero(gb)).toFixed(GB_DECIMALS);
   return `${mark === "expected" ? ESTIMATE : ""}${figure}${mode === "person" ? " " : ""}GB${mark === "minimum" ? "+" : ""}`;
 }
 

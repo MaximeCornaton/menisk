@@ -84,8 +84,8 @@ async function arrive(boot?: string) {
 }
 
 const status = () => testActs().run("status", (act) => settledView(store, act));
-const shown = (view: { status: { lanes: { running: { pid: number }[] }[] } }) =>
-  view.status.lanes.flatMap((lane) => lane.running.map(({ pid }) => pid));
+const shown = (view: { status: { running: { pid: number }[] } }) =>
+  view.status.running.map(({ pid }) => pid);
 
 describe("a row of another view", () => {
   beforeEach(() => {

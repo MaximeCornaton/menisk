@@ -129,6 +129,13 @@ function addLateColumns(db: Handle): void {
   for (const added of [JOB_LATE, STOP_LATE, HISTORY_LATE]) addLate(db, added);
 }
 
+/**
+ * The `lane` of the rows this version reads and writes. The column is of the time of two queues, and what an older
+ * program reads under this value are the turns of its large jobs, the only ones that can wait for each other: so both
+ * read the same dates. It is never dropped, an older menisk waits on it. Also what `history.lane`, `not null`, takes.
+ */
+export const LANE_IN_STORE = "large";
+
 const CREATE: Statements = [
   `create table if not exists job (
     id integer primary key autoincrement, pid integer not null, born text not null,
@@ -142,11 +149,11 @@ const CREATE: Statements = [
   `insert into sqlite_sequence (name, seq)
     select 'job', cast(unixepoch('subsec') * 1000 as integer)
     where not exists (select 1 from sqlite_sequence where name = 'job')`,
+  // The date each session is counted from, and what is refused and since when (`domain/refusal.ts`). The rows of
+  // another lane than `LANE_IN_STORE` are an older menisk's, and left as they are.
   `create table if not exists served (
     lane text not null, session integer not null, at integer not null, primary key (lane, session)
   ) strict`,
-  // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
-  // starts leaves its row, which is then forgotten.
   `create table if not exists refusal (
     lane text not null, session integer not null, command_id text not null,
     since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
@@ -257,8 +264,11 @@ export const STRAIN = annex<{ above: number; pressure: Pressure | null }>("histo
 /** The pressure of the machine when a run started, to judge what starting past a refused job costs. */
 export const START = annex<{ pressure: Pressure }>("history_start", { pressure: "text not null" });
 
+/** Milliseconds of processor a run used, at least (`Running.processorTime`): a run where it is not known has no row. */
+export const PROCESSOR = annex<{ used: number }>("history_processor", { used: "integer not null" });
+
 /** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
-export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START];
+export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START, PROCESSOR];
 
 export const HISTORY: Statements = [
   ...HISTORY_ROW,

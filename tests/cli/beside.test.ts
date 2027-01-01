@@ -20,7 +20,7 @@ import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { fromSources, MAIN, TestMachine, untilThere } from "./machine.ts";
 
-/** GB no machine has: such a job runs alone in its lane, and those behind it wait. */
+/** GB no machine has: such a job runs alone, and those behind it wait. */
 const ALL = "1000";
 
 let machine: TestMachine;

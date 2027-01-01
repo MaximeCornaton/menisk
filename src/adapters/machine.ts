@@ -37,7 +37,7 @@ export function readSensed(hardware?: Hardware): Sensed {
   return { ...readFacts(hardware), pressure: system.pressure() };
 }
 
-/** What the large jobs may book under a choice, and `full` when it counts. */
+/** What the jobs may book under a choice, and `full` when it counts. */
 export function budgetOf(
   { hardware, lendsMemory }: Facts,
   choice: Choice | undefined,
@@ -48,7 +48,8 @@ export function budgetOf(
 
 /** The one maker of a `Machine`: what the system tells, under the choice that the queue keeps. */
 export function machineOf(sensed: Sensed, choice: Choice | undefined): ModedMachine {
-  return { ...budgetOf(sensed, choice), pressure: sensed.pressure };
+  const { hardware, pressure } = sensed;
+  return { hardware, ...budgetOf(sensed, choice), pressure };
 }
 
 /** What the hardware alone decides, for who reads no queue. */

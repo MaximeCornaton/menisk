@@ -14,6 +14,12 @@ export type Supervised = End & {
   peak: number;
   /** When it came near that peak (`MemoryWatch.peakedAt`). */
   peakedAt: Reading | undefined;
+  /**
+   * `Running.processorTime` of a command that Menisk did not stop: one killed from outside has it too. Undefined
+   * for any other end: a stop signals all of it at once, so what a parent had not waited for yet is lost, and the
+   * figure would be an unknown part.
+   */
+  processor: number | undefined;
   /** Whether every measure of its memory was read, and complete (`MemoryWatch.complete`). */
   complete: boolean;
   /** What its memory did beyond the peak, for the days that remember it. */
@@ -92,8 +98,9 @@ export async function supervise(
     }
     const why = command.said?.();
     if (why) say(why);
+    const processor = end.end === "exited" ? command.processorTime() : undefined;
     const { peak, peakedAt, complete } = watch;
-    return { ...end, left, peak, peakedAt, complete, strain: watch.strain() };
+    return { ...end, left, processor, peak, peakedAt, complete, strain: watch.strain() };
   } finally {
     clearTimeout(next);
     command.detach();

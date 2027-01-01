@@ -107,7 +107,7 @@ const family = ({ columns }: Table) =>
 
 /** The lines of a table, and the table as the window holds it: the columns that are drawn, and their values. */
 export function tableDrawing(table: Table, doc: Doc, pen: Pen): { lines: string[]; drawn: Table } {
-  // Tables of the same columns share their widths, so the lanes of a page line up.
+  // Tables of the same columns share their widths, so the sections of a page line up.
   const rows = doc.flatMap((block) =>
     block.kind === "table" && family(block) === family(table) ? block.rows : [],
   );

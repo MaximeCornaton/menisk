@@ -64,8 +64,8 @@ export async function history(args: string[]): Promise<Report> {
   }
 }
 
-const columns = (first: string): Column[] => [
-  { head: first, key: first.toLowerCase(), of: "text", flex: true },
+const COLUMNS: readonly Column[] = [
+  { head: "CLASS", key: "class", of: "text", flex: true },
   {
     head: "HELD",
     key: "held",
@@ -152,7 +152,7 @@ function memoryWords({ runs, measured, under, ranAway, peak }: Digest): Inline {
   ];
 }
 
-export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
+export function historyDoc({ total, classes }: Day, days: number): Doc {
   const span = days === 1 ? "24 hours" : `${days} days`;
   if (total.runs + total.kept === 0) return [b.summary([`No command in the last ${span}.`])];
   const passed =
@@ -211,14 +211,9 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
           ]),
       { label: "Memory", text: memoryWords(total) },
     ]),
-    b.section("By lane"),
-    b.table(
-      columns("LANE"),
-      lanes.map((lane) => row(lane.lane, lane, total.held)),
-    ),
     b.section("By class"),
     b.table(
-      columns("CLASS"),
+      COLUMNS,
       classes.map((one) => row(one.class, one, total.held)),
     ),
     b.legend(),

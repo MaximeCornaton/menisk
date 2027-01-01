@@ -42,7 +42,13 @@ import {
 afterEach(endRuns);
 
 /** What every result holds beside its end. */
-const GIVEN = { peakedAt: undefined, complete: true, strain: NO_STRAIN, left: undefined };
+const GIVEN = {
+  peakedAt: undefined,
+  processor: undefined,
+  complete: true,
+  strain: NO_STRAIN,
+  left: undefined,
+};
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -53,7 +59,6 @@ const job = {
   queuedAwake: ORIGIN.awake + 100,
 } satisfies Parameters<typeof remembered>[0];
 const turn = {
-  lane: "large",
   cost: 2,
   started: { wall: ORIGIN.wall + 4000, awake: ORIGIN.awake + 400, local: ORIGIN.local },
   pressure: "warning",
@@ -64,27 +69,38 @@ const endedAfter = (wall: number, awake: number | null) => ({
   local: ORIGIN.local,
 });
 
-test("the row of a job that ended: its lane, its waits and its estimate come from its turn, each as both clocks tell it", () => {
+test("the row of a job that ended: its waits and its estimate come from its turn, each as both clocks tell it", () => {
   const result = {
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
     ...GIVEN,
+    processor: 1700,
   } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
     task: job.task,
     session: 5,
     class: "tests",
-    lane: "large",
     outcome: "passed",
     waited: spanOf(3000, 300),
     ran: spanOf(5000, 500),
     peak: 1.5,
     peakedAwake: null,
     estimate: 2,
+    processor: 1700,
     strain: NO_STRAIN,
     pressureAtStart: "warning",
   });
+});
+
+test("a run whose processor time nobody told has none in what is remembered, never 0", () => {
+  const result = {
+    end: "exited",
+    status: PassedThrough.exited(0),
+    peak: 1.5,
+    ...GIVEN,
+  } as const;
+  expect(remembered(job, turn, result, endedAfter(9000, 900)).processor).toBeNull();
 });
 
 test("a row written where the awake clock is not read has no awake time, never the calendar under its name", () => {
@@ -340,6 +356,7 @@ describe("a whole run", () => {
           say: (text) => said.push(text),
           placeBeside: NO_PLACE_BESIDE,
           describe: () => "",
+          describeOverruled: () => "",
           units: { minutes: String, size: String },
         },
       );
@@ -390,6 +407,7 @@ describe("the write of what holds the place of a started command", () => {
       container: { kind: "session", id: 1, born: "1" },
       command: { pid: 2, born: "2" },
       exited: Promise.resolve(DONE),
+      processorTime: () => undefined,
       measure: () => ({ gb: 0, complete: true }),
       forward() {},
       stop: async () => undefined,

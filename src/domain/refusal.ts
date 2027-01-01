@@ -1,10 +1,9 @@
 import { lasted, type Stamp } from "./awake.ts";
-import { HEAD_PATIENCE, type Lane } from "./queue.ts";
+import { HEAD_PATIENCE } from "./queue.ts";
 import { MINUTE } from "./units.ts";
 
-/** What is refused: a command, for one session in one lane, whichever job of it waits. */
+/** What is refused: a command, for one session, whichever job of it waits. */
 export interface RefusalKey {
-  lane: Lane;
   session: number;
   /** Tells two command lines apart and says nothing of either (see `StoredJob`): a refusal may outlive its jobs. */
   commandId: string;
@@ -15,9 +14,9 @@ export interface RefusalKey {
  * and queued again keeps what has passed. Its spans are read through `lasted`: two instants are never ordered.
  */
 interface Refusal {
-  /** When a job of the key was first the head of its lane. */
+  /** When a job of the key was first one of the jobs that `serve` dates. */
   since: Stamp;
-  /** When a job of the key was last seen waiting, head or not. */
+  /** When a job of the key was last seen waiting, dated or not. */
   seen: Stamp;
   /** The heaviest weight, in GB, seen waiting under the key since it began. */
   weight: number;
@@ -39,8 +38,8 @@ export const RENEWED_EVERY = MINUTE;
  */
 export const FORGOTTEN_AFTER = HEAD_PATIENCE + RENEWED_EVERY;
 
-export function refusalId({ lane, session, commandId }: RefusalKey): string {
-  return JSON.stringify([lane, session, commandId]);
+export function refusalId({ session, commandId }: RefusalKey): string {
+  return JSON.stringify([session, commandId]);
 }
 
 function stands({ seen }: Refusal, now: Stamp): boolean {
@@ -54,15 +53,15 @@ export function refusedFor(refusal: Refusal | undefined, now: Stamp): number | n
 
 /**
  * What one poll writes of a key that has a job waiting, `weight` being the heaviest of them and `standing` its
- * refusal if one stands: a refusal begins by a head of a lane only, and a standing one is renewed by any waiting job,
- * at once when a heavier one waits. Undefined when there is nothing to write.
+ * refusal if one stands: a refusal begins by a job that `serve` dates, and a standing one is renewed by any waiting
+ * job, at once when a heavier one waits. Undefined when there is nothing to write.
  */
 function written(
   standing: Refusal | undefined,
-  { weight, head }: { weight: number; head: boolean },
+  { weight, begins }: { weight: number; begins: boolean },
   now: Stamp,
 ): Refusal | undefined {
-  if (!standing) return head ? { since: now, seen: now, weight } : undefined;
+  if (!standing) return begins ? { since: now, seen: now, weight } : undefined;
   if (weight <= standing.weight && lasted(standing.seen, now) < RENEWED_EVERY) return undefined;
   return { since: standing.since, seen: now, weight: Math.max(standing.weight, weight) };
 }
@@ -86,31 +85,31 @@ function heaviestByKey(waiting: readonly Demand[]): Map<string, Demand> {
 export function refusalChanges({
   held,
   waiting,
-  heads,
+  dated,
   started,
   now,
 }: {
   held: Refusals;
   waiting: readonly Demand[];
-  /** The first job each lane refuses. */
-  heads: readonly RefusalKey[];
+  /** The jobs whose refusal runs, from `serve`. */
+  dated: readonly RefusalKey[];
   /** The job this poll starts, one of those that waited. */
   started: Demand | undefined;
   now: Stamp;
 }): { kept: HeldRefusal[]; ended: RefusalKey[] } {
-  const headIds = new Set(heads.map(refusalId));
+  const begun = new Set(dated.map(refusalId));
   const startedId = started && refusalId(started);
   const kept = new Map<string, HeldRefusal>();
   const ended = new Map<string, RefusalKey>();
-  for (const [id, { lane, session, commandId, cost }] of heaviestByKey(waiting)) {
+  for (const [id, { session, commandId, cost }] of heaviestByKey(waiting)) {
     const before = held.get(id);
     const standing = before && stands(before, now) ? before : undefined;
-    const after = written(standing, { weight: cost, head: headIds.has(id) }, now);
+    const after = written(standing, { weight: cost, begins: begun.has(id) }, now);
     const current = after ?? standing;
     if (started && id === startedId && current && started.cost >= current.weight) {
       if (before) ended.set(id, before);
     } else if (after) {
-      kept.set(id, { lane, session, commandId, ...after });
+      kept.set(id, { session, commandId, ...after });
     }
   }
   if (kept.size > 0) {

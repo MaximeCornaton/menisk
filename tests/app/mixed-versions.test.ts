@@ -1,153 +1,107 @@
 import { expect, test } from "bun:test";
 import { commandIdOf } from "../../src/adapters/queue/jobs.ts";
-import type { StateReads } from "../../src/app/queue-state.ts";
-import type { Stamp } from "../../src/domain/awake.ts";
-import { estimate, type Past } from "../../src/domain/estimate.ts";
-import type { Capacity } from "../../src/domain/machine.ts";
-import { present } from "../../src/domain/present.ts";
-import {
-  HEAD_PATIENCE,
-  isTurnOfSession,
-  laneOf,
-  type Machine,
-  type Pressure,
-  serve,
-} from "../../src/domain/queue.ts";
-import { MINUTE } from "../../src/domain/units.ts";
-import { NO_PAST, QueueModel, sequence } from "../queue-model.ts";
+import { POLL, type Pressure } from "../../src/domain/queue.ts";
+import type { StoredJob } from "../../src/domain/stored-queue.ts";
+import { machineAt } from "../domain/machines.ts";
+import { QueueModel } from "../queue-model.ts";
 import { at } from "../support.ts";
+import { sequence } from "../turns-book.ts";
+import { Menisk0196Queue } from "./rules-0196.ts";
 
-// Jobs of released versions of menisk and of this one wait on one queue.db. Each process starts its own job only, and
-// only when its own reading of the queue says so: two readings that disagree on who goes first can wait for ever.
+// Jobs of 0.19.6 and of this version wait on one queue.db. Each process starts its own job only, and only when its own
+// reading of the queue says so: two readings that disagree on who goes first would wait for ever.
 
-const QUEUES = 3000;
-/** More rounds than a queue of `MOST_JOBS` that runs one job at a time needs. */
-const MOST_ROUNDS = 200;
+const QUEUES = 2000;
+/** More rounds than a queue of `MOST_JOBS` that runs one job at a time needs, its lost turns included. */
+const MOST_ROUNDS = 400;
 const MOST_JOBS = 8;
-const RUNS_FOR = 3;
-const PASSES = 3;
+/** Rounds during which jobs arrive, and the most a job runs for. */
+const ARRIVALS = 12;
+const RUNS_FOR = 6;
 const SESSIONS = 4;
 const WEIGHTS = [0.3, 1, 2, 4, 9, 25];
-const CLASS = "tool";
-/** A class a rule describes: its jobs do not follow commands like them. */
-const DESCRIBED = { unknown: false, ofWrapper: false };
-const NEW: Capacity = {
-  large: { memory: 10, jobs: 5 },
-  small: { memory: 3, jobs: 4, each: 1.5 },
-  workers: 1,
-};
+const PRESSURES: readonly Pressure[] = ["normal", "normal", "warning", "critical"];
 
-/** What each version that may share the queue runs at once: 0.7.0 takes fewer large jobs than 0.8.0 and this one. */
-const CAPACITIES = {
-  "0.7.0": { ...NEW, large: { ...NEW.large, jobs: 3 } },
-  "0.8.0": NEW,
-  new: NEW,
-} satisfies Record<string, Capacity>;
+interface Arriving {
+  round: number;
+  job: StoredJob;
+  old: boolean;
+}
 
-type Version = keyof typeof CAPACITIES;
-const VERSIONS: readonly Version[] = ["0.7.0", "0.8.0", "new"];
-
-const passes = (peak: number): Past => ({
-  own: Array.from({ length: PASSES }, () => ({ peak, showsNeed: true })),
-  behind: [],
-  alike: [],
-});
+function arriving(id: number, pick: (below: number) => number, round: number): Arriving {
+  const task = `task ${id}`;
+  const cost = at(WEIGHTS, pick(WEIGHTS.length));
+  const job: StoredJob = {
+    id,
+    pid: id,
+    born: "then",
+    session: 1 + pick(SESSIONS),
+    class: "tool",
+    task,
+    line: task,
+    commandId: commandIdOf(task),
+    folder: "/",
+    content: null,
+    priority: pick(8) === 0,
+    defaultCost: cost,
+    weight: cost,
+    timeout: 1,
+    queuedAt: round * POLL,
+    queuedAwake: null,
+    startedAt: null,
+    startedAwake: null,
+    command: null,
+    container: null,
+  };
+  return { round, job, old: pick(2) === 0 };
+}
 
 /**
- * The rule of the released versions, written here as it is frozen: a figure in `given_cost` is the weight, else
- * the runs as they are now are weighed against the rule. A session never served counts from the arrival of each job. A
- * refused job closes its lane at once, which `serve` does behind a job refused for `HEAD_PATIENCE`.
+ * Plays one random queue, one round for each `POLL`, and gives the jobs that never started. `stopped` jobs are
+ * never asked for, as ones of a process that was stopped.
  */
-function oldState({ jobs, runs, turns }: StateReads, capacity: Capacity) {
+function play(seed: number, stopped: number): { left: StoredJob[]; old: Set<number> } {
+  const pick = sequence(seed);
+  const queue = new QueueModel();
+  const older = new Menisk0196Queue(queue);
+  const pressure = at(PRESSURES, pick(PRESSURES.length));
+  const machine = machineAt(undefined, pressure);
+  const closes = pick(2) === 0;
+  const jobs = Array.from({ length: 2 + pick(MOST_JOBS - 1) }, (_, index) =>
+    arriving(index + 1, pick, pick(ARRIVALS)),
+  ).sort((a, b) => a.round - b.round || a.job.id - b.job.id);
+  const old = new Set(jobs.filter((one) => one.old).map(({ job }) => job.id));
+  const halted = new Set(jobs.filter(() => stopped > 0 && stopped-- > 0).map(({ job }) => job.id));
+  const ends = new Map<number, number>();
+  for (let round = 0; round < MOST_ROUNDS; round++) {
+    const now = { wall: round * POLL, awake: round * POLL };
+    queue.waiting.push(...jobs.filter((one) => one.round === round).map(({ job }) => job));
+    queue.running = queue.running.filter(({ id }) => (ends.get(id) ?? 0) > round);
+    for (const { id } of queue.waiting.toSorted(() => pick(3) - 1)) {
+      if (halted.has(id)) continue;
+      const starts = old.has(id)
+        ? older.poll(id, pressure, closes, now)
+        : queue.poll(id, machine, now);
+      if (starts) ends.set(id, round + 1 + pick(RUNS_FOR));
+    }
+  }
   return {
-    waiting: jobs.waiting().map((job) => {
-      const cost =
-        job.weight ??
-        estimate(runs.past(job.task), { ...DESCRIBED, fallback: job.defaultCost, given: null })
-          .cost;
-      const lane = laneOf(cost, capacity);
-      const counted = turns.servedAt(lane, job.session) ?? job.queuedAt;
-      return { ...job, cost, lane, servedAt: counted, refusedFor: HEAD_PATIENCE };
-    }),
-    running: jobs.running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),
+    left: jobs.map(({ job }) => job).filter(({ id }) => !ends.has(id) && !halted.has(id)),
+    old,
   };
 }
 
-/** One poll of a released version: it starts its job and writes its turn, no refusal and no other date. */
-function oldPoll(queue: QueueModel, id: number, machine: Machine, now: Stamp): boolean {
-  const { waiting, running } = oldState(queue.reads, machine.capacity);
-  const turn = serve(waiting, running, machine).starting.find((job) => job.id === id);
-  if (!turn) return false;
-  if (isTurnOfSession(turn, waiting)) queue.serve(turn, now.wall);
-  queue.start(id, turn.cost, now);
-  return true;
-}
+const seeds = Array.from({ length: QUEUES }, (_, index) => index + 1);
 
-/** Drains one random queue, and gives whether it emptied. */
-function drains(seed: number): boolean {
-  const pick = sequence(seed);
-  const weight = () => at(WEIGHTS, pick(WEIGHTS.length));
-  const pasts = new Map<string, Past>();
-  const past = (task: string) => pasts.get(task) ?? NO_PAST;
-  const queue = new QueueModel(past);
-  const versions = new Map<number, Version>();
-  const pressure: Pressure = pick(4) === 0 ? "critical" : "normal";
+test("whatever the mix of versions, the order of arrival and the sizes, every job ends", () => {
+  expect(seeds.filter((seed) => play(seed, 0).left.length > 0)).toEqual([]);
+});
 
-  queue.waiting = Array.from({ length: 2 + pick(MOST_JOBS - 1) }, (_, index) => {
-    const task = `task ${index}`;
-    const defaultCost = weight();
-    const version = at(VERSIONS, pick(VERSIONS.length));
-    // What the runs said when the job entered, and what `--cost` gave.
-    if (pick(2) === 0) pasts.set(task, passes(weight()));
-    const given = pick(4) === 0 ? weight() : null;
-    const entry = estimate(past(task), { ...DESCRIBED, fallback: defaultCost, given }).cost;
-    versions.set(index + 1, version);
-    return {
-      id: index + 1,
-      pid: index + 1,
-      born: "then",
-      session: 1 + pick(SESSIONS),
-      class: CLASS,
-      task,
-      line: task,
-      commandId: commandIdOf(task),
-      folder: "/",
-      content: null,
-      priority: pick(8) === 0,
-      defaultCost,
-      weight: version === "new" ? entry : given,
-      timeout: 1,
-      queuedAt: index,
-      queuedAwake: null,
-      startedAt: null,
-      startedAwake: null,
-      command: null,
-      container: null,
-    };
+// One of 0.19.6 may still wait for ever behind a stopped one: nothing here can mend what it runs.
+test("a job that is stopped holds no job of this version, whatever the mix", () => {
+  const held = seeds.filter((seed) => {
+    const { left, old } = play(seed, 1);
+    return left.some(({ id }) => !old.has(id));
   });
-  // The runs move while the jobs wait.
-  for (const { task } of queue.waiting) if (pick(2) === 0) pasts.set(task, passes(weight()));
-
-  const ends = new Map<number, number>();
-  // One round is a minute, on both clocks.
-  for (let round = 1; round < MOST_ROUNDS; round++) {
-    queue.running = queue.running.filter(({ id }) => present(ends.get(id), "end of a run") > round);
-    const now = { wall: round * MINUTE, awake: round * MINUTE };
-    for (const { id } of queue.waiting.toSorted(() => pick(3) - 1)) {
-      const version = present(versions.get(id), "version of a job");
-      const machine = { capacity: CAPACITIES[version], pressure };
-      const starts =
-        version === "new" ? queue.poll(id, machine, now) : oldPoll(queue, id, machine, now);
-      if (starts) ends.set(id, round + 1 + pick(RUNS_FOR));
-    }
-    if (queue.waiting.length === 0) return true;
-  }
-  return false;
-}
-
-test("a queue that old and new processes drain together always empties", () => {
-  const stuck = Array.from({ length: QUEUES }, (_, index) => index + 1).filter(
-    (seed) => !drains(seed),
-  );
-  expect(stuck).toEqual([]);
+  expect(held).toEqual([]);
 });

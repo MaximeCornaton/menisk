@@ -10,26 +10,11 @@ import {
 import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
-import { type Capacity, type Hardware, limitsOf } from "../domain/machine.ts";
-import {
-  type JobMemory,
-  reservedBy,
-  tells,
-  together,
-  type Used,
-  usedTogether,
-} from "../domain/memory.ts";
+import type { Capacity, Hardware } from "../domain/machine.ts";
+import { type JobMemory, reservedBy, tells, together, type Used } from "../domain/memory.ts";
 import { type AgedFull, aged } from "../domain/mode.ts";
 import type { Process } from "../domain/processes.ts";
-import {
-  inLane,
-  LANES,
-  type Lane,
-  type Pressure,
-  placesIn,
-  type Refused,
-  serve,
-} from "../domain/queue.ts";
+import { type Pressure, placesIn, type Refused, roomOf, serve } from "../domain/queue.ts";
 import { recentWindow } from "../domain/retention.ts";
 import type { StopState } from "../domain/stop-record.ts";
 import type {
@@ -60,7 +45,7 @@ export interface JobStatus {
   estimate: number;
 }
 
-/** A job that waits, at its place in its lane (`placesIn`). */
+/** A job that waits, at its place in the queue (`placesIn`). */
 export interface WaitingJobStatus extends JobStatus {
   place: number;
 }
@@ -74,18 +59,16 @@ export interface RunningJobStatus extends JobStatus, Used {
   ran: number;
 }
 
-export interface LaneStatus {
-  lane: Lane;
-  running: RunningJobStatus[];
-  waiting: WaitingJobStatus[];
-}
-
 export interface QueueStatus {
   capacity: Capacity;
   pressure: Pressure;
+  /** GB that may be booked now: the memory of the capacity, less under pressure (`roomOf`). */
+  room: number;
   /** `full` when it is the mode, absent in balanced. */
   mode?: AgedFull | undefined;
-  lanes: LaneStatus[];
+  running: RunningJobStatus[];
+  /** In the order they are served. */
+  waiting: WaitingJobStatus[];
 }
 
 /** What `status` shows, and by pid the waiting jobs whose own reason it says. */
@@ -93,8 +76,8 @@ export interface StatusView {
   /** What the machine is made of. */
   hardware: Hardware;
   status: QueueStatus;
-  /** The first job `serve` refuses in each lane, and the one that closes it. */
-  heads: ReadonlyMap<number, Refused>;
+  /** The first job `serve` refuses, and each one that another waits behind. */
+  reasons: ReadonlyMap<number, Refused>;
 }
 
 /** The rows of one look at the queue with their stops, those whose place has ended included. */
@@ -111,7 +94,6 @@ export interface ReadView extends StatusView {
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
 interface SeenRunning extends RunningJobStatus {
-  lane: Lane;
   /** False when its place is free (its stop is over) but something of it lives: it is shown, not counted. */
   counted: boolean;
   /** Why nobody watches it; the next sweep stops it, or asks again for what it could not read. */
@@ -120,7 +102,7 @@ interface SeenRunning extends RunningJobStatus {
 
 /**
  * What a screen that refreshes reads in one transaction, so that every part of it is true at the same `now`.
- * `status` is what admission counts (the lanes, the reasons, the bar); `running` is what lives.
+ * `status` is what admission counts (the jobs, the reasons, the bar); `running` is what lives.
  */
 export interface SeenView extends StatusView {
   /** The one reading of this view: the instants are read on its wall part, the durations through `lasted`. */
@@ -148,8 +130,8 @@ export function settledView(store: LookStore, act: Act): ReadView {
     },
     leave: withoutEnded,
   });
-  const view = viewOf(state, machine, hardware, measuredBy());
-  return { ...view, rows, held: heldBy(view.status.lanes.flatMap((lane) => lane.running)) };
+  const view = viewOf(state, machine, measuredBy());
+  return { ...view, rows, held: heldBy(view.status.running) };
 }
 
 /** What a judged look shows of the queue: the jobs whose place has not ended, and the machine that judged. */
@@ -162,7 +144,7 @@ function withoutEnded({ look, verdict: ended, machine }: Judged<undefined, Set<n
 
 /**
  * The same facts for a screen that refreshes all the time: it decides nothing and writes nothing. It stops
- * and frees no place. It shows every job of which something lives and counts, for the lanes, the reasons and
+ * and frees no place. It shows every job of which something lives and counts, for its status, the reasons and
  * the bar, what admission counts: a job whose place is free but whose command or container lives is shown, not
  * counted, until a sweep ends it (the containers nobody watches are read for that). One transaction and one clock
  * for all of it.
@@ -176,7 +158,7 @@ export function seenView(
   const sensed = readSensed(hardware);
   const state = blocking(act, (attempt) =>
     reading.readAct(attempt, () => {
-      const { now, state: all, stops, choice } = lookAtQueue(reading, limitsOf(hardware));
+      const { now, state: all, stops, choice } = lookAtQueue(reading);
       const { ended, alive, stranded } = placesSeen(jobsOf(all), stops, members, now);
       return {
         now,
@@ -193,19 +175,18 @@ export function seenView(
   );
   const { now, finished, stranded, rows } = state;
   const machine = machineOf(sensed, state.choice);
-  // What each job holds is read once, for the lanes and for the list of what lives.
+  // What each job holds is read once, for the status and for the list of what lives.
   const measure = measuredBy();
   const held = new Map([...state.running, ...state.uncounted].map((job) => [job.id, measure(job)]));
   const used = (job: StoredRunningJob) => held.get(job.id) ?? NOTHING_TOLD;
   const shown = (counted: boolean) => (job: QueueJobs["running"][number]) => ({
-    ...runningOf(job, now, used(job)),
-    lane: job.lane,
+    ...runningOf(job, used(job)),
     counted,
     stranded: stranded.get(job.id) ?? null,
   });
   const running = [...state.running.map(shown(true)), ...state.uncounted.map(shown(false))];
   return {
-    ...viewOf(state, machine, hardware, used),
+    ...viewOf(state, machine, used),
     now,
     running,
     finished,
@@ -215,46 +196,48 @@ export function seenView(
 }
 
 /**
- * The facts of the queue put in the order it serves them, with the reasons of the jobs that hold a lane. `used` says
+ * The facts of the queue put in the order it serves them, with the reasons of the jobs that hold others. `used` says
  * what a running job holds now: the one thing that is read from the system, so the rest is pure and a test gives it
  * the same state as a machine would.
  */
 export function viewOf(
   state: QueueJobs & { now: Reading },
-  { capacity, pressure, mode }: ModedMachine,
-  hardware: Hardware,
+  machine: ModedMachine,
   used: (job: StoredRunningJob) => Used,
 ): StatusView {
   const { waiting, running, now } = state;
-  const lanes = LANES.map((lane) => ({
-    lane,
-    running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
-    waiting: placesIn(waiting, lane).map(({ job, place }) => ({
-      ...statusOf(job, now, job.cost),
-      place,
-    })),
-  }));
-  const service = serve(waiting, running, { capacity, pressure });
-  const said = new Set(service.heads.map(({ id }) => id));
-  for (const standing of service.standings.values()) {
-    if (standing.kind === "behind") said.add(standing.head);
+  const { hardware, capacity, pressure, mode } = machine;
+  const { dated, standings } = serve(waiting, running, machine);
+  const said = new Set(dated.slice(0, 1).map(({ id }) => id));
+  for (const standing of standings.values()) {
+    if (standing.kind === "behind") said.add(standing.owed);
   }
-  const heads = new Map(
+  const reasons = new Map(
     waiting.flatMap((job) => {
-      const standing = service.standings.get(job.id);
+      const standing = standings.get(job.id);
       return said.has(job.id) && standing?.kind === "refused" ? [[job.pid, standing] as const] : [];
     }),
   );
-  const status = { capacity, pressure, ...(mode ? { mode: aged(mode, now.wall) } : {}), lanes };
-  return { hardware, status, heads };
+  const status = {
+    capacity,
+    pressure,
+    room: roomOf(machine),
+    ...(mode ? { mode: aged(mode, now.wall) } : {}),
+    running: running.map((job) => runningOf(job, used(job))),
+    waiting: placesIn(waiting).map(({ job, place }) => ({
+      ...statusOf(job, now, job.cost),
+      place,
+    })),
+  };
+  return { hardware, status, reasons };
 }
 
-/** A running job at `now`, with what it holds. */
-function runningOf(job: StoredRunningJob, now: Reading, used: Used): RunningJobStatus {
+/** A running job, with what it holds. */
+function runningOf(job: QueueJobs["running"][number], used: Used): RunningJobStatus {
   return {
     ...statusOf(job, { wall: job.startedAt, awake: job.startedAwake }, job.cost),
     startedAt: job.startedAt,
-    ran: lasted({ wall: job.startedAt, awake: job.startedAwake }, now),
+    ran: job.ran,
     ...used,
   };
 }
@@ -303,32 +286,21 @@ const heldBy = (jobs: readonly Used[]): JobMemory =>
  * job is expected to need. What a job uses now is a second fact, never what is free.
  */
 export interface MemoryShares {
-  /** One for each large job that runs. `used`: what its processes hold now, null when not told. */
+  /** One for each job that runs. `used`: what its processes hold now, null when not told. */
   jobs: ({ class: string; line: string; expected: number } & Used)[];
-  /** What the large jobs may still take: their budget less what they are expected to need. */
+  /** What the jobs may still take: the room in force less what they are expected to need. */
   free: number;
-  /** `used` is null when no small job runs, or when one of them has no figure. */
-  small: { expected: number; limit: number } & Used;
 }
 
-export function memoryShares({ capacity, lanes }: QueueStatus): MemoryShares {
-  const running = (lane: Lane) => lanes.find((one) => one.lane === lane)?.running ?? [];
-  const large = running("large").map((job) => ({
-    class: job.class,
-    line: job.line,
-    expected: job.estimate,
-    used: job.used,
-    usedComplete: job.usedComplete,
-  }));
-  const small = running("small");
-  const all = small.length > 0 && small.every((job) => job.used !== null);
+export function memoryShares({ room, running }: QueueStatus): MemoryShares {
   return {
-    jobs: large,
-    free: Math.max(0, capacity.large.memory - reservedBy(running("large"))),
-    small: {
-      expected: reservedBy(small),
-      ...(all ? usedOf(usedTogether(small)) : NOTHING_TOLD),
-      limit: capacity.small.memory,
-    },
+    jobs: running.map((job) => ({
+      class: job.class,
+      line: job.line,
+      expected: job.estimate,
+      used: job.used,
+      usedComplete: job.usedComplete,
+    })),
+    free: Math.max(0, room - reservedBy(running)),
   };
 }

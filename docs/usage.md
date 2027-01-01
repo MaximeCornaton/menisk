@@ -22,9 +22,7 @@ menisk <version>
 $ menisk status
 Idle. Nothing runs and nothing waits.
 
-Small jobs  up to 10 at once, 3.0 GB together
-
-Large jobs  up to 5 at once, 10.0 GB together
+Queue  up to 10 at once, 13.6 GB together
 
 Hooked: Claude Code.
 
@@ -103,7 +101,7 @@ Installs of JavaScript packages are queued too. `tsc`, `vitest`, `jest`, `playwr
 - **The questions it knows pass.** `make -n`, `pytest --co`, `go help build` or `turbo run build --dry` run nothing of your repository.
 - **What it knows would not end passes.** A watcher such as `webpack serve`, `vite build --watch`, `gradle test -t` or `npm run test:watch` would hold a place until its limit, so the hook leaves it alone. Not every server is seen: `turbo run lint dev` and `cmake --build build --target run` are queued.
 - **Named test files pass.** A run of `pytest`, `unittest`, `node --test`, `vitest` or `jest` that names test files and nothing else is light. An option Menisk does not know is taken to have no value, so a file given to one counts as named.
-- **A filtered run is priced like any other.** `pytest -k a` learns from its own runs only, and from no other line of these tools. Until then its first figure comes from measures of public projects on Linux, where its tool was measured, or else is often 4 GB, and yours replace it after three runs that passed. The 2 GB of `pytest`, `mypy`, `swift` and `dotnet` is not a measure: it is the least that stands above a small job.
+- **A filtered run is priced like any other.** `pytest -k a` learns from its own runs only, and from no other line of these tools. Until then its first figure comes from measures of public projects on Linux, where its tool was measured, or else is often 4 GB, and yours replace it after three runs that passed. The 2 GB of `pytest`, `mypy`, `swift` and `dotnet` is not a measure: it is the least that is worth a place in the queue.
 
 It does not know `docker`, whose memory is outside the processes Menisk measures, nor `tox`, `nox`, `deno`, `mix`, `xcodebuild`, `bazel`, `pip install` or `uv sync`. For those, [a rule of your own](#a-program-menisk-does-not-know) does it. `menisk explain -- <command>` says whether your agent is told to queue a line, and why.
 
@@ -174,18 +172,16 @@ $ menisk run -- pnpm type-check
 
 ### `menisk status`
 
-What runs and what waits, in the order of the queue, printed once. Small and large jobs have their own lane. `--live` opens a live screen.
+What runs and what waits, in the order of the queue, printed once. There is one queue for every job, light or heavy. `--live` opens a live screen.
 
 ```console
 $ menisk status
 1 running, 1 waiting.
 
-Small jobs  up to 10 at once, 3.0 GB together
-
-Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
-  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND
-  running     4m 42s   3.7 GB  api      api migration  pnpm type-check
-  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build
+Queue  1 of 10 running, 1 waiting, 4.0 GB reserved of 13.6 GB, 3.7 GB used
+  STATE         TIME    MEMORY  PROJECT  SESSION        COMMAND
+  running     4m 42s    3.7 GB  api      api migration  pnpm type-check
+  waiting 1  30m 08s  ~11.0 GB  web      pid 70112      pnpm build
 
 ~ is the memory a waiting job is expected to need.
 
@@ -200,19 +196,19 @@ When the machine is short of memory, `status` also says who holds it when it is 
 
 ### `menisk mode`
 
-How much memory the large jobs may book together. There are two modes, on a Mac:
+How much memory the jobs may book together. There are two modes, on a Mac:
 
-- **`balanced`.** The one Menisk starts in: the large jobs book five eighths of the memory, 10 GB on a 16 GB Mac.
-- **`full`.** The large jobs book all that the small jobs leave, 13 GB on a 16 GB Mac.
+- **`balanced`.** The one Menisk starts in: the jobs book 85% of the memory, 13.6 GB on a 16 GB Mac.
+- **`full`.** The jobs book all of the memory, 16 GB on a 16 GB Mac.
 
 ```console
 $ menisk mode full
-full: large jobs may book 13.0 GB
+full: jobs may book 16.0 GB
 ```
 
 `menisk mode` alone tells the mode. `menisk mode full` and `menisk mode balanced` set it, at a terminal. Without one they are refused, which is how agents usually run a command; an agent that is given a terminal can set it. It holds for every agent of the machine until you change it, and `menisk status` says so while it is `full`. It applies to the next starts, of the commands already waiting too: nothing that runs is stopped.
 
-`full` starts more commands at once, so that they may wait less for one another. When the Mac is short of memory it brings nothing, as large jobs then run one at a time whatever the mode. It may even cost a little: more commands at once can bring the Mac there sooner. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
+`full` starts more commands at once, so that they may wait less for one another. When the Mac is short of memory it brings nothing, as no more than five eighths of it may then be booked, whatever the mode. It may even cost a little: more commands at once can bring the Mac there sooner. It leaves less memory for your editor, your browser and your agents. On Linux and in WSL2, which kill a process when memory runs out, there is no `full`.
 
 ### `menisk explain`
 
@@ -222,13 +218,12 @@ A single argument is read as a shell line, as your agent's would be: `menisk exp
 
 ```console
 $ menisk explain -- pnpm type-check
-Your agent is told to queue pnpm type-check: it goes to the large jobs and needs about 4.0 GB.
+Your agent is told to queue pnpm type-check: it needs about 4.0 GB.
 
   class       type-check
   why         a type-check loads a whole program in memory
   folder      the top of the repository
   memory      about 4.0 GB, from its rule: not measured enough yet
-  lane        large jobs
   limit       30 min
   pass        not kept
   rules read  of this machine, of you and of ~/web
@@ -247,11 +242,6 @@ Last 24 hours: 18 commands ran.
   Work    16m 36s of run time, added up over the commands
   Wait    0s added up, half waited 0s or less, 9 in 10 waited 0s or less
   Memory  0 of 18 measured runs seen above the estimate (0%), the largest at 4.0 GB
-
-By lane
-  LANE        HELD  RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
-  small         1%     8       -    0s         0s     12s    0.4 GB  0.4 GB     0%      -
-  large        99%    10       -    0s         0s  1m 30s    4.0 GB  4.0 GB     0%      -
 
 By class
 …
@@ -290,9 +280,9 @@ Adds the hook to each agent. It is safe to run twice. The install line runs it f
 
 A command starts when the memory it needs is free. Nothing has to be set. When you need to, `menisk run` takes these options:
 
-- **`--cost GB`.** Sets the memory this command needs, in GB. One that needs more than the large jobs may book runs alone among them, once no other large job runs.
+- **`--cost GB`.** Sets the memory this command needs, in GB. It holds until the newest runs of the same command in the same place used more: the highest of its last runs is then booked instead, and `menisk run` says so in one line, until a newer run passes that needs no more than `GB`. One that needs more than may be booked runs alone, once no other job runs.
 - **`--timeout MIN`.** Sets its time limit, in minutes the machine is awake.
-- **`--priority`.** Serves it first inside its lane.
+- **`--priority`.** Serves it first.
 - **`--allow-refused`.** Runs a command that one of your rules refuses with `unless-allowed`.
 - **`--fresh`.** Runs a check again, even when it has passed on the same files.
 
@@ -319,9 +309,11 @@ A run whose memory the system did not fully tell does not count as one that pass
 
 ### When a command has to wait
 
-Each lane is served in the order of the queue. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. A priority job that does not fit is never passed.
+The queue is served in its order. The first job that does not fit is passed by those behind it that do, for ten minutes at most. From then on it is owed its room: only jobs that leave it that room pass it. A priority job that does not fit is owed its room at once.
 
-Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. [Who starts, and who passes](internals.md#who-starts-and-who-passes) says what the wait lines mean.
+A session has one turn, whatever the weight of what it runs: one that has just run a light command goes behind the others for its next heavy one too.
+
+Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than the queue takes to empty, or if its command line changes each time. [Who starts, and who passes](internals.md#who-starts-and-who-passes) says what the wait lines mean.
 
 ### The live screen
 
@@ -331,22 +323,22 @@ Cancelled and queued again within ten minutes, it keeps what was spent of them. 
 $ menisk status --live
 4 running, 4 waiting.  16.0 GB, 10 cores
 
-  ██████████████████▓▓▓▓▓▓▓▓▓██████████████░░░░░▒▒░░░░░░░░░░░░
+  ██████████████████▓▓▓▓▓▓▓▓▓██████████████████████████▓▓░░░░░
 
                  reserved   in use
   █ type-check     4.0 GB   4.5 GB
   ▓ tests          2.0 GB   1.8 GB
-  █ build          3.0 GB   2.5 GB
-  ░ free           1.0 GB
-  ▒ small          0.5 GB   0.3 GB   of 3.0 GB
+  █ build          6.0 GB   2.5 GB
+  ▓ lint           0.5 GB   0.3 GB
+  ░ free           1.1 GB
 
          done               now                next
 shop     ✓ tests x2 41s     ● type-check 26s   ○ deploy 2nd
          ✗ bun test 1s      ● lint 9s
          ✓ tests 14s        ● tests 1s
 
-mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
-                                                 smaller jobs may pass it for 10m 00s
+mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, the queue lacks 2.9 GB for this job
+                                                 any job that fits may pass it for 10m 00s
                                                ○ tests x2 3rd, 4th
 
 blog     ✓ check 3m 41s                        ! waits for you 4m 00s
@@ -356,7 +348,7 @@ Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written once, and the exit code is 0. Ctrl-Z stops the screen and `fg` resumes it. The screen only reads: it stops nothing, frees no place and writes nothing in the queue.
 
-- **The bar.** The memory the large jobs may take. The key below gives, for each part, `reserved` (its share) and `in use` (what its processes hold now).
+- **The bar.** The memory the jobs may book. The key below gives, for each part, `reserved` (its share) and `in use` (what its processes hold now).
 - **done.** The commands Menisk ran for the session, named by their class. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode).
 - **next.** The order of the queue, priority included, which is not always the order they start in. The first job that cannot start says what it waits for.
 - **Left behind.** A command whose `menisk run` is gone, or that nobody watches any more, shows as such, to be stopped.
@@ -374,18 +366,17 @@ Through a pipe, `status` is plain text:
 ```console
 $ menisk status | cat
 1 running, 1 waiting.
-Small jobs: up to 10 at once, 3.0GB together
-Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
+Queue: 1 of 10 running, 1 waiting, 4.0GB reserved of 13.6GB, 3.7GB used
 state	time	memory	project	session	command
 running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
-waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+waiting#1	30m08s	~11.0GB	~/DEV/web	70112	pnpm build
 Hooked: Claude Code.
 Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 ```
 
 A command wider than 200 cells (a wide letter or an emoji takes two) is cut in its middle there, so that its start and its end still tell which it is. Only `status --json` gives it back whole.
 
-A lane says what its running jobs have reserved beside what they use now. A figure followed by `+` (`1.2GB+`) is a minimum, because the system does not tell the memory of every process of the job; when it tells too little, it shows `?`. `status --json` gives this apart, in `usedComplete`.
+The line of the queue says how much its running jobs have reserved, of what may be booked now, beside what they use. A figure followed by `+` (`1.2GB+`) is a minimum, because the system does not tell the memory of every process of the job; when it tells too little, it shows `?`. `status --json` gives this apart, in `usedComplete`.
 
 </details>
 
@@ -620,7 +611,7 @@ What it does not do:
 
 - The queue does not count a command that runs beside it, even once put right: jobs may start on top of it. Its pass, its memory and its history are not kept.
 - Jobs already running keep running. A queue deleted and made anew does not count them either.
-- Beside the queue there is no order, no priority and no small lane, so a wait has no bound but the time limits of the commands before it.
+- Beside the queue there is no order and no priority, so a wait has no bound but the time limits of the commands before it.
 - Commands that need each other (`menisk run -- a | menisk run -- b`) stand still there until the limit of the first.
 - A command that hides its parent (`env -i`, `sudo`, a sandbox) from a `menisk run` inside it waits for its own parent.
 
@@ -629,6 +620,8 @@ What it does not do:
 ## When it helps, and when it does not
 
 Menisk is worth having when the commands of your agents need more memory together than the machine has. When there is room for all of them, it makes nothing faster, and the large commands take longer to come back.
+
+The measures below were made when small jobs had room set apart for them. They have not been made again with one queue.
 
 Measured in December 2026 on Linux machines of GitHub with 4 processor threads. Five agents worked at once, each in its own copy of a public project (excalidraw, outline or mantine), and asked for a type-check, the tests of one package, a build, the lint of one file and one test file. The same work was done with 13.6 GB for the commands, all but what the machine kept for itself, and held to 8 GB: that shortage was chosen, to see what happens then. Medians of 10 rounds, with Menisk once it had measured each command 3 times:
 
@@ -658,7 +651,7 @@ The same five agents were then measured on a Mac of GitHub with 3 cores and 7 GB
 | Moved to the disk for want of memory (swap)              | 2.8 GB             | 0         | 0        |
 
 - **Against no queue, Menisk was done sooner in all 12 rounds.** With no queue, 189 of the 300 commands were done in time. A small command was not shown to come back sooner: it did in 5 rounds, came back later in 1, and there was no clear difference in 6.
-- **Against 2 at once, Menisk was done later, by about 5% (the median of the rounds).** When a difference under 5% counts for none, it was done sooner in 3 rounds, as soon in 3 and later in 6, and a large command came back later in 8. What Menisk adds is that a small command does not wait behind the large ones, in all 12 rounds.
+- **Against 2 at once, Menisk was done later, by about 5% (the median of the rounds).** When a difference under 5% counts for none, it was done sooner in 3 rounds, as soon in 3 and later in 6, and a large command came back later in 8. What Menisk then added was that a small command did not wait behind the large ones, in all 12 rounds.
 - **Not measured.** A computer where an editor and a browser are open, a Mac that is no virtual machine or that has more than 7 GB, and two or three agents on a Mac. Two agents were measured with an earlier version only: the work took 263 s against 259 with no queue, for the same memory.
 
 The code is public, for [the measure on Linux](https://github.com/MaximeCornaton/menisk/tree/aa69497/bench), for [that on a Mac](https://github.com/MaximeCornaton/menisk/tree/7b6e267/bench), for that of the [first runs](https://github.com/MaximeCornaton/menisk/tree/7abc2ee/bench) and for that of [two agents](https://github.com/MaximeCornaton/menisk/tree/6afdd59/bench).
@@ -673,7 +666,7 @@ Menisk is young. Here is what it does not do.
 - **Tried on few machines.** Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - **One machine.** The queue is per machine and per user. Where one `~/.menisk` is shared on one machine by processes that do not see each other (two containers, or a sandbox of Linux with its own process numbers and its own `/proc`, and what runs outside it), each side counts and shows its own waiting and running jobs only, and starts them without waiting for those of the other. The finished jobs are shown to all, and two agent sessions that have the same process number there are taken for one in the order of turns and in the refusals. An older Menisk on that folder still takes the jobs it cannot see for ended, and the jobs it queued are still taken for ended by a side that cannot see them.
 - **A job in a job.** It uses the place of its parent, and one left in the background outlives it.
-- **A command that shrank.** One that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. One that since then only fails, or is not told in full, keeps it for as long as it does. `--cost` sets the price at once.
+- **A command that shrank.** One that now needs less keeps its old price until 10 newer runs are in, 3 of which passed and were told in full. With a `--cost` at its new price, it keeps the old one for one run: once that run has passed and was told in full, the `--cost` holds. One that since then only fails, or is not told in full, keeps the old price for as long as it does, `--cost` or not.
 - **A clock set back.** On macOS, after a restart and a clock set back, Menisk can take other processes for those of an old job, and stop them ([why](internals.md#known-limits)).
 - **Windows.** Only inside WSL2. Menisk sees the memory that Windows gives to WSL2 (half of the memory of the PC, unless you changed it), and nothing of what runs outside. The tests of Menisk are run there on a Windows Server machine, with Ubuntu. No coding agent was tried in it.
 - **Not supported.** WSL 1 and Musl Linux (Alpine).

@@ -78,7 +78,7 @@ test("a record that cannot be written changes nothing a run says or how it ends"
 describe.each(ENDING_SIGNALS.map((signal) => [signal]))("a menisk run stopped by %s", (signal) => {
   test("writes its waits", async () => {
     makeQueue();
-    // Larger than any lane: the first job runs alone, the second waits for it.
+    // Larger than the queue may book: the first job runs alone, the second waits for it.
     const first = machine.menisk("run", "--cost", "1000", "--", "/bin/sleep", "30");
     await until(() => machine.rows("select id from job where started_at is not null").length === 1);
     const second = machine.menisk("run", "--cost", "1000", "--", "/usr/bin/true");
