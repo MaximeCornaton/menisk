@@ -197,9 +197,6 @@
   display: flex;
   min-width: 0;
 }
-.small-share {
-  background: var(--glass-3);
-}
 .system-share {
   background: var(--system);
 }

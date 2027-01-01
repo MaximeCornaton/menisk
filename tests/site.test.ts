@@ -654,10 +654,10 @@ describe("site", () => {
       advance(1);
       const running = agents.filter(({ state }) => state === "running");
       const used = running.reduce((sum, { job }) => sum + job.cost, 0);
-      expect(used).toBeLessThanOrEqual(capacity.large.memory);
+      expect(used).toBeLessThanOrEqual(capacity.memory);
       for (const { folder, job } of running) ran.add(`${folder} ${job.command}`);
     }
-    expect(ran.size).toBe(10);
+    expect(ran.size).toBe(11);
   });
 
   test("a job refused in the demo spends the patience of the queue, one second for each second", () => {
